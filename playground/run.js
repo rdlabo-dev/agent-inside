@@ -105,7 +105,7 @@ export function createSession(id, provider) {
     let result;
     try {
       result = call.actionId
-        ? await agent.run(call.approved ? { approve: call.actionId, ...access } : { reject: call.actionId, ...access })
+        ? await agent.run({ actionId: call.actionId, action: call.approved ? 'approve' : 'reject', ...access })
         : await agent.run(question, {
             threadId,
             ...access,

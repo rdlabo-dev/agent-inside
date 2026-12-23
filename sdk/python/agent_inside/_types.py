@@ -31,8 +31,8 @@ class _Stop:
 
 
 class _RunOptions[T](TypedDict, total=False):
-    approve: str
-    reject: str
+    action_id: str
+    action: Literal["approve", "reject"]
     preview: bool
     approval_timeout_ms: int | None
     token_budget: int | None

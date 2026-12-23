@@ -182,7 +182,10 @@ def register_tools(
                     if type(approved) is not bool:
                         raise TypeError("Expected a host decision")
                     outcome = await agent.run(
-                        **{"approve" if approved else "reject": action_id}, context=host, storage=scoped_storage
+                        action_id=action_id,
+                        action="approve" if approved else "reject",
+                        context=host,
+                        storage=scoped_storage,
                     )
                     if outcome.status == "pending":
                         return types.CallToolResult(

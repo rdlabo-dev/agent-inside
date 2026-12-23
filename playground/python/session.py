@@ -112,7 +112,8 @@ class Session:
         try:
             if self.call.get("actionId"):
                 reply = await self.agent.run(
-                    **{"approve" if self.call["approved"] else "reject": self.call["actionId"]},
+                    action_id=self.call["actionId"],
+                    action="approve" if self.call["approved"] else "reject",
                     context=self.booking,
                     storage=self.store,
                 )

@@ -160,7 +160,8 @@ async function request() {
     ].includes(mode),
   );
   const run = agent.run({
-    ...(mode === 'decline' ? { reject: actionId } : { approve: actionId }),
+    actionId,
+    action: mode === 'decline' ? 'reject' : 'approve',
     context,
     storage,
   });

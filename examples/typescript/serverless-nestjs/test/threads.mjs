@@ -35,7 +35,8 @@ if (mode === 'decision') {
   let result;
   try {
     result = await update({
-      ...(approved === 'true' ? { approve: action } : { reject: action }),
+      actionId: action,
+      action: approved === 'true' ? 'approve' : 'reject',
       context,
       storage: open(),
     });
@@ -89,7 +90,7 @@ if (mode === 'decision') {
   }
 
   const { threadId, actionId } = await propose();
-  const decision = { approve: actionId };
+  const decision = { actionId, action: 'approve' };
   const failing = {
     ...open(),
     async save() {

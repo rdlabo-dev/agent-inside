@@ -51,8 +51,8 @@ impl Turn {
 
     #[staticmethod]
     #[pyo3(name = "action_thread")]
-    fn py_action_thread(id: &str) -> Option<String> {
-        Self::action_thread(id)
+    fn py_action_thread(id: &str, action: &str) -> Option<String> {
+        Self::action_thread(id, action)
     }
 
     #[staticmethod]

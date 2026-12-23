@@ -148,7 +148,7 @@ class Agent:
     ) -> Result[T]:
         """Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
-        Supply scoped storage for actions. Omit the question and pass approve=result.action_id or reject=result.action_id for a decision.
+        Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
         """
@@ -157,22 +157,24 @@ class Agent:
         )
 
     async def _run(self, question=None, *, thread_id=None, context=None, storage=None, prior=None, **options):
-        if "approve" in options or "reject" in options:
+        if "action_id" in options or "action" in options:
             from ._turn import Turn
 
             if (
                 not self.actions
                 or question is not None
                 or thread_id is not None
-                or len(options) != 1
                 or prior is not None
+                or len(options) != 2
             ):
                 raise TypeError("Expected one decision")
-            key, action_id = next(iter(options.items()))
-            thread_id = Turn.action_thread(action_id) if isinstance(action_id, str) else None
+            action_id, action = options.get("action_id"), options.get("action")
+            if type(action_id) is not str or type(action) is not str:
+                raise TypeError("Expected an action_id and action")
+            thread_id = Turn.action_thread(action_id, action)
             if not thread_id:
-                raise TypeError("Expected an action ID from the displayed offer")
-            return await self._request(thread_id, {"op": key, "actionId": action_id}, context, storage=storage)
+                raise TypeError("Expected a displayed action ID and approve or reject")
+            return await self._request(thread_id, {"op": action, "actionId": action_id}, context, storage=storage)
         if not isinstance(question, str):
             raise TypeError("Expected a question")
         if thread_id is not None and prior is not None:

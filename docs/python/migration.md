@@ -1,5 +1,11 @@
 # Migration · Python
 
+## Upgrade from 0.5.0
+
+Replace `approve=key` and `reject=key` with `action_id=key, action="approve"` and `action_id=key, action="reject"`. Pass the pair with scoped storage and context to `agent.run` or the action function. Rename any business parameter called `action` on a change tool. Use a Pydantic alias to keep the wire name.
+
+Update [HTTP clients](../guides/http.md) and servers together. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. Existing offers retain their IDs and expiry. The MCP host callback still returns a boolean.
+
 ## Upgrade from 0.4.0
 
 Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. Omit it for a one-off read. To continue even an in-memory conversation, supply storage and keep the returned `thread_id`.
@@ -8,8 +14,8 @@ Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` f
 | --- | --- |
 | `agent.thread().run(question)` | `agent.run(question, context=context, storage=storage)` |
 | `agent.thread(id=id).run(question)` | `agent.run(question, thread_id=id, context=context, storage=storage)` |
-| `thread.resume(action_id=key, approved=True)` | `agent.run(approve=key, context=context, storage=storage)` |
-| `thread.resume(action_id=key, approved=False)` | `agent.run(reject=key, context=context, storage=storage)` |
+| `thread.resume(action_id=key, approved=True)` | `agent.run(action_id=key, action="approve", context=context, storage=storage)` |
+| `thread.resume(action_id=key, approved=False)` | `agent.run(action_id=key, action="reject", context=context, storage=storage)` |
 | `thread.restore()` | `agent.restore(id, context=context, storage=storage)` |
 
 Await each call. Use `token_budget` and `approval_timeout_ms` for per-call limits.
@@ -18,7 +24,7 @@ Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt 
 
 Check [storage and downstream ID limits](../guides/approval.md#upgrading-existing-integrations). New action IDs are opaque strings, currently 76 characters long.
 
-For [HTTP](../guides/http.md), replace the three-field decision with just `approve` or `reject` and the new action ID. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
+For [HTTP](../guides/http.md), replace the three-field decision with `actionId` and `action`. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
 
 ## Handle results and failures
 

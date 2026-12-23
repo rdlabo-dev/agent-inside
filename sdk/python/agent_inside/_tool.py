@@ -75,6 +75,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 "expected_version",
                 "version",
                 "approval_timeout_ms",
+                "action",
                 "approve",
                 "reject",
             }:
@@ -167,12 +168,12 @@ def tool(*, id=None, enabled=None, preview=None):
             async def action(*args, **kwargs):
                 context = direct_context(kwargs)
                 authorize(context)
-                if "action_id" in kwargs or "revision" in kwargs:
+                if "revision" in kwargs:
                     raise TypeError("Reserved action parameters")
                 storage = kwargs.pop("storage", None)
-                if "approve" in kwargs or "reject" in kwargs:
+                if "action_id" in kwargs or "action" in kwargs:
                     version = kwargs.pop("version", id)
-                    if args or len(kwargs) != 1:
+                    if args or kwargs.keys() != {"action_id", "action"}:
                         raise TypeError("Expected only one decision")
                     return await _standalone(action, version, logger).run(**kwargs, context=context, storage=storage)
                 show = kwargs.pop("preview", True)

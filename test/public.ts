@@ -57,12 +57,12 @@ if (pending.status === 'pending') {
   void pending.interrupt;
   // @ts-expect-error the tool preview callback does not add a result property
   void pending.preview;
-  shared.run({ approve: pending.actionId, ...access });
-  shared.run({ reject: pending.actionId, ...access });
+  shared.run({ actionId: pending.actionId, action: 'approve', ...access });
+  shared.run({ actionId: pending.actionId, action: 'reject', ...access });
   // @ts-expect-error a decision cannot supply model input
-  shared.run({ approve: pending.actionId, ...access, prior: [] });
-  // @ts-expect-error only one decision per request
-  shared.run({ approve: pending.actionId, reject: pending.actionId, ...access });
+  shared.run({ actionId: pending.actionId, action: 'approve', ...access, prior: [] });
+  // @ts-expect-error old decision keys cannot be mixed with the new pair
+  shared.run({ actionId: pending.actionId, action: 'approve', reject: pending.actionId, ...access });
 }
 shared.restore('thread', access);
 shared.handle(request, access);
@@ -127,31 +127,31 @@ createMcpServer({
 createAgent({ tools, version });
 const { update } = tools;
 update({ guests: 3 }, { ...access, version, approvalTimeoutMs: 60_000 });
-update({ approve: 'id', ...access, version });
-update({ reject: 'id', ...access });
+update({ actionId: 'id', action: 'approve', ...access, version });
+update({ actionId: 'id', action: 'reject', ...access });
 update.restore('thread', { ...access, version });
 // @ts-expect-error actions are callable
-update.run({ approve: 'id' }, access);
+update.run({ actionId: 'id', action: 'approve' }, access);
 // @ts-expect-error the adapter is internal
 update.managed(version);
 // @ts-expect-error named proposals are not questions
 shared.run({ name: 'update', args: { guests: 3 } }, access);
 // @ts-expect-error no separate options for decisions
-shared.run({ approve: 'id' }, access);
+shared.run({ actionId: 'id', action: 'approve' }, access);
 // @ts-expect-error only proposals can set the approval window
-update({ approve: 'id', ...access, approvalTimeoutMs: 60_000 });
+update({ actionId: 'id', action: 'approve', ...access, approvalTimeoutMs: 60_000 });
 // @ts-expect-error decision needs authenticated context
-update({ approve: 'id', storage });
-// @ts-expect-error approval and rejection are mutually exclusive
-update({ approve: 'id', reject: 'id', ...access });
+update({ actionId: 'id', action: 'approve', storage });
+// @ts-expect-error past tense is not an operation
+update({ actionId: 'id', action: 'approved', ...access });
 // @ts-expect-error a decision cannot skip approval
-update({ approve: 'id', preview: false, ...access });
+update({ actionId: 'id', action: 'approve', preview: false, ...access });
 // @ts-expect-error action handlers require scoped storage
 shared.handle(request, { context: guest });
 // @ts-expect-error approval endpoints still require context
 shared.handle(request);
 // @ts-expect-error read-only agents cannot approve changes
-agent.run({ approve: 'id', context: { allowed: true }, storage });
+agent.run({ actionId: 'id', action: 'approve', context: { allowed: true }, storage });
 const draft = await createAgent({ model }).run('Add two guests', {
   output: bookingTools.update.inputSchema,
   ephemeral: { guests: 2 },
@@ -178,11 +178,11 @@ const dynamic = createAgent({ model, tools: registry, version });
 dynamic.restore('id', { storage });
 const pendingDynamic = await dynamic.run('Change my booking', { storage });
 if (pendingDynamic.status === 'pending') {
-  dynamic.run({ approve: pendingDynamic.actionId, storage });
-  dynamic.run({ reject: pendingDynamic.actionId, storage });
+  dynamic.run({ actionId: pendingDynamic.actionId, action: 'approve', storage });
+  dynamic.run({ actionId: pendingDynamic.actionId, action: 'reject', storage });
 }
 // @ts-expect-error decisions always require scoped storage
-dynamic.run({ approve: 'id' });
+dynamic.run({ actionId: 'id', action: 'approve' });
 // @ts-expect-error actions need a contract version
 createAgent({ model, tools });
 // @ts-expect-error a read-only registry needs a model

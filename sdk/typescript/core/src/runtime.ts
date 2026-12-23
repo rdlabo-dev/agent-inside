@@ -72,7 +72,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
   const restoreKeys = model ? accessKeys : [...accessKeys, 'version', 'logger'];
-  const decisionKeys = [...restoreKeys, 'approve', 'reject', 'signal'];
+  const decisionKeys = [...restoreKeys, 'actionId', 'action', 'signal'];
 
   function action(name: string, context: C) {
     const tool = actions.get(name);
@@ -334,20 +334,22 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   async function decide(input: DecisionInput & Cancellation & Partial<Store> & { context?: C }) {
     checkOptions(input, decisionKeys);
     const proto = Object.getPrototypeOf(input);
-    const key = 'approve' in input ? 'approve' : 'reject';
-    const field = Object.getOwnPropertyDescriptor(input, key);
+    const idField = Object.getOwnPropertyDescriptor(input, 'actionId');
+    const actionField = Object.getOwnPropertyDescriptor(input, 'action');
     if (
       !actions.size ||
       (proto !== null && proto !== Object.prototype) ||
-      ('approve' in input && 'reject' in input) ||
-      !field?.enumerable ||
-      !('value' in field)
+      !idField?.enumerable ||
+      !actionField?.enumerable ||
+      typeof idField.value !== 'string' ||
+      typeof actionField.value !== 'string'
     )
-      throw new TypeError('Expected one decision');
-    const actionId = field.value;
-    const id = typeof actionId === 'string' && loadTurn().action_thread(actionId);
-    if (!id || !actionId) throw new TypeError('Expected an action ID from the displayed offer');
-    return dispatch(conversation(id), { op: key, actionId }, input.context as C, {
+      throw new TypeError('Expected an actionId and action decision');
+    const actionId = idField.value;
+    const action = actionField.value as DecisionInput['action'];
+    const id = loadTurn().action_thread(actionId, action);
+    if (!id) throw new TypeError('Expected a displayed action ID and approve or reject');
+    return dispatch(conversation(id), { op: action, actionId }, input.context as C, {
       signal: input.signal,
       storage: input.storage,
     });
@@ -418,7 +420,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           throw new TypeError('Expected decision options only');
         return result(await decide(input));
       }
-      if (options && ('approve' in options || 'reject' in options))
+      if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
         throw new TypeError('A decision cannot include a question');
       checkOptions(options, runKeys);
       const context = options?.context as C;

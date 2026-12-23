@@ -436,7 +436,7 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
-`agent.run({ approve: id, context, storage })` or `agent.run({ reject: id, context, storage })`.
+`agent.run({ actionId, action: 'approve', context, storage })` or set `action` to `'reject'`.
 After a lost reply, call `agent.restore(threadId, { context, storage })` with fresh authorized context.
 Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
@@ -494,7 +494,7 @@ function tool<I extends ObjectSchema, O extends Schema, C extends object = objec
 ```
 
 Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
-For decisions, pass a single object with approve or reject, storage and any required context.
+For decisions, pass `{ actionId, action: 'approve', context, storage }` or set `action` to `'reject'`.
 Only pass preview: false when the host authorizes immediate execution.
 
 ##### Type Parameters

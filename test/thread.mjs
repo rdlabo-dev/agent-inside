@@ -35,7 +35,7 @@ for (const invalid of ['', ' ', null, 42]) await assert.rejects(agent.run('Four'
 // A versioned registry can be empty on a worker handling a saved decision.
 const empty = createAgent({ model, tools: {}, version: '1' });
 await assert.rejects(empty.restore(first.threadId, a), /action/i);
-await assert.rejects(empty.run({ approve: 'id', ...a }), /decision/i);
+await assert.rejects(empty.run({ actionId: 'id', action: 'approve', ...a }), /decision/i);
 await assert.rejects(agent.run('Four', { threadId, ...b }), Error);
 assert.equal(model.doGenerateCalls.length, calls);
 assert.equal((await agent.run('Four', { threadId, ...a })).output, 'Table/How many guests?');

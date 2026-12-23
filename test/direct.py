@@ -150,7 +150,7 @@ async def edit_draft():
             assert "approval_timeout_ms" in str(error)
         else:
             raise AssertionError("Invalid approval timeout accepted")
-    declined = await update(reject=first.action_id, **access)
+    declined = await update(action_id=first.action_id, action="reject", **access)
     assert declined.status == "rejected"
     edited["guests"] = 3
     start = time.time_ns() // 1_000_000
@@ -158,7 +158,7 @@ async def edit_draft():
     assert start + 900_000 <= offer.expires_at <= time.time_ns() // 1_000_000 + 900_000
     assert offer.action_id != first.action_id
     with TestCase().assertRaises(RuntimeError):
-        await update(approve=first.action_id, **access)
+        await update(action_id=first.action_id, action="approve", **access)
     assert offer.action_id
     assert offer.changes["guests"] == {"before": 2, "after": 3}
     pending = await update.restore(offer.thread_id, **access)
@@ -172,7 +172,7 @@ async def edit_draft():
 
         yield SimpleNamespace(load=load, save=None)
 
-    decision = {"approve": pending.action_id}
+    decision = {"action_id": pending.action_id, "action": "approve"}
     with TestCase().assertRaises(RuntimeError):
         await update(**decision, context=context, storage=other)
     with TestCase().assertRaises(RuntimeError):
@@ -182,6 +182,11 @@ async def edit_draft():
         agent.run({"name": "update", "args": {"guests": 4}}, context=context, storage=storage),
         agent.run(decision, context=context, storage=storage),
         agent.run(**decision, reject=pending.action_id, context=context, storage=storage),
+        agent.run(action_id=pending.action_id, action="approved", context=context, storage=storage),
+        update(action_id=pending.action_id, **access),
+        update(action="approve", **access),
+        update(action_id=pending.action_id, action=True, **access),
+        update(approve=pending.action_id, **access),
         update(4, **decision, **access),
         update(**decision, preview=False, **access),
         update(**decision, prior=[], **access),
@@ -198,7 +203,7 @@ async def edit_draft():
             raise AssertionError("Invalid approval request")
     assert not writes
     for _ in range(2):
-        result = await update(approve=pending.action_id, **access)
+        result = await update(action_id=pending.action_id, action="approve", **access)
         assert result.status == "executed"
         assert result.action_id == offer.action_id
     assert (await update.restore(offer.thread_id, **access)).action_id == offer.action_id
@@ -408,10 +413,10 @@ async def managed_input():
     assert not rows
     offer = await reserve({"guests": 3}, context=ctx, storage=store)
     assert offer.changes["guests"] == 3
-    result = await reserve(approve=offer.action_id, context=ctx, storage=store)
+    result = await reserve(action_id=offer.action_id, action="approve", context=ctx, storage=store)
     assert result.status == "executed"
     pending = await pay("2026-12-23", "1.25", context=ctx, storage=store)
-    assert (await pay(approve=pending.action_id, context=ctx, storage=store)).status == "executed"
+    assert (await pay(action_id=pending.action_id, action="approve", context=ctx, storage=store)).status == "executed"
 
     try:
         await reserve(Party(guests=3), context=ctx, storage=store)
@@ -421,7 +426,7 @@ async def managed_input():
         raise AssertionError("Already validated model reinterpreted as raw input")
     offer = await reserve({"guests": 3}, context=ctx, storage=store)
     assert offer.status == "pending"
-    done = await reserve(approve=offer.action_id, context=ctx, storage=store)
+    done = await reserve(action_id=offer.action_id, action="approve", context=ctx, storage=store)
     assert done.status == "executed"
 
     def quote(value, *, context):
@@ -441,7 +446,7 @@ async def managed_input():
     price = await charge(2, context=ctx, storage=store)
     assert price.changes == {"price": 200}
     assert (await charge.restore(price.thread_id, context=ctx, storage=store)).action_id == price.action_id
-    await charge(approve=price.action_id, context=ctx, storage=store)
+    await charge(action_id=price.action_id, action="approve", context=ctx, storage=store)
     assert ctx.total == 200
 
     def unexpected_preview(**kwargs):

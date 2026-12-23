@@ -170,7 +170,7 @@ async def main():
                         assert restored.status == "pending" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)
                         confirmed = await update(
-                            approve=restored.action_id, version="1", context=guest, storage=storage
+                            action_id=restored.action_id, action="approve", version="1", context=guest, storage=storage
                         )
                         assert confirmed.status == "executed" and writes == [restored.action_id]
             assert len(writes) == 3

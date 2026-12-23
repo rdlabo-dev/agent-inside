@@ -75,9 +75,8 @@ Pass the decision back to the same function with fresh authenticated context and
 let result = await update({ guests: 4 }, { context, storage })
 while (result.status === 'pending') {
   const approved = await confirmInApp(result)
-  result = approved
-    ? await update({ approve: result.actionId, context, storage })
-    : await update({ reject: result.actionId, context, storage })
+  const action = approved ? 'approve' : 'reject'
+  result = await update({ actionId: result.actionId, action, context, storage })
 }
 ```
 
@@ -108,7 +107,7 @@ To discard an offer and review edits, decline the displayed action ID first. A c
 
 ```ts
 if (offer.status === 'pending') {
-  const discarded = await update({ reject: offer.actionId, context, storage })
+  const discarded = await update({ actionId: offer.actionId, action: 'reject', context, storage })
   if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
   offer = await update({ guests: form.values().guests }, { context, storage })
   if (!offer.threadId) throw new Error('Missing thread')
@@ -143,7 +142,8 @@ For a form, replace `agent.run` with `update` below. In chat, `confirmInApp` is 
 let result = offer
 while (result.status === 'pending') {
   const approved = await confirmInApp(result)
-  result = await agent.run(approved ? { approve: result.actionId, context, storage } : { reject: result.actionId, context, storage })
+  const action = approved ? 'approve' : 'reject'
+  result = await agent.run({ actionId: result.actionId, action, context, storage })
 }
 ```
 

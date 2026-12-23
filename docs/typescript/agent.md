@@ -81,8 +81,8 @@ For [actions](approval.md#define-an-action), pass authorized context and storage
 const result = await agent.run(message, { context, storage })
 if (result.status === 'pending') {
   const approved = await confirmInApp(result)
-  const decision = approved ? { approve: result.actionId } : { reject: result.actionId }
-  return agent.run({ ...decision, context, storage })
+  const action = approved ? 'approve' : 'reject'
+  return agent.run({ actionId: result.actionId, action, context, storage })
 }
 ```
 

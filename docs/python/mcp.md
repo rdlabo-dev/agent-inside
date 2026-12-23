@@ -122,6 +122,6 @@ access = dict(context=context, storage=storage_for(context), version=options["ve
 result = await update.restore(thread_id, **access)
 ```
 
-If the offer is pending, show it again. On explicit approval, use `await update(approve=result.action_id, **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+If the offer is pending, show it again. On explicit approval, use `await update(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
 [Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)

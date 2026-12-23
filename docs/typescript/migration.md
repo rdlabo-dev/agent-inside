@@ -1,5 +1,11 @@
 # Migration · TypeScript
 
+## Upgrade from 0.5.0
+
+Replace `{ approve: id }` and `{ reject: id }` with `{ actionId: id, action: 'approve' }` and `{ actionId: id, action: 'reject' }`. Pass the pair with scoped storage and context to `agent.run` or the action function.
+
+Update [HTTP clients](../guides/http.md) and servers together. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. Existing offers retain their IDs and expiry. The MCP host callback still returns a boolean.
+
 ## Upgrade from 0.4.0
 
 Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. Omit it for a one-off read. To continue even an in-memory conversation, supply storage and keep the returned `threadId`.
@@ -8,8 +14,8 @@ Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` f
 | --- | --- |
 | `agent.thread().run(question)` | `agent.run(question, { context, storage })` |
 | `agent.thread({ id }).run(question)` | `agent.run(question, { threadId: id, context, storage })` |
-| `thread.resume({ actionId, approved: true })` | `agent.run({ approve: actionId, context, storage })` |
-| `thread.resume({ actionId, approved: false })` | `agent.run({ reject: actionId, context, storage })` |
+| `thread.resume({ actionId, approved: true })` | `agent.run({ actionId, action: 'approve', context, storage })` |
+| `thread.resume({ actionId, approved: false })` | `agent.run({ actionId, action: 'reject', context, storage })` |
 | `thread.restore()` | `agent.restore(id, { context, storage })` |
 
 Upgrade `@agent-inside/core` and `@agent-inside/mcp` together. Replace `invoke` with a direct tool call. For visibility checks that used `allowed`, reuse the policy you pass to `enabled` without invoking the tool. The SDK checks `enabled` for direct calls, chat and MCP. Check option names on `run`, `handle` and `restore`. Unknown keys such as `token_budget` or `approvalTimeout` now throw. Use `tokenBudget` and `approvalTimeoutMs`.
@@ -18,7 +24,7 @@ Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt 
 
 Check [storage and downstream ID limits](../guides/approval.md#upgrading-existing-integrations). New action IDs are opaque strings, currently 76 characters long.
 
-For [HTTP](../guides/http.md), replace the three-field decision with just `approve` or `reject` and the new action ID. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
+For [HTTP](../guides/http.md), replace the three-field decision with `actionId` and `action`. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
 
 ## Handle results and failures
 

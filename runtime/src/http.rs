@@ -43,16 +43,19 @@ pub(super) fn action_thread(id: &str) -> Option<&str> {
     (uuid(thread) && uuid(offer)).then_some(thread)
 }
 
+pub(super) fn decision_thread<'a>(id: &'a str, action: &str) -> Option<&'a str> {
+    match action {
+        "approve" | "reject" => action_thread(id),
+        _ => None,
+    }
+}
+
 // Match Fetch decoding and ECMAScript trim.
 pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
     let mut body = json.deserialize_map(ChatFields).ok()?;
     json.end().ok()?;
-    let decision = body.len() == 1 && (body.contains_key("approve") || body.contains_key("reject"));
-    if decision {
-        action_thread(body.values().next()?.as_str()?)?;
-    }
     let thread = match body.get("threadId") {
         Some(value) if !uuid(value.as_str()?) => return None,
         value => value.is_some(),
@@ -71,16 +74,25 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
         if raw.len() != question.len() {
             *value = Value::String(question.to_owned());
         }
-    } else if !decision && !(fields == 2 && thread && body.get("restore")?.as_bool()?) {
+    } else if fields != 2 {
         return None;
+    } else if thread {
+        if !body.get("restore")?.as_bool()? {
+            return None;
+        }
+    } else {
+        decision_thread(
+            body.get("actionId")?.as_str()?,
+            body.get("action")?.as_str()?,
+        )?;
     }
     // Only valid requests can conflict. Malformed input stays a transport error.
     let supported = if body.contains_key("question") {
-        model
+        model && (!thread || storage)
     } else {
-        actions
+        actions && storage
     };
-    if !supported || ((thread || decision) && !storage) {
+    if !supported {
         return Some(r#"{"error":"thread_conflict"}"#.into());
     }
     Some(Value::Object(body).to_string())

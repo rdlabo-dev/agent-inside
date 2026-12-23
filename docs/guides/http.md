@@ -35,10 +35,10 @@ Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the
 | Ask | `{ "question": "A table for four?" }` |
 | Continue | `{ "threadId": "...", "question": "How about six?" }` |
 | Restore | `{ "threadId": "...", "restore": true }` |
-| Approve | `{ "approve": "..." }` |
-| Reject | `{ "reject": "..." }` |
+| Approve | `{ "actionId": "...", "action": "approve" }` |
+| Reject | `{ "actionId": "...", "action": "reject" }` |
 
-Use the displayed action ID as the value of `approve` or `reject`. Clients cannot supply context or spending limits.
+Use the ID of the displayed offer as `actionId`. Set `action` to `"approve"` or `"reject"` after an explicit choice. Clients cannot supply context or spending limits.
 
 ## Responses
 
