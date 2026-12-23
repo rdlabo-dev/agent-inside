@@ -4,6 +4,8 @@ Use a thread when you want the SDK to pause for approval and recheck the offer. 
 
 Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
 
+[Run the complete booking example](../../examples/python/booking.py) with `python booking.py` after the [Quick Start setup](README.md). Type `Approve` or `Reject` to see the write count. The example holds one guest’s booking in memory for a single sequential session.
+
 ## Define an action
 
 Return these fields from the preview. The serialized offer must fit in 16 KiB.

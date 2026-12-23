@@ -6,6 +6,8 @@ Actions request approval by default. Pass scoped `storage` to the function or ag
 
 For [diagnostics](../guides/context.md#observing-calls), pass `logger` on each direct action call, including approval, rejection and `restore`. The SDK does not store it with the offer.
 
+[Run the complete booking example](../../examples/typescript/booking.mts) with `node booking.mts` after the [Quick Start setup](README.md). Type `Approve` or `Reject` to see the write count. The example holds one guest’s booking in memory for a single sequential session.
+
 ## Define an action
 
 Return these fields from the preview. The serialized offer must fit in 16 KiB.
