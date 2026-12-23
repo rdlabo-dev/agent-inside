@@ -35,6 +35,6 @@
   {"name": "timeoutFraction", "call": "propose", "args": {"guests": 3}, "options": {"approvalTimeoutMs": 1.5}, "expect": "validation"},
   {"name": "timeoutString", "call": "propose", "args": {"guests": 3}, "options": {"approvalTimeoutMs": "1000"}, "expect": "validation"},
   {"name": "argsWrongType", "call": "propose", "args": {"guests": "3"}, "expect": "validation"},
-  {"name": "approveScenario", "call": "propose", "args": {"guests": 3}, "action": "approve", "expect": {"status": "pending", "actionVersion": "v1", "decision": "executed", "restored": "executed", "writes": 1}},
-  {"name": "rejectScenario", "call": "propose", "args": {"guests": 3}, "action": "reject", "expect": {"status": "pending", "actionVersion": "v1", "decision": "rejected", "restored": "rejected", "writes": 0}}
+  {"name": "approveScenario", "call": "propose", "args": {"guests": 3}, "action": "approve", "expect": {"status": "pending", "actionVersion": "v1", "decision": "executed", "restored": "executed", "previews": 2, "writes": 1}},
+  {"name": "rejectScenario", "call": "propose", "args": {"guests": 3}, "action": "reject", "expect": {"status": "pending", "actionVersion": "v1", "decision": "rejected", "restored": "rejected", "previews": 1, "writes": 0}}
 ]

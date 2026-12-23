@@ -38,6 +38,7 @@ class Receipt(TypedDict):
 
 
 def preview(guests: int, *, context):
+    effects.append("preview")
     return {"revision": "1", "summary": "Change guests?", "changes": {"guests": guests}}
 
 
@@ -89,6 +90,7 @@ async def main():
                 "actionVersion": version,
                 "decision": decision.status,
                 "restored": restored.status,
+                "previews": effects.count("preview"),
                 "writes": effects.count("execute"),
             }
         raise AssertionError(f"Unknown API call: {call}")

@@ -27,7 +27,10 @@ const update = tool({
   description: 'Change the number of guests',
   inputSchema: z.strictObject({ guests: z.int() }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
-  preview: ({ guests }) => ({ revision: '1', summary: 'Change guests?', changes: { guests } }),
+  preview({ guests }) {
+    effects.push('preview');
+    return { revision: '1', summary: 'Change guests?', changes: { guests } };
+  },
   execute({ guests }) {
     effects.push('execute');
     return { status: 'completed', text: `Guests ${guests}` };
@@ -79,6 +82,7 @@ async function invoke(test) {
         actionVersion,
         decision: decision.status,
         restored: restored.status,
+        previews: effects.filter(e => e === 'preview').length,
         writes: effects.filter(e => e === 'execute').length,
       };
     }
