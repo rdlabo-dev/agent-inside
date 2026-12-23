@@ -38,4 +38,4 @@ Change the seating rules once in the service. All three callers get the new avai
 
 For a private booking, your app identifies the caller and supplies a service scoped to that booking. The tool controls which fields it returns. Your app still mounts and [protects the MCP endpoint](../guides/authorization.md).
 
-[Tool API for TypeScript](../typescript/README.md) · [Tool API for Python](../python/README.md)
+[Tool API for TypeScript](../typescript/tools.md) · [Tool API for Python](../python/tools.md)

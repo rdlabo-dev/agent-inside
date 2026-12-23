@@ -8,9 +8,26 @@ npm install @agent-inside/core @agent-inside/mcp zod @hono/node-server
 
 ## createMcpServer
 
-Save this as `server.mjs` (Node.js 24). MCP requires an explicit `enabled` setting.
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | Yes | — | Server name. |
+| `version` | string | Yes | — | Server version. |
+| `tools` | Named tool map | Yes | — | Set `enabled` on every tool. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
+| `storage` | Function | Actions | None | Map current context to [thread storage](approval.md#thread-storage). |
+| `preview` | Boolean | No | `true` | Host policy for approval. |
+| `approve` | Function | Actions with preview | None | Receive a pending offer including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
 
-```js
+Supply `context` when required by the tools.
+
+| Method | Required argument | Returns |
+| --- | --- | --- |
+| `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
+| `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
+
+Save this as `server.mts`. MCP requires an explicit `enabled` setting.
+
+```ts
 import { tool } from '@agent-inside/core'
 import { createMcpServer } from '@agent-inside/mcp'
 import { serve } from '@hono/node-server'
@@ -33,7 +50,7 @@ serve({
 ```
 
 ```sh
-node server.mjs
+node server.mts
 ```
 
 ### What the client sees

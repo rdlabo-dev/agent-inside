@@ -29,18 +29,49 @@ const result = await agent.run('Which times are available for four tonight?')
 if (result.status === 'completed') console.log(result.output)
 ```
 
-Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should include 19:00 and 20:00.
+The answer should include 19:00 and 20:00.
 
-| Option | When to use it |
-| --- | --- |
-| `model` | Required for chat. Forms call the action directly. |
-| `tools` | A named object of tools. Supply only the operations this agent needs. |
-| `reviewer` | The chat model reviews calls by default. [Choose another model](models.md#choose-a-separate-reviewer). |
-| `version` | Identify the stored contract. Required for actions. |
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `model` | [Chat model](models.md) | Yes | — | Generate a response or propose calls. |
+| `tools` | Named tool map | No | Empty | Register only the operations this agent needs. |
+| `reviewer` | [Reviewer](models.md#choose-a-separate-reviewer) | No | Model’s reviewer or model | Review proposed calls. |
+| `version` | string | With actions | None | Identify the stored contract. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
 
 <a id="async-run"></a>
 
 ## async agent.run()
+
+Pass a question and an options object when needed. See [context and history](../guides/context.md) for what the model sees.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `question` | string | Question turn | — | User’s message. |
+| `context` | App-defined | If tools need it | None | Supply current permissions and services. |
+| `storage` | [Thread storage](approval.md#thread-storage) | Actions or saved threads | None | Save turns under the current caller. |
+| `threadId` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
+| `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
+| `instructions` | string | No | None | Trusted app guidance for this turn. |
+| `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
+| `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
+| `output` | Object schema | No | Text | Request a [typed reply](inputs.md#output). |
+| `onProgress` | Callback | No | None | Receive `generate`, `review` or `read`. |
+| `tokenBudget` | Integer | No | No custom budget | Limit generation and review tokens. |
+| `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
+| `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
+| `signal` | AbortSignal | No | None | Request cancellation. |
+
+### Decisions
+
+Omit the question. Supply only these fields and the same scoped `storage` and fresh `context` (and optionally `signal`). See [approval and recovery](#approval-and-recovery).
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `actionId` | string | Yes | — | Use the ID of the displayed offer. |
+| `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+
+### Result
 
 Check `result.status` to decide what the app should do next.
 
@@ -52,6 +83,18 @@ Check `result.status` to decide what the app should do next.
 | `rejected` | The person declined. Leave the record unchanged. |
 | `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
 | `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
+
+| Property | Type | Available when |
+| --- | --- | --- |
+| `status` | string | Always. See the six statuses above. |
+| `threadId` | string | When a thread ID is returned for storage. |
+| `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
+| `actionId` | string | Pending offer or receipt. |
+| `toolId` | string | Pending offer only. Identifies the action definition. |
+| `summary` | string | Pending offer only. |
+| `changes` | Object | Pending offer only. |
+| `warnings` | List of strings | Optional on a pending offer. |
+| `expiresAt` | Integer | Pending offer only. Unix time in milliseconds. |
 
 Catch `AgentError` from `@agent-inside/core` and check `reason` and `limitReason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
 
@@ -87,12 +130,18 @@ After the guest chooses, [submit the decision](approval.md#confirm-or-decline) w
 
 Use `agent.run(question, { threadId, context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
 
+Restore uses only the thread ID, `context` and `storage`. It returns the current offer, receipt, unknown outcome or `null` when there is no operation.
+
 If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 
 <a id="async-handle"></a>
 
 ## async agent.handle()
 
-`return agent.handle(request, { context, storage })` serves a Fetch request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
+Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
+
+`return agent.handle(request, { context, storage })` takes a Fetch `request` and returns a `Promise<Response>`.
+
+The host options are `context`, `storage`, `instructions`, `ephemeral`, `tokenBudget`, `preview` and `approvalTimeoutMs` with the [same defaults as a question](#async-run).
 
 [TypeScript reference](../reference/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

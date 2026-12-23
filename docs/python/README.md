@@ -1,104 +1,138 @@
-# Tool · Python
+# Quick Start · Python
 
-A read tool is a function you can call directly. Pass the same function to an [agent](agent.md) or an [MCP server](mcp.md) when you want another caller to use it.
+Define a tool once, then call it directly, from a chat agent or through an MCP server. All three use the same permission check and approval rules.
+
+## 1. Create a tool
+
+`@tool()` makes a Python function available to agents and MCP clients. The SDK uses the parameter and return annotations to check the arguments and result.
+
+Here, a restaurant charges `$50` per guest. The example changes an in-memory booking from two guests to four without a model or API key.
 
 ```sh
 python -m pip install agent-inside
 ```
-
-The wheel supports standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
-
-## Read
-
-Save this as `lookup.py` and run `python lookup.py`. No model or API key is required.
 
 <!-- quickstart python -->
 
 ```python
 from agent_inside import tool
 
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
+booking = {"guests": 2}
 
-times = tables(4)
-print(", ".join(times))  # 19:00, 20:00
+def total(guests: int) -> int:
+    return guests * 50
+
+@tool(
+    id="booking.update",
+)
+def update_booking(guests: int) -> str:
+    """Change the number of guests on my booking."""
+    booking["guests"] = guests
+    return f"${total(guests)}"
+
+result = update_booking(4)
+print(result)  # $200
 ```
 
-The lookup returns two times for four guests. For six, `tables(6)` returns only `["20:00"]`.
+Calling `update_booking` updates the booking immediately and returns `$200`. The next two steps add a permission check and a chance to review the price.
 
-## @tool()
+## 2. Control access with `enabled`
 
-The function name becomes the tool name for chat and MCP.
+Use `enabled` to control who can run a tool. When calling the tool, your app can pass the signed-in user’s ID or permissions in `context`. The SDK calls `enabled` with that context.
 
-| Definition | Purpose |
-| --- | --- |
-| Docstring | Required when registering a tool with chat or MCP. Direct calls can omit it. |
-| Parameter annotations | Validate arguments supplied by the caller. |
-| Return annotation | Validate the public result. |
-| Function body | Call your service with validated arguments. |
-| `enabled` | [Control access](#context-and-permissions) for each caller. |
+```diff
+  @tool(
+      id="booking.update",
++     enabled=lambda guest: guest.can_change,
+  )
+- def update_booking(guests: int) -> str:
++ def update_booking(guests: int, *, context) -> str:
+```
 
-## Schemas
+Return `True` to allow the call or `False` to deny it. Here, the app has already checked the guest’s permission and stored it in `context.can_change`.
 
-For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
+```diff
+- result = update_booking(4)
++ result = update_booking(4, context=context)
+```
 
-The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema's input aliases and receive serialized results. Check existing annotations when upgrading, especially any validators or aliases that were previously ignored. Use side-effect-free validators and default factories. Approval can validate again when resuming.
+If `can_change` is `False`, the direct call raises `PermissionError: Access denied` before the booking changes.
 
-Use one unique, nonblank string per input alias. For example, `quantity: Annotated[int, Field(validation_alias="units")]` accepts `quantity=2` in Python and `{"units": 2}` over MCP. Approval stores the original JSON and validates it again when restoring the proposal. Alias paths and choices are unsupported.
+## 3. Preview the change
 
-Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
+A guest may have permission to change a booking and still want to check the price. Add `preview` to pause for approval before the update runs.
 
-## Context and permissions
+```diff
++ def preview(guests, *, context):
++     return {
++         "revision": str(booking["guests"]),
++         "summary": "Change my booking?",
++         "changes": {"guests": guests, "total": total(guests)},
++     }
 
-| `enabled` | Direct read | Chat | MCP |
-| --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `True` | Allowed | Available | Available |
-| `False` | Denied | Hidden | Hidden |
-| Predicate | Allowed if true | Visible if true | Visible if true |
+  @tool(
+      id="booking.update",
+      enabled=lambda guest: guest.can_change,
++     preview=preview,
+  )
+```
 
-Use `True` for public data. For private bookings, derive [`context`](../guides/context.md) from the signed-in guest and recheck access in your service.
+Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Each example below starts with the original booking for two.
+
+| | Current | Proposed |
+| --- | ---: | ---: |
+| Guests | 2 | 4 |
+| Total | $100 | $200 |
+
+For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
+
+## 4. Call the tool directly
+
+A form can pass the guest count straight to `update_booking`. With `preview` enabled, the SDK uses [`storage` scoped to this guest](approval.md#thread-storage) to remember the offer until the guest decides.
 
 ```python
-@tool(enabled=lambda ctx: ctx.allowed)
-def booking(*, context) -> str:
-    """Read my booking time"""
-    return context.time
-
-booking(context=context)
+result = await update_booking(4, context=context, storage=storage)
 ```
 
-## Actions
+When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses Approve, pass the displayed offer’s `action_id` back to the same function.
 
-Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
+```python
+result = await update_booking(
+    action_id=result.action_id, action="approve", context=context, storage=storage
+)
+```
 
-| Option | Purpose |
-| --- | --- |
-| `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
-| `preview` | Show the change to the person deciding. |
+Use `reject` if the guest declines. If `result.status` is `pending` again, show the new offer and wait for a fresh decision using its new `action_id`. Only `executed` confirms the update.
 
-For estimates, register a read that returns the price. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [Python reference](../reference/python.md#tool).
+## 5. Use the tool in chat
 
-Always await actions. Direct reads keep the original function’s sync or async calling convention.
+Register `update_booking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Your app still supplies `context` and `storage`. Use the same `version` when reopening saved offers.
 
-To allow immediate execution, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence.
+```python
+from agent_inside import Agent
 
-## Request approval
+agent = Agent(model, tools=[update_booking], version="booking-v1")
+result = await agent.run("Change my booking to four.", context=context, storage=storage)
+```
 
-[Submit a form without a model](approval.md#request-approval-from-a-form) or [use chat](approval.md#request-approval-from-chat). Both use the same [confirmation and recovery flow](approval.md#confirm-or-decline).
+[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
 
-Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from the preview. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
+The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. Writes stays at 0 until the guest chooses Approve $220.
 
-Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals. Keep validators deterministic. Approval reconstructs the values from saved arguments and checks the offer again.
+## 6. Expose the tool over MCP
 
-Enable DEBUG on the `agent_inside.tools` logger to trace direct reads and actions. Async handlers use Python task cancellation.
+Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. Your app stays in control of approval.
 
-### Version conflicts
+```python
+from agent_inside.mcp import create_mcp_server
 
-If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
+server = create_mcp_server(
+    "restaurant", version="booking-v1", tools=[update_booking],
+    storage=storage_for, approve=confirm_booking_change,
+    context=authenticated_guest, allowed_hosts=["example.org"],
+)
+```
 
-Immediate calls supply no approved revision or action ID. Use [thread approval](approval.md) for durable recovery.
+Your app supplies the callbacks. `authenticated_guest` identifies the caller, `storage_for` selects their storage and `confirm_booking_change` asks the guest to approve or decline.
+
+[Tool options](tools.md) · [Approval and storage](approval.md) · [Runtime support](../README.md#runtime-support)

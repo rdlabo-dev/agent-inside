@@ -72,3 +72,15 @@ For an existing TypeScript connection you can also use these adapters.
 With a Workers AI binding and a configured gateway, install `@ai-sdk/openai` for the Responses adapter. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `reviewer` overrides that choice.
 
 A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools. For custom connections implement the AI SDK’s `doGenerate` method.
+
+### Custom decision providers
+
+A `DecisionProvider` receives an input object and an optional `AbortSignal`. Return a promise containing the decision.
+
+| Field | Type | Direction | Meaning |
+| --- | --- | --- | --- |
+| `instructions` | string | Input | Review instructions. |
+| `messages` | LanguageModelV4Prompt | Input | Conversation to review. |
+| `criteria` | Record of strings | Input | Allowed choices and their criteria. |
+| `choice` | string or `null` | Output | Selected key or an inconclusive result. |
+| `tokens` | number | Optional output | Total usage for this review. |

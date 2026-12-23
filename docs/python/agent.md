@@ -34,18 +34,48 @@ async def main():
 asyncio.run(main())
 ```
 
-Save as `chat.py` and run `python chat.py` on Python 3.12+. The answer should include 19:00 and 20:00.
+The answer should include 19:00 and 20:00.
 
-| Option | When to use it |
-| --- | --- |
-| `model` | Required for chat. Forms call the action directly. |
-| `tools` | A list of decorated functions. Supply only the operations this agent needs. |
-| `reviewer` | The chat model reviews calls by default. [Choose another model](models.md#choose-a-separate-reviewer). |
-| `version` | Identify the stored contract. Required for actions. |
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `model` | [Chat model](models.md) | Yes | — | Generate a response or propose calls. |
+| `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
+| `reviewer` | [Reviewer](models.md#choose-a-separate-reviewer) | No | Chat model | Review proposed calls. |
+| `version` | string | With actions | None | Identify the stored contract. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
 
 <a id="async-run"></a>
 
 ## async agent.run()
+
+Pass a question and use keyword arguments for the options. See [context and history](../guides/context.md) for what the model sees.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `question` | string | Question turn | — | User’s message. |
+| `context` | App-defined | If tools need it | None | Supply current permissions and services. |
+| `storage` | [Thread storage](approval.md#thread-storage) | Actions or saved threads | None | Save turns under the current caller. |
+| `thread_id` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
+| `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
+| `instructions` | string | No | None | Trusted app guidance for this turn. |
+| `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
+| `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
+| `output` | Python type | No | Text | Request a [typed reply](inputs.md#output). |
+| `on_progress` | Callback | No | None | Receive `generate`, `review` or `read`. |
+| `token_budget` | Integer | No | No custom budget | Limit generation and review tokens. |
+| `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
+| `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
+
+### Decisions
+
+Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. See [approval and recovery](#approval-and-recovery).
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `action_id` | string | Yes | — | Use the ID of the displayed offer. |
+| `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+
+### Result
 
 Check `result.status` to decide what the app should do next.
 
@@ -58,11 +88,21 @@ Check `result.status` to decide what the app should do next.
 | `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
 | `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
 
+| Property | Type | Available when |
+| --- | --- | --- |
+| `status` | string | Always. See the six statuses above. |
+| `thread_id` | string | When a thread ID is returned for storage. |
+| `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
+| `action_id` | string | Pending offer or receipt. |
+| `tool_id` | string | Pending offer only. Identifies the action definition. |
+| `summary` | string | Pending offer only. |
+| `changes` | Object | Pending offer only. |
+| `warnings` | List of strings | Optional on a pending offer. |
+| `expires_at` | Integer | Pending offer only. Unix time in milliseconds. |
+
 Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
 
 <a id="thread"></a>
-
-Check `result.status` before using a result. The type checker knows that `completed` has the requested output type and `pending` has a string `action_id`, summary, changes and expiry. Only `executed` confirms a write. [Handle a pending offer](#approval-and-recovery) or [verify an uncertain outcome](../guides/recovery.md).
 
 ## Follow-up questions
 
@@ -91,12 +131,24 @@ After the guest chooses, [submit the decision](approval.md#confirm-or-decline) w
 
 Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
 
+Restore uses only the thread ID, `context` and `storage`. It returns the current offer, receipt, unknown outcome or `None` when there is no operation.
+
 If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
 
 <a id="async-handle"></a>
 
 ## async agent.handle()
 
-`await agent.handle(scope, receive, send, context=context, storage=storage)` serves an ASGI request. Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
+Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
+
+`await agent.handle(scope, receive, send, context=context, storage=storage)` sends the response and returns `None`.
+
+| Required ASGI argument | Type | Purpose |
+| --- | --- | --- |
+| `scope` | Dictionary | HTTP request metadata. |
+| `receive` | Async callable | Read request events. |
+| `send` | Async callable | Send response events. |
+
+The host options are `context`, `storage`, `instructions`, `ephemeral`, `token_budget`, `preview` and `approval_timeout_ms` with the [same defaults as a question](#async-run).
 
 [Python reference](../reference/python.md#agent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)

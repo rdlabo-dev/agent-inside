@@ -8,7 +8,23 @@ python -m pip install "agent-inside[mcp]" uvicorn
 
 ## create_mcp_server
 
-Save this as `restaurant.py` (Python 3.12+). MCP requires an explicit `enabled` setting.
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | Yes | — | Server name. |
+| `version` | string | Yes | — | Server version. |
+| `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
+| `storage` | Function | Actions | None | Map current context to [thread storage](approval.md#thread-storage). |
+| `preview` | Boolean | No | `True` | Host policy for approval. |
+| `approve` | Function | Actions with preview | None | Receive `offer` and `context` as keywords. Return a boolean directly or asynchronously. Omit for immediate writes. |
+| `allowed_hosts` | List of strings | Without OAuth | OAuth resource host and port | Allow trusted Host headers. |
+| `context` | Function | For private tools | None | Resolve a request to caller context, optionally asynchronously. |
+| `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
+| `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
+
+The factory returns an ASGI app. To reuse a running host, [register tools on its server](#add-tools-to-an-existing-server).
+
+Save this as `restaurant.py`. MCP requires an explicit `enabled` setting.
 
 ```python
 from agent_inside import tool
@@ -75,7 +91,7 @@ With permission denied, the direct call fails and the tool is hidden from chat a
 
 ## Add tools to an existing server
 
-Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
+Pass the existing `server` to `register_tools` followed by the keyword options `tools`, `context`, `storage`, `preview`, `approve` and `logger` from the [factory table](#create_mcp_server). It returns the same server. Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
 ```python
 from agent_inside.mcp import register_tools

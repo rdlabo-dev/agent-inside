@@ -12,6 +12,11 @@ If the connection drops after **Confirm**, the booking might already have change
 
 Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reason`. The exception message suggests a next step for developers. Branch on the fields, as the wording can change. Application exceptions and cancellation propagate separately. A returned `outcome_unknown` is a signal to verify the original write.
 
+| Exception field | Type | Availability |
+| --- | --- | --- |
+| `reason` | string | Always. Use the table below. |
+| `limitReason` (Python `limit_reason`) | string | Optional detail for `limit`, either `request_size` or `token_budget`. |
+
 | Reason | Next step |
 | --- | --- |
 | `thread_conflict` | Check caller scope and the thread ID. For an action, restore the latest offer or receipt before deciding again. |
