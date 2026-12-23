@@ -16,6 +16,8 @@ Await each call. Use `token_budget` and `approval_timeout_ms` for per-call limit
 
 Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write through the SDK, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app. [Check existing offers and writes before switching traffic](../guides/recovery.md#switch-traffic-safely).
 
+Check [storage and downstream ID limits](../guides/approval.md#upgrading-existing-integrations). New action IDs are opaque strings, currently 76 characters long.
+
 For [HTTP](../guides/http.md), replace the three-field decision with just `approve` or `reject` and the new action ID. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
 
 ## Handle results and failures

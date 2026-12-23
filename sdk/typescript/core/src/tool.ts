@@ -44,10 +44,9 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   const writing = 'preview' in options;
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
-  const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
-  if (writing) keys.push('preview');
+  if ('reconcile' in options) throw new TypeError('Remove reconcile and verify uncertain writes in the app');
   if ('direct' in options) throw new TypeError('Unsupported tool option');
-  checkOptions(options, keys);
+  checkOptions(options, ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute', 'preview']);
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const schema = options.inputSchema;

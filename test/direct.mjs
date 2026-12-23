@@ -184,6 +184,9 @@ await assert.rejects(bad({}));
   // A removed preview hook must never turn an action into an executable read.
   const { preview, ...fields } = definition;
   const legacy = { ...fields, id: 'booking.update' };
+  // A class method from an older deployment must not silently disable recovery.
+  const oldAction = Object.assign(Object.create({ reconcile() {} }), legacy, { preview });
+  assert.throws(() => tool(oldAction), /reconcile/);
   assert.throws(() => tool(Object.assign(Object.create({ previewInChat: preview }), legacy)), /previewInChat/);
   assert.throws(() => tool(Object.defineProperty(legacy, 'previewInChat', { value: preview })), /previewInChat/);
   const update = tool({ ...definition, id: 'booking.update' });

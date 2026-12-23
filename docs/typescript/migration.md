@@ -12,9 +12,11 @@ Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` f
 | `thread.resume({ actionId, approved: false })` | `agent.run({ reject: actionId, context, storage })` |
 | `thread.restore()` | `agent.restore(id, { context, storage })` |
 
-Upgrade `@agent-inside/core` and `@agent-inside/mcp` together. Call tools directly instead of using `invoke` or `allowed`. The SDK checks `enabled` for direct calls, chat and MCP. Check option names on `run`, `handle` and `restore`. Unknown keys such as `token_budget` or `approvalTimeout` now throw. Use `tokenBudget` and `approvalTimeoutMs`.
+Upgrade `@agent-inside/core` and `@agent-inside/mcp` together. Replace `invoke` with a direct tool call. For visibility checks that used `allowed`, reuse the policy you pass to `enabled` without invoking the tool. The SDK checks `enabled` for direct calls, chat and MCP. Check option names on `run`, `handle` and `restore`. Unknown keys such as `token_budget` or `approvalTimeout` now throw. Use `tokenBudget` and `approvalTimeoutMs`.
 
 Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write through the SDK, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app. [Check existing offers and writes before switching traffic](../guides/recovery.md#switch-traffic-safely).
+
+Check [storage and downstream ID limits](../guides/approval.md#upgrading-existing-integrations). New action IDs are opaque strings, currently 76 characters long.
 
 For [HTTP](../guides/http.md), replace the three-field decision with just `approve` or `reject` and the new action ID. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
 

@@ -108,7 +108,7 @@ for (const id of ['broken', 'v1.' + crypto.randomUUID() + '.' + open.nextId]) {
   const saved = { ...legacy, action: { ...legacy.action, id } };
   assert.deepEqual(replay({ ...resume, saved }), [{ stop: 'thread_conflict' }]);
 }
-const custom = { ...claim.save, id: 'saved' };
+const custom = { ...claim.save, id: 'saved', action: { ...claim.save.action, id: open.nextId } };
 const migrated = { ...resume, saved: custom, id: custom.id };
 assert.deepEqual(replay({ ...migrated, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
 assert.deepEqual(replay({ ...migrated, saved: { ...custom, action: null } }), [{ stop: 'thread_conflict' }]);
