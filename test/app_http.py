@@ -118,9 +118,12 @@ async def main():
     await post(decision, 500)
     assert not writes and (await post(restore))["actionId"] == offer["actionId"]
     available = 5
-    committed = await post(decision)
+    agent = Agent(Model(), tools=[reserve], version="1")
+    await post({"approve": offer["actionId"], "reject": offer["actionId"]}, 400, storage=store)
+    committed = await post({"approve": offer["actionId"]}, storage=store)
+    agent = Agent(Model(), tools=[reserve], storage=store, version="1")
     assert committed["text"] == "Reserved 4" and "actionId" not in committed
-    assert b"actionId" not in await post(restore, stream=True)
+    assert offer["actionId"].encode() in await post(restore, stream=True)
     assert (await post(restore))["text"] == "Reserved 4"
     await post(dict(decision, approved=False), 409)
     assert writes == [4]

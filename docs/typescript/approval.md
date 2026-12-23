@@ -73,18 +73,18 @@ Use the authenticated booking context and the edited values on **Review**. No mo
 import { createAgent } from '@agent-inside/core'
 
 // On Review, with the edited form values
-const actions = createAgent({ tools: bookingTools, storage, version: 'booking-v1' })
-let offer = await actions.run({ name: 'update', args: form.values() }, { context })
+const actions = createAgent({ tools: bookingTools, version: 'booking-v1' })
+let offer = await actions.run({ name: 'update', args: form.values() }, { context, storage })
 if (!offer.threadId) throw new Error('Missing thread')
-let thread = actions.thread({ id: offer.threadId })
 ```
 
-On a single HTTP route, have the app call `run` for review and `resume` for a decision. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no interrupt, check the result before continuing.
+On a single HTTP route, have the app call `run` for both review and decisions. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no preview, check the result before continuing.
 
 ### Set the approval window
 
 Offers expire after **15 minutes** by default. For a five-minute window, pass `approvalTimeoutMs: 300_000`
 alongside `context` in `agent.run`, `thread.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
 the same duration and requires a new decision. The next run uses the default unless you set it again.
 
@@ -93,12 +93,11 @@ the same duration and requires a new decision. The next run uses the default unl
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
 
 ```ts
-if (offer.interrupt) {
-  const discarded = await thread.resume({ actionId: offer.actionId, approved: false }, { context })
+if (offer.preview) {
+  const discarded = await actions.run({ reject: offer.actionId }, { context, storage })
   if (discarded.actionStatus !== 'declined') throw new Error('Restore the original thread')
-  offer = await actions.run({ name: 'update', args: form.values() }, { context })
+  offer = await actions.run({ name: 'update', args: form.values() }, { context, storage })
   if (!offer.threadId) throw new Error('Missing thread')
-  thread = actions.thread({ id: offer.threadId })
 }
 ```
 
@@ -110,20 +109,12 @@ If the decline fails or its outcome is unclear, stop and restore the original th
 
 The model can request an estimate through `previewInChat`. Use `preview` when only the person confirming the change should see the offer.
 
-Use your configured model and the authorized booking context. Display the quote and wait for the next message. The reservation stays at two.
-
+Use your configured model and the authorized booking context.
 ```ts
 import { createAgent } from '@agent-inside/core'
 
-const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' })
-const thread = agent.thread()
-const quote = await thread.run('What would four guests cost?', { context })
-```
-
-When the guest asks for a change, pass their message to the same thread.
-
-```ts
-const offer = await thread.run('Change my booking to four.', { context })
+const agent = createAgent({ model, tools: bookingTools, version: 'booking-v1' })
+const offer = await agent.run('Change my booking to four.', { context, storage })
 ```
 
 ## Request approval over MCP
@@ -132,13 +123,13 @@ const offer = await thread.run('Change my booking to four.', { context })
 
 ## Confirm or decline
 
-For either form or chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `actionId` with the thread ID for [recovery](../guides/recovery.md).
+For a form, use `actions` in place of `agent` below. In chat, `confirmInApp` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `actionId` with the thread ID for [recovery](../guides/recovery.md).
 
 ```ts
 let result = offer
-while (result.interrupt) {
-  const approved = await confirmInApp(result.interrupt)
-  result = await thread.resume({ actionId: result.actionId, approved }, { context })
+while (result.preview) {
+  const approved = await confirmInApp(result.preview)
+  result = await agent.run(approved ? { approve: result.actionId } : { reject: result.actionId }, { context, storage })
 }
 ```
 
@@ -149,11 +140,10 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
 
 ```ts
-const reopened = actions.thread({ id: savedThreadId })
-const pending = await reopened.restore({ context })
+const pending = await agent.restore(savedThreadId, { context, storage })
 ```
 
-If a preview is still pending, use the same decision loop with `reopened` and the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
+If a preview is still pending, use the same decision loop with the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
 
 ## Keep the operation notice separate from chat
 

@@ -101,11 +101,15 @@ const model = new MockLanguageModelV4({
     };
   },
 });
-const agent = createAgent({ model, tools: bookingTools, storage, version: 'booking-v1' });
-const thread = id ? agent.thread({ id }) : agent.thread();
+const agent = createAgent({ model, tools: bookingTools, version: 'booking-v1' });
+
 async function request() {
   if (script) {
-    const result = await thread.run(script.question, { context, approvalTimeoutMs: script.approvalTimeoutMs });
+    const result = await agent.run(id ? { threadId: id, question: script.question } : script.question, {
+      context,
+      storage,
+      approvalTimeoutMs: script.approvalTimeoutMs,
+    });
     assert.equal(result.actionStatus, undefined);
     if (script.compare) {
       const change = script.tool === 'update';
@@ -121,7 +125,7 @@ async function request() {
     return [result.threadId, script.reply ? result.text : JSON.parse(result.text)];
   }
   if (mode.startsWith('restore')) {
-    const state = await thread.restore({ context });
+    const state = await agent.restore(id, { context, storage });
     if (state.actionStatus === 'completed') {
       assert.equal(state.text, 'Booking updated for 4');
       assert.equal(db.prepare('SELECT guests FROM booking WHERE receipt=?').get(state.actionId).guests, 4);
@@ -142,7 +146,10 @@ async function request() {
       'lost',
     ].includes(mode),
   );
-  const result = await thread.resume({ actionId, approved: mode !== 'decline' }, { context });
+  const result = await agent.run(mode === 'decline' ? { reject: actionId } : { approve: actionId }, {
+    context,
+    storage,
+  });
   if (mode === 'revoked' || mode === 'stale') {
     assert.ok(
       !result.interrupt && !result.actionStatus && result.finishReason === 'thread_conflict',

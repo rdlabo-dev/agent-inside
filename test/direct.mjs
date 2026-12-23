@@ -62,26 +62,28 @@ await assert.rejects(bad({}));
     () => createAgent({ ...options, tools: { ...bookingTools, preview_update: tables } }),
     /Duplicate tool name/,
   );
-  const actions = createAgent({ ...options, model: undefined });
+  const actions = createAgent({ tools: bookingTools, version: '1' });
+  const access = { context, storage };
   const proposal = { name: 'update', args: draft.output };
   const start = Date.now();
-  const first = await actions.run(proposal, { context, approvalTimeoutMs: 60_000 });
+  const first = await actions.run(proposal, { ...access, approvalTimeoutMs: 60_000 });
   assert.ok(first.interrupt.expiresAt >= start + 60_000 && first.interrupt.expiresAt <= Date.now() + 60_000);
   for (const approvalTimeoutMs of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER, '1000'])
-    await assert.rejects(actions.run(proposal, { context, approvalTimeoutMs }), /approvalTimeoutMs/);
-  const original = actions.thread({ id: first.threadId });
-  const declined = await original.resume({ actionId: first.actionId, approved: false }, { context });
+    await assert.rejects(actions.run(proposal, { ...access, approvalTimeoutMs }), /approvalTimeoutMs/);
+  await assert.rejects(actions.run({ approve: first.actionId }, { ...access, approvalTimeoutMs: 120_000 }), TypeError);
+  assert.equal((await actions.restore(first.threadId, access)).preview.expiresAt, first.preview.expiresAt);
+  const declined = await actions.run({ reject: first.actionId }, access);
   assert.equal(declined.actionStatus, 'declined');
   const nextStart = Date.now();
-  const submitted = actions.run({ name: 'update', args: edited }, { context });
+  const submitted = actions.run({ name: 'update', args: edited }, access);
   edited.guests = 4; // The form stays editable while storage is loading.
   const offer = await submitted;
   assert.ok(offer.interrupt.expiresAt >= nextStart + 900_000 && offer.interrupt.expiresAt <= Date.now() + 900_000);
   assert.ok(offer.actionId);
   assert.notEqual(offer.actionId, first.actionId);
-  const stale = await original.resume({ actionId: first.actionId, approved: true }, { context });
+  const stale = await actions.run({ approve: first.actionId }, access);
   assert.equal(stale.finishReason, 'thread_conflict');
-  assert.deepEqual(offer.interrupt.changes.guests, { before: 2, after: 3 });
+  assert.deepEqual(offer.preview.changes.guests, { before: 2, after: 3 });
   const replacement = tool({
     id: 'booking.other',
     description: 'Different action',
@@ -102,9 +104,16 @@ await assert.rejects(bad({}));
   assert.deepEqual(pending.interrupt, offer.interrupt);
   assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
-  const decision = { actionId: pending.actionId, approved: true };
+  const decision = { approve: pending.actionId };
+  const other = { ...storage, load: () => undefined, save: () => assert.fail('wrong owner') };
+  assert.equal((await actions.run(decision, { context, storage: other })).finishReason, 'thread_conflict');
+  assert.equal((await actions.restore(offer.threadId, { context, storage: other })).finishReason, 'thread_conflict');
+  await assert.rejects(actions.run({ ...decision, reject: pending.actionId }, access));
+  await assert.rejects(actions.thread({ id: offer.threadId }).restore({ context }));
+  await assert.rejects(actions.run(decision, { context }));
+  await assert.rejects(createAgent(options).run(decision, access));
   for (let click = 0; click < 2; click++) {
-    const result = await reopened.resume(decision, { context });
+    const result = await actions.run(decision, access);
     assert.equal(result.actionStatus, 'completed');
     assert.equal(result.actionId, offer.actionId);
   }

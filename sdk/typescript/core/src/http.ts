@@ -1,7 +1,10 @@
 import { loadTurn } from '#turn';
 import type { ChatRequest, Result } from './types.js';
 
-function wire({ finishReason, limitReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result) {
+function wire(
+  { finishReason, limitReason, text, threadId, totalTokens, interrupt, actionId, actionStatus }: Result,
+  restoring: boolean,
+) {
   return {
     finishReason,
     limitReason,
@@ -10,6 +13,7 @@ function wire({ finishReason, limitReason, text, threadId, totalTokens, interrup
     totalTokens,
     actionStatus,
     ...(interrupt && { interrupt, actionId }),
+    ...(restoring && actionId && { actionId }),
   };
 }
 
@@ -54,7 +58,7 @@ export async function serve(
     try {
       const result = await run(request.signal);
       const status = Turn.chat_status(result.finishReason);
-      return Response.json(wire(result), { status, headers });
+      return Response.json(wire(result, 'restore' in data), { status, headers });
     } catch {
       request.signal.throwIfAborted();
       return fail(500);
@@ -69,7 +73,7 @@ export async function serve(
           controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
-        emit('result', wire(await run(signal, stage => emit('progress', stage))));
+        emit('result', wire(await run(signal, stage => emit('progress', stage)), 'restore' in data));
       } catch {
         emit('error', { finishReason: 'error' });
       } finally {

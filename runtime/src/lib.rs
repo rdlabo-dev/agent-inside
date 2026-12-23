@@ -91,6 +91,10 @@ impl Turn {
         64 * 1024
     }
 
+    pub fn action_thread(id: &str) -> Option<String> {
+        http::action_thread(id).map(str::to_owned)
+    }
+
     pub fn chat_request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
         http::request(bytes, model, storage, actions)
     }

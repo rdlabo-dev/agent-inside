@@ -43,6 +43,9 @@ The second waits for approval before changing the booking.
 Even with the same tool and arguments, the price can change. If the guest
 approves $200 but the price is now $220, Agent Inside keeps the booking
 unchanged and requires [fresh approval](docs/guides/approval.md).
+[Try the booking change](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
+without an API key. Select **Approve** to simulate the price change.
+Only **Approve $220** updates the demo booking.
 
 ## Define once. Use it three ways.
 

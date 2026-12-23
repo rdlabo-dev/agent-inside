@@ -10,7 +10,9 @@ import { indexTools } from './catalog.js';
 import { conversation } from './thread.js';
 import type {
   RunAccess,
-  Access,
+  Store,
+  Question,
+  DecisionInput,
   Action,
   Result,
   Attachment,
@@ -54,7 +56,14 @@ export function runtime<C extends object>({
 }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools, model === undefined);
-  if (actions.size && (!storage || !version?.trim())) throw new TypeError('Actions need storage and a version');
+  if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
+
+  function store(options: Store = {}) {
+    if (storage && options.storage) throw new TypeError('Supply storage only once');
+    const selected = options.storage ?? storage;
+    if (actions.size && !selected) throw new TypeError('Actions need storage');
+    return selected;
+  }
 
   function action(name: string, context: C) {
     const tool = actions.get(name);
@@ -126,7 +135,13 @@ export function runtime<C extends object>({
           }
           if ('empty' in cmd) return { finishReason: 'completed', text: null };
           if ('interrupt' in cmd)
-            return { finishReason: 'interrupted', text: null, interrupt: cmd.interrupt, actionId: cmd.actionId };
+            return {
+              finishReason: 'interrupted',
+              text: null,
+              preview: cmd.interrupt,
+              interrupt: cmd.interrupt,
+              actionId: cmd.actionId,
+            };
           if ('preview' in cmd) {
             prepared = await observe(logger, 'preview', cmd.preview.name, () =>
               action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context),
@@ -278,7 +293,7 @@ export function runtime<C extends object>({
     controls: Initial = {},
   ) {
     const question = operation.op === 'run' ? operation.question : '';
-    return row.locked(async (saved, fresh, save) => {
+    return row.locked(store(controls), async (saved, fresh, save) => {
       const tools = names(context);
       const open = {
         id: row.id,
@@ -304,51 +319,106 @@ export function runtime<C extends object>({
   }
 
   function thread({ id }: { id?: string } = {}) {
-    const row = conversation(storage, id);
+    const row = conversation(id);
     return {
       id: row.id,
       run: <O extends ObjectSchema = ObjectSchema>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
         options && 'prior' in options
           ? Promise.resolve<Result<Output<O>>>({ finishReason: 'thread_conflict', text: null })
           : (dispatch(row, { op: 'run', question }, options?.context as C, options) as Promise<Result<Output<O>>>),
-      resume: (decision: Decision, ...[options]: RunAccess<C, Cancellation>) =>
-        dispatch(row, resumeOperation(decision), options?.context as C, { signal: options?.signal }),
-      restore: (...[options]: Access<C>) => dispatch(row, { op: 'restore' }, options?.context as C),
+      resume: (decision: Decision, ...[options]: RunAccess<C, Cancellation & Store>) =>
+        dispatch(row, resumeOperation(decision), options?.context as C, {
+          signal: options?.signal,
+          storage: options?.storage,
+        }),
+      restore: (...[options]: RunAccess<C, Store>) =>
+        dispatch(row, { op: 'restore' }, options?.context as C, { storage: options?.storage }),
     };
   }
+
+  async function decide(input: DecisionInput, context: C, options?: Cancellation & Store) {
+    if (options && Object.keys(options).some(key => key !== 'context' && key !== 'storage' && key !== 'signal'))
+      throw new TypeError('Only context, storage and signal are supported for decisions');
+    const [key, ...extra] = Object.keys(input);
+    if (!actions.size || extra.length || (key !== 'approve' && key !== 'reject'))
+      throw new TypeError('Expected one decision');
+    const actionId = input[key];
+    const id = typeof actionId === 'string' && loadTurn().action_thread(actionId);
+    if (!id || !actionId) throw new TypeError('Expected an action ID from the displayed offer');
+    return dispatch(conversation(id), resumeOperation({ actionId, approved: key === 'approve' }), context, {
+      signal: options?.signal,
+      storage: options?.storage,
+    });
+  }
+
   return {
     hasActions: actions.size > 0,
-    direct: ({ name, args }: { name: string; args: unknown }, ...[options]: RunAccess<C, ProposalControls>) =>
-      dispatch(
-        conversation(storage),
-        { op: 'propose', proposal: { name, args: structuredClone(args) } },
+    async direct(input: { name: string; args: unknown } | DecisionInput, ...[options]: RunAccess<C, ProposalControls>) {
+      if (!('name' in input)) return decide(input, options?.context as C, options);
+      if (!Object.hasOwn(input, 'name') || Object.keys(input).length !== 2 || !Object.hasOwn(input, 'args'))
+        throw new TypeError('Expected name and args');
+      return dispatch(
+        conversation(),
+        { op: 'propose', proposal: { name: input.name, args: structuredClone(input.args) } },
         options?.context as C,
-        { signal: options?.signal, approvalTimeoutMs: options?.approvalTimeoutMs },
-      ),
+        { approvalTimeoutMs: options?.approvalTimeoutMs, signal: options?.signal, storage: options?.storage },
+      );
+    },
     thread,
+    /** Read the last saved offer or receipt without executing a tool. */
+    async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
+      if (!threadId) throw new TypeError('Expected a thread ID');
+      return dispatch(conversation(threadId), { op: 'restore' }, options?.context as C, { storage: options?.storage });
+    },
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       const context = options?.context as C;
+      const selected = store(options);
       const { serve } = await import('./http.js');
       return serve(
         request,
-        { model: !!model, storage: !!storage, actions: actions.size > 0 },
+        { model: !!model, storage: !!selected, actions: actions.size > 0 },
         async (input, signal, onProgress) => {
           if (options && 'prior' in options) return { finishReason: 'thread_conflict', text: null };
+          const access = { storage: options?.storage, signal };
           if ('question' in input) {
             const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
-            const controls = { instructions, ephemeral, tokenBudget, approvalTimeoutMs, signal, onProgress };
-            if (!storage) return drive(input.question, context, controls);
-            const row = conversation(storage, input.threadId);
-            return dispatch(row, { op: 'run', question: input.question }, context, controls);
+            const controls = { instructions, ephemeral, tokenBudget, approvalTimeoutMs, ...access, onProgress };
+            if (!selected) return drive(input.question, context, controls);
+            return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, controls);
           }
           const operation: Operation = 'restore' in input ? { op: 'restore' } : resumeOperation(input);
-          return dispatch(conversation(storage, input.threadId), operation, context, { signal });
+          return dispatch(conversation(input.threadId), operation, context, access);
         },
       );
     },
-    run: <O extends ObjectSchema = ObjectSchema>(question: string, ...[options]: RunAccess<C, Initial<O>>) =>
-      (actions.size
-        ? dispatch(conversation(storage), { op: 'run', question }, options?.context as C, options)
-        : drive(question, options?.context as C, options)) as Promise<Result<Output<O>>>,
+    async run<O extends ObjectSchema = ObjectSchema>(
+      input: Question | DecisionInput,
+      ...[options]: RunAccess<C, Initial<O>>
+    ) {
+      const context = options?.context as C;
+      if (typeof input !== 'string') {
+        if (!('question' in input)) return decide(input, context, options) as Promise<Result<Output<O>>>;
+        if (
+          !Object.hasOwn(input, 'threadId') ||
+          !Object.hasOwn(input, 'question') ||
+          typeof input.question !== 'string' ||
+          typeof input.threadId !== 'string' ||
+          !input.threadId ||
+          Object.keys(input).length !== 2 ||
+          options?.prior
+        )
+          throw new TypeError('Expected a thread and question');
+        return dispatch(
+          conversation(input.threadId),
+          { op: 'run', question: input.question },
+          context,
+          options,
+        ) as Promise<Result<Output<O>>>;
+      }
+      if (actions.size)
+        return dispatch(conversation(), { op: 'run', question: input }, context, options) as Promise<Result<Output<O>>>;
+      store(options);
+      return drive(input, context, options) as Promise<Result<Output<O>>>;
+    },
   };
 }

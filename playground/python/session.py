@@ -18,8 +18,9 @@ class Session:
         if self.booking:
             self.update = module.update
             chat_tools = [*self.tools, self.update]
-        options = dict(storage=self.store, version="1") if self.booking or source == "walkthrough" else {}
-        self.thread = Agent(self, tools=chat_tools, **options).thread()
+        self.storage = self.store if self.booking or source == "walkthrough" else None
+        self.agent = Agent(self, tools=chat_tools, version="1" if self.storage else None)
+        self.thread = self.agent.thread()
 
     @asynccontextmanager
     async def store(self, key):
@@ -102,13 +103,16 @@ class Session:
         if self.call.get("reprice"):
             self.booking.change_price()
         if self.call.get("actionId"):
-            reply = await self.thread.resume(
-                action_id=self.call["actionId"], approved=self.call["approved"], context=self.booking
+            reply = await self.agent.run(
+                {"approve" if self.call["approved"] else "reject": self.call["actionId"]},
+                context=self.booking,
+                storage=self.storage,
             )
         else:
             reply = await self.thread.run(
                 question,
                 context=self.booking,
+                storage=self.storage,
                 token_budget=0 if self.call.get("exhausted") else 12000,
                 on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
             )
@@ -122,8 +126,7 @@ class Session:
                 saved=self.booking.saved,
                 writes=len(self.booking.receipts),
             )
-        if reply.interrupt:
-            preview = reply.interrupt.preview
+        if preview := reply.preview:
             self.trace["result"] = {key: preview[key] for key in ("summary", "changes")}
         answer = reply.text or {
             "interrupted": "Confirmation required. No action taken.",

@@ -56,6 +56,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "action_thread")]
+    fn py_action_thread(id: &str) -> Option<String> {
+        Self::action_thread(id)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "chat_request")]
     fn py_chat_request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
         Self::chat_request(bytes, model, storage, actions)

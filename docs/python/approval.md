@@ -87,23 +87,23 @@ Use the authenticated booking context and the edited values on **Review**. No mo
 from agent_inside import Agent
 
 # On Review, with the edited form values
-actions = Agent(tools=booking_tools, storage=storage, version="booking-v1")
+actions = Agent(tools=booking_tools, version="booking-v1")
 
 async def review(form, context):
-    return await actions.run({"name": "update", "args": form.values()}, context=context)
+    return await actions.run({"name": "update", "args": form.values()}, context=context, storage=storage)
 
 offer = await review(form, context)
 if not offer.thread_id:
     raise ValueError("Missing thread")
-thread = actions.thread(id=offer.thread_id)
 ```
 
-On a single HTTP route, have the app call `run` for review and `resume` for a decision. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no interrupt, check the result before continuing.
+On a single HTTP route, have the app call `run` for both review and decisions. The built-in chat handler does not accept a new form proposal. Save the thread ID in the authorized session. If there is no preview, check the result before continuing.
 
 ### Set the approval window
 
 Offers expire after **15 minutes** by default. For a five-minute window, pass `approval_timeout_ms=300_000`
 alongside `context` in `agent.run`, `thread.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
 the same duration and requires a new decision. The next run uses the default unless you set it again.
 
@@ -112,14 +112,13 @@ the same duration and requires a new decision. The next run uses the default unl
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
 
 ```python
-if offer.interrupt:
-    discarded = await thread.resume(action_id=offer.action_id, approved=False, context=context)
+if offer.preview:
+    discarded = await actions.run({"reject": offer.action_id}, context=context, storage=storage)
     if discarded.action_status != "declined":
         raise RuntimeError("Restore the original thread")
     offer = await review(form, context)
     if not offer.thread_id:
         raise ValueError("Missing thread")
-    thread = actions.thread(id=offer.thread_id)
 ```
 
 If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and [ask for a new decision](#confirm-or-decline).
@@ -130,20 +129,12 @@ If the decline fails or its outcome is unclear, stop and restore the original th
 
 The model can request an estimate through `preview_in_chat`. Use `preview` when only the person confirming the change should see the offer.
 
-Inside your async function, use the open model client and the authorized booking context. Display the quote and wait for the next message. The reservation stays at two.
-
+Inside your async function, use the open model client and the authorized booking context.
 ```python
 from agent_inside import Agent
 
-agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
-thread = agent.thread()
-quote = await thread.run("What would four guests cost?", context=context)
-```
-
-When the guest asks for a change, pass their message to the same thread.
-
-```python
-offer = await thread.run("Change my booking to four.", context=context)
+agent = Agent(model, tools=booking_tools, version="booking-v1")
+offer = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
 ## Request approval over MCP
@@ -152,13 +143,13 @@ offer = await thread.run("Change my booking to four.", context=context)
 
 ## Confirm or decline
 
-For either form or chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
+For a form, use `actions` in place of `agent` below. In chat, `confirm_in_app` is your UI. Show the target, changes, warnings and expiry. Wait for an explicit yes or no on each offer. Rebuild authenticated context for each request. Keep the displayed `action_id` with the thread ID for [recovery](../guides/recovery.md).
 
 ```python
 result = offer
-while result.interrupt:
-    approved = await confirm_in_app(result.interrupt)
-    result = await thread.resume(action_id=result.action_id, approved=approved, context=context)
+while result.preview:
+    approved = await confirm_in_app(result.preview)
+    result = await agent.run({"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.action_status == "completed"` confirms a saved change.
@@ -168,11 +159,10 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 After a disconnect, verify the guest and booking again and use fresh context. Use the agent that created the offer (`actions` for a form or `agent` for chat). Restore the saved thread before considering a retry.
 
 ```python
-reopened = actions.thread(id=saved_thread_id)
-pending = await reopened.restore(context=context)
+pending = await agent.restore(saved_thread_id, context=context, storage=storage)
 ```
 
-If a preview is still pending, use the same decision loop with `reopened` and the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
+If a preview is still pending, use the same decision loop with the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
 
 ## Keep the operation notice separate from chat
 

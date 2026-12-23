@@ -118,6 +118,7 @@ export type ModelTool = {
 
 /** Show the summary, changes and warnings to the person deciding whether to approve. */
 export type Interrupt = {
+  toolId: string;
   expiresAt: number;
   summary: string;
   changes: Record<string, unknown>;
@@ -132,15 +133,17 @@ export type Result<T = unknown> = {
   threadId?: string;
   text: string | null;
 } & (
-  | { finishReason: 'interrupted'; interrupt: Interrupt; actionId: string; actionStatus?: never }
+  | { finishReason: 'interrupted'; preview: Interrupt; interrupt: Interrupt; actionId: string; actionStatus?: never }
   | {
       finishReason: 'completed';
+      preview?: never;
       interrupt?: never;
       actionId: string;
       actionStatus: 'completed' | 'declined' | 'not_executed';
     }
   | {
       finishReason: 'completed' | 'thread_conflict' | 'outcome_unknown' | 'error' | 'max_steps' | 'limit';
+      preview?: never;
       interrupt?: never;
       actionId?: never;
       actionStatus?: never;
@@ -205,6 +208,12 @@ export type Binding<Model extends string> = {
   ): Promise<unknown>;
 };
 
+export type DecisionInput = { approve: string; reject?: never } | { reject: string; approve?: never };
+
+export type Question = string | { threadId: string; question: string };
+
+export type Store = { storage?: ThreadStorage };
+
 export type Decision = { actionId: string; approved: boolean };
 
 export type Operation =
@@ -221,15 +230,16 @@ type ApprovalTiming = {
   approvalTimeoutMs?: number;
 };
 
-export type HttpControls = ApprovalTiming & {
-  instructions?: string;
-  ephemeral?: Record<string, JSONValue>;
-  tokenBudget?: number;
-};
+export type HttpControls = Store &
+  ApprovalTiming & {
+    instructions?: string;
+    ephemeral?: Record<string, JSONValue>;
+    tokenBudget?: number;
+  };
 
 export type Cancellation = { signal?: AbortSignal };
 
-export type ProposalControls = Cancellation & ApprovalTiming;
+export type ProposalControls = Cancellation & Store & ApprovalTiming;
 
 export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
   Cancellation & {
@@ -282,7 +292,7 @@ export type Logger = {
 export type ActionOptions<C extends object, T = Tools<C>> = {
   logger?: Logger;
   version: string;
-  storage: ThreadStorage;
+  storage?: ThreadStorage;
   tools: Tools<C> & T;
 };
 

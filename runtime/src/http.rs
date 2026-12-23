@@ -20,10 +20,7 @@ impl<'de> Visitor<'de> for ChatFields {
     }
 }
 
-fn id(value: &Value) -> bool {
-    let Some(id) = value.as_str() else {
-        return false;
-    };
+fn uuid(id: &str) -> bool {
     if matches!(
         id,
         "00000000-0000-0000-0000-000000000000" | "ffffffff-ffff-ffff-ffff-ffffffffffff"
@@ -39,14 +36,31 @@ fn id(value: &Value) -> bool {
         })
 }
 
+// The prefix locates a row, never grants access. The locked transition
+// compares the complete ID against the original offer or receipt.
+pub(super) fn action_thread(id: &str) -> Option<&str> {
+    let (thread, offer) = id.strip_prefix("v1.")?.split_once('.')?;
+    (uuid(thread) && uuid(offer)).then_some(thread)
+}
+
 // Match Fetch decoding and ECMAScript trim.
 pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
     let mut body = json.deserialize_map(ChatFields).ok()?;
     json.end().ok()?;
+    if body.len() == 1 && (body.contains_key("approve") || body.contains_key("reject")) {
+        let approved = body.contains_key("approve");
+        let action = body.remove(if approved { "approve" } else { "reject" })?;
+        body.insert(
+            "threadId".into(),
+            Value::from(action_thread(action.as_str()?)?),
+        );
+        body.insert("actionId".into(), action);
+        body.insert("approved".into(), Value::Bool(approved));
+    }
     let thread = match body.get("threadId") {
-        Some(value) if !id(value) => return None,
+        Some(value) if !uuid(value.as_str()?) => return None,
         value => value.is_some(),
     };
     let fields = body.len();
@@ -66,7 +80,13 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     } else {
         match fields {
             2 if thread && body.get("restore")?.as_bool()? => (),
-            3 if thread && id(body.get("actionId")?) && body.get("approved")?.is_boolean() => (),
+            3 if thread && body.get("approved")?.is_boolean() => {
+                let action = body.get("actionId")?.as_str()?;
+                // The explicit thread form can also finish offers issued before v1.
+                if !uuid(action) && action_thread(action)? != body.get("threadId")?.as_str()? {
+                    return None;
+                }
+            }
             _ => return None,
         }
     }

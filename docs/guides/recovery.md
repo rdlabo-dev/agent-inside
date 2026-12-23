@@ -1,6 +1,6 @@
 # Recovery
 
-Catch tool exceptions where you call the SDK. A read or initial preview can throw from `run()`. A fresh preview or the approved write can throw from `resume()`. Your app decides whether to retry.
+Catch tool exceptions where you call the SDK. A read or initial preview can throw from `run()`. A decision passed to `run()` can also throw during the fresh preview or approved write. Your app decides whether to retry.
 
 If the connection drops after **Confirm**, the booking might already have changed. Keep the thread ID and the displayed action ID in the authorized session before sending the decision.
 
@@ -12,14 +12,14 @@ If the connection drops after **Confirm**, the booking might already have change
 Authorize the original owner and resource again. Use the saved thread ID and fresh context.
 
 ```ts
-const result = await agent.thread({ id }).restore({ context })
+const result = await agent.restore(threadId, { context, storage })
 ```
 
 ```python
-result = await agent.thread(id=id).restore(context=context)
+result = await agent.restore(thread_id, context=context, storage=storage)
 ```
 
-Update the screen from the operation result, independently of generated text.
+Restore returns the latest state of that thread. Match the receipt to the action ID you submitted before showing success. If a reply containing a new offer was lost, display the restored preview and ask again. Never apply the old decision to the new ID.
 
 | Result | What to do |
 | --- | --- |

@@ -9,7 +9,7 @@ The app authenticates the caller, handles CSRF protection and authorizes access 
 Return a Fetch response from an authenticated route. For example, in Hono, use the context supplied by your middleware.
 
 ```ts
-app.post('/chat', c => agent.handle(c.req.raw, { context: c.get('context') }))
+app.post('/chat', c => agent.handle(c.req.raw, { context: c.get('context'), storage: c.get('storage') }))
 ```
 
 For JSON responses, an aborted Fetch request can reject with the signal’s reason before or during dispatch. Restore a pending action before retrying a write.
@@ -21,7 +21,7 @@ On Workers the `workerd` package condition selects a static Wasm import. For a m
 In an authenticated ASGI HTTP route, pass the request and the caller's context to the agent.
 
 ```python
-await agent.handle(scope, receive, send, context=context)
+await agent.handle(scope, receive, send, context=context, storage=storage)
 ```
 
 See the [ASGI example](../../test/app_http.py) for JSON and streaming responses.
@@ -35,9 +35,10 @@ Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the
 | Ask | `{ "question": "A table for four?" }` |
 | Continue | `{ "threadId": "...", "question": "How about six?" }` |
 | Restore | `{ "threadId": "...", "restore": true }` |
-| Decide | `{ "threadId": "...", "actionId": "...", "approved": true }` |
+| Approve | `{ "approve": "..." }` |
+| Reject | `{ "reject": "..." }` |
 
-Bind each decision to the offer on screen. Clients cannot supply context or spending limits.
+Use the displayed action ID as the value of `approve` or `reject`. For older UUID offers, send `{ "threadId": "...", "actionId": "...", "approved": true }` with the explicit decision. Clients cannot supply context or spending limits.
 
 ## Responses
 
@@ -61,6 +62,7 @@ Show the full `interrupt` and keep the top-level `actionId` for the decision. Th
   "totalTokens": 8,
   "actionId": "...",
   "interrupt": {
+    "toolId": "booking.update",
     "summary": "Seats?",
     "changes": { "guests": 4 },
     "expiresAt": 1797927492855
@@ -70,7 +72,7 @@ Show the full `interrupt` and keep the top-level `actionId` for the decision. Th
 
 ### After approval
 
-`actionStatus` confirms whether the write succeeded. JSON and SSE include `actionId` only while a decision is pending.
+`actionStatus` confirms whether the write succeeded. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
 
 ```json
 {

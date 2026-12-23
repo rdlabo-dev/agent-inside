@@ -27,6 +27,7 @@ class Result[T]:
     total_tokens: int | None = None
     output: T | None = None
     limit_reason: Literal["request_size", "token_budget"] | None = None
+    preview: dict[str, Any] | None = None
 
 
 class _RunOptions[T](TypedDict, total=False):

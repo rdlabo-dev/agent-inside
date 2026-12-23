@@ -30,9 +30,10 @@ function register(inventory: Inventory) {
     }),
   };
   return {
-    agent(shop: string) {
+    agent: createAgent({ model, tools }),
+    storage(shop: string) {
       const url = process.env.DEMO_DATABASE_URL;
-      return createAgent({ model, tools, storage: url ? postgres(url, shop) : undefined });
+      return url ? postgres(url, shop) : undefined;
     },
     mcp: createMcpServer({ name: 'inventory', version: '1.0.0', tools }),
   };

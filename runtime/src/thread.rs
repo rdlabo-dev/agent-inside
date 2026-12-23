@@ -17,8 +17,9 @@ impl Terms {
         result
     }
 
-    fn interrupt(&self, expires: u64) -> Value {
+    fn interrupt(&self, expires: u64, tool_id: &str) -> Value {
         let mut out = self.public();
+        out["toolId"] = json!(tool_id);
         out["expiresAt"] = json!(expires);
         out
     }
@@ -85,7 +86,7 @@ impl Session {
             row,
             actions,
             question: input["question"].as_str().unwrap_or_default().to_owned(),
-            next_id: input["nextId"].as_str()?.to_owned(),
+            next_id: format!("v1.{}.{}", input["id"].as_str()?, input["nextId"].as_str()?),
             approval_timeout_ms: match input.get("approvalTimeoutMs") {
                 Some(ms) => Some(std::num::NonZeroU64::new(ms.as_u64()?)?),
                 None => None,
@@ -231,13 +232,14 @@ impl Turn {
         match &s.row.action {
             Some(Action::Pending {
                 id,
+                tool_id,
                 expires,
                 call,
                 terms,
                 ..
             }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
                 let Some((action_id, approved)) = decision else {
-                    return json!({"interrupt":terms.interrupt(*expires),"actionId":id});
+                    return json!({"interrupt":terms.interrupt(*expires, tool_id),"actionId":id});
                 };
                 if action_id != id {
                     return conflict();
@@ -342,9 +344,10 @@ impl Turn {
         let Some(expires) = now.checked_add(duration).filter(|&ms| ms < 1 << 53) else {
             return conflict();
         };
-        let interrupt = terms.interrupt(expires);
+        let tool_id = s.actions[call_name(&call).unwrap()].id.clone();
+        let interrupt = terms.interrupt(expires, &tool_id);
         s.row.action = Some(Action::Pending {
-            tool_id: s.actions[call_name(&call).unwrap()].id.clone(),
+            tool_id,
             id: s.next_id.clone(),
             question: std::mem::take(&mut s.question),
             call,
@@ -494,7 +497,7 @@ mod tests {
         open["fresh"] = json!(false);
         open["op"] = json!("resume");
         open["nextId"] = json!("two");
-        open["decision"] = json!({"approved":true,"actionId":"one"});
+        open["decision"] = json!({"approved":true,"actionId":offer["actionId"]});
         open
     }
 
@@ -520,7 +523,7 @@ mod tests {
         );
 
         open["op"] = json!("resume");
-        open["decision"] = json!({"actionId":"one","approved":true});
+        open["decision"] = json!({"actionId":first["actionId"],"approved":true});
         open["nextId"] = json!("two");
         let mut resumed = Turn::new();
         resumed.advance(open.clone());
@@ -611,7 +614,7 @@ mod tests {
             let mut new = terms();
             new[field] = value;
             let changed = turn.advance(json!({"terms":new,"now":11}));
-            assert_eq!(changed["actionId"], "two");
+            assert_eq!(changed["actionId"], "v1.thread.two");
             assert!(changed.get("execute").is_none());
         }
         let mut turn = Turn::new();
@@ -672,7 +675,7 @@ mod tests {
         let saved = turn.advance(json!({"terms":terms(),"now":15}))["save"].take();
         assert_eq!(
             turn.advance(json!({"saved":true,"now":16}))["actionId"],
-            "one"
+            "v1.thread.one"
         );
         open["saved"] = saved;
         assert_eq!(Turn::new().advance(open.clone()), conflict());

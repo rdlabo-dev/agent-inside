@@ -148,11 +148,14 @@ const restored = await (await post({ threadId: id, restore: true }, {}, false, f
 assert.deepEqual(restored.interrupt, offer.interrupt);
 assert.equal(restored.actionId, offer.actionId);
 assert.ok(offer.actionId && !('actionId' in offer.interrupt));
-const committed = await (await post(resume, {}, false, forms)).json();
+await assert.rejects(agent.run({ approve: offer.actionId }, { prior: [] }), TypeError);
+assert.deepEqual(writes, [4]);
+const scoped = createAgent({ tools: options.tools, version: '1' });
+const committed = await (await post({ approve: offer.actionId }, { storage }, false, scoped)).json();
 assert.equal(committed.text, 'Reserved 5');
 assert.ok(!('actionId' in committed));
 const replayStream = await post({ threadId: id, restore: true }, {}, true);
-assert.doesNotMatch(await replayStream.text(), /actionId/);
+assert.ok((await replayStream.text()).includes(offer.actionId));
 assert.equal((await (await post({ threadId: id, restore: true })).json()).text, 'Reserved 5');
 assert.equal((await post({ ...resume, approved: false })).status, 409);
 assert.deepEqual(writes, [4, 5]);
@@ -398,4 +401,24 @@ for (const selected of [true, false]) {
   await assert.rejects(invalid.run('hello', { output: z.string() }), /object output/);
   assert.equal(calls, 0);
   assert.equal((await post({ question: 'hello' }, {}, false, invalid)).status, 500);
+}
+
+// The previous SDK stored a bare UUID as the pending action ID.
+{
+  const old = await agent.run('Reserve five');
+  const row = JSON.parse(rows.get(old.threadId));
+  const legacyId = crypto.randomUUID();
+  row.action.id = legacyId;
+  rows.set(old.threadId, JSON.stringify(row));
+  const before = writes.length;
+  assert.equal((await agent.restore(old.threadId)).actionId, legacyId);
+  await assert.rejects(agent.run({ approve: legacyId }), TypeError);
+  assert.equal((await post({ approve: legacyId })).status, 400);
+  assert.equal((await post({ ...resume, threadId: old.threadId })).status, 400);
+  assert.equal((await post({ ...resume, actionId: legacyId })).status, 409);
+  assert.equal(writes.length, before);
+  const pair = { threadId: old.threadId, actionId: legacyId, approved: true };
+  assert.equal((await (await post(pair)).json()).actionStatus, 'completed');
+  assert.equal((await agent.restore(old.threadId)).actionId, legacyId);
+  assert.equal(writes.length, before + 1);
 }

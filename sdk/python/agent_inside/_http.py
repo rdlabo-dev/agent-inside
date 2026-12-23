@@ -4,7 +4,7 @@ import asyncio
 import json
 
 
-def wire(result):
+def wire(result, restoring):
     response = {"finishReason": result.finish_reason, "text": result.text}
     if result.limit_reason:
         response["limitReason"] = result.limit_reason
@@ -14,15 +14,18 @@ def wire(result):
         response["totalTokens"] = result.total_tokens
     if result.action_status:
         response["actionStatus"] = result.action_status
-    if event := result.interrupt:
+    if restoring and result.action_id:
         response["actionId"] = result.action_id
-        response["interrupt"] = dict(event.preview, expiresAt=event.expires_at)
+    if result.interrupt:
+        response["actionId"] = result.action_id
+        response["interrupt"] = result.preview
     return response
 
 
-async def serve(agent, scope, receive, send, context, **controls):
+async def serve(agent, scope, receive, send, context, storage, **controls):
     from ._turn import Turn
 
+    selected = agent._store(storage)
     headers = [(key.lower(), value) for key, value in scope["headers"]]
 
     async def start(status, mime=b"application/json"):
@@ -63,7 +66,7 @@ async def serve(agent, scope, receive, send, context, **controls):
             break
         body.extend(chunk)
     request = Turn.chat_request(
-        b"".join((body, chunk)) if body else chunk, agent.model is not None, bool(agent.storage), bool(agent.actions)
+        b"".join((body, chunk)) if body else chunk, agent.model is not None, selected is not None, bool(agent.actions)
     )
     if request is None:
         return await finish(400)
@@ -73,19 +76,22 @@ async def serve(agent, scope, receive, send, context, **controls):
     async def dispatch():
         if "finishReason" in item:
             return item
-        thread = agent.thread(id=item.get("threadId")) if agent.storage else agent
+        thread = agent.thread(id=item.get("threadId")) if selected is not None else agent
         if "question" in item:
             result = await thread.run(
                 item["question"],
                 context=context,
+                storage=storage,
                 **controls,
                 on_progress=queue.put_nowait if stream else None,
             )
         elif "restore" in item:
-            result = await thread.restore(context=context)
+            result = await thread.restore(context=context, storage=storage)
         else:
-            result = await thread.resume(action_id=item["actionId"], approved=item["approved"], context=context)
-        return wire(result)
+            result = await thread.resume(
+                action_id=item["actionId"], approved=item["approved"], context=context, storage=storage
+            )
+        return wire(result, "restore" in item)
 
     async def emit(name, data):
         value = f"event: {name}\ndata: {json.dumps(data)}\n\n".encode()

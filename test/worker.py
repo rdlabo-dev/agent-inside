@@ -104,11 +104,14 @@ class Model:
 async def request():
     context = Booking()
     model = Model() if script else None
-    agent = Agent(model, tools=booking_tools, storage=storage, version="booking-v1")
-    thread = agent.thread(id=ids[0] if ids and ids[0] else None)
+    agent = Agent(model, tools=booking_tools, version="booking-v1")
+
     if script:
-        result = await thread.run(
-            script["question"], context=context, approval_timeout_ms=script.get("approvalTimeoutMs")
+        result = await agent.run(
+            {"threadId": ids[0], "question": script["question"]} if ids and ids[0] else script["question"],
+            context=context,
+            storage=storage,
+            approval_timeout_ms=script.get("approvalTimeoutMs"),
         )
         assert result.action_status is None
         if script.get("compare"):
@@ -122,7 +125,7 @@ async def request():
         assert result.finish_reason == "completed", result
         return [result.thread_id, result.text if "reply" in script else json.loads(result.text)]
     if mode.startswith("restore"):
-        state = await thread.restore(context=context)
+        state = await agent.restore(ids[0], context=context, storage=storage)
         if state.action_status == "completed":
             assert state.text == "Booking updated for 4"
             assert db.execute("SELECT guests FROM booking WHERE receipt=?", (state.action_id,)).fetchone()[0] == 4
@@ -140,7 +143,7 @@ async def request():
         "cancelled",
         "lost",
     )
-    result = await thread.resume(action_id=ids[1], approved=mode != "decline", context=context)
+    result = await agent.run({"reject" if mode == "decline" else "approve": ids[1]}, context=context, storage=storage)
     if mode in ("revoked", "stale"):
         assert not result.interrupt and not result.action_status and result.finish_reason == "thread_conflict", result
         return "blocked"

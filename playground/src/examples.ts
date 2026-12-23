@@ -10,16 +10,14 @@ from tools import Booking, tools, update
 
 async def change(model, store, confirm):
     booking = Booking()
-    agent = Agent(model, tools=[*tools, update], storage=store, version="1")
-    thread = agent.thread()
-    result = await thread.run("Change my booking to four.", context=booking)
-    while result.interrupt:
-        approved = await confirm(result.interrupt.preview)
+    agent = Agent(model, tools=[*tools, update], version="1")
+    access = dict(context=booking, storage=store)
+    result = await agent.run("Change my booking to four.", **access)
+    while result.preview:
+        approved = await confirm(result.preview)
         if approved and booking.version == 1:
             booking.change_price()  # Simulate a new price once.
-        result = await thread.resume(
-            action_id=result.action_id, approved=approved, context=booking
-        )
+        result = await agent.run({"approve" if approved else "reject": result.action_id}, **access)
     return result
 `;
     return `import { createAgent, type ThreadStorage } from '@agent-inside/core';
@@ -30,18 +28,17 @@ export async function change(model: LanguageModelV4, storage: ThreadStorage,
   confirm: (offer: unknown) => Promise<boolean>) {
   const booking = createBooking();
   const agent = createAgent({
-    model, tools: { ...tools, update: booking.update }, storage, version: '1',
+    model, tools: { ...tools, update: booking.update }, version: '1',
   });
-  const thread = agent.thread();
-  let result = await thread.run('Change my booking to four.');
+  let result = await agent.run('Change my booking to four.', { storage });
   let changed = false;
-  while (result.interrupt) {
-    const approved = await confirm(result.interrupt);
+  while (result.preview) {
+    const approved = await confirm(result.preview);
     if (approved && !changed) {
       booking.changePrice(); // Simulate a new price once.
       changed = true;
     }
-    result = await thread.resume({ actionId: result.actionId, approved });
+    result = await agent.run(approved ? { approve: result.actionId } : { reject: result.actionId }, { storage });
   }
   return result;
 }
