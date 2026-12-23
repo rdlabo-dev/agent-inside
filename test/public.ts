@@ -341,6 +341,8 @@ createAgent({ model, tools: { booking, loose } }).run('When?');
 export function withContext<C extends object>(x: Read<C>, context: C) {
   const wrap = createAgent<C>({ model, tools: { x } });
   wrap.run('When?', { context });
+  createAgent({ model, tools: { x } }).run('When?', { context });
+  createMcpServer({ name: 'venue', version, tools: { x } }).handle(request, { context });
   createMcpServer<C>({ name: 'venue', version, tools: { x } }).handle(request, { context });
 }
 

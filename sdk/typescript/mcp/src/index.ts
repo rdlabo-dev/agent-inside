@@ -1,5 +1,5 @@
 import type { Access, Read, Action, ToolServices } from '@agent-inside/core';
-import type { Catalog, ServerOptions, ServerContext, Server } from './types.js';
+import type { Catalog, InferredOptions, ServerOptions, ServerContext, Server } from './types.js';
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
@@ -24,10 +24,10 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
  * set `preview: false` and omit `approve`. An optional `logger` receives diagnostics.
  */
 export function createMcpServer<T extends Catalog<never>, C extends object = object>(
-  options: { tools: T } & ServerOptions<C, NoInfer<ToolServices<T>>>,
+  options: { tools: T } & InferredOptions<C, NoInfer<ToolServices<T>>>,
 ): Server<ServerContext<C, ToolServices<T>>>;
 
-/** Use an explicit host context for registration and requests. */
+/** Use a shared host context for registration and requests. */
 export function createMcpServer<C extends object = object>(options: ServerOptions<C>): Server<C>;
 
 export function createMcpServer<C extends object>(options: ServerOptions<C>) {

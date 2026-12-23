@@ -13,7 +13,7 @@
 #### Call Signature
 
 ```ts
-function createMcpServer<T extends Catalog<never>, C extends object = object>(options: object & ServerOptions<C, NoInfer<ToolServices<T>>>): object;
+function createMcpServer<T extends Catalog<never>, C extends object = object>(options: object & InferredOptions<C, NoInfer<ToolServices<T>>>): object;
 ```
 
 Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
@@ -33,7 +33,7 @@ set `preview: false` and omit `approve`. An optional `logger` receives diagnosti
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `object` & `ServerOptions`\<`C`, `NoInfer`\<[`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>\> |
+| `options` | `object` & `InferredOptions`\<`C`, `NoInfer`\<[`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>\> |
 
 ##### Returns
 
@@ -79,7 +79,7 @@ Bind a caller-scoped server before it connects to its transport.
 function createMcpServer<C extends object = object>(options: ServerOptions<C>): object;
 ```
 
-Use an explicit host context for registration and requests.
+Use a shared host context for registration and requests.
 
 ##### Type Parameters
 

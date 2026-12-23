@@ -5,21 +5,24 @@ export type Catalog<C extends object> = Record<string, Read<C> | Action<C>>;
 
 export type ServerContext<C, S> = (unknown extends C ? object : C) & S;
 
-// Infer the tool requirements from the catalog once, independently of host callbacks.
-export type ServerOptions<C extends object, S extends object = object> = {
+// Collect the whole catalog before inferring host requirements from callbacks.
+// A single shared context can also be inferred directly from generic tools.
+export type InferredOptions<C extends object, S extends object> = ServerOptions<C, S, NoInfer<C & S>>;
+
+export type ServerOptions<C extends object, S extends object = object, Required extends object = C> = {
   name: string;
   version: string;
   logger?: Logger;
 } & (
-  | { tools: Record<string, Read<NoInfer<C & S>>>; storage?: never; approve?: never; preview?: boolean }
+  | { tools: Record<string, Read<Required>>; storage?: never; approve?: never; preview?: boolean }
   | {
-      tools: Catalog<NoInfer<C & S>>;
+      tools: Catalog<Required>;
       storage: (context: C & S) => ThreadStorage;
       approve?: never;
       preview: false;
     }
   | {
-      tools: Catalog<NoInfer<C & S>>;
+      tools: Catalog<Required>;
       storage: (context: C & S) => ThreadStorage;
       preview?: true;
       approve: (
