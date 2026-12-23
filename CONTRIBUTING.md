@@ -4,7 +4,7 @@ Follow [AGENTS.md](AGENTS.md). To use the SDK without building it, start with th
 
 ## Build and check
 
-The tested host is Linux x86-64 with Node 24, npm, uv, CPython 3.12 and Rust 1.100.1. Install the development tools once.
+The tested host is Linux x86-64 with Node 24, npm, jq, uv, CPython 3.12 and Rust 1.100.1. Install the development tools once.
 
 ```sh
 rustup toolchain install 1.100.1 --profile minimal --component rustfmt,clippy --target wasm32-unknown-unknown

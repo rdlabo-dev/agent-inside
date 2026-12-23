@@ -207,9 +207,8 @@ jobs:
           specs=()
           for package in core auth mcp; do
             name="@agent-inside/$package"
-            test "$(npm view "$name" dist-tags.latest)" = "$VERSION"
             integrity="sha512-$(openssl dgst -sha512 -binary "agent-inside-$package-$VERSION.tgz" | openssl base64 -A)"
-            test "$(npm view "$name@$VERSION" dist.integrity)" = "$integrity"
+            wait_for_package verify_npm_latest "$name" "$VERSION" "$integrity"
             specs+=("$name@$VERSION")
           done
           cd "$RUNNER_TEMP"

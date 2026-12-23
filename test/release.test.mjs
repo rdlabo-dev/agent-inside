@@ -118,3 +118,31 @@ test('installed waits only for registry propagation and bounds retries', () => {
   assert.throws(() => run('npm error code EINTEGRITY', 1), /EINTEGRITY/);
   assert.throws(() => run(missing, 100), /Missing on PyPI/);
 });
+
+test('installed waits for npm latest and checks the integrity of that same version', () => {
+  const run = first =>
+    execFileSync(
+      'bash',
+      [
+        '-ec',
+        `
+      source scripts/wait-for-package.sh
+      sleep() { FIRST=ready; }
+      npm() {
+        case "$FIRST" in
+          stale) echo '{"version":"0.5.0","dist.integrity":"old"}' ;;
+          missing) echo 'npm error code E404' >&2; return 1 ;;
+          denied) echo 'npm error code E403' >&2; return 1 ;;
+          conflict) echo '{"version":"0.6.0","dist.integrity":"wrong"}' ;;
+          ready) echo '{"version":"0.6.0","dist.integrity":"expected"}' ;;
+        esac
+      }
+      wait_for_package verify_npm_latest @agent-inside/core 0.6.0 expected
+    `,
+      ],
+      { env: { ...process.env, FIRST: first }, stdio: 'pipe', encoding: 'utf8', timeout: 5000 },
+    );
+  for (const state of ['stale', 'missing']) assert.match(run(state), /@agent-inside\/core@0\.6\.0/);
+  assert.throws(() => run('conflict'), /Integrity mismatch/);
+  assert.throws(() => run('denied'), /E403/);
+});
