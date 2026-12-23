@@ -126,7 +126,7 @@ if offer.status == "pending":
         raise ValueError("Missing thread")
 ```
 
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and [ask for a new decision](#confirm-or-decline).
+If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. [Send the new decision to the same function](#call-an-action-as-a-function).
 
 <a id="from-a-question-to-a-confirmed-change"></a>
 
