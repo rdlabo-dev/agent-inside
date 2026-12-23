@@ -52,17 +52,18 @@ async def check() -> None:
     agent = Agent(model, tools=[lookup])
     answer = await agent.run("Count", output=Answer, files=[("application/pdf", b"x", "menu.pdf")])
     assert_type(answer, Result[Answer])
-    assert_type((await agent.run("Count", storage=storage, output=Answer)).output, Answer | None)
+    assert_type((await agent.run("Count", storage=storage, output=Answer)).output, Answer | str | None)
     await agent.run("Again", thread_id=answer.thread_id, storage=storage)
     await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
     plain = await agent.run("Hello")
-    assert_type(plain.text, str | None)
+    assert_type(plain.output, str | None)
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
     Agent(model, storage=storage)  # type: ignore[call-arg]
     Agent(tools=[change], version="1")  # type: ignore[call-arg]
     forms = Agent(model, tools=[change], version="1")
     restored = await forms.restore("thread", storage=storage)
-    assert_type(restored, Result[None])
+    assert_type(restored, Result[None] | None)
+    assert restored is not None
     assert_type(restored.summary, str | None)
     assert_type(restored.warnings, list[str] | None)
     assert_type(restored.expires_at, int | None)

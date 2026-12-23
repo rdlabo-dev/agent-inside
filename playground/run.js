@@ -86,7 +86,11 @@ export function createSession(id, provider) {
     load: key => rows.get(key),
     save: (key, value) => rows.set(key, value),
   };
+  function record(entry) {
+    if (entry.event === 'turn') turn.log = entry;
+  }
   const agent = createAgent({
+    logger: { debug: record, info: record, warn: record, error: record },
     model,
     tools: booking ? { ...demo.tools, update: booking.update } : demo.tools,
     ...(booking || id === 'walkthrough' ? { version: '1' } : {}),
@@ -98,30 +102,35 @@ export function createSession(id, provider) {
     turn = { trace, question, ...call, attempt: 0 };
     const start = performance.now();
     if (call.reprice) booking.changePrice();
-    const result = call.actionId
-      ? await agent.run(call.approved ? { approve: call.actionId, ...access } : { reject: call.actionId, ...access })
-      : await agent.run(question, {
-          threadId,
-          ...access,
-          tokenBudget: call.exhausted ? 0 : 12000,
-          signal: AbortSignal.timeout(limits.timeoutMs),
-          onProgress: stage => trace.events.push({ type: stage + '.started' }),
-        });
-    threadId = result.threadId ?? threadId;
-    if (result.finishReason === 'pending') {
+    let result;
+    try {
+      result = call.actionId
+        ? await agent.run(call.approved ? { approve: call.actionId, ...access } : { reject: call.actionId, ...access })
+        : await agent.run(question, {
+            threadId,
+            ...access,
+            tokenBudget: call.exhausted ? 0 : 12000,
+            signal: AbortSignal.timeout(limits.timeoutMs),
+            onProgress: stage => trace.events.push({ type: stage + '.started' }),
+          });
+    } catch (error) {
+      if (turn.log?.finishReason !== 'limit') throw error;
+    }
+    threadId = result?.threadId ?? threadId;
+    if (result?.status === 'pending') {
       const { summary, changes } = result;
       trace.result = { summary, changes };
       trace.events.push({ type: 'approval.required', name: call.name });
     }
-    const totalTokens = result.totalTokens;
+    const { totalTokens, finishReason, actionStatus } = turn.log;
     trace.events.push({ type: 'run.completed', totalTokens, durationMs: performance.now() - start });
     return {
       ...trace,
-      actionId: result.actionId,
-      actionStatus: result.actionStatus,
+      actionId: result?.actionId,
+      actionStatus,
       booking: call.name === 'update' ? booking.snapshot() : undefined,
-      answer: result.text ?? 'No action taken.',
-      finishReason: result.finishReason,
+      answer: result?.output ?? 'No action taken.',
+      finishReason,
       usage: { totalTokens },
     };
   });

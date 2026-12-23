@@ -5,9 +5,11 @@ import sqlite3
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
+from unittest import TestCase
 
 from agent_inside import Agent
 from booking import booking_tools
+from turn import capture
 
 directory, mode, *ids = sys.argv[1:]
 db = sqlite3.connect(Path(directory) / "app.db", isolation_level=None)
@@ -108,35 +110,44 @@ class Model:
 async def request():
     context = Booking()
     model = Model()
-    agent = Agent(model, tools=booking_tools, version="booking-v1")
+    logger, turn = capture()
+    agent = Agent(model, logger=logger, tools=booking_tools, version="booking-v1")
 
     if script:
-        result = await agent.run(
+        run = agent.run(
             script["question"],
             thread_id=ids[0] or None,
             context=context,
             storage=storage,
             approval_timeout_ms=script.get("approvalTimeoutMs"),
         )
-        assert result.action_status is None
+        if script.get("compare") and script["tool"] != "update":
+            with TestCase().assertRaises(RuntimeError):
+                await run
+            assert (model.step, model.reviews, context.reads) == (5, 4, 0)
+            return [ids[0], turn["finishReason"]]
+        result = await run
         if script.get("compare"):
-            change = script["tool"] == "update"
-            assert (model.step, model.reviews, context.reads) == (5, 5 if change else 4, int(change))
-            if not change:
-                assert result.finish_reason == "max_steps" and result.text is None
-                return [result.thread_id, result.finish_reason]
-        if result.finish_reason == "pending":
+            assert (model.step, model.reviews, context.reads) == (5, 5, 1)
+        if result.status == "pending":
             return [result.thread_id, result.action_id, result.changes]
-        assert result.finish_reason == "completed", result
-        return [result.thread_id, result.text if "reply" in script else json.loads(result.text)]
+        assert result.status == "completed", result
+        return [result.thread_id, result.output if "reply" in script else json.loads(result.output)]
     if mode.startswith("restore"):
-        state = await agent.restore(ids[0], context=context, storage=storage)
-        if state.action_status == "completed":
-            assert state.text == "Booking updated for 4"
+        run = agent.restore(ids[0], context=context, storage=storage)
+        if mode == "restore-revoked":
+            with TestCase().assertRaises(RuntimeError):
+                await run
+            return turn["finishReason"]
+        state = await run
+        if state is None:
+            return None
+        if state.status == "executed":
+            assert state.output == "Booking updated for 4"
             assert db.execute("SELECT guests FROM booking WHERE receipt=?", (state.action_id,)).fetchone()[0] == 4
-        if state.finish_reason == "pending":
+        if state.status == "pending":
             return [state.action_id, state.changes]
-        return state.action_status or (None if state.finish_reason == "completed" else state.finish_reason)
+        return state.status
     assert mode in (
         "approve",
         "decline",
@@ -148,14 +159,16 @@ async def request():
         "cancelled",
         "lost",
     )
-    result = await agent.run(**{"reject" if mode == "decline" else "approve": ids[1]}, context=context, storage=storage)
+    run = agent.run(**{"reject" if mode == "decline" else "approve": ids[1]}, context=context, storage=storage)
     if mode in ("revoked", "stale"):
-        assert not result.action_status and result.finish_reason == "thread_conflict", result
+        with TestCase().assertRaises(RuntimeError):
+            await run
+        assert turn["finishReason"] == "thread_conflict"
         return "blocked"
-    if result.finish_reason == "pending":
+    result = await run
+    if result.status == "pending":
         return [result.action_id, result.changes]
-    assert result.finish_reason == "completed", result
-    return result.action_status
+    return result.status
 
 
 print(json.dumps(asyncio.run(request())))

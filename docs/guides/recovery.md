@@ -24,11 +24,12 @@ Restore returns the latest state of that thread. Match the receipt to the action
 
 | Result | What to do |
 | --- | --- |
-| Pending offer | Display the full preview and wait for an explicit decision. |
-| Action completed | Show confirmation and reload the record. Retry only the read if it fails. |
-| Declined or definitely not executed | Tell the guest the change was not made. |
+| `pending` | Display the full preview and wait for an explicit decision. |
+| `executed` | Show confirmation and reload the record. Retry only the read if it fails. |
+| `rejected` or `not_executed` | Tell the guest the change was not made. |
 | `outcome_unknown` | Keep the operation blocked and resolve it with the original service. |
-| `thread_conflict` | Check the owner, authorized tools and contract version before reopening. |
+| `null` or `None` | This thread has no current offer or receipt. |
+| Exception with `thread_conflict` in the log | Check the owner, authorized tools and contract version before reopening. |
 
 ## Verify the receipt
 
@@ -50,7 +51,7 @@ Rust records completed question and answer pairs and the authorized catalog. App
 
 ## Switch traffic safely
 
-A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID returns `thread_conflict` before preview, execution or restore. Completed receipts and history still reopen with matching ownership, catalog and contract version.
+A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID raises an exception and logs `thread_conflict` before preview, execution or restore. Completed receipts and history still reopen with matching ownership, catalog and contract version.
 
 When upgrading from snapshots without tool IDs, finish pending approvals on the old deployment or ask for a new confirmation in a fresh thread. For a claimed write, **check the original service by action ID before retrying**. A conflict does not prove the write failed. Do not backfill IDs from today's catalog.
 

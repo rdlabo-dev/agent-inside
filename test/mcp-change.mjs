@@ -47,7 +47,7 @@ let app = createMcpServer({
   ...options,
   name: 'venue',
   async approve(offer) {
-    assert.equal(offer.finishReason, 'pending');
+    assert.equal(offer.status, 'pending');
     assert.equal(offer.toolId, 'booking.update');
     assert.ok(offer.summary && offer.expiresAt);
     assert.ok(!('interrupt' in offer || 'preview' in offer || 'revision' in offer));
@@ -87,7 +87,7 @@ try {
     if (mode === 'cancel') {
       await assert.rejects(call(), e => e.data?.status === 499);
       const restored = await tools.update.restore(id, { context, storage, version: '1' });
-      assert.equal(restored.finishReason, 'pending');
+      assert.equal(restored.status, 'pending');
       assert.equal(writes, 0);
       continue;
     }
@@ -117,27 +117,22 @@ try {
     assert.ok(!JSON.stringify(result).includes('secret'));
     assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0);
     if (mode === 'lost' || mode === 'changed') {
-      assert.equal(
-        (await tools.update.restore(id, { context, storage, version: '2' })).finishReason,
-        'thread_conflict',
-      );
+      await assert.rejects(tools.update.restore(id, { context, storage, version: '2' }), Error);
       const restored = await tools.update.restore(id, { context, storage, version: '1' });
       if (mode === 'changed') {
-        assert.equal(restored.finishReason, 'pending');
+        assert.equal(restored.status, 'pending');
         assert.notEqual(restored.actionId, displayedId);
-        const stale = await tools.update({ approve: displayedId, context, storage, version: '1' });
-        assert.equal(stale.finishReason, 'thread_conflict');
+        await assert.rejects(tools.update({ approve: displayedId, context, storage, version: '1' }), Error);
         revision++;
         const next = await tools.update({ approve: restored.actionId, context, storage, version: '1' });
-        assert.equal(next.finishReason, 'pending');
+        assert.equal(next.status, 'pending');
         assert.notEqual(next.actionId, restored.actionId);
         assert.equal((await tools.update.restore(id, { context, storage, version: '1' })).actionId, next.actionId);
         const declined = await tools.update({ reject: next.actionId, context, storage, version: '1' });
-        assert.equal(declined.actionStatus, 'declined');
+        assert.equal(declined.status, 'rejected');
         assert.equal(writes, 0);
       } else {
-        assert.equal(restored.finishReason, 'outcome_unknown');
-        assert.equal(restored.actionStatus, undefined);
+        assert.equal(restored.status, 'outcome_unknown');
       }
     }
   }
@@ -146,7 +141,7 @@ try {
   mode = 'decline';
   assert.equal((await call()).structuredContent.status, 'declined');
   assert.ok(otherRows.has(id) && !rows.has(id));
-  assert.equal((await tools.update.restore(id, { context, storage, version: '1' })).finishReason, 'thread_conflict');
+  await assert.rejects(tools.update.restore(id, { context, storage, version: '1' }), Error);
   caller = context;
   mode = 'immediate';
   context.approval = { revision: String(revision), actionId: displayedId };

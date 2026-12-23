@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import TypedDict
+from unittest import TestCase
 
 import httpx2
 from agent_inside import Agent
@@ -12,6 +13,7 @@ from agent_inside.providers import create_google, create_openai
 from google import genai
 from openai import AsyncOpenAI
 from tools import calls, tables
+from turn import capture
 
 
 class Price(TypedDict):
@@ -96,23 +98,25 @@ async def main():
         flash = google("gemini-2.5-flash")
         judge = google.decision_model("gemini-decision-2")
         flags = {}
+        logger, turn = capture()
         for reviewer, route in [(None, "/chat/completions"), (flash, ":generateContent"), (judge, "/decisions")]:
             seen.clear()
             calls.clear()
-            result = await Agent(model=model, reviewer=reviewer, tools=[tables]).run("Four?")
+            result = await Agent(model=model, logger=logger, reviewer=reviewer, tools=[tables]).run("Four?")
             assert len(seen) == 3 and seen[1].endswith(route) and calls == [4]
-            assert result.text == "20000" and result.total_tokens == 9
+            assert result.output == "20000" and turn["totalTokens"] == 9
         calls.clear()
         for flags in [{"truncated": True}, {"prompt_feedback": {"block_reason": "safety"}}]:
-            result = await Agent(model=model, reviewer=judge, tools=[tables]).run("Four?")
-            assert result.finish_reason == "error" and not calls
+            with TestCase().assertRaises(RuntimeError):
+                await Agent(model=model, reviewer=judge, tools=[tables]).run("Four?")
+            assert not calls
         expected_files = ["image/png", "audio/wav", "application/pdf"]
-        result = await Agent(model=flash, tools=[tables]).run(
+        result = await Agent(model=flash, logger=logger, tools=[tables]).run(
             "Four?",
             files=[("image/png", b"photo"), ("audio/wav", b"a"), ("application/pdf", b"b", "menu.pdf")],
             output=Price,
         )
-        assert result.output == {"total": 20000} and calls == [4] and result.total_tokens == 9
+        assert result.output == {"total": 20000} and calls == [4] and turn["totalTokens"] == 9
         assert not client.is_closed()
 
 
@@ -154,18 +158,23 @@ async def decisions():
         http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
         async with AsyncOpenAI(api_key="local", base_url=base, http_client=http) as client:
             reviewer = create_openai(client).decision_model("test")
-            agent = Agent(Item(generate=generate), reviewer=reviewer, tools=[tables])
+            logger, turn = capture()
+            agent = Agent(Item(generate=generate), logger=logger, reviewer=reviewer, tools=[tables])
             for case in cases:
                 calls.clear()
-                result = await agent.run("A table for four?")
-                assert result.finish_reason == case["finish"]
+                if case["finish"] == "completed":
+                    assert (await agent.run("A table for four?")).status == "completed"
+                else:
+                    with TestCase().assertRaises(RuntimeError):
+                        await agent.run("A table for four?")
+                assert turn["finishReason"] == case["finish"]
                 assert calls == ([4] if case["finish"] == "completed" else [])
                 if calls:
-                    assert result.total_tokens == 9
+                    assert turn["totalTokens"] == 9
 
             blocked = Agent(Item(), reviewer=reviewer, tools=[tables])
-            result = await blocked.run("Seats?", files=[("image/png", b"x")])
-            assert result.finish_reason == "error"
+            with TestCase().assertRaises(RuntimeError):
+                await blocked.run("Seats?", files=[("image/png", b"x")])
 
 
 asyncio.run(main())

@@ -31,7 +31,7 @@ curl http://127.0.0.1:3000/chat \
   -d '{"question":"red"}'
 ```
 
-Expect `{"finishReason":"completed","text":"red: 12 bottles"}`.
+Expect `{"status":"completed","output":"red: 12 bottles"}`.
 Call the same tool over MCP and look for `{"sku":"red","count":12}` in
 `result.structuredContent`.
 

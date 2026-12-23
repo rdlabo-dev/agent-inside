@@ -26,7 +26,7 @@ const tables = tool({
 const model = openai('gpt-4.1')
 const agent = createAgent({ model, tools: { tables } })
 const result = await agent.run('Which times are available for four tonight?')
-if (result.finishReason === 'completed') console.log(result.text)
+if (result.status === 'completed') console.log(result.output)
 ```
 
 Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should include 19:00 and 20:00.
@@ -42,17 +42,18 @@ Save as `chat.mjs` and run `node chat.mjs` on Node.js 24. The answer should incl
 
 ## async agent.run()
 
-Run one turn. Check `result.finishReason` before using the answer.
+Check `result.status` to decide what the app should do next.
 
-| Value | What to do |
+| Status | What to do |
 | --- | --- |
-| `completed` | Read `text` or the typed `output`. For a write, check `result.actionStatus`. |
-| `pending` | Show the preview and wait for a decision. |
-| `outcome_unknown` or `thread_conflict` | Check the saved state before retrying. |
-| `limit` | Check [`result.limitReason`](../guides/context.md#limits) when available before retrying. |
-| `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
+| `completed` | Read `result.output` for the reply or the typed answer. |
+| `pending` | Display the offer and ask for a decision, including when terms change. |
+| `executed` | Show the public confirmation in `output` and reload the record. |
+| `rejected` | The person declined. Leave the record unchanged. |
+| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
+| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
 
-A declined action can finish a turn successfully. Only `actionStatus` equal to `completed` confirms a completed write.
+Use `try/catch` around calls that can fail. A thread conflict, exhausted budget, step limit or invalid final answer raises a standard `Error`. Inspect the [turn log](../guides/context.md#observing-calls) for details. Application exceptions propagate. After a lost response, restore the thread before attempting another write.
 
 <a id="thread"></a>
 
@@ -64,7 +65,7 @@ Pass `storage` to save the conversation, including read-only turns. You can pass
 const first = await agent.run('Which times are available for four tonight?', { storage })
 if (first.threadId) {
   const next = await agent.run('What about six?', { threadId: first.threadId, storage })
-  console.log(next.text)
+  console.log(next.output)
 }
 ```
 
@@ -78,7 +79,7 @@ For [actions](approval.md#define-an-action), pass authorized context and storage
 
 ```ts
 const result = await agent.run(message, { context, storage })
-if (result.finishReason === 'pending') {
+if (result.status === 'pending') {
   const approved = await confirmInApp(result)
   const decision = approved ? { approve: result.actionId } : { reject: result.actionId }
   return agent.run({ ...decision, context, storage })

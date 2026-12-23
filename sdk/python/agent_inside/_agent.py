@@ -16,7 +16,7 @@ from typing_extensions import TypeVar
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
-from ._types import Result, _Approval, _RunOptions, _Storage, _Tools
+from ._types import Result, _Approval, _RunOptions, _Stop, _Storage, _Tools
 
 T = TypeVar("T", default=None)
 
@@ -49,6 +49,12 @@ _STANDALONE = object()
 
 def _standalone(action, version, logger):
     return Agent(_STANDALONE, tools=[action], version=version, logger=logger)
+
+
+def _result(outcome):
+    if isinstance(outcome, _Stop):
+        raise RuntimeError("Agent operation failed")
+    return outcome
 
 
 class Agent:
@@ -109,20 +115,25 @@ class Agent:
             "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
-    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage) -> Result[None]:
+    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage) -> Result[None] | None:
         """Read a saved offer or receipt without executing a tool."""
+        return _result(await self._restore(thread_id, context=context, storage=storage))
+
+    async def _restore(self, thread_id, *, context, storage):
         if not self.actions or not thread_id:
             raise ValueError("Expected an action thread ID")
         return await self._request(thread_id, {"op": "restore"}, context, storage=storage)
 
     async def _propose(self, args, *, context, storage, preview=True, approval_timeout_ms=None):
-        return await self._request(
-            None,
-            {"op": "propose", "proposal": {"name": next(iter(self.actions)), "args": deepcopy(args)}},
-            context,
-            storage=storage,
-            approval_timeout_ms=approval_timeout_ms,
-            preview=preview,
+        return _result(
+            await self._request(
+                None,
+                {"op": "propose", "proposal": {"name": next(iter(self.actions)), "args": deepcopy(args)}},
+                context,
+                storage=storage,
+                approval_timeout_ms=approval_timeout_ms,
+                preview=preview,
+            )
         )
 
     async def run(
@@ -141,6 +152,11 @@ class Agent:
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
         """
+        return _result(
+            await self._run(question, thread_id=thread_id, context=context, storage=storage, prior=prior, **options)
+        )
+
+    async def _run(self, question=None, *, thread_id=None, context=None, storage=None, prior=None, **options):
         if "approve" in options or "reject" in options:
             from ._turn import Turn
 
@@ -301,15 +317,14 @@ class Agent:
         try:
             result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
         except _UnsupportedFiles:
-            result = Result("error")
+            result = _Stop("error")
         except Limit as error:
-            result = Result("limit", limit_reason=error.args[0])
+            result = _Stop("limit", limit_reason=error.args[0])
         except BaseException:
-            emit(self._logger, logging.ERROR, start, "turn", operation=operation, failed=True)
+            emit(self._logger, logging.ERROR, start, "turn", operation=operation, failed=True, totalTokens=total)
             raise
-        result = replace(result, total_tokens=total)
         if self._logger is not None:
-            finish(self._logger, start, operation, result)
+            finish(self._logger, start, operation, result, total)
         return result
 
     async def _loop(self, question, context, opening, save, infer, on_progress, adapter, guidance):
@@ -330,7 +345,7 @@ class Agent:
             if "save" in cmd:
                 await save(cmd["save"])
             if "empty" in cmd:
-                return Result("completed")
+                return None
             if "pending" in cmd:
                 data = cmd["pending"]
                 return Result(
@@ -362,15 +377,15 @@ class Agent:
                 value = await observe(self._logger, "execute", cmd["execute"]["name"], commit(write))
                 continue
             if "complete" in cmd:
+                receipt = cmd.get("status")
+                status = {"completed": "executed", "declined": "rejected"}.get(receipt, receipt or "completed")
                 return Result(
-                    "completed",
-                    cmd["complete"],
-                    action_status=cmd.get("status"),
-                    action_id=cmd.get("actionId"),
-                    output=output,
+                    status, cmd["complete"] if receipt or adapter is None else output, action_id=cmd.get("actionId")
                 )
             if "stop" in cmd:
-                return Result(cmd["stop"], limit_reason=cmd.get("limitReason"))
+                if cmd["stop"] == "outcome_unknown":
+                    return Result("outcome_unknown")
+                return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 if on_progress:
                     on_progress("read")
@@ -385,14 +400,14 @@ class Agent:
                 # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
                 submitted = json.dumps(value["calls"][0], sort_keys=True)
                 if submitted != json.dumps(cmd["proposal"], sort_keys=True):
-                    return Result("error")
+                    return _Stop("error")
             value, parsed = await self._model_step(cmd, question, context, infer)
             if "review" in cmd:
                 continue
             checked = parsed
             if adapter:
                 if value is None:
-                    return Result("error")
+                    return _Stop("error")
                 if "text" in value:
                     try:
                         # Pydantic accepts non-finite literals and can serialize them as null.
@@ -406,7 +421,7 @@ class Agent:
                     except ValidationError:
                         value = {"invalidOutput": True}
                     except (TypeError, ValueError):
-                        return Result("error")
+                        return _Stop("error")
 
     async def _model_step(self, cmd, question, context, infer):
         if "screen" in cmd:
@@ -511,7 +526,7 @@ class Agent:
                 "tools": names,
             }
             result = await self._drive(operation.get("question"), context, opening, save, **controls)
-            return result if fresh else replace(result, thread_id=key)
+            return replace(result, thread_id=key) if isinstance(result, Result) and not fresh else result
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.

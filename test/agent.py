@@ -4,11 +4,13 @@ import logging
 from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
+from unittest import TestCase
 
 from agent_inside import Agent, tool
 from agent_inside.providers import chat
 from pydantic import Field
 from tools import booking, calls, tables
+from turn import capture
 
 
 class Party(TypedDict):
@@ -119,11 +121,14 @@ async def check(case):
         )
     except PermissionError:
         assert case["stop"] == "denied"
+    except RuntimeError:
+        assert logs[-1]["finishReason"] == case["stop"]
     else:
-        assert result.finish_reason == case.get("stop", "completed") and result.text == case.get("text"), result
-        assert result.limit_reason == case.get("limitReason")
-        if result.limit_reason:
-            assert result.total_tokens == 0
+        assert "stop" not in case and result.status == "completed" and result.output == case.get("text"), result
+    if case.get("stop") != "denied":
+        assert logs[-1].get("limitReason") == case.get("limitReason")
+        if case.get("limitReason"):
+            assert logs[-1]["totalTokens"] == 0
     if "logs" in case:
         assert [e["event"] for e in logs] == case["logs"]
         assert [e["verdict"] for e in logs if "verdict" in e] == ["arguments", "accept"]
@@ -165,8 +170,10 @@ async def oversized_requests():
             fn = Item(name="lookup", arguments=json.dumps({"query": query}))
             return Item(choices=[Item(message=Item(tool_calls=[Item(function=fn)]))])
 
-        result = await Agent(chat(create, model="mock"), tools=[lookup]).run("find")
-        assert result.finish_reason == "limit" and result.limit_reason == reason, result
+        logger, turn = capture()
+        with TestCase().assertRaises(RuntimeError):
+            await Agent(chat(create, model="mock"), logger=logger, tools=[lookup]).run("find")
+        assert turn["finishReason"] == "limit" and turn.get("limitReason") == reason
         assert events == expected, events
 
 
@@ -181,9 +188,11 @@ async def invalid_usage():
         def review(self, *args, **kwargs):
             return "intent", -4
 
-    result = await Agent(Model(), tools=[tables]).run("Table for four?", token_budget=6)
-    assert result.finish_reason == "limit" and result.total_tokens is None, result
-    assert result.limit_reason == "token_budget"
+    logger, turn = capture()
+    with TestCase().assertRaises(RuntimeError):
+        await Agent(Model(), logger=logger, tools=[tables]).run("Table for four?", token_budget=6)
+    assert turn["finishReason"] == "limit" and turn.get("totalTokens") is None
+    assert turn["limitReason"] == "token_budget"
 
 
 asyncio.run(invalid_usage())
@@ -207,7 +216,7 @@ async def observation():
 
     model = Item(generate=lambda *args, **kwargs: {"text": "ok"})
     agent = Agent(model)
-    assert (await agent.run("Hello", on_progress=observe)).text == "ok"
+    assert (await agent.run("Hello", on_progress=observe)).output == "ok"
     assert events == ["generate"]
     for callback, message in [(record, "export failed"), (observe, "model failed")]:
         try:

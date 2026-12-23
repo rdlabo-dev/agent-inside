@@ -53,7 +53,7 @@ class NoteModel:
 
 
 assert note(count=2) == "private 2"
-assert asyncio.run(Agent(NoteModel(), tools=[note]).run("Read note for two")).text == "Hidden"
+assert asyncio.run(Agent(NoteModel(), tools=[note]).run("Read note for two")).output == "Hidden"
 
 
 async def assert_hidden(client):

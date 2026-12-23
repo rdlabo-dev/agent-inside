@@ -1,4 +1,4 @@
-import type { Logger, LogFields, Result, Operation } from './types.js';
+import type { Logger, LogFields, TurnResult, Operation } from './types.js';
 
 // Only SDK-owned metadata crosses this boundary. Never pass a Result or a provider response.
 export function emit(
@@ -59,8 +59,25 @@ export async function observe<T>(
   }
 }
 
-export function finish(logger: Logger, start: number, operation: Operation['op'], result: Result) {
-  const { finishReason, actionStatus, limitReason, totalTokens } = result;
+export function finish(
+  logger: Logger,
+  start: number,
+  operation: Operation['op'],
+  result: TurnResult,
+  totalTokens?: number,
+) {
+  const stop = result && 'stop' in result ? result : undefined;
+  const status = result && 'status' in result ? result.status : undefined;
+  const finishReason = stop?.stop ?? (status === 'pending' || status === 'outcome_unknown' ? status : 'completed');
+  const actionStatus =
+    status === 'executed'
+      ? 'completed'
+      : status === 'rejected'
+        ? 'declined'
+        : status === 'not_executed'
+          ? status
+          : undefined;
+  const limitReason = stop?.limitReason;
   const level =
     finishReason === 'error' ? 'error' : finishReason === 'completed' || finishReason === 'pending' ? 'info' : 'warn';
   emit(logger, level, start, {

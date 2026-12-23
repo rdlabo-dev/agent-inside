@@ -49,7 +49,7 @@ declare const guest: Parameters<typeof bookingTools.booking>[1]['context'];
 const shared = createAgent({ model, tools: bookingTools, version: '1' });
 const access = { context: guest, storage };
 const pending = await shared.run('Change my booking', access);
-if (pending.finishReason === 'pending') {
+if (pending.status === 'pending') {
   pending.toolId.toUpperCase();
   pending.warnings?.map(warning => warning.toUpperCase());
   pending.expiresAt.toFixed();
@@ -90,8 +90,17 @@ agent.handle(request, { context: { allowed: true }, onProgress() {} });
 agent.handle(request);
 
 import { z } from 'zod';
-const typed = await createAgent({ model }).run('price', { output: z.object({ total: z.int() }) });
-const _total: number | undefined = typed.output?.total;
+const price = z.object({ total: z.int() });
+const pricing = createAgent({ model });
+const optionalSchema: { output?: typeof price } = {};
+// @ts-expect-error a typed answer needs an actual schema
+pricing.run<typeof price>('price');
+// @ts-expect-error an optional schema cannot guarantee a typed answer
+pricing.run('price', optionalSchema);
+const plain = await pricing.run('price');
+if (plain.status === 'completed') plain.output.trim();
+const typed = await pricing.run('price', { output: price });
+const _total: number | undefined = typed.status === 'completed' ? typed.output.total : undefined;
 // @ts-expect-error preserve the inferred schema
 void typed.output?.unknown;
 const version = '1';
@@ -147,7 +156,7 @@ const draft = await createAgent({ model }).run('Add two guests', {
   output: bookingTools.update.inputSchema,
   ephemeral: { guests: 2 },
 });
-if (draft.output) draft.output.guests.toFixed();
+if (draft.status === 'completed') draft.output.guests.toFixed();
 createAgent({ model, reviewer: model, tools: { tables } }).run('Which?', {
   instructions: 'Use JPY',
   prior: [['When?', 'Tonight']],
@@ -168,7 +177,7 @@ declare const registry: Record<
 const dynamic = createAgent({ model, tools: registry, version });
 dynamic.restore('id', { storage });
 const pendingDynamic = await dynamic.run('Change my booking', { storage });
-if (pendingDynamic.finishReason === 'pending') {
+if (pendingDynamic.status === 'pending') {
   dynamic.run({ approve: pendingDynamic.actionId, storage });
   dynamic.run({ reject: pendingDynamic.actionId, storage });
 }
@@ -203,9 +212,12 @@ const stock = tool({
 const _stock: Promise<{ quantity: number }> = stock({ sku: 'A' });
 // @ts-expect-error the SKU must be a string
 stock({ sku: 1 });
-const _draft: Promise<{ output?: { quantity: number } }> = createAgent({ model, tools: { stock } }).run('Draft', {
-  output: stock.outputSchema,
-});
+const _draft: Promise<{ output?: string | { quantity: number } }> = createAgent({ model, tools: { stock } }).run(
+  'Draft',
+  {
+    output: stock.outputSchema,
+  },
+);
 tables.inputSchema.safeParse({ guests: 4 });
 
 const approvedOnly = tool({

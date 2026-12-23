@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
+from unittest import TestCase
 
 from agent_inside import Agent
 from agent_inside.providers import chat
@@ -29,12 +30,14 @@ def account(rows):
 async def main():
     agent = Agent(chat(create, model="offline"))
     a, b = account({}), account({})
-    assert (await agent.run("Private question")).thread_id is None
+    reply = await agent.run("Private question")
+    assert reply.status == "completed" and reply.output == "How many guests?" and reply.thread_id is None
+    assert not {"text", "action_status", "finish_reason", "total_tokens", "limit_reason"}.intersection(vars(reply))
     first, other = await asyncio.gather(agent.run("Table", storage=a), agent.run("Birthday", storage=b))
     seeded = await agent.run("Table", storage=a, prior=[("Earlier", "Private")])
-    assert seeded.text == "Earlier/Private"
+    assert seeded.output == "Earlier/Private"
     follow_up = await agent.run("Four", thread_id=seeded.thread_id, storage=a)
-    assert follow_up.text == "Table/Earlier/Private"
+    assert follow_up.output == "Table/Earlier/Private"
     for invalid in (
         agent.run({"threadId": first.thread_id, "question": "Four"}, storage=a),
         agent.run("Four", thread_id=first.thread_id),
@@ -47,9 +50,10 @@ async def main():
             pass
         else:
             raise AssertionError("Accepted an invalid follow-up")
-    assert (await agent.run("Four", thread_id=first.thread_id, storage=b)).finish_reason == "thread_conflict"
-    assert (await agent.run("Four", thread_id=first.thread_id, storage=a)).text == "Table/How many guests?"
-    assert (await agent.run("Four", thread_id=other.thread_id, storage=b)).text == "Birthday/How many guests?"
+    with TestCase().assertRaises(RuntimeError):
+        await agent.run("Four", thread_id=first.thread_id, storage=b)
+    assert (await agent.run("Four", thread_id=first.thread_id, storage=a)).output == "Table/How many guests?"
+    assert (await agent.run("Four", thread_id=other.thread_id, storage=b)).output == "Birthday/How many guests?"
 
 
 if __name__ == "__main__":

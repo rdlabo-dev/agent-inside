@@ -28,8 +28,8 @@ async def main():
         model = create_openai(client)("gpt-4.1")
         agent = Agent(model, tools=[tables])
         result = await agent.run("Which times are available for four tonight?")
-        if result.finish_reason == "completed":
-            print(result.text)
+        if result.status == "completed":
+            print(result.output)
 
 asyncio.run(main())
 ```
@@ -47,17 +47,18 @@ Save as `chat.py` and run `python chat.py` on Python 3.12+. The answer should in
 
 ## async agent.run()
 
-Run one turn. Check `result.finish_reason` before using the answer.
+Check `result.status` to decide what the app should do next.
 
-| Value | What to do |
+| Status | What to do |
 | --- | --- |
-| `completed` | Read `text` or the typed `output`. For a write, check `result.action_status`. |
-| `pending` | Show the preview and wait for a decision. |
-| `outcome_unknown` or `thread_conflict` | Check the saved state before retrying. |
-| `limit` | Check [`result.limit_reason`](../guides/context.md#limits) when available before retrying. |
-| `max_steps` or `error` | Handle the stop without assuming the task succeeded. |
+| `completed` | Read `result.output` for the reply or the typed answer. |
+| `pending` | Display the offer and ask for a decision, including when terms change. |
+| `executed` | Show the public confirmation in `output` and reload the record. |
+| `rejected` | The person declined. Leave the record unchanged. |
+| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
+| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
 
-A declined action can finish a turn successfully. Only `action_status` equal to `completed` confirms a completed write.
+Use `try/except` around calls that can fail. A thread conflict, exhausted budget, step limit or invalid final answer raises a standard `RuntimeError`. Inspect the [turn log](../guides/context.md#observing-calls) for details. Application exceptions propagate. After a lost response, restore the thread before attempting another write.
 
 <a id="thread"></a>
 
@@ -69,7 +70,7 @@ Pass `storage` to save the conversation, including read-only turns. You can pass
 first = await agent.run("Which times are available for four tonight?", storage=storage)
 if first.thread_id:
     next_turn = await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
-    print(next_turn.text)
+    print(next_turn.output)
 ```
 
 For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
@@ -80,7 +81,7 @@ For [actions](approval.md#define-an-action), pass authorized context and storage
 
 ```python
 result = await agent.run(message, context=context, storage=storage)
-if result.finish_reason == "pending":
+if result.status == "pending":
     approved = await confirm_in_app(result)
     return await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```

@@ -3,18 +3,22 @@
 import asyncio
 import json
 
+from ._types import _Stop
+
 
 def wire(result, restoring):
-    response = {"finishReason": result.finish_reason, "text": result.text}
-    if result.limit_reason:
-        response["limitReason"] = result.limit_reason
+    if result is None:
+        return None
+    if isinstance(result, _Stop):
+        if result.reason == "error":
+            return {"error": "failed"}
+        return {"error": "limit" if result.reason == "max_steps" else result.reason}
+    response = {"status": result.status}
+    if result.output is not None:
+        response["output"] = result.output
     if result.thread_id:
         response["threadId"] = result.thread_id
-    if result.total_tokens is not None:
-        response["totalTokens"] = result.total_tokens
-    if result.action_status:
-        response["actionStatus"] = result.action_status
-    if result.finish_reason == "pending":
+    if result.status == "pending":
         response.update(
             actionId=result.action_id,
             toolId=result.tool_id,
@@ -83,9 +87,9 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
 
     async def dispatch():
         if "finishReason" in item:
-            return item
+            return wire(_Stop(item["finishReason"]), False)
         if "question" in item:
-            result = await agent.run(
+            result = await agent._run(
                 item["question"],
                 thread_id=item.get("threadId"),
                 context=context,
@@ -94,9 +98,9 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
                 on_progress=queue.put_nowait if stream else None,
             )
         elif "restore" in item:
-            result = await agent.restore(item["threadId"], context=context, storage=storage)
+            result = await agent._restore(item["threadId"], context=context, storage=storage)
         else:
-            result = await agent.run(**item, context=context, storage=storage)
+            result = await agent._run(**item, context=context, storage=storage)
         return wire(result, "restore" in item)
 
     async def emit(name, data):
@@ -132,12 +136,15 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
         except Exception:
             if not stream:
                 return await finish(500)
-            await emit("error", {"finishReason": "error"})
+            await emit("error", {"error": "failed"})
         else:
+            error = data.get("error") if data else None
             if not stream:
-                status = Turn.chat_status(data["finishReason"])
+                if error == "failed":
+                    return await finish(500)
+                status = Turn.chat_status(error) if error else 200
                 return await finish(status, json.dumps(data).encode())
-            await emit("result", data)
+            await emit("error" if error else "result", data)
         await send({"type": "http.response.body", "body": b""})
     finally:
         tasks = [t for t in (task, disconnect, event) if t]

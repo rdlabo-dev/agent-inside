@@ -164,7 +164,7 @@ A single structured diagnostic with no prompt, arguments, results or credentials
 ##### actionStatus?
 
 ```ts
-actionStatus?: Result["actionStatus"];
+actionStatus?: ReceiptStatus;
 ```
 
 ##### durationMs
@@ -195,13 +195,13 @@ failed?: boolean;
 ##### finishReason?
 
 ```ts
-finishReason?: Result["finishReason"];
+finishReason?: Stop["stop"] | "completed" | "pending" | "outcome_unknown";
 ```
 
 ##### limitReason?
 
 ```ts
-limitReason?: Result["limitReason"];
+limitReason?: Stop["limitReason"];
 ```
 
 ##### message
@@ -359,65 +359,40 @@ readonly outputSchema: Schema;
 ### Result
 
 ```ts
-type Result<T = unknown> = object & (
+type Result<T = string> = object & (
+  | {
+  actionId?: never;
+  output: T;
+  status: "completed";
+}
   | Offer & object
   | {
   actionId: string;
-  actionStatus: "completed" | "declined" | "not_executed";
-  finishReason: "completed";
+  output: string;
+  status: "executed" | "rejected" | "not_executed";
 }
   | {
   actionId?: never;
-  actionStatus?: never;
-  finishReason:   | "completed"
-     | "thread_conflict"
-     | "outcome_unknown"
-     | "error"
-     | "max_steps"
-     | "limit";
+  output?: never;
+  status: "outcome_unknown";
 });
 ```
 
-Check `finishReason` before reading output. For `pending`, show `summary`, `changes`, `warnings` and
-`expiresAt` for the identified `toolId`. Use the displayed `actionId` for the decision.
-For `outcome_unknown`, verify the original operation in your service before retrying.
+Read output on completion. Only executed confirms a write. For pending, show the
+offer and use its actionId for the decision. Verify outcome_unknown with the service.
 
 #### Type Parameters
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-t-1"></a> `T` | `unknown` |
+| <a id="type-parameter-t-1"></a> `T` | `string` |
 
 #### Type Declaration
-
-##### limitReason?
-
-```ts
-limitReason?: "request_size" | "token_budget";
-```
-
-##### output?
-
-```ts
-output?: T;
-```
-
-##### text
-
-```ts
-text: string | null;
-```
 
 ##### threadId?
 
 ```ts
 threadId?: string;
-```
-
-##### totalTokens?
-
-```ts
-totalTokens?: number;
 ```
 
 ***

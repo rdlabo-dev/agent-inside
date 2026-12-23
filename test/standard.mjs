@@ -44,8 +44,8 @@ for (const accept of ['application/json', 'text/event-stream']) {
     }),
   );
   assert.equal(response.status, 200);
-  if (accept === 'application/json') assert.equal((await response.json()).text, '2');
-  else assert.match(await response.text(), /event: result\ndata: .*"text":"2"/);
+  if (accept === 'application/json') assert.equal((await response.json()).output, '2');
+  else assert.match(await response.text(), /event: result\ndata: .*"output":"2"/);
 }
 
 // Validation-only schemas may suspend while the caller loses access.
@@ -94,8 +94,10 @@ const repairModel = {
     };
   },
 };
-const failed = await createAgent({ model: repairModel, tools: { lookup } }).run('Draft', {
-  output: stock.outputSchema,
-});
-assert.equal(failed.finishReason, 'error');
+await assert.rejects(
+  createAgent({ model: repairModel, tools: { lookup } }).run('Draft', {
+    output: stock.outputSchema,
+  }),
+  Error,
+);
 assert.equal(validations, 0);

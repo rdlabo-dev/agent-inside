@@ -80,7 +80,7 @@ Pass raw JSON values using Python parameter names. For a nested Pydantic model, 
 
 ```python
 result = await update(4, context=context, storage=storage)
-while result.finish_reason == "pending":
+while result.status == "pending":
     if await confirm_in_app(result):
         result = await update(approve=result.action_id, context=context, storage=storage)
     else:
@@ -114,9 +114,9 @@ the same duration and requires a new decision. The next run uses the default unl
 To discard an offer and review edits, decline the displayed action ID first. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
 
 ```python
-if offer.finish_reason == "pending":
+if offer.status == "pending":
     discarded = await update(reject=offer.action_id, context=context, storage=storage)
-    if discarded.action_status != "declined":
+    if discarded.status != "rejected":
         raise RuntimeError("Restore the original thread")
     offer = await update(form.values()["guests"], context=context, storage=storage)
     if not offer.thread_id:
@@ -149,12 +149,12 @@ For a form, replace `agent.run` with `update` below. In chat, `confirm_in_app` i
 
 ```python
 result = offer
-while result.finish_reason == "pending":
+while result.status == "pending":
     approved = await confirm_in_app(result)
     result = await agent.run(**{"approve" if approved else "reject": result.action_id}, context=context, storage=storage)
 ```
 
-If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.action_status == "completed"` confirms a saved change.
+If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.status == "executed"` confirms a saved change.
 
 ## Recover an uncertain write
 
@@ -168,10 +168,10 @@ If a preview is still pending, use the same decision loop with the restored resu
 
 ## Keep the operation notice separate from chat
 
-Use `finish_reason` for the turn and `action_status` for the write. If refreshing the record fails, retry only the read.
+Show success only for `executed`. If refreshing the record fails, retry only the read.
 
 ```python
-if result.action_status == "completed":
+if result.status == "executed":
     show_notice("Reservation updated.")
     render_booking(context.current())
 ```
@@ -189,7 +189,7 @@ async def fill_draft(model, form):
     draft = await Agent(model).run(
         "Add two guests", ephemeral={"guests": 2}, output=update.inputs
     )
-    if draft.output is not None:
+    if isinstance(draft.output, update.inputs):
         form.fill(draft.output.model_dump())
 
 await fill_draft(model, form)
