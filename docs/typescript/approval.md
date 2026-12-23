@@ -71,7 +71,9 @@ const storage = memoryStorage()
 
 Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one JavaScript instance. Restarting the process loses the data.
 
-To keep conversations after a restart, [copy a storage example](../../examples/storage/README.md) or implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+Use [`redisStorage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey, [`durableStorage`](../../examples/storage/README.md#cloudflare-durable-objects) inside a Durable Object, or [`webStorage`](../../examples/storage/README.md#browser-demos) for browser demos. For other databases, [copy a SQL example](../../examples/storage/README.md) or implement `ThreadStorage`.
+
+Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
 
 | Method | Returns | Responsibility |
 | --- | --- | --- |

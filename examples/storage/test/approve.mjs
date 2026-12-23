@@ -7,7 +7,9 @@ const [file, scope, actionId] = process.argv.slice(2);
 const url = process.env.TEST_REDIS_URL;
 const db = url ? await (await import('redis')).createClient({ url }).connect() : new DatabaseSync(file);
 try {
-  const storage = url ? (await import('../redis.ts')).redisStorage(db, scope) : sqliteStorage(db, scope);
+  const storage = url
+    ? (await import('@agent-inside/core/redis')).redisStorage(db, { prefix: 'agent-inside:' + scope })
+    : sqliteStorage(db, scope);
   const context = {
     canChange: true,
     current: () => ({ version: 1, guests: 2 }),

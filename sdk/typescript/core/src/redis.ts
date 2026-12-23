@@ -1,13 +1,14 @@
-import type { ThreadStorage } from '@agent-inside/core';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { readFileSync } from 'node:fs';
-import type { RedisClientType } from 'redis';
+import script from './thread-script.js';
+import type { ThreadStorage } from './types.js';
 
-const script = readFileSync(new URL('./thread.lua', import.meta.url), 'utf8');
+const owner = new AsyncLocalStorage<string>();
 
-export function redisStorage(client: Pick<RedisClientType, 'eval'>, scope: string): ThreadStorage {
-  const owner = new AsyncLocalStorage<string>();
-
+/** Store threads on a single Redis or Valkey primary with a connected node-redis client. Use a trusted prefix for each authorized scope. */
+export function redisStorage(
+  client: { eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> },
+  options: Pick<ThreadStorage, 'prefix'> = {},
+): ThreadStorage {
   function command(key: string, operation: string, ...data: string[]) {
     const token = owner.getStore();
     if (!token) throw new Error('Missing thread lock');
@@ -15,10 +16,10 @@ export function redisStorage(client: Pick<RedisClientType, 'eval'>, scope: strin
   }
 
   return {
-    prefix: 'agent-inside:' + scope,
+    ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
     withLock(key, work) {
       return owner.run(crypto.randomUUID(), async () => {
-        if (!(await command(key, 'acquire'))) throw new Error('Thread busy');
+        if ((await command(key, 'acquire')) !== 'OK') throw new Error('Thread busy');
         // Renew only while work is running. Every save also checks ownership atomically.
         let timer: NodeJS.Timeout;
         let done = false;
@@ -47,7 +48,7 @@ export function redisStorage(client: Pick<RedisClientType, 'eval'>, scope: strin
       return data;
     },
     async save(key, data) {
-      await command(key, 'save', data);
+      if ((await command(key, 'save', data)) !== 'OK') throw new Error('Thread save failed');
     },
   };
 }

@@ -63,6 +63,7 @@ uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google
 python -m mypy --strict test/public.py readme.py lookup.py booking.py
 tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
 tsc -p test --skipLibCheck false
+tsc -p test/tsconfig.worker.json
 node test/agent.mjs
 python -B test/agent.py
 node test/model.mjs

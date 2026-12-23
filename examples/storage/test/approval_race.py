@@ -86,11 +86,11 @@ async def check_lost_lease(client, storage):
 async def main():
     scope = str(uuid4())
     if url := os.getenv("TEST_REDIS_URL"):
+        from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
-        from redis_store import RedisStorage
 
         async with Redis.from_url(url) as client:
-            storage = RedisStorage(client, scope)
+            storage = redis_storage(client, prefix="agent-inside:" + scope)
             await exercise(storage, scope, "-")
             await check_lost_lease(client, storage)
     else:

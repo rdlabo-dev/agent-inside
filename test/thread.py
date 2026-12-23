@@ -5,6 +5,7 @@ from unittest import TestCase
 
 from agent_inside import Agent, AgentError, memory_lock, memory_storage
 from agent_inside.providers import chat
+from agent_inside.redis import redis_storage
 
 
 async def create(*, model, messages):
@@ -123,9 +124,27 @@ async def check_compression():
     assert saved.output == "OK"
 
 
+async def check_redis(agent):
+    calls = []
+
+    class Client:
+        async def eval(self, script, count, key, lock, operation, owner, *data):
+            assert "PEXPIRE" in script and count == 2
+            assert lock == "lock:" + key
+            calls.append((key, operation, owner, data))
+            return None if operation == "load" else b"OK"
+
+    result = await agent.run("Table", storage=redis_storage(Client()))
+    assert [call[1] for call in calls] == ["acquire", "load", "save", "release"]
+    assert {call[0] for call in calls} == {"agent-inside:" + result.thread_id}
+    assert len({call[2] for call in calls}) == 1
+    assert json.loads(calls[2][3][0])["id"] == result.thread_id
+
+
 async def main():
     await check_compression()
     agent = Agent(chat(create, model="offline"))
+    await check_redis(agent)
     await check_prefix(agent, "restaurant")
     await check_prefix(agent, "")
     a, b = memory_storage(), memory_storage()

@@ -1,17 +1,19 @@
 # Store a conversation in your app
 
-For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.md#thread-storage) or [`memory_storage()`](../../docs/python/approval.md#thread-storage). To keep a conversation after a restart, copy the file for your database into your app. The functions and classes below are example code. Only the driver for your chosen database is needed.
+For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.md#thread-storage) or [`memory_storage()`](../../docs/python/approval.md#thread-storage). Choose a built-in adapter below or copy a SQL example into your app. You supply the connected client and manage its lifetime.
 
 | Where the same thread can run | TypeScript | Python |
 | --- | --- | --- |
 | Multiple workers on one PostgreSQL primary | [pg](../typescript/serverless-nestjs/src/assistant/postgres.ts) | [asyncpg](postgres_store.py) |
 | Multiple workers on one MySQL server | [mysql2](mysql.ts) | [aiomysql](mysql_store.py) |
 | Multiple processes sharing a local SQLite file | [node:sqlite](sqlite.ts) | [sqlite3](sqlite_store.py) |
-| Multiple workers on one Redis or Valkey primary | [node-redis](redis.ts) | [redis.asyncio](redis_store.py) |
-| One Cloudflare Durable Object per scope | [Durable Object storage](durable-object.ts) | — |
-| Local browser demo | [Web Storage](web.ts) | — |
+| Multiple workers on one Redis or Valkey primary | [redisStorage](#redis-and-valkey) | [redis_storage](#redis-and-valkey) |
+| One Cloudflare Durable Object per scope | [durableStorage](#cloudflare-durable-objects) | — |
+| Local browser demo | [webStorage](#browser-demos) | — |
 
 Use a stable, server-assigned `scope` such as a UUID for the authenticated guest and booking together. Check access on every request, including restore. A thread ID or key prefix alone grants no access.
+
+The built-in adapters use `agent-inside:<threadId>` by default. Use a dedicated store per scope or pass a trusted `prefix` when sharing a store. A custom prefix replaces `agent-inside`. An empty string uses raw thread IDs. Use the same prefix for every call, including approvals and restore. To keep keys from the earlier examples, pass `agent-inside:<scope>` as the prefix.
 
 ## PostgreSQL
 
@@ -68,27 +70,27 @@ storage = SQLiteStorage(db, scope)
 
 ## Redis and Valkey
 
-Copy [thread.lua](thread.lua) next to the adapter and include it beside the emitted JavaScript or Python module in your deployment. Pass a connected client for one writable primary with scripting enabled. Both SDKs use the same script and key names.
+Install the `redis` client for your language. Connect to one writable primary with scripting enabled. Both SDKs ship the same Lua script and use the same keys. Use the Node.js adapter with node-redis or the Python adapter with redis.asyncio.
 
 ```ts
 import { createClient } from 'redis'
-import { redisStorage } from './redis.js'
+import { redisStorage } from '@agent-inside/core/redis'
 
 const client = await createClient({ url }).connect()
-const storage = redisStorage(client, scope)
+const storage = redisStorage(client, { prefix: 'booking:' + scope })
 ```
 
 ```python
 from redis.asyncio import Redis
-from redis_store import RedisStorage
+from agent_inside.redis import redis_storage
 
 client = Redis.from_url(url)
-storage = RedisStorage(client, scope)
+storage = redis_storage(client, prefix="booking:" + scope)
 ```
 
 Each turn acquires a 30-second lease on `lock:<snapshot key>` and renews it every 10 seconds. A competing call fails immediately with `Thread busy`. The script checks ownership atomically on every read, write, renewal and release. A worker that loses its lease cannot overwrite a newer snapshot or unlock another worker's turn.
 
-Use a dedicated keyspace with persistent writes and eviction disabled. The example assumes a single primary. Redis Cluster and failover that loses acknowledged writes are outside its guarantees. Before upgrading, drain workers that still use local locks.
+Use a dedicated keyspace with persistent writes and eviction disabled. Reserve the `lock:` namespace for leases. Redis Cluster and failover that loses acknowledged writes are outside its guarantees. Before upgrading, drain workers that still use local locks.
 
 ## Handle contention and recovery
 
@@ -100,16 +102,29 @@ Use `memoryLock()` or `memory_lock()` only when all callers for a key share one 
 
 ## Cloudflare Durable Objects
 
-Inside the object's constructor, call `this.storage = durableStorage(ctx.storage)` once and reuse it for every call. The example imports the storage type from `@cloudflare/workers-types`. Route all requests for a scope to the same object and run the agent inside it. The per-instance queue serializes turns across awaits. The object's own storage persists each snapshot.
+Route all requests for a scope to the same object and run the agent inside it. Pass the object's storage to the adapter. Wrappers around the same storage object share a per-key queue.
+
+```ts
+import { durableStorage } from '@agent-inside/core'
+
+const storage = durableStorage(ctx.storage)
+```
+
+This adapter uses Durable Object storage. Workers KV does not provide the required consistency.
 
 ## Browser demos
 
-Use `webStorage(localStorage, scope)` across tabs or `webStorage(sessionStorage, scope)` within a tab. Use HTTPS or localhost with Web Locks. Scripts on the origin can edit saved data and duplicating a tab can copy session storage. Use synthetic data and mock actions only.
+Use `localStorage` across tabs or `sessionStorage` within a tab. Use HTTPS or localhost with Web Locks. Scripts on the origin can edit saved data and duplicating a tab can copy session storage. Use synthetic data and mock actions only.
+
+```ts
+import { webStorage } from '@agent-inside/core'
+
+const storage = webStorage(localStorage, { prefix: 'demo:' + scope })
+```
 
 ## Verify your integration
 
 Start a booking change and restore its thread with the same scope. The pending offer should have the same action ID. A different scope must fail to restore it. Submit the same approval twice concurrently and check that the booking service received only one write. Restore again to see the completed result. See the [PostgreSQL test](../typescript/serverless-nestjs/test/threads.mjs) for a multi-process example.
-
 
 The [cross-process test](test/approval_race.py) pauses a Python approval immediately after reading the offer and starts a Node process with the same action ID. It checks that only one write occurs and that a later retry returns the receipt. Run it from the repository root after SDK setup.
 

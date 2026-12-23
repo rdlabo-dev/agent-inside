@@ -193,3 +193,13 @@ Call the returned factory with a model ID for chat or use `factory.decision_mode
 ```text
 create_google(client: Any)
 ```
+
+## `agent_inside.redis`
+
+### `redis_storage`
+
+Store threads on a single Redis or Valkey primary with a redis.asyncio client. Use a trusted prefix for each authorized scope.
+
+```text
+redis_storage(client, *, prefix: str | None = None) -> ThreadStorage
+```

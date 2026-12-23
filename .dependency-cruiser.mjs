@@ -1,4 +1,4 @@
-const adapters = '^sdk/typescript/core/src/(cloudflare|openrouter|vercel)[.]ts$';
+const adapters = '^sdk/typescript/core/src/(cloudflare|openrouter|redis|vercel)[.]ts$';
 
 export default {
   forbidden: [
