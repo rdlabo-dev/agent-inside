@@ -7,7 +7,13 @@ Pass `files` or `output` to `agent.run` for one turn. These examples use a [conf
 
 ## files
 
-Pass one or more files in order. Each entry can be a `File`, a typed `Blob` or `{ mediaType, data: Uint8Array, filename? }`. If supplied, `filename` or `File.name` must be a nonblank string. Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
+Pass files in order as `File`, typed `Blob` or an object with the fields below. Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `mediaType` | string | Yes | — | MIME type. |
+| `data` | Uint8Array | Yes | — | File contents. |
+| `filename` | string | No | `File.name` for files | Nonblank when present. |
 
 ```ts
 await agent.run('Which dish on the menu is in this photo?', {

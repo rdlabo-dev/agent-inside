@@ -83,7 +83,28 @@ Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions e
 
 A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools.
 
+The provider helpers live in `agent_inside.providers`.
+
+| Call | Required inputs | Returns |
+| --- | --- | --- |
+| `create_openai(client)` | Async OpenAI client | Provider with chat and `decision_model(model)`. |
+| `create_google(client)` | Async Google client | Provider with chat and `decision_model(model)`. |
+| `chat(create, model=...)` | Chat Completions callable and model ID | Chat adapter. |
+| `decision(resource, model=...)` | Decisions resource and model ID | Choice reviewer. |
+
 ## Custom connections
+
+| Argument | Used by | Meaning |
+| --- | --- | --- |
+| `question` | Both | Current user message. |
+| `system` | Both | Instructions for this call. |
+| `history` | Both | Ordered conversation and tool results. |
+| `files` | Both, optional | [Attachments](inputs.md#files), empty by default. |
+| `tools` | `generate` | Available tool definitions. |
+| `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
+| `proposal` | `review` | Candidate to evaluate. |
+| `description` | `review` | Description supplied for review. |
+| `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
 
 This offline example exercises the SDK without a provider account. It answers one fixed question and declines to review any proposal.
 

@@ -11,7 +11,8 @@
 
 | Goal | What your app supplies | TypeScript | Python |
 | --- | --- | --- | --- |
-| Call a read directly | Your function and its inputs | [Tool](typescript/README.md) | [Tool](python/README.md) |
+| Try a lookup and approve a change | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
+| Define and call a tool | Your function, schemas and access check | [Tool](typescript/tools.md) | [Tool](python/tools.md) |
 | Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |
 | Connect a provider | A model ID and server-side credentials | [Models](typescript/models.md) | [Models](python/models.md) |
 | Attach files or request a typed reply | Files or an output schema for this turn | [Inputs and outputs](typescript/inputs.md) | [Inputs and outputs](python/inputs.md) |

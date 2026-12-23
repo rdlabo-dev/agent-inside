@@ -6,6 +6,15 @@ Actions request approval by default. Pass scoped `storage` to the function or ag
 
 ## Define an action
 
+Return these fields from the preview. The serialized offer must fit in 16 KiB.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `revision` | string | Yes | — | Nonblank private version covering every material term. Check it again at commit. |
+| `summary` | string | Yes | — | Nonblank description of the proposed change. |
+| `changes` | Object | Yes | — | Nonempty public fields showing the effects. |
+| `warnings` | List of strings | No | None | Show each warning before asking for a decision. |
+
 In `booking.py`, use the SDK’s `@tool` decorator on your own function. This booking accepts one to four guests. Here `context` is your authenticated booking service. `context.quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
 
 ```json
@@ -48,6 +57,12 @@ At commit, `context.change` must check access, party size and the approved revis
 
 ## Thread storage
 
+| Call | Returns | Responsibility |
+| --- | --- | --- |
+| `storage(thread_id)` | Async context manager | Yield a row under an exclusive thread lock across workers. |
+| `await row.load()` | Dictionary or `None` | Read the decoded snapshot or indicate a new thread. |
+| `await row.save(snapshot)` | `None` | Commit the snapshot before returning. |
+
 Use durable storage for approval. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
 
 ```python
@@ -69,7 +84,7 @@ async def storage(thread_id):
         yield Row()
 ```
 
-The SDK passes a snapshot object to `save`. Return the decoded object from `load`, or `None` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
+Commit the claim before running the action. A single transaction around the whole lock would delay that commit.
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
 

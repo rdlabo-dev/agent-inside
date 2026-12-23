@@ -20,6 +20,15 @@ For a protected resource, use a trusted issuer.
 
 ## TypeScript
 
+Pass the options below to `protectMcp` followed by an async handler. The handler receives a Fetch request and the verified identity with the raw token removed, and returns a response.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `resource` | URL | Yes | — | Public HTTPS MCP endpoint. |
+| `issuer` | URL | Yes | — | Trusted HTTPS authorization server. |
+| `verifier` | OAuthTokenVerifier | Yes | — | Verify the bearer token. |
+| `scopes` | string[] | No | `[]` | Scopes required for access. |
+
 For this verifier, run `npm install @agent-inside/auth`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier. Supply your MCP `server` and a `resolveGuest` function that maps verified identities to app permissions.
 
 ```ts

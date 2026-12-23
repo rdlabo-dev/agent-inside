@@ -8,6 +8,15 @@ For [diagnostics](../guides/context.md#observing-calls), pass `logger` on each d
 
 ## Define an action
 
+Return these fields from the preview. The serialized offer must fit in 16 KiB.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `revision` | string | Yes | — | Nonblank private version covering every material term. Check it again at commit. |
+| `summary` | string | Yes | — | Nonblank description of the proposed change. |
+| `changes` | Object | Yes | — | Nonempty public fields showing the effects. |
+| `warnings` | List of strings | No | None | Show each warning before asking for a decision. |
+
 In `booking.ts`, wrap your app’s `Booking` service with the SDK’s `tool` function. This booking accepts one to four guests. Your app supplies the authenticated service as `context`. `context.quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
 
 ```json
@@ -50,6 +59,12 @@ At commit, `context.change` must check access, party size and the approved revis
 
 ## Thread storage
 
+| Method | Returns | Responsibility |
+| --- | --- | --- |
+| `withLock(id, work)` | Promise of the work result | Serialize work for this thread across workers. |
+| `load(id)` | Promise of a string or `undefined` | Read the saved snapshot or indicate a new thread. |
+| `save(id, data)` | `Promise<void>` | Commit the snapshot string before returning. |
+
 Use durable storage for approval. Here `db` is your app's database adapter, already scoped to the authenticated owner and booking. These example methods store snapshots as JSON text.
 
 ```ts
@@ -63,7 +78,7 @@ const storage: ThreadStorage = {
 }
 ```
 
-The SDK passes an opaque string to `save`. Return `undefined` from `load` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
+Commit the claim before running the action. A single transaction around the whole lock would delay that commit.
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
 

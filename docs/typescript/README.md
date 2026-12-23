@@ -1,16 +1,16 @@
-# Tool · TypeScript
+# Quick Start · TypeScript
 
-A read tool is a function you can call directly. Pass the same function to an [agent](agent.md) or an [MCP server](mcp.md) when you want another caller to use it.
+Find a table, then change a booking with the guest's approval. Both examples run locally without a model, API key or database.
 
 ```sh
 npm install @agent-inside/core zod
 ```
 
-The example runs on Node.js 24. It uses Zod, but you can [reuse another validator](#schemas).
+The example runs on Node.js 24. It uses Zod, but you can [reuse another validator](tools.md#schemas).
 
-## Read
+## 1. Find a table
 
-Save this as `lookup.mjs` and run `node lookup.mjs`. No model or API key is required.
+Save this as `lookup.mjs` and run `node lookup.mjs`.
 
 <!-- quickstart js -->
 
@@ -27,78 +27,99 @@ const tables = tool({
 })
 const times = await tables({ guests: 4 })
 console.log(times.join(', ')) // 19:00, 20:00
+console.log((await tables({ guests: 6 })).join(', ')) // 20:00
 ```
 
-The lookup returns two times for four guests. For six, `await tables({ guests: 6 })` returns only `["20:00"]`.
+Four guests can choose either time. Six can only book at 20:00.
 
-## tool()
+## 2. Check access with `enabled`
 
-The key in `tools: { tables }` names the tool for chat and MCP.
+Save [booking.mts](../../examples/typescript/booking.mts) beside the lookup and run it in a terminal. The rest of this walkthrough shows excerpts from that file.
 
-| Option | Purpose |
-| --- | --- |
-| `description` | Tell the model when to use the tool. |
-| `inputSchema` | Validate arguments supplied by the caller. |
-| `outputSchema` | Validate the public result. |
-| `execute` | Call your service with validated arguments. |
-| `enabled` | [Control access](#context-and-permissions) for each caller. |
+```sh
+node booking.mts
+```
 
-## Schemas
-
-Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schema-and-json-schema), including async validators. For chat, structured output and MCP, choose a schema that also implements Standard JSON Schema V1. `agent.handle` uses the same tool schemas as `agent.run`.
-
-- Model inputs use draft-07. Tool results and MCP use draft-2020-12.
-- Zod objects retain strict key checking. Configure other validators to reject extra fields when required.
-- Keep transforms deterministic and their output representable as a schema. Approval validates the original input again.
-
-## Context and permissions
-
-| `enabled` | Direct read | Chat | MCP |
-| --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `true` | Allowed | Available | Available |
-| `false` | Denied | Hidden | Hidden |
-| Predicate | Allowed if true | Visible if true | Visible if true |
-
-Use `true` for public data. For private bookings, derive [`context`](../guides/context.md) from the signed-in guest and recheck access in your service.
+The lookup uses `enabled: true` for public access. For a private booking, the app decides who can request a change. Here is the permission check on our `updateBooking` tool.
 
 ```ts
-const booking = tool({
-  description: 'Read my booking time',
-  enabled: (ctx: { allowed: boolean; time: string }) => ctx.allowed,
-  inputSchema: z.object({}),
-  outputSchema: z.string(),
-  execute: (_, { context }) => context.time,
-})
-
-await booking({}, { context })
+enabled: (guest: typeof context) => guest.canChange,
 ```
 
-A direct call needs only that tool's context. When you register several tools, `createAgent` and [`createMcpServer`](mcp.md#share-permissions-across-callers) infer one context that satisfies all of them. For example, if `booking` needs `allowed` and `time` and a second tool needs `venueId`, supply all three fields for the signed-in guest. TypeScript checks for missing fields. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) if you need to name the combined type.
+The first call asks for four guests without permission. The SDK stops before calling `preview`.
 
-## Actions
+```text
+Access denied | previews 0 | writes 0
+```
 
-Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
+The example then simulates granting access and repeats the same request. In your app, get `context` from the signed-in session.
 
-| Option | Purpose |
+```ts
+context.canChange = true;
+let result = await updateBooking({ guests: 4 }, { context, storage });
+```
+
+## 3. Review the change with `preview`
+
+The preview calculates the price at $50 per guest. The private `revision` lets the service check the booking again when saving.
+
+```ts
+preview({ guests: next }) {
+  previews++;
+  return {
+    revision: String(writes),
+    summary: 'Change tonight’s booking?',
+    changes: { guests: { before: guests, after: next }, total: { before: guests * price, after: next * price } },
+  };
+},
+```
+
+The script prints `result.summary` and `result.changes` along with the expiry and any warnings. Check the saved party size while the script waits.
+
+```text
+pending | 2 guests | writes 0
+Change tonight’s booking?
+2 guests ($100) to 4 guests ($200)
+```
+
+## 4. Decide in the terminal
+
+Type `Approve` and press Enter. Run the file again and try `Reject`. Each run starts with the original booking.
+
+| Input | Last line |
 | --- | --- |
-| `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
-| `preview` | Show the change to the person deciding. |
+| `Approve` | `executed \| 4 guests \| writes 1` |
+| `Reject` | `rejected \| 2 guests \| writes 0` |
+| Anything else or EOF | `pending \| 2 guests \| writes 0` |
 
-For estimates, register a read that returns the price. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
+Inside the input loop, only an explicit choice sends a decision. It goes back to the same function with the ID of the offer you saw.
 
-## Request approval
+```ts
+if (choice !== 'Approve' && choice !== 'Reject') break;
+result = await updateBooking({
+  actionId: result.actionId,
+  action: choice === 'Approve' ? 'approve' : 'reject',
+  context,
+  storage,
+});
+```
 
-[Submit a form without a model](approval.md#request-approval-from-a-form) or [use chat](approval.md#request-approval-from-chat). Both use the same [confirmation and recovery flow](approval.md#confirm-or-decline).
+This example keeps one guest’s data in memory and runs calls sequentially. Exiting discards even a pending offer. For a real app, use [scoped storage and locking](approval.md#thread-storage) and verify permissions and terms at write time.
 
-Return a nonblank `summary`, a nonblank private `revision` and a nonempty `changes` object from the preview. Optional `warnings` are an array of strings. The serialized preview must fit in 16 KiB.
+## 5. Try a price change
 
-Submit JSON arguments. A schema transform can return a valid `Date` or plain JSON values. The SDK saves the original input and validates it again on approval. Keep transforms deterministic and bind all material terms to the revision.
+[Open the reservation in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval). Choose **Approve** on the `$200` offer. The demo changes the price before the SDK checks the offer again. The tool (`booking.update`) and arguments (`{"guests":4}`) stay the same. The new `$220` total needs a fresh decision. Check the Inspector for zero writes, then choose **Approve $220** for one write or **Decline** for none. Neither decision calls a model.
 
-Direct reads and actions accept `{ context, logger, signal }`. Reads and previews receive the caller’s signal when available. Once an approved write starts, the SDK finishes recording its outcome even if the caller disconnects.
+## Reuse the lookup
 
-### Version conflicts
+With `tables` from step 1, a [configured model](models.md) for chat and the [MCP package](mcp.md) installed, register the same function in both places.
 
-If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
+```ts
+import { createAgent } from '@agent-inside/core'
+import { createMcpServer } from '@agent-inside/mcp'
 
-Immediate calls supply no approved revision or action ID. Use [thread approval](approval.md) for durable recovery.
+const agent = createAgent({ model, tools: { tables } })
+const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
+```
+
+[Tool options](tools.md) · [Run an agent](agent.md) · [Build an approval flow](approval.md) · [Serve MCP](mcp.md)

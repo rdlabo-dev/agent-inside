@@ -67,9 +67,24 @@ agent = Agent(model, tools=tools, logger=logging.getLogger("agent"))
 
 TypeScript sends one object to `debug`, `info` (or `log` for NestJS), `warn` or `error`. You can also pass a Pino or Winston instance. Python sends a readable message with structured fields on `record.agent_inside`. Configure levels and destinations in your app. For example, use `logging.basicConfig(level=logging.DEBUG)` in a standalone Python script. Keep logs off stdout when using a stdio transport.
 
-- Enable debug to see `generate`, `tool.review`, `answer.review`, `read`, `preview` and `execute`. Entries include `durationMs` and, when available, the tool name, verdict or token count.
-- Check the `turn` entry for the operation, finish reason and any action status, limit reason or total token count. Completed and pending turns use info. Other stops such as `outcome_unknown` use warning. Errors use error. A thrown operation can have `failed: true` without a finish reason.
-- An `execute` entry times the callback. Check `actionStatus` for the business outcome. A completed turn can record a declined action.
+Enable debug for individual calls. Completed and pending turns use info. Other stops such as `outcome_unknown` use warning. Errors use error. Both SDKs use the field names below.
+
+| Field | Type | When present |
+| --- | --- | --- |
+| `message` | string | TypeScript entry. Python logs the readable message separately. |
+| `event` | string | Always. `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute` or `turn`. |
+| `durationMs` | number | Elapsed time for each event. |
+| `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
+| `tool` | string | Tool name when available. |
+| `verdict` | string | Review decision when available. |
+| `tokens` | number | Reported usage for a model call. |
+| `totalTokens` | number | Turn usage when known. |
+| `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](recovery.md#stopped-turns). |
+| `actionStatus` | string | Stored receipt status, one of `completed`, `declined` or `not_executed`. |
+| `limitReason` | string | [Specific limit](#limits) when known. |
+| `failed` | Boolean | A call threw. A finish reason may be absent. |
+
+An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action.
 
 Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions.
 
