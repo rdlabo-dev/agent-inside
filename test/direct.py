@@ -143,7 +143,7 @@ async def edit_draft():
     assert first.status == "pending" and first.tool_id == "booking.update"
     assert not {"preview", "interrupt", "revision"}.intersection(vars(first))
     assert start + 60_000 <= first.expires_at <= time.time_ns() // 1_000_000 + 60_000
-    for timeout in (0, -1, 1.5, True, 2**53, "1000"):
+    for timeout in (True, 2**53):
         try:
             await update(edited["guests"], **access, approval_timeout_ms=timeout)
         except ValueError as error:
@@ -183,14 +183,8 @@ async def edit_draft():
         agent.run(decision, context=context, storage=storage),
         agent.run(**decision, reject=pending.action_id, context=context, storage=storage),
         agent.run(action_id=pending.action_id, action="approved", context=context, storage=storage),
-        update(action_id=pending.action_id, **access),
-        update(action="approve", **access),
-        update(action_id=pending.action_id, action=True, **access),
         update(approve=pending.action_id, **access),
         update(4, **decision, **access),
-        update(**decision, preview=False, **access),
-        update(**decision, prior=[], **access),
-        update(**decision, approval_timeout_ms=120_000, **access),
         update(**decision, reject=pending.action_id, **access),
         update.restore(offer.thread_id, context=context, storage=None),
         update(**decision, context=context),

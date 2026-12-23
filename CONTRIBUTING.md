@@ -38,7 +38,7 @@ PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
 
 [test/cases.json](test/cases.json) supplies the same scripted provider steps and expected service calls to both bindings. This measures control flow and forbidden dispatches. Live model accuracy, billed tokens and latency remain unmeasured.
 
-[test/api.json](test/api.json) supplies the same option validation, decision and direct action expectations to both bindings. Add a vector instead of parallel assertions when checking accept or reject behavior that must stay uniform across languages. Harness logic belongs in test/api.mjs and test/api.py; language spellings and schema construction are translated there.
+[test/api.json](test/api.json) defines shared SDK calls and expected outcomes. Use `run` for questions, `decision` for agent decisions, `propose` for direct calls and `direct` for direct decisions. Supply options in TypeScript spelling. The Python harness translates known keys. `$offer` refers to a real offer in direct decisions and an unknown ID in agent decisions. A validation failure or thread conflict must leave the model, storage writes and action execution untouched. Keep language-specific cases such as getters or positional arguments in the SDK tests.
 
 ### Application journeys
 

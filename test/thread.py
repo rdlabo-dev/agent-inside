@@ -38,18 +38,6 @@ async def main():
     assert seeded.output == "Earlier/Private"
     follow_up = await agent.run("Four", thread_id=seeded.thread_id, storage=a)
     assert follow_up.output == "Table/Earlier/Private"
-    for invalid in (
-        agent.run({"threadId": first.thread_id, "question": "Four"}, storage=a),
-        agent.run("Four", thread_id=first.thread_id),
-        agent.run("Four", thread_id=" ", storage=a),
-        agent.run("Four", thread_id=42, storage=a),
-    ):
-        try:
-            await invalid
-        except (TypeError, ValueError):
-            pass
-        else:
-            raise AssertionError("Accepted an invalid follow-up")
     with TestCase().assertRaises(AgentError) as conflict:
         await agent.run("Four", thread_id=first.thread_id, storage=b)
     assert conflict.exception.reason == "thread_conflict"

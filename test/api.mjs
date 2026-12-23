@@ -1,151 +1,121 @@
-// Shared API contract vectors for both SDKs. Cases live in api.json; this
-// harness translates them into TypeScript spelling. Keep behavior expectations
-// language-neutral: validation means a client-side error before any model call
-// or durable write, never an AgentError turn stop.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { createAgent, tool, AgentError } from '@agent-inside/core';
+import { AgentError, createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
+import cases from './api.json' with { type: 'json' };
 
-const cases = JSON.parse(readFileSync(new URL('./api.json', import.meta.url)));
-const wellformed = cases.uuids.actionId;
-const threadUuid = cases.uuids.thread;
-
-function substitute(value) {
-  if (value === 'actionId') return wellformed;
-  if (value === 'thread') return threadUuid;
-  if (Array.isArray(value)) return value.map(substitute);
-  if (value && typeof value === 'object')
-    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v)]));
-  return value;
-}
-
-function account() {
-  const rows = new Map();
-  return {
-    withLock: (_, work) => work(),
-    load: id => rows.get(id),
-    save: (id, data) => rows.set(id, data),
-  };
-}
-
-let modelCalls = 0;
-const echo = {
+const effects = [];
+const model = {
   async doGenerate() {
-    modelCalls++;
+    effects.push('model');
     return { content: [{ type: 'text', text: 'echo' }] };
   },
 };
 
-async function expectValidation(name, promise) {
-  const before = modelCalls;
-  await assert.rejects(promise, error => {
-    assert.ok(!(error instanceof AgentError), `${name}: validation must not become a turn stop: ${error}`);
-    return true;
-  });
-  assert.equal(modelCalls, before, `${name}: validation must precede any model call`);
-}
-
-async function expectStop(name, promise, reason) {
-  await assert.rejects(promise, error => {
-    assert.ok(error instanceof AgentError, `${name}: expected AgentError, got ${error}`);
-    assert.equal(error.reason, reason, `${name}: ${error.reason} != ${reason}`);
-    return true;
-  });
+function account(rows) {
+  return {
+    withLock: (_, work) => work(),
+    load: id => rows.get(id),
+    save(id, data) {
+      effects.push('save');
+      rows.set(id, data);
+    },
+  };
 }
 
 const update = tool({
   id: 'booking.update',
   description: 'Change the number of guests',
-  inputSchema: z.strictObject({ guests: z.int().min(1) }),
+  inputSchema: z.strictObject({ guests: z.int() }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
   preview: ({ guests }) => ({ revision: '1', summary: 'Change guests?', changes: { guests } }),
-  execute: ({ guests }) => ({ status: 'completed', text: `Guests ${guests}` }),
+  execute({ guests }) {
+    effects.push('execute');
+    return { status: 'completed', text: `Guests ${guests}` };
+  },
 });
+const chat = createAgent({ model });
+const actions = createAgent({ model, tools: { update }, version: '1' });
 
-// run vectors on a chat agent without actions.
-const chat = createAgent({ model: echo });
-for (const vector of cases.run) {
-  const storage = vector.storage ? account() : undefined;
-  const access = storage ? { storage } : {};
-  let promise;
-  if (vector.kind === 'objectQuestion') {
-    promise = chat.run({ threadId: threadUuid, question: 'hi', ...(storage ? { storage } : {}) });
-  } else if (vector.kind === 'followUp') {
-    const options = { threadId: substitute(vector.threadId), ...access };
-    promise = chat.run('hi', options);
-  } else {
-    const options = { ...access };
-    if (vector.misspelledTimeout) options.approvalTimeout = 1;
-    if (vector.decisionKey) options.actionId = wellformed;
-    promise = chat.run('hi', options);
-  }
-  if (vector.throws === 'validation') {
-    await expectValidation(vector.name, promise);
-    continue;
-  }
-  if (vector.stop) {
-    await expectStop(vector.name, promise, vector.stop);
-    continue;
-  }
-  const result = await promise;
-  assert.equal(result.status, vector.status, vector.name);
-  if (vector.thread) assert.ok(result.threadId, `${vector.name}: expected a thread`);
-  if (!vector.thread) assert.ok(!result.threadId, `${vector.name}: expected no thread`);
-}
+// Exercise malformed decisions against a real offer. An empty store would mask a missing guard.
+const pending = new Map();
+const offer = await update({ guests: 3 }, { storage: account(pending) });
+const history = new Map();
+const first = await chat.run('first', { storage: account(history) });
 
-// decision vectors on an agent with actions.
-const actions = createAgent({ model: echo, tools: { update }, version: '1' });
-for (const vector of cases.decisions) {
-  const fields = Object.fromEntries(Object.entries(vector.fields).map(([k, v]) => [k, substitute(v)]));
-  const input = { ...fields, ...(vector.storage ? { storage: account() } : {}) };
-  const promise = actions.run(input);
-  if (vector.throws === 'validation') await expectValidation(vector.name, promise);
-  else if (vector.stop) await expectStop(vector.name, promise, vector.stop);
-  else assert.fail(`${vector.name}: unknown expectation`);
-}
-
-// direct action vectors on the standalone tool.
-const context = {};
-for (const vector of cases.direct) {
-  const useStorage = vector.storage !== false;
-  const access = { context, version: '1', ...(useStorage ? { storage: account() } : {}) };
-  if (vector.kind === 'scenario') {
-    const offer = await update({ guests: 3 }, access);
-    assert.equal(offer.status, 'pending', vector.name);
-    const approved = await update({ actionId: offer.actionId, action: 'approve', ...access });
-    assert.equal(approved.status, 'executed', vector.name);
-    const restored = await update.restore(offer.threadId, { context, version: '1', storage: access.storage });
-    assert.equal(restored.status, 'executed', vector.name);
-    continue;
+async function invoke(test) {
+  const rows = new Map(test.call === 'direct' ? pending : []);
+  const options = Object.fromEntries(
+    Object.entries(test.options ?? {}).map(([key, value]) => [key, value === '$offer' ? offer.actionId : value]),
+  );
+  if (test.storage === 'saved') {
+    const row = JSON.parse(history.get(first.threadId));
+    rows.set(options.threadId, JSON.stringify({ ...row, id: options.threadId }));
   }
-  if (vector.kind === 'propose') {
-    const options = { ...access };
-    if (vector.timeout !== undefined) options.approvalTimeoutMs = vector.timeout;
-    const promise = update(substitute(vector.args), options);
-    if (vector.throws === 'validation') {
-      await expectValidation(vector.name, promise);
-      continue;
+  const access = test.storage === false ? {} : { storage: account(rows) };
+  const input = { ...options, ...access };
+  switch (test.call) {
+    case 'run': {
+      const question = test.question ?? 'hi';
+      const result =
+        typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
+      return { status: result.status, thread: Boolean(result.threadId) };
     }
-    const offer = await promise;
-    assert.equal(offer.status, vector.status, vector.name);
-    assert.ok(offer.actionId.startsWith('v1.'), `${vector.name}: action id format`);
-    assert.equal(typeof offer.expiresAt, 'number', vector.name);
-    continue;
+    case 'decision':
+      return actions.run(input);
+    case 'direct':
+      return update(input);
+    case 'propose': {
+      const result = await update(test.args, input);
+      if (!test.action) return result;
+      assert.equal(typeof result.expiresAt, 'number');
+      const [actionVersion, thread, id] = result.actionId.split('.');
+      assert.equal(thread, result.threadId);
+      assert.ok(id);
+      const decision = await update({ actionId: result.actionId, action: test.action, ...access });
+      const restored = await update.restore(thread, access);
+      assert.equal(restored.actionId, result.actionId);
+      return {
+        status: result.status,
+        actionVersion,
+        decision: decision.status,
+        restored: restored.status,
+        writes: effects.filter(e => e === 'execute').length,
+      };
+    }
+    default:
+      assert.fail('Unknown API call: ' + test.call);
   }
-  if (vector.kind === 'decision') {
-    const fields = Object.fromEntries(Object.entries(vector.fields).map(([k, v]) => [k, substitute(v)]));
-    const input = { ...fields, ...access };
-    if (vector.timeout !== undefined) input.approvalTimeoutMs = vector.timeout;
-    if (vector.prior) input.prior = [];
-    await expectValidation(vector.name, update(input));
-    continue;
-  }
-  if (vector.kind === 'decisionMixedArgs') {
-    await expectValidation(vector.name, update({ guests: 3, actionId: wellformed, action: 'approve', ...access }));
-    continue;
-  }
-  assert.fail(`${vector.name}: unknown kind`);
 }
 
-console.log('api.mjs ok');
+for (const test of cases) {
+  effects.length = 0;
+  const { name, expect } = test;
+  if (expect === 'validation') {
+    await assert.rejects(
+      () => invoke(test),
+      error => {
+        // Blank IDs currently throw a plain Error in conversation().
+        if (error.constructor === Error)
+          return error.message === 'Cannot reopen thread' && test.options?.threadId?.trim() === '';
+        if (test.call === 'propose' && 'approvalTimeoutMs' in (test.options ?? {}))
+          return error instanceof TypeError && /approvalTimeoutMs/.test(error.message);
+        if (error instanceof z.ZodError) return test.call === 'propose' && error.issues[0].path[0] === 'guests';
+        if (test.storage === false && (test.call === 'propose' || test.options?.threadId))
+          return error instanceof TypeError && /storage/.test(error.message);
+        return error instanceof TypeError;
+      },
+      name,
+    );
+  } else if (expect === 'thread_conflict') {
+    await assert.rejects(
+      () => invoke(test),
+      error => error instanceof AgentError && error.reason === expect,
+      name,
+    );
+  } else {
+    assert.deepEqual(await invoke(test), expect, name);
+    continue;
+  }
+  assert.deepEqual(effects, [], name);
+}
+console.log(`TypeScript ${cases.length} API cases passed`);
