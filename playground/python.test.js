@@ -44,10 +44,12 @@ from agent_inside import Agent, tool
 
 @tool(enabled=True)
 def report() -> str:
+    """Read the report."""
     return "report"
 
 @tool(enabled=False)
 def private() -> str:
+    """Read the private report."""
     return "private"
 
 sys.modules["paged"] = types.SimpleNamespace(tools=[report, private])

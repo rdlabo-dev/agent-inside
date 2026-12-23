@@ -2,6 +2,8 @@
 
 ## Upgrade from 0.5.0
 
+Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `@agent-inside/core`. Use `reason` and `limitReason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response.
+
 Replace `{ approve: id }` and `{ reject: id }` with `{ actionId: id, action: 'approve' }` and `{ actionId: id, action: 'reject' }`. Pass the pair with scoped storage and context to `agent.run` or the action function.
 
 Update [HTTP clients](../guides/http.md) and servers together. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. Existing offers retain their IDs and expiry. The MCP host callback still returns a boolean.
@@ -30,7 +32,7 @@ For [HTTP](../guides/http.md), replace the three-field decision with `actionId` 
 
 Replace `finishReason` and `actionStatus` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `null`.
 
-Use `try/catch` for failures. Move diagnostics such as `limitReason` and `totalTokens` to the [turn log](../guides/context.md#observing-calls). Keep handling `outcome_unknown` as a result. Check the original service before retrying an uncertain write.
+Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
 
 ## Call actions directly
 

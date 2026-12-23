@@ -93,7 +93,9 @@ async def main():
         openai = create_openai(client)
         google = create_google(gemini)
         model = openai("gpt-4.1")
-        answer = await Agent(model=model).run("Price?", files=[("image/png", b"photo")], output=Price)
+        answer = await Agent(model=model).run(
+            "Price?", files=[{"media_type": "image/png", "data": b"photo"}], output=Price
+        )
         assert answer.output == {"total": 20000}
         flash = google("gemini-2.5-flash")
         judge = google.decision_model("gemini-decision-2")
@@ -113,7 +115,11 @@ async def main():
         expected_files = ["image/png", "audio/wav", "application/pdf"]
         result = await Agent(model=flash, logger=logger, tools=[tables]).run(
             "Four?",
-            files=[("image/png", b"photo"), ("audio/wav", b"a"), ("application/pdf", b"b", "menu.pdf")],
+            files=[
+                {"media_type": "image/png", "data": b"photo"},
+                {"media_type": "audio/wav", "data": b"a"},
+                {"media_type": "application/pdf", "data": b"b", "filename": "menu.pdf"},
+            ],
             output=Price,
         )
         assert result.output == {"total": 20000} and calls == [4] and turn["totalTokens"] == 9
@@ -174,7 +180,7 @@ async def decisions():
 
             blocked = Agent(Item(), reviewer=reviewer, tools=[tables])
             with TestCase().assertRaises(RuntimeError):
-                await blocked.run("Seats?", files=[("image/png", b"x")])
+                await blocked.run("Seats?", files=[{"media_type": "image/png", "data": b"x"}])
 
 
 asyncio.run(main())

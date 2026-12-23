@@ -7,11 +7,12 @@ Pass `files` or `output` to `agent.run` for one turn. In the [chat example](agen
 
 ## files
 
-Pass one or more files in order. Pair each MIME type with its bytes. Add a nonblank string as the third item for a filename, such as `("application/pdf", menu_pdf, "menu.pdf")`. Custom adapters receive the same two or three items. Chat Completions uses filenames for PDFs. Google receives them as display names.
+Supply an ordered list of dictionaries. Each [`Attachment`](../reference/python.md#attachment) requires a MIME type in `media_type` and bytes in `data`. An optional `filename` must be nonblank. Custom providers receive the same fields. Chat Completions uses filenames for PDFs. Google receives them as display names.
 
 ```python
 await agent.run("Which dish on the menu is in this photo?", files=[
-    ("image/jpeg", photo_bytes), ("application/pdf", menu_pdf)
+    {"media_type": "image/jpeg", "data": photo_bytes},
+    {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
 ])
 ```
 

@@ -12,9 +12,31 @@ from mcp.server import Server
 from pydantic import Field, PlainSerializer
 from tools import booking, calls, tables
 
+for hosts in (None, [], [""], "demo.test", [None]):
+    try:
+        create_mcp_server("venue", version="1", tools=[tables], allowed_hosts=hosts)
+    except ValueError as error:
+        assert "allowed_hosts" in str(error)
+    else:
+        raise AssertionError("Accepted an unscoped transport")
+
+
+@tool(enabled=True)
+def undocumented() -> str:
+    return "private"
+
+
+try:
+    create_mcp_server("venue", version="1", tools=[undocumented], allowed_hosts=["demo.test"])
+except ValueError as error:
+    assert "docstring" in str(error)
+else:
+    raise AssertionError("Missing tool description accepted")
+
 
 @tool(id="shared", enabled=True)
 def invalid() -> int:
+    """Read a number."""
     return "private"
 
 

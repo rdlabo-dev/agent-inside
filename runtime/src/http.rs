@@ -101,7 +101,8 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
 pub(super) fn status(reason: &str) -> u16 {
     match reason {
         "thread_conflict" => 409,
-        "limit" => 429,
+        "limit" | "max_steps" => 429,
+        "error" => 500,
         _ => 200,
     }
 }

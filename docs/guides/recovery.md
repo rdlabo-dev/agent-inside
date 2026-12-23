@@ -8,6 +8,23 @@ If the connection drops after **Confirm**, the booking might already have change
 - **Function, form or MCP.** Call `restore` on the same action with the thread ID, scoped storage and original contract version. For MCP, use the server version.
 - **Immediate writes.** Supply an app request ID for deduplication. If you lose the first response before receiving a thread ID, look up the submission in your service before retrying.
 
+## Stopped turns
+
+Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reason`. Application exceptions and cancellation propagate separately. A returned `outcome_unknown` is a signal to verify the original write.
+
+| Reason | Next step |
+| --- | --- |
+| `thread_conflict` | Check caller scope and the thread ID. For an action, restore the latest offer or receipt before deciding again. |
+| `limit` | Inspect `limitReason` (Python `limit_reason`) when present. [Reduce the request or adjust the budget](context.md#limits). |
+| `max_steps` | Narrow the question or reduce the number of lookups. Repeating the same request can hit the same step cap. |
+| `error` | Inspect the turn log, provider response and output schema. Verify any possible write before retrying. |
+
+## Cancellation
+
+Abort the TypeScript request with an `AbortSignal` or cancel the Python task. Async reads and previews should pass the signal through or let `asyncio.CancelledError` propagate. Synchronous work cannot be interrupted mid-call.
+
+A cancellation before the runtime claims the write prevents execution. If it arrives during claim storage, the runtime settles the claim and records `not_executed` when the write was stopped. After dispatch the runtime finishes the write and saves its receipt even if the caller has disconnected. A lost connection alone tells you nothing about the outcome.
+
 ## Restore the operation
 
 Authorize the original owner and resource again. Use the saved thread ID and fresh context.

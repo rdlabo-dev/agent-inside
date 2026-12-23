@@ -1,5 +1,5 @@
 import { createBooking } from './tables.js';
-import { createAgent } from '@agent-inside/core';
+import { AgentError, createAgent } from '@agent-inside/core';
 import { demoSession, demos } from './demos.js';
 
 export async function connect(kind, key) {
@@ -114,7 +114,7 @@ export function createSession(id, provider) {
             onProgress: stage => trace.events.push({ type: stage + '.started' }),
           });
     } catch (error) {
-      if (turn.log?.finishReason !== 'limit') throw error;
+      if (!(error instanceof AgentError) || error.reason !== 'limit') throw error;
     }
     threadId = result?.threadId ?? threadId;
     if (result?.status === 'pending') {

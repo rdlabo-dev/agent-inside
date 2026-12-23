@@ -13,12 +13,26 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
+from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
-from ._types import Result, _Approval, _RunOptions, _Stop, _Storage, _Tools
+from ._types import (
+    Result,
+    _Approval,
+    _Completed,
+    _LimitReason,
+    _Pending,
+    _Reason,
+    _Receipt,
+    _Result,
+    _RunOptions,
+    _Stop,
+    _Storage,
+    _Tools,
+    _Unknown,
+)
 
-T = TypeVar("T", default=None)
+T = TypeVar("T", default=str)
 
 
 def _unchanged(value, raw):
@@ -51,9 +65,18 @@ def _standalone(action, version, logger):
     return Agent(_STANDALONE, tools=[action], version=version, logger=logger)
 
 
+class AgentError(RuntimeError):
+    """A turn stopped by the agent. Inspect reason and limit_reason before retrying."""
+
+    def __init__(self, reason: _Reason, limit_reason: _LimitReason | None = None):
+        super().__init__("Agent operation failed")
+        self.reason = reason
+        self.limit_reason = limit_reason
+
+
 def _result(outcome):
     if isinstance(outcome, _Stop):
-        raise RuntimeError("Agent operation failed")
+        raise AgentError(outcome.reason, outcome.limit_reason)
     return outcome
 
 
@@ -93,7 +116,7 @@ class Agent:
             self.tools[name] = fn
             fact = {"name": name}
             if model is not None:
-                fact["description"] = fn.__doc__
+                fact["description"] = tool_description(fn)
             if hasattr(fn, "_prepare"):
                 if fn._prepare is None:
                     raise TypeError("Agent actions need keyword-only context, revision and action_id")
@@ -260,16 +283,23 @@ class Agent:
                 raise TypeError("Expected object output")
         from ._turn import Turn
 
+        if not isinstance(files, Sequence) or isinstance(files, (str, bytes, bytearray)):
+            raise TypeError("Expected a sequence of files")
         checked = []
-        for media, data, *name in files:
-            if name and (len(name) != 1 or not isinstance(name[0], str) or not Turn.valid_filename(name[0])):
+        for file in files:
+            if not isinstance(file, dict) or file.keys() - {"media_type", "data", "filename"}:
+                raise TypeError("Expected a file with media_type, data and optional filename")
+            if "filename" in file and (
+                not isinstance(file["filename"], str) or not Turn.valid_filename(file["filename"])
+            ):
                 raise TypeError("Expected a filename")
-            if not isinstance(media, str) or not isinstance(data, bytes):
+            media = file.get("media_type")
+            if not isinstance(media, str) or not isinstance(file.get("data"), bytes):
                 raise TypeError("Expected a media type and file bytes")
             media = Turn.media_type(media)
             if not media:
                 raise ValueError("Expected a file media type")
-            checked.append((media, data, *name))
+            checked.append({**file, "media_type": media})
         files = tuple(checked)
         question_bytes = len((question or "").encode())
         total = 0
@@ -286,7 +316,7 @@ class Agent:
             if on_progress:
                 on_progress("generate" if "tools" in kwargs else "review")
             if files:
-                kwargs["files"] = files
+                kwargs["files"] = tuple(file.copy() for file in files)
             method = self.model.generate if "tools" in kwargs else self.reviewer.review
             start = time.perf_counter() if self._logger is not None else 0
             if self._logger is not None:
@@ -350,8 +380,7 @@ class Agent:
                 return None
             if "pending" in cmd:
                 data = cmd["pending"]
-                return Result(
-                    "pending",
+                return _Pending(
                     tool_id=data["toolId"],
                     summary=data["summary"],
                     changes=data["changes"],
@@ -380,11 +409,11 @@ class Agent:
                 continue
             if "complete" in cmd:
                 if "status" in cmd:
-                    return Result(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
-                return Result("completed", cmd["complete"] if adapter is None else output)
+                    return _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                return _Completed(cmd["complete"] if adapter is None else output)
             if "stop" in cmd:
                 if cmd["stop"] == "outcome_unknown":
-                    return Result("outcome_unknown")
+                    return _Unknown()
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 if on_progress:
@@ -478,13 +507,8 @@ class Agent:
                 # Validators can mutate nested values. Preserve the original for review.
                 parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
                 fields = []
-                for name, field in type(parsed).model_fields.items():
-                    key = field.validation_alias or name
-                    if (
-                        isinstance(key, str)
-                        and key in call["args"]
-                        and _unchanged(getattr(parsed, name), call["args"][key])
-                    ):
+                for name, key in visible[call["name"]]._input_keys.items():
+                    if key in call["args"] and _unchanged(getattr(parsed, name), call["args"][key]):
                         fields.append(key)
                 return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}, parsed
             except (ValueError, TypeError, KeyError):
@@ -506,6 +530,8 @@ class Agent:
             async def save(value, *, claiming=False):
                 nonlocal fresh
                 if claiming:
+                    # Deliver cancellation requested by a synchronous preview before taking the claim.
+                    await asyncio.sleep(0)
                     if approval.cancelled():
                         raise asyncio.CancelledError
                     approval.claiming = True
@@ -526,7 +552,7 @@ class Agent:
                 "tools": names,
             }
             result = await self._drive(operation.get("question"), context, opening, save, **controls)
-            return replace(result, thread_id=key) if isinstance(result, Result) and not fresh else result
+            return replace(result, thread_id=key) if isinstance(result, _Result) and not fresh else result
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.

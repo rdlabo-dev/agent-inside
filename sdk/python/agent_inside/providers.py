@@ -19,22 +19,22 @@ def _description(spec):
     )
 
 
-def _chat_file(index, media, data, filename=None):
+def _chat_file(index, *, media_type, data, filename=None):
     encoded = b64encode(data).decode("ascii")
-    if media.startswith("image/"):
-        return {"type": "image_url", "image_url": {"url": f"data:{media};base64,{encoded}"}}
-    if media in ("audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3"):
-        fmt = "wav" if media.endswith("wav") else "mp3"
+    if media_type.startswith("image/"):
+        return {"type": "image_url", "image_url": {"url": f"data:{media_type};base64,{encoded}"}}
+    if media_type in ("audio/wav", "audio/x-wav", "audio/mpeg", "audio/mp3"):
+        fmt = "wav" if media_type.endswith("wav") else "mp3"
         return {"type": "input_audio", "input_audio": {"format": fmt, "data": encoded}}
-    if media == "application/pdf":
+    if media_type == "application/pdf":
         return {
             "type": "file",
             "file": {
                 "filename": filename or f"document-{index + 1}.pdf",
-                "file_data": f"data:{media};base64,{encoded}",
+                "file_data": f"data:{media_type};base64,{encoded}",
             },
         }
-    raise ValueError(f"Unsupported Chat Completions attachment: {media}")
+    raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
 def _invalid_constant(token):
@@ -82,7 +82,7 @@ def _chat(create, model, *, openai):
         check_request(payload)
         if files:
             user["content"] = [{"type": "text", "text": user["content"]}] + [
-                _chat_file(i, *file) for i, file in enumerate(files)
+                _chat_file(i, **file) for i, file in enumerate(files)
             ]
         response = await resolve(create(**payload))
         tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
@@ -259,10 +259,10 @@ class _Gemini(ReviewAdapter):
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
         check_request(payload)
-        for media, data, *name in files:
-            blob = dict(mime_type=media, data=data)
-            if name:
-                blob["display_name"] = name[0]
+        for file in files:
+            blob = dict(mime_type=file["media_type"], data=file["data"])
+            if "filename" in file:
+                blob["display_name"] = file["filename"]
             parts.append(dict(inline_data=blob))
         result = await self.models.generate_content(**payload)
         tokens = getattr(result.usage_metadata, "total_token_count", None)

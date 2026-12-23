@@ -10,9 +10,10 @@ def wire(result, restoring):
     if result is None:
         return None
     if isinstance(result, _Stop):
-        if result.reason == "error":
-            return {"error": "failed"}
-        return {"error": "limit" if result.reason == "max_steps" else result.reason}
+        error = {"error": result.reason}
+        if result.limit_reason is not None:
+            error["limitReason"] = result.limit_reason
+        return error
     response = {"status": result.status}
     if result.output is not None:
         response["output"] = result.output
@@ -136,17 +137,12 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
         try:
             data = await task
         except Exception:
-            if not stream:
-                return await finish(500)
-            await emit("error", {"error": "failed"})
-        else:
-            error = data.get("error") if data else None
-            if not stream:
-                if error == "failed":
-                    return await finish(500)
-                status = Turn.chat_status(error) if error else 200
-                return await finish(status, json.dumps(data).encode())
-            await emit("error" if error else "result", data)
+            data = {"error": "error"}
+        error = data.get("error") if data else None
+        if not stream:
+            status = Turn.chat_status(error) if error else 200
+            return await finish(status, json.dumps(data).encode())
+        await emit("error" if error else "result", data)
         await send({"type": "http.response.body", "body": b""})
     finally:
         tasks = [t for t in (task, disconnect, event) if t]

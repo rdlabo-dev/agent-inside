@@ -3,6 +3,7 @@ import logging
 import re
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import urlsplit
 
 from mcp import MCPError, types
 from mcp.server import Server
@@ -12,7 +13,7 @@ from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 
 from ._agent import _standalone
-from ._callbacks import resolve
+from ._callbacks import resolve, tool_description
 from ._log import RECEIPT_STATUS, observe
 from ._types import _Approve, _ScopedStorage, _Tools
 
@@ -34,7 +35,7 @@ def create_mcp_server(
     *,
     version: str,
     tools: _Tools,
-    allowed_hosts: list[str],
+    allowed_hosts: list[str] | None = None,
     context: Callable[[Any], Any] | None = None,
     auth: Any = None,
     token_verifier: Any = None,
@@ -43,7 +44,7 @@ def create_mcp_server(
     preview: bool = True,
     logger: logging.Logger | None = None,
 ) -> Starlette:
-    """Expose enabled tools to allowed hosts. Call storage with the trusted caller context and require human approval for actions."""
+    """Expose enabled tools to allowed hosts. OAuth defaults to the host of the protected resource. Call storage with the trusted caller context and require human approval for actions."""
     if auth is not None or token_verifier is not None:
         if auth is None or token_verifier is None or not auth.resource_server_url or not auth.validate_token_resource:
             raise ValueError("OAuth needs a verifier and resource validation")
@@ -52,6 +53,14 @@ def create_mcp_server(
             for url in (auth.issuer_url, auth.resource_server_url)
         ):
             raise ValueError("Expected HTTPS OAuth URLs")
+        if allowed_hosts is None:
+            allowed_hosts = [urlsplit(str(auth.resource_server_url)).netloc]
+    if (
+        not isinstance(allowed_hosts, list)
+        or not allowed_hosts
+        or any(not isinstance(host, str) or not host.strip() for host in allowed_hosts)
+    ):
+        raise ValueError("Supply allowed_hosts or an OAuth resource URL")
     server = Server(name, version=version)
     register_tools(
         server, tools=tools, context=context, storage=storage, approve=approve, preview=preview, logger=logger
@@ -95,9 +104,11 @@ def register_tools(
         raise ValueError("Duplicate tool id")
     runtimes = {key: _standalone(catalog[key], server.version, logger) for key in actions}
     inputs = {}
+    descriptions = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
             raise ValueError(f"Declare enabled on MCP tool: {key}")
+        descriptions[key] = tool_description(fn)
         schema = inputs[key] = fn.inputs.model_json_schema()
         if reason := find_invalid_x_mcp_header(schema):
             raise ValueError(f"Invalid x-mcp-header for {key}: {reason}")
@@ -140,7 +151,7 @@ def register_tools(
             offered.append(
                 types.Tool(
                     name=key,
-                    description=fn.__doc__,
+                    description=descriptions[key],
                     input_schema=inputs[key],
                     output_schema=schema,
                     annotations=types.ToolAnnotations(read_only_hint=key not in actions),

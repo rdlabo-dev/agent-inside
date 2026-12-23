@@ -36,7 +36,7 @@ The function name becomes the tool name for chat and MCP.
 
 | Definition | Purpose |
 | --- | --- |
-| Docstring | Tell the model when to use the tool. |
+| Docstring | Required when registering a tool with chat or MCP. Direct calls can omit it. |
 | Parameter annotations | Validate arguments supplied by the caller. |
 | Return annotation | Validate the public result. |
 | Function body | Call your service with validated arguments. |
@@ -47,6 +47,8 @@ The function name becomes the tool name for chat and MCP.
 For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
 
 The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema's input aliases and receive serialized results. Check existing annotations when upgrading, especially any validators or aliases that were previously ignored. Use side-effect-free validators and default factories. Approval can validate again when resuming.
+
+Use one unique, nonblank string per input alias. For example, `quantity: Annotated[int, Field(validation_alias="units")]` accepts `quantity=2` in Python and `{"units": 2}` over MCP. Approval stores the original JSON and validates it again when restoring the proposal. Alias paths and choices are unsupported.
 
 Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
 

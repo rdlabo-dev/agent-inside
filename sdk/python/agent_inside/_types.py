@@ -1,33 +1,71 @@
 from collections.abc import Awaitable, Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
-from typing import Any, Literal, Protocol, TypedDict
+from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 
 from pydantic import BaseModel
 
 
-@dataclass(frozen=True)
-class Result[T]:
-    """Check status before using output. For pending, show summary, changes, warnings and expires_at
-    for the identified tool_id. Use the displayed action_id for the decision.
-    For outcome_unknown, verify the original operation in your service before retrying.
-    """
-
-    status: Literal["completed", "pending", "executed", "rejected", "not_executed", "outcome_unknown"]
-    output: T | str | None = None
+@dataclass(frozen=True, kw_only=True)
+class _Result:
     thread_id: str | None = None
-    action_id: str | None = None
-    tool_id: str | None = None
-    summary: str | None = None
-    changes: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class _Completed[T](_Result):
+    output: T
+    status: Literal["completed"] = "completed"
+    action_id: None = None
+
+
+@dataclass(frozen=True)
+class _Pending(_Result):
+    action_id: str
+    tool_id: str
+    summary: str
+    changes: dict[str, Any]
+    expires_at: int
     warnings: list[str] | None = None
-    expires_at: int | None = None
+    status: Literal["pending"] = "pending"
+    output: None = None
+
+
+@dataclass(frozen=True)
+class _Receipt(_Result):
+    status: Literal["executed", "rejected", "not_executed"]
+    output: str
+    action_id: str
+
+
+@dataclass(frozen=True)
+class _Unknown(_Result):
+    status: Literal["outcome_unknown"] = "outcome_unknown"
+    output: None = None
+    action_id: None = None
+
+
+type Result[T] = _Completed[T] | _Pending | _Receipt | _Unknown
+"""Check status before reading output. A pending offer includes action_id, tool_id, summary,
+changes, expires_at and optional warnings. Only executed confirms a write.
+For outcome_unknown, verify the original operation with the service before retrying."""
+
+
+class Attachment(TypedDict):
+    """A file for one turn. Supply media_type and data (bytes), with an optional filename."""
+
+    media_type: str
+    data: bytes
+    filename: NotRequired[str]
+
+
+type _Reason = Literal["error", "limit", "max_steps", "thread_conflict"]
+type _LimitReason = Literal["request_size", "token_budget"]
 
 
 @dataclass(frozen=True)
 class _Stop:
-    reason: str
-    limit_reason: str | None = None
+    reason: _Reason
+    limit_reason: _LimitReason | None = None
 
 
 class _RunOptions[T](TypedDict, total=False):
@@ -38,7 +76,7 @@ class _RunOptions[T](TypedDict, total=False):
     token_budget: int | None
     on_progress: Callable[[str], None] | None
     output: type[T] | None
-    files: Sequence[tuple[str, bytes] | tuple[str, bytes, str]]
+    files: Sequence[Attachment]
     instructions: str | None
     ephemeral: dict[str, Any] | None
 
@@ -61,7 +99,7 @@ type _Enabled = bool | Callable[[Any], bool] | None
 
 
 class _Approve(Protocol):
-    def __call__(self, *, offer: Result[None], context: Any) -> bool | Awaitable[bool]: ...
+    def __call__(self, *, offer: _Pending, context: Any) -> bool | Awaitable[bool]: ...
 
 
 class _Read[R, **P](Protocol):
@@ -82,12 +120,22 @@ class _Action(Protocol):
         self, thread_id: str, *, storage: _Storage, context: Any = None, version: str | None = None
     ) -> Result[None] | None: ...
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Awaitable[Any]: ...
+    @overload
+    def __call__(self, *args: Any, preview: Literal[True] = True, **kwargs: Any) -> Awaitable[Result[None]]: ...
+    @overload
+    def __call__(self, *args: Any, preview: bool, **kwargs: Any) -> Awaitable[Any]: ...
 
 
 class _Chat(Protocol):
     async def generate(
-        self, question: str, *, tools: Any, system: str, history: Any, output: Any = ..., files: Any = ...
+        self,
+        question: str,
+        *,
+        tools: Any,
+        system: str,
+        history: Any,
+        output: Any = ...,
+        files: Sequence[Attachment] = ...,
     ) -> tuple[dict[str, Any] | None, int | None]: ...
     async def review(
         self,
@@ -99,7 +147,7 @@ class _Chat(Protocol):
         description: Any,
         brief: Any = ...,
         verdict_request: str = ...,
-        files: Any = ...,
+        files: Sequence[Attachment] = ...,
     ) -> tuple[str | None, int | None]: ...
 
 

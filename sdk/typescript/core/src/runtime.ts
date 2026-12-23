@@ -61,8 +61,20 @@ export function previewOption(options?: { preview?: boolean }) {
 }
 
 // Keep SDK stops distinct from exceptions thrown by host code and from HTTP responses.
+/** A turn stopped by the agent. Inspect reason before deciding how to recover. */
+export class AgentError extends Error {
+  constructor(
+    readonly reason: Stop['stop'],
+    readonly limitReason?: Stop['limitReason'],
+  ) {
+    super('Agent operation failed');
+    this.name = 'AgentError';
+  }
+}
+
 function result(turn: TurnResult): Result<unknown> {
-  if (!turn || 'stop' in turn) throw new Error('Agent operation failed');
+  if (!turn) throw new AgentError('error');
+  if ('stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
   return turn;
 }
 

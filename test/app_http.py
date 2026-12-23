@@ -48,6 +48,7 @@ async def main():
 
     @tool(id="booking.update", preview=preview)
     def reserve(guests: int = Field(default_factory=party_size), *, context, revision, action_id) -> Receipt:
+        """Reserve seats."""
         writes.append(guests)
         return {"status": "completed", "text": f"Reserved {guests}"}
 
@@ -86,6 +87,14 @@ async def main():
         assert response.status_code == status, response.content
         return response.content if stream or not response.content else response.json()
 
+    class MissingTool:
+        def generate(self, *args, **kwargs):
+            return {"calls": [{"name": "missing", "args": {}}]}
+
+    agent = Agent(MissingTool(), tools=[check])
+    assert await post({"question": "Unavailable"}, 429) == {"error": "max_steps"}
+    stream = await post({"question": "Unavailable"}, stream=True)
+    assert b"event: error" in stream and b'"error":"max_steps"' in stream.replace(b" ", b"")
     agent = Agent(ReadModel(), tools=[check])
     unsupported = {"threadId": "00000000-0000-4000-8000-000000000001", "restore": True}
     assert await post(unsupported, 409) == {"error": "thread_conflict"}
@@ -98,14 +107,14 @@ async def main():
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)
     await post({"question": "Reserve four"}, 429, ephemeral={"screen": "a" * 16384})
     blocked = await post({"question": "Reserve four"}, 429, token_budget=0)
-    assert blocked == {"error": "limit"}
+    assert blocked == {"error": "limit", "limitReason": "token_budget"}
     stream = await post({"question": "Reserve four"}, stream=True, instructions="x" * 65000)
-    assert b"event: error" in stream and b'"error":"limit"' in stream.replace(b" ", b"")
+    assert b"event: error" in stream and b'"limitReason":"request_size"' in stream.replace(b" ", b"")
     assert "threadId" not in await post({"question": "Reserve four"}, 429, token_budget=7)
     await post({"question": "x" * 17000}, 429)
     await post({"question": "x" * 66000}, 413)
     # Reviewer acceptance cannot override availability, even on a later approval.
-    await post({"question": "Reserve four"}, 500)
+    assert await post({"question": "Reserve four"}, 500) == {"error": "error"}
     assert not rows
     available = 4
     defaults.clear()
@@ -153,6 +162,7 @@ async def main():
     # A handler failure cannot be turned into a successful receipt on restore.
     @tool(id="booking.update", preview=preview)
     def reserve(guests: int = 4, *, context, revision, action_id) -> Receipt:
+        """Reserve seats."""
         writes.append(guests)
         raise RuntimeError("Lost reply")
 
@@ -237,16 +247,28 @@ async def cancel_approval(stage):
 
         yield Row()
 
+    cancel_preview = False
+
     def preview(*, context):
+        if cancel_preview:
+            asyncio.current_task().cancel()
         return {"revision": "1", "summary": "Reserve?", "changes": {"guests": 4}}
 
     @tool(id="reserve", preview=preview)
     async def reserve(*, context, revision, action_id) -> Receipt:
+        """Reserve seats."""
         writes.append(action_id)
         await pause("write")
         return {"status": "completed", "text": "Saved"}
 
     offer = await reserve(context=None, storage=store)
+    if stage == "preview":
+        cancel_preview = True
+        resume = asyncio.create_task(reserve(action_id=offer.action_id, action="approve", context=None, storage=store))
+        await asyncio.gather(resume, return_exceptions=True)
+        assert resume.cancelled() and not writes
+        assert await reserve.restore(offer.thread_id, storage=store) == offer
+        return
     if stage == "before_resume":
 
         async def cancelled():
@@ -293,5 +315,5 @@ async def cancel_approval(stage):
     assert writes == ([] if stage == "claimed" else [offer.action_id])
 
 
-for stage in ("write", "receipt", "claimed", "disconnect", "before_resume"):
+for stage in ("write", "receipt", "claimed", "disconnect", "before_resume", "preview"):
     asyncio.run(cancel_approval(stage))

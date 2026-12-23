@@ -1,3 +1,4 @@
+export { AgentError } from './runtime.js';
 export { tool } from './tool.js';
 export { createAgent } from './agent/index.js';
 export type {

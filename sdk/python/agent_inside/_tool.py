@@ -53,7 +53,7 @@ def tool(
     preview: Callable[..., Any],
 ) -> Callable[[Callable[..., Any]], _Action]: ...
 def tool(*, id=None, enabled=None, preview=None):
-    """Wrap a read or change. Changes request approval by default. Only pass preview=False for host-authorized immediate writes."""
+    """Wrap a read or change. Chat and MCP require a nonblank docstring. Changes request approval by default. Only pass preview=False for host-authorized immediate writes."""
     if preview is not None and not callable(preview):
         raise TypeError("Expected a preview function")
     if (preview is not None or id is not None) and (not isinstance(id, str) or not id or id.strip() != id):
@@ -92,6 +92,14 @@ def tool(*, id=None, enabled=None, preview=None):
         inputs = create_model(
             fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
         )
+        # Persist the original JSON under the names advertised to the caller.
+        # Validation can transform values, so dumping the validated object is not reversible.
+        input_keys = {}
+        for name, field in inputs.model_fields.items():
+            key = name if field.validation_alias is None else field.validation_alias
+            if not isinstance(key, str) or not key.strip() or key in input_keys.values():
+                raise TypeError(f"{fn.__name__} needs a unique string input alias for {name}")
+            input_keys[name] = key
         outputs = TypeAdapter(hints["return"])
 
         def allowed(context):
@@ -141,6 +149,7 @@ def tool(*, id=None, enabled=None, preview=None):
             handler.enabled = enabled
             handler._allowed = allowed
             handler.inputs = inputs
+            handler._input_keys = input_keys
             handler.outputs = outputs
             return handler
 
@@ -189,12 +198,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 version = kwargs.pop("version", id)
                 timeout = kwargs.pop("approval_timeout_ms", None)
                 bound = sig.bind_partial(*args, **kwargs)
-                raw = {}
-                for key, value in bound.arguments.items():
-                    alias = inputs.model_fields[key].validation_alias or key
-                    if not isinstance(alias, str) or alias in raw:
-                        raise TypeError("Expected a unique string input alias")
-                    raw[alias] = _canonical(value, raw=True)
+                raw = {input_keys[key]: _canonical(value, raw=True) for key, value in bound.arguments.items()}
                 return await _standalone(action, version, logger)._propose(
                     raw, context=context, storage=storage, approval_timeout_ms=timeout
                 )

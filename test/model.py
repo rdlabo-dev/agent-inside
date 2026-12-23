@@ -67,11 +67,11 @@ async def main():
         instructions="Answer in JSON",
         output=Answer,
         files=[
-            ("IMAGE/PNG", bytes([1, 2, 3])),
-            ("audio/wav", b"a"),
-            ("audio/mpeg", b"b"),
-            ("application/pdf", b"c", "report.pdf"),
-            ("application/pdf", b"d"),
+            {"media_type": "IMAGE/PNG", "data": bytes([1, 2, 3])},
+            {"media_type": "audio/wav", "data": b"a"},
+            {"media_type": "audio/mpeg", "data": b"b"},
+            {"media_type": "application/pdf", "data": b"c", "filename": "report.pdf"},
+            {"media_type": "application/pdf", "data": b"d"},
         ],
     )
     assert result.output == {"total": 20000} and turn["totalTokens"] == 9
@@ -114,7 +114,7 @@ async def main():
         with TestCase().assertRaises(RuntimeError):
             await Agent(chat(invalid, model="local")).run("price", output=Answer)
     try:
-        await thread.run("unsupported", files=[("audio/ogg", b"x")])
+        await thread.run("unsupported", files=[{"media_type": "audio/ogg", "data": b"x"}])
     except ValueError:
         pass
     else:
@@ -135,19 +135,33 @@ async def main():
 
     class Bulk:
         def generate(self, question, *, files, **kwargs):
-            assert files[0][2] == "dish.png" and len(files[1]) == 2
-            assert len(files) == 18 and len(files[0][1]) == 4194305
+            assert files[0]["filename"] == "dish.png" and len(files[1]) == 2
+            assert len(files) == 18 and len(files[0]["data"]) == 4194305
             return {"text": "ok"}
+
+    for invalid_files in ({}, "", b""):
+        with TestCase().assertRaisesRegex(TypeError, "sequence of files"):
+            await Agent(Bulk()).run("bad", files=invalid_files)
+
+    for malformed in [
+        ("image/png", b"x"),
+        {"media_type": "image/png"},
+        {"media_type": "image/png", "data": b"x", "name": "x"},
+    ]:
+        with TestCase().assertRaises(TypeError):
+            await Agent(Bulk()).run("bad", files=[malformed])
 
     for filename in ("", "\u0085", "\u001c", 123, None):
         try:
-            await Agent(Bulk()).run("bad", files=[("image/png", b"x", filename)])
+            await Agent(Bulk()).run("bad", files=[{"media_type": "image/png", "data": b"x", "filename": filename}])
         except TypeError as error:
             assert "filename" in str(error)
         else:
             raise AssertionError("Invalid filename accepted")
 
-    payload = [("image/png", bytes(4194305), "dish.png")] + [("audio/wav", b"x")] * 17
+    payload = [{"media_type": "image/png", "data": bytes(4194305), "filename": "dish.png"}] + [
+        {"media_type": "audio/wav", "data": b"x"}
+    ] * 17
     assert (await Agent(Bulk()).run("bulk", files=payload)).output == "ok"
 
 
@@ -277,6 +291,7 @@ asyncio.run(changed_proposal())
 async def argument_boundaries():
     @tool()
     def amount(value: float) -> float:
+        """Check the amount."""
         raise AssertionError("Non-finite value reached the tool")
 
     for literal in ("NaN", "Infinity", "-Infinity", "1e999"):
@@ -313,6 +328,7 @@ async def transformed():
         token: Annotated[int, AfterValidator(lambda _: Opaque()), Field(description="Original token")],
         keep: Annotated[str, Field(description="Unchanged field")],
     ) -> int:
+        """Look up the value."""
         return 42
 
     def generate(*args, history, **kwargs):

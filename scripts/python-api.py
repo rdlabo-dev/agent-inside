@@ -23,7 +23,12 @@ def render(obj, prefix=""):
         raise ValueError(f"Missing docstring for {obj.path}")
     keyword = "async " if "async" in obj.labels else ""
     print(f"\n### `{keyword}{prefix}{obj.name}`\n\n{obj.docstring.value}\n")
-    print(f"```text\n{prefix}{signature(obj)}\n```")
+    if obj.is_class and "TypedDict" in map(str, obj.bases):
+        for name, member in obj.members.items():
+            if member.is_attribute:
+                print(f"- `{name}: {member.annotation}`")
+    elif obj.kind != griffe.Kind.TYPE_ALIAS:
+        print(f"```text\n{prefix}{signature(obj)}\n```")
 
 
 def methods(cls, prefix):

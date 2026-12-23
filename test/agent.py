@@ -6,7 +6,7 @@ from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
 
-from agent_inside import Agent, tool
+from agent_inside import Agent, AgentError, tool
 from agent_inside.providers import chat
 from pydantic import Field
 from tools import booking, calls, tables
@@ -121,7 +121,9 @@ async def check(case):
         )
     except PermissionError:
         assert case["stop"] == "denied"
-    except RuntimeError:
+    except AgentError as exc:
+        assert exc.reason == case["stop"]
+        assert exc.limit_reason == case.get("limitReason")
         assert logs[-1]["finishReason"] == case["stop"]
     else:
         assert "stop" not in case and result.status == "completed" and result.output == case.get("text"), result

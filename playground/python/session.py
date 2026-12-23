@@ -3,7 +3,7 @@ import json
 from contextlib import asynccontextmanager
 from time import perf_counter
 
-from agent_inside import Agent
+from agent_inside import Agent, AgentError
 
 
 class Session:
@@ -131,8 +131,8 @@ class Session:
                     on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
                 )
             self.thread_id = reply.thread_id or self.thread_id
-        except RuntimeError:
-            if self.turn.get("finishReason") != "limit":
+        except AgentError as error:
+            if error.reason != "limit":
                 raise
         total = self.turn.get("totalTokens")
         reason = self.turn["finishReason"]

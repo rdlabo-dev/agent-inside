@@ -39,6 +39,19 @@ async def ask(question):
 
 `create_openai(client)` uses Chat Completions. For compatible endpoints, configure the client's base URL and API key first. For a standalone callable such as LiteLLM's `acompletion`, import `chat` from `agent_inside.providers`.
 
+To point the same adapter at a Chat Completions service, pass its API root when building the client.
+
+```python
+import os
+from openai import AsyncOpenAI
+from agent_inside.providers import create_openai
+
+client = AsyncOpenAI(base_url=os.environ["CHAT_BASE_URL"], api_key=os.environ["CHAT_API_KEY"])
+model = create_openai(client)(os.environ["CHAT_MODEL"])
+```
+
+Close the client after use. Verify function calls and review responses with the target endpoint. Typed replies also require JSON schema support. Check file formats, usage counts and cancellation for each connection. A compatible chat route alone does not supply a Decisions endpoint.
+
 Feature coverage varies by model and endpoint. [Transport tests](../../test/providers.py) use the official SDKs with local responses.
 
 ## Choose a separate reviewer
@@ -68,4 +81,34 @@ For text reviews, replace the `reviewer` assignment above with `reviewer = googl
 
 Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
 
-A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools. For custom connections implement `generate` and `review`. See [the model tests](../../test/model.py).
+A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools.
+
+## Custom connections
+
+This offline example exercises the SDK without a provider account. It answers one fixed question and declines to review any proposal.
+
+```python
+import asyncio
+from agent_inside import Agent
+
+class Hours:
+    async def generate(self, question, *, tools, system, history, output=None, files=()):
+        if question != "When do you close?" or tools or output or files:
+            return None, 0
+        return {"text": "We close at 8 pm."}, 0
+
+    async def review(self, question, proposal, *, system, history, description, files=()):
+        return None, 0
+
+answer = asyncio.run(Agent(Hours()).run("When do you close?"))
+assert answer.status == "completed" and answer.output == "We close at 8 pm."
+```
+
+For a real connection, forward the supplied system instructions, question, history and [files](inputs.md#files) on each applicable call. Keep private application context out of model requests.
+
+| Method | What to return |
+| --- | --- |
+| `generate` | `{"text": "..."}` or `{"calls": [{"name": "tables", "args": {"guests": 4}}]}`. Advertise only the supplied tools. If `output` is present, put the JSON matching that schema in `text`. |
+| `review` | The verdict requested by `system` for the proposal and its description. Return `None` if the review failed. An accepted proposal still needs any required human approval. |
+
+Return each value paired with the total tokens for that call. Use `None` for unknown usage. A budgeted turn stops if required usage is unavailable. Let task cancellation propagate through your async client. See [scripted provider cases](../../test/model.py).

@@ -142,13 +142,28 @@ assert.ok(
 assert.equal(generated.responseFormat, undefined);
 assert.equal((await reply.json()).output, 'hello');
 
+const missing = createAgent({
+  ...options,
+  model: {
+    async doGenerate() {
+      return { content: [{ type: 'tool-call', toolName: 'missing', input: '{}' }] };
+    },
+  },
+});
+const exhausted = await post({ question: 'Unavailable' }, { storage }, false, missing);
+assert.equal(exhausted.status, 429);
+assert.deepEqual(await exhausted.json(), { error: 'max_steps' });
+assert.match(
+  await (await post({ question: 'Unavailable' }, { storage }, true, missing)).text(),
+  /event: error.*"error":"max_steps"/s,
+);
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
 assert.equal(blocked.status, 429);
 const denied = await blocked.json();
 assert.ok(!('threadId' in denied));
-assert.deepEqual(denied, { error: 'limit' });
+assert.deepEqual(denied, { error: 'limit', limitReason: 'token_budget' });
 const oversized = await post({ question: 'change' }, { instructions: 'x'.repeat(65000) }, true);
-assert.match(await oversized.text(), /event: error.*"error":"limit"/s);
+assert.match(await oversized.text(), /event: error.*"limitReason":"request_size"/s);
 assert.equal((await post({ question: 'Reserve five', approvalTimeoutMs: 1 })).status, 400);
 const offeredAt = Date.now();
 const offer = await (await post({ question: 'Reserve five' }, { approvalTimeoutMs: 60_000 })).json();
@@ -439,7 +454,12 @@ for (const selected of [true, false]) {
   });
   await assert.rejects(invalid.run('hello', { output: z.string() }), /object output/);
   assert.equal(calls, 0);
-  assert.equal((await post({ question: 'hello' }, {}, false, invalid)).status, 500);
+  const failure = await post({ question: 'hello' }, {}, false, invalid);
+  assert.equal(failure.status, 500);
+  assert.deepEqual(await failure.json(), { error: 'error' });
+  const streamed = await (await post({ question: 'hello' }, {}, true, invalid)).text();
+  assert.match(streamed, /event: error.*"error":"error"/s);
+  assert.doesNotMatch(streamed, /provider/);
 }
 
 // The previous SDK stored a bare UUID as the pending action ID.

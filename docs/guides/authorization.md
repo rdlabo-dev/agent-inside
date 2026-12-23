@@ -8,6 +8,8 @@ If the host already verifies requests, map the verified identity to fresh permis
 
 Route only trusted hosts, preserve Origin through proxies and construct Fetch URLs from a trusted public origin. Both adapters return HTTP 403 for a disallowed Origin. Enforce rate limits, validate inputs and expose only sanitized output fields. Explicitly enable each MCP tool and recheck permissions in the service at execution.
 
+TypeScript checks the request URL against the protected resource in `protectMcp`. Route only requests for the trusted public host to Fetch. Python uses the MCP transport's Host allowlist. With OAuth it defaults to the authority of `resource_server_url`, including a non-default port. Without OAuth, pass a nonempty `allowed_hosts` list. An explicit list overrides the default when routing through a trusted proxy.
+
 ## OAuth
 
 For a protected resource, use a trusted issuer.
@@ -46,7 +48,7 @@ from auth import resolve_guest, verifier
 from tools import tools
 
 app = create_mcp_server("venue", version="1", tools=tools,
-    allowed_hosts=["example.org"], context=lambda req: resolve_guest(req.user.access_token.subject),
+    context=lambda req: resolve_guest(req.user.access_token.subject),
     auth=AuthSettings(issuer_url="https://login.example.org/oauth",
         resource_server_url="https://example.org/mcp", validate_token_resource=True,
         required_scopes=["booking"]), token_verifier=verifier)
