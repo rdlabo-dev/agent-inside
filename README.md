@@ -41,8 +41,8 @@ an action for changes. Both use the same pricing function. In chat, Agent Inside
 checks the proposed tool call against the conversation. By default, the
 action waits for approval before changing the booking.
 
-The price can change while the guest decides. If the guest
-approves $200 but the price is now $220, Agent Inside keeps the booking
+When the guest approves $200, Agent Inside asks the app to preview the
+change again. If the app now quotes $220, Agent Inside leaves the booking
 unchanged and requires [fresh approval](docs/guides/approval.md).
 [Try the booking change](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
 without an API key. Select **Approve** to simulate the price change.
