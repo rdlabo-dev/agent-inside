@@ -57,7 +57,7 @@ await assert.rejects(bad({}));
       return { status: 'completed', text: 'Updated' };
     },
   };
-  const options = { tools: bookingTools, storage, version: '1' };
+  const options = { tools: bookingTools, version: '1' };
   assert.doesNotThrow(() => createAgent({ ...options, tools: { ...bookingTools, preview_update: tables } }));
   const actions = createAgent({ tools: bookingTools, version: '1' });
   const access = { context, storage };
@@ -92,15 +92,10 @@ await assert.rejects(bad({}));
     preview: () => assert.fail('Rebound action previewed'),
     execute: () => assert.fail('Rebound action executed'),
   });
-  const changed = createAgent({ ...options, tools: { ...bookingTools, update: replacement } }).thread({
-    id: offer.threadId,
-  });
-  assert.equal(
-    (await changed.resume({ actionId: offer.actionId, approved: true }, { context })).finishReason,
-    'thread_conflict',
-  );
-  const reopened = createAgent(options).thread({ id: offer.threadId });
-  const pending = await reopened.restore({ context });
+  const changed = createAgent({ ...options, tools: { ...bookingTools, update: replacement } });
+  assert.equal((await changed.run({ approve: offer.actionId }, access)).finishReason, 'thread_conflict');
+  const reopened = createAgent(options);
+  const pending = await reopened.restore(offer.threadId, access);
   assert.deepEqual(pending, offer);
   assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
@@ -109,15 +104,15 @@ await assert.rejects(bad({}));
   assert.equal((await actions.run(decision, { context, storage: other })).finishReason, 'thread_conflict');
   assert.equal((await actions.restore(offer.threadId, { context, storage: other })).finishReason, 'thread_conflict');
   await assert.rejects(actions.run({ ...decision, reject: pending.actionId }, access));
-  await assert.rejects(actions.thread({ id: offer.threadId }).restore({ context }));
+  await assert.rejects(actions.restore(offer.threadId, { context }));
   await assert.rejects(actions.run(decision, { context }));
-  await assert.rejects(createAgent(options).run(decision, access));
+  assert.throws(() => createAgent({ ...options, storage }));
   for (let click = 0; click < 2; click++) {
     const result = await actions.run(decision, access);
     assert.equal(result.actionStatus, 'completed');
     assert.equal(result.actionId, offer.actionId);
   }
-  assert.equal((await reopened.restore({ context })).actionId, offer.actionId);
+  assert.equal((await reopened.restore(offer.threadId, access)).actionId, offer.actionId);
   assert.deepEqual(writes, [3]);
   const form = {
     ...context,
@@ -160,16 +155,28 @@ await assert.rejects(bad({}));
   });
   const agent = createAgent({
     tools: { opaque },
-    storage: { withLock: (_, work) => work(), load: () => undefined, save: () => assert.fail('Invalid input saved') },
     version: '1',
   });
-  await assert.rejects(agent.run({ name: 'opaque', args: {} }, { context: { allowed: true } }), /JSON input/);
+  await assert.rejects(
+    agent.run(
+      { name: 'opaque', args: {} },
+      {
+        storage: {
+          withLock: (_, work) => work(),
+          load: () => undefined,
+          save: () => assert.fail('Invalid input saved'),
+        },
+        context: { allowed: true },
+      },
+    ),
+    /JSON input/,
+  );
   assert.throws(() => tool(definition), /id/);
   const update = tool({ ...definition, id: 'booking.update' });
   const context = { allowed: true };
   const input = { guests: '4' };
-  for (const legacy of [{ preview: true }, { preview: false }, { hash: undefined }, { preview: true, hash: 'old' }]) {
-    await assert.rejects(update(input, { context, ...legacy }), /preview|hash/);
+  for (const unknown of [{ preview: true }, { hash: undefined }, { typo: false }]) {
+    await assert.rejects(update(input, { context, ...unknown }), /option/);
   }
   await assert.rejects(update({ guests: 4 }, { context }));
   context.allowed = false;
@@ -228,10 +235,13 @@ await assert.rejects(bad({}));
   });
   const args = { guests: 4, note: undefined };
   const storage = { withLock: (_, work) => work(), load: () => undefined, save() {} };
-  const agent = createAgent({ tools: { update }, storage, version: '1' });
-  const offer = await agent.run({ name: 'update', args });
+  const agent = createAgent({ tools: { update }, version: '1' });
+  const offer = await agent.run({ name: 'update', args }, { storage });
   assert.deepEqual(offer.changes, { guests: 4 });
-  await assert.rejects(agent.run({ name: 'update', args: { guests: 4, tags: ['invalid'] } }), /JSON input/);
+  await assert.rejects(
+    agent.run({ name: 'update', args: { guests: 4, tags: ['invalid'] } }, { storage }),
+    /JSON input/,
+  );
 }
 
 {
@@ -294,11 +304,11 @@ await assert.rejects(bad({}));
     },
   });
   assert.equal(typeof reserve, 'object');
-  const agent = () => createAgent({ tools: { reserve }, storage, version: '1' });
-  const offer = await agent().run({ name: 'reserve', args: { day } }, { signal });
+  const agent = () => createAgent({ tools: { reserve }, version: '1' });
+  const offer = await agent().run({ name: 'reserve', args: { day } }, { storage, signal });
   assert.equal(offer.finishReason, 'pending');
   assert.deepEqual(writes, []);
-  const done = await agent().run({ approve: offer.actionId }, { signal });
+  const done = await agent().run({ approve: offer.actionId }, { storage, signal });
   assert.equal(done.actionStatus, 'completed');
   const iso = new Date(day).toISOString();
   assert.deepEqual(writes, [[iso, iso, offer.actionId]]);

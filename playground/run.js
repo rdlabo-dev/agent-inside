@@ -91,8 +91,8 @@ export function createSession(id, provider) {
     tools: booking ? { ...demo.tools, update: booking.update } : demo.tools,
     ...(booking || id === 'walkthrough' ? { version: '1' } : {}),
   });
-  const thread = agent.thread();
-  const access = { context: demo.context, storage: booking || id === 'walkthrough' ? storage : undefined };
+  let threadId;
+  const access = { context: demo.context, storage };
   return demoSession(demo, provider, async (question, call) => {
     const trace = { model: [], reviews: [], events: [] };
     turn = { trace, question, ...call, attempt: 0 };
@@ -100,12 +100,13 @@ export function createSession(id, provider) {
     if (call.reprice) booking.changePrice();
     const result = call.actionId
       ? await agent.run(call.approved ? { approve: call.actionId } : { reject: call.actionId }, access)
-      : await thread.run(question, {
+      : await agent.run(threadId ? { threadId, question } : question, {
           ...access,
           tokenBudget: call.exhausted ? 0 : 12000,
           signal: AbortSignal.timeout(limits.timeoutMs),
           onProgress: stage => trace.events.push({ type: stage + '.started' }),
         });
+    threadId = result.threadId ?? threadId;
     if (result.finishReason === 'pending') {
       const { summary, changes } = result;
       trace.result = { summary, changes };

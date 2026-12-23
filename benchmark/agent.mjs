@@ -90,7 +90,15 @@ const tools = Object.fromEntries(
 );
 // Simulator RPCs never run application handlers, so no host action or answer check is present.
 const reviewer = target === 'without-tool' ? async () => ({ choice: 'accept', tokens: 0 }) : model;
-const thread = sdk?.createAgent({ model, tools, reviewer }).thread();
+const thread = sdk?.createAgent({ model, tools, reviewer });
+let threadId, snapshot;
+const storage = {
+  withLock: (_, work) => work(),
+  load: () => snapshot,
+  save(_, data) {
+    snapshot = data;
+  },
+};
 const agents =
   target === 'openai-agents'
     ? (await import('./openai.mjs')).openaiAgents({
@@ -110,7 +118,9 @@ for (let input; (input = await receive());) {
     send(result);
     if (result.failure) break;
   } else if (thread) {
-    const result = await thread.run(input.question, { instructions: policy });
+    const { question } = input;
+    const result = await thread.run(threadId ? { threadId, question } : question, { storage, instructions: policy });
+    threadId = result.threadId ?? threadId;
     if (!result.text?.trim()) {
       send({ failure: result.finishReason });
       break;

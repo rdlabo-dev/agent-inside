@@ -14,8 +14,7 @@ the shared runtime can make it from facts the host already has.
   Never persist screen data as dialogue.
 - For a decision, use `Turn.action_thread` to locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
-  Rust checks the full offer ID under the lock. Legacy UUID offers need
-  an explicit thread ID. Restore by thread ID without dispatching a write.
+  Rust checks the full offer ID under the lock. Restore by thread ID without dispatching a write.
 - For chat HTTP, cap incoming chunks at `Turn.body_limit()` in total. Pass
   the body bytes to `Turn.chat_request` before starting SSE or accessing a
   thread. Include model, storage and action availability. Rust validates the

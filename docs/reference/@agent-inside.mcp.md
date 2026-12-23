@@ -18,7 +18,7 @@ function createMcpServer<C extends object = object>(options: object & (
   tools: Record<string, Read<C>>;
 }
   | {
-  approve: (offer: Interrupt & object) => Promise<boolean>;
+  approve: (offer: object & Offer & object & object) => Promise<boolean>;
   storage: ThreadStorage;
   tools: Record<string,
      | Read<C>
@@ -39,7 +39,7 @@ For actions, provide durable storage and an approval callback that obtains a hum
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `object` & ( \| \{ `approve?`: `undefined`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve`: (`offer`: [`Interrupt`](@agent-inside.core.md#interrupt) & `object`) => `Promise`\<`boolean`\>; `storage`: [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
+| `options` | `object` & ( \| \{ `approve?`: `undefined`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve`: (`offer`: `object` & `Offer` & `object` & `object`) => `Promise`\<`boolean`\>; `storage`: [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
 
 #### Returns
 

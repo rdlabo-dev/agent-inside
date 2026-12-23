@@ -5,10 +5,9 @@ import json
 import logging
 import time
 from collections.abc import Sequence
-from contextlib import asynccontextmanager
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any, Unpack, overload
+from typing import Any, Unpack
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
@@ -17,7 +16,7 @@ from typing_extensions import TypeVar
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
-from ._types import Result, _Approval, _Read, _RunOptions, _Storage, _Tools
+from ._types import Result, _Approval, _RunOptions, _Storage, _Tools
 
 T = TypeVar("T", default=None)
 
@@ -45,46 +44,20 @@ def now():
     return time.time_ns() // 1_000_000
 
 
-class Agent[S: _Thread]:
+class Agent:
     """Create a chat agent with a model, or supply actions and a version for model-free proposals."""
 
-    @overload
     def __init__(
-        self: Agent[_ApprovalThread],
-        model: None = None,
+        self,
+        model: object | None = None,
         *,
         reviewer: Any = None,
-        logger: logging.Logger | None = None,
-        tools: _Tools,
-        storage: _Storage | None = None,
-        version: str,
-    ) -> None: ...
-    @overload
-    def __init__(
-        self: Agent[Thread],
-        model: object,
-        *,
-        reviewer: Any = None,
-        logger: logging.Logger | None = None,
-        tools: Sequence[_Read[Any, ...]] = (),
-        storage: _Storage | None = None,
+        tools: _Tools = (),
         version: str | None = None,
-    ) -> None: ...
-    @overload
-    def __init__(
-        self: Agent[_ActionThread],
-        model: object,
-        *,
-        reviewer: Any = None,
         logger: logging.Logger | None = None,
-        tools: _Tools,
-        storage: _Storage | None = None,
-        version: str,
-    ) -> None: ...
-    def __init__(self, model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None):
+    ):
         self._logger = logger
         self.version = version
-        self.storage = storage
         self.model = model
         self.reviewer = model if reviewer is None else reviewer
         from ._turn import Turn
@@ -127,19 +100,11 @@ class Agent[S: _Thread]:
             "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
-    def _store(self, storage):
-        if storage is not None and self.storage is not None:
-            raise ValueError("Supply storage only once")
-        selected = self.storage if storage is None else storage
-        if self.actions and selected is None:
-            raise ValueError("Actions need storage")
-        return selected
-
-    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage | None = None) -> Result[None]:
+    async def restore(self, thread_id: str, *, context: Any = None, storage: _Storage) -> Result[None]:
         """Read a saved offer or receipt without executing a tool."""
         if not self.actions or not thread_id:
             raise ValueError("Expected an action thread ID")
-        return await _ApprovalThread(self, thread_id).restore(context=context, storage=storage)
+        return await self._request(thread_id, {"op": "restore"}, context, storage=storage)
 
     async def run(
         self,
@@ -165,29 +130,36 @@ class Agent[S: _Thread]:
             thread_id = Turn.action_thread(action_id) if isinstance(action_id, str) else None
             if not thread_id:
                 raise TypeError("Expected an action ID from the displayed offer")
-            return await _ApprovalThread(self, thread_id).resume(
-                action_id=action_id, approved=key == "approve", context=context, storage=storage
+            return await self._decide(
+                thread_id, action_id=action_id, approved=key == "approve", context=context, storage=storage
             )
         if self.model is None:
             timeout = options.pop("approval_timeout_ms", None)
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
                 raise TypeError("Expected a direct action with name and args")
-            return await _Thread(self, None)._request(
-                {"op": "propose", "proposal": deepcopy(question)}, context, storage=storage, approval_timeout_ms=timeout
+            return await self._request(
+                None,
+                {"op": "propose", "proposal": deepcopy(question)},
+                context,
+                storage=storage,
+                approval_timeout_ms=timeout,
             )
         if isinstance(question, dict) and set(question) == {"threadId", "question"}:
             if not question["threadId"] or prior is not None or not isinstance(question["question"], str):
                 raise TypeError("Expected a thread and question")
-            return await self.thread(id=question["threadId"]).run(
-                question["question"], context=context, storage=storage, **options
+            return await self._request(
+                question["threadId"],
+                {"op": "run", "question": question["question"]},
+                context,
+                storage=storage,
+                **options,
             )
         if not isinstance(question, str):
             raise TypeError("Expected a question")
-        if self.actions:
-            return await self.thread()._request(
-                {"op": "run", "question": question}, context, storage=storage, prior=prior, **options
+        if self.actions or storage is not None:
+            return await self._request(
+                None, {"op": "run", "question": question}, context, storage=storage, prior=prior, **options
             )
-        self._store(storage)
         return await self._drive(question, context, None, None, prior=prior, **options)
 
     async def handle(
@@ -218,14 +190,6 @@ class Agent[S: _Thread]:
             instructions=instructions,
             ephemeral=ephemeral,
         )
-
-    def thread(self, *, id: str | None = None) -> S:
-        """Start a conversation or open a saved thread by ID. Without a model, an existing ID is required."""
-        if self.model is None:
-            if id is None:
-                raise ValueError("A saved thread ID is required")
-            return _ApprovalThread(self, id)
-        return _ActionThread(self, id) if self.actions else Thread(self, id)
 
     def _visible_tools(self, context):
         return ((name, fn) for name, fn in self.tools.items() if fn._allowed(context))
@@ -494,78 +458,45 @@ class Agent[S: _Thread]:
                 return None, None
         return value, None
 
-
-class _Thread:
-    def __init__(self, agent, id):
-        if id is not None and (not isinstance(id, str) or not id.strip()):
+    async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
+        if storage is None:
+            raise ValueError("A saved thread needs storage")
+        if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
             raise ValueError("Cannot reopen thread")
-        self.id = str(uuid4()) if id is None else id
-        self._agent = agent
-        self._fresh = id is None
-        self._memory = None
-        self._lock = asyncio.Lock()
-
-    @asynccontextmanager
-    async def _row(self, storage):
-        if storage is not None:
-            async with storage(self.id) as row:
-                yield await row.load(), row.save
-        else:
-            if not self._fresh and self._memory is None:
-                raise ValueError("Cannot reopen thread without storage")
-
-            async def save(value):
-                self._memory = value
-
-            async with self._lock:
-                yield self._memory, save
-
-    async def _request(self, operation, context, *, approval=None, storage=None, **controls):
-        async with self._row(self._agent._store(storage)) as (saved, write):
+        key = str(uuid4()) if thread_id is None else thread_id
+        fresh = thread_id is None
+        async with storage(key) as row:
+            saved = await row.load()
 
             async def save(value, *, claiming=False):
+                nonlocal fresh
                 if claiming:
                     if approval.cancelled():
                         raise asyncio.CancelledError
                     approval.claiming = True
-                await write(value)
-                self._fresh = False
+                await row.save(value)
+                fresh = False
                 return claiming and approval.cancelled()
 
-            names = self._agent._names(context)
+            names = self._names(context)
             opening = {
                 **operation,
-                "actions": {n: {"id": fn.id} for n, fn in self._agent.actions.items() if n in names},
-                "version": self._agent.version,
+                "actions": {n: {"id": fn.id} for n, fn in self.actions.items() if n in names},
+                "version": self.version,
                 "now": now(),
                 "nextId": str(uuid4()),
-                "id": self.id,
+                "id": key,
                 "saved": saved,
-                "fresh": self._fresh,
+                "fresh": fresh,
                 "tools": names,
             }
-            result = await self._agent._drive(operation.get("question"), context, opening, save, **controls)
-            return result if self._fresh else replace(result, thread_id=self.id)
+            result = await self._drive(operation.get("question"), context, opening, save, **controls)
+            return result if fresh else replace(result, thread_id=key)
 
-
-class Thread(_Thread):
-    async def run(
-        self, question: str, *, context: Any = None, storage: _Storage | None = None, **options: Unpack[_RunOptions[T]]
-    ) -> Result[T]:
-        """Continue the conversation with the current caller’s context."""
-        if "prior" in options:
-            return Result("thread_conflict")
-        return await self._request({"op": "run", "question": question}, context, storage=storage, **options)
-
-
-class _ApprovalThread(_Thread):
-    async def resume(
-        self, *, action_id: str, approved: bool, context: Any = None, storage: _Storage | None = None
-    ) -> Result[None]:
-        """Apply a human decision to the pending action identified by action_id."""
+    async def _decide(self, thread_id, *, action_id, approved, context, storage):
         operation = {"op": "resume", "decision": {"actionId": action_id, "approved": approved}}
         if approved is not True:
-            return await self._request(operation, context, storage=storage)
+            return await self._request(thread_id, operation, context, storage=storage)
 
         # Deliver cancellation requested by a synchronous approval callback before dispatch.
         await asyncio.sleep(0)
@@ -573,7 +504,7 @@ class _ApprovalThread(_Thread):
         caller = asyncio.current_task()
         baseline = caller.cancelling()
         approval = _Approval(lambda: caller.cancelling() > baseline)
-        task = asyncio.create_task(self._request(operation, context, storage=storage, approval=approval))
+        task = asyncio.create_task(self._request(thread_id, operation, context, storage=storage, approval=approval))
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:
@@ -587,11 +518,3 @@ class _ApprovalThread(_Thread):
             if not task.cancelled():
                 task.result()
             raise
-
-    async def restore(self, *, context: Any = None, storage: _Storage | None = None) -> Result[None]:
-        """Restore the saved action. Verify unknown outcomes in your service before retrying."""
-        return await self._request({"op": "restore"}, context, storage=storage)
-
-
-class _ActionThread(Thread, _ApprovalThread):
-    pass

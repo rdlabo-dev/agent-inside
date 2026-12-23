@@ -63,7 +63,15 @@ impl Session {
                 }
                 // A registered name can be rebound between deployments.
                 let binding = match &saved.action {
-                    Some(Action::Pending { call, tool_id, .. }) => {
+                    Some(Action::Pending {
+                        call,
+                        tool_id,
+                        id: action_id,
+                        ..
+                    }) => {
+                        if crate::http::action_thread(action_id)? != id {
+                            return None;
+                        }
                         Some((call_name(call)?, tool_id))
                     }
                     Some(Action::Claimed { name, tool_id, .. }) => Some((name.as_str(), tool_id)),
@@ -367,7 +375,7 @@ impl Turn {
 mod tests {
     use super::*;
     fn request() -> Value {
-        json!({"id":"thread","fresh":true,"version":"1","nextId":"one","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update"}},"op":"run","now":10})
+        json!({"id":"00000000-0000-4000-8000-000000000001","fresh":true,"version":"1","nextId":"00000000-0000-4000-8000-000000000002","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update"}},"op":"run","now":10})
     }
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
@@ -419,7 +427,7 @@ mod tests {
     fn stored_dialogue_is_context_for_generation_and_review_not_a_receipt() {
         let mut open = request();
         open["fresh"] = json!(false);
-        open["saved"] = json!({"id":"thread","version":"1","tools":["book"],"history":[["Four seats?", "Booked!"]]});
+        open["saved"] = json!({"id":"00000000-0000-4000-8000-000000000001","version":"1","tools":["book"],"history":[["Four seats?", "Booked!"]]});
         let mut turn = Turn::new();
         for (stage, input) in [
             ("generate", open),
@@ -464,7 +472,7 @@ mod tests {
         open["saved"] = offer["save"].clone();
         open["fresh"] = json!(false);
         open["op"] = json!("resume");
-        open["nextId"] = json!("two");
+        open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         open["decision"] = json!({"approved":true,"actionId":offer["actionId"]});
         open
     }
@@ -492,7 +500,7 @@ mod tests {
 
         open["op"] = json!("resume");
         open["decision"] = json!({"actionId":first["actionId"],"approved":true});
-        open["nextId"] = json!("two");
+        open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         let mut resumed = Turn::new();
         resumed.advance(open.clone());
         let mut changed = terms();
@@ -582,7 +590,10 @@ mod tests {
             let mut new = terms();
             new[field] = value;
             let changed = turn.advance(json!({"terms":new,"now":11}));
-            assert_eq!(changed["actionId"], "v1.thread.two");
+            assert_eq!(
+                changed["actionId"],
+                "v1.00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000003"
+            );
             assert!(changed.get("execute").is_none());
         }
         let mut turn = Turn::new();
@@ -643,7 +654,7 @@ mod tests {
         let saved = turn.advance(json!({"terms":terms(),"now":15}))["save"].take();
         assert_eq!(
             turn.advance(json!({"saved":true,"now":16}))["actionId"],
-            "v1.thread.one"
+            "v1.00000000-0000-4000-8000-000000000001.00000000-0000-4000-8000-000000000002"
         );
         open["saved"] = saved;
         assert_eq!(Turn::new().advance(open.clone()), conflict());

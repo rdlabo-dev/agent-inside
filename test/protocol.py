@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from functools import partial
 from pathlib import Path
 from typing import Annotated, TypedDict
 
@@ -143,7 +144,7 @@ async def chat():
         yield data[8:]
 
     agent = Agent(model)
-    guarded = Agent(model, storage=unexpected, tools=[lookup])
+    guarded = Agent(model, tools=[lookup])
     for case in cases["bodies"]:
         body = case["body"]
         if "repeat" in case:
@@ -152,9 +153,9 @@ async def chat():
         data = raw.ljust(case.get("size", 0)).encode(case.get("encoding", "utf8").replace("utf16le", "utf-16-le"))
         invalid = case["status"] in (400, 413)
         headers = {"content-type": "application/json", "accept": "text/event-stream" if invalid else "application/json"}
-        target = guarded if invalid else agent
+        target = partial(guarded.handle, storage=unexpected) if invalid else agent.handle
         before = len(model.questions)
-        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=target.handle)) as http:
+        async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=target)) as http:
             response = await http.post("https://demo.test/chat", headers=headers, content=chunks(data))
         assert response.status_code == case["status"], case
         expected = [case["question"]] if "question" in case else []

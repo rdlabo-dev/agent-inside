@@ -83,7 +83,7 @@ For estimates, register a read that returns the price. Each agent or MCP server 
 
 Always await actions. Direct reads keep the original function’s sync or async calling convention.
 
-The action argument names `preview` and `hash` remain reserved. When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
+When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
 
 ## Request approval
 

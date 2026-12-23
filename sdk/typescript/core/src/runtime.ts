@@ -21,7 +21,6 @@ import type {
   HttpControls,
   Cancellation,
   ProposalControls,
-  Controls,
   Initial,
   Command,
   AgentOptions,
@@ -46,24 +45,10 @@ function resumeOperation({ actionId, approved }: Decision): Operation {
   return { op: 'resume', decision: { actionId, approved } };
 }
 
-export function runtime<C extends object>({
-  model,
-  reviewer,
-  tools = {},
-  storage,
-  version,
-  logger,
-}: Partial<AgentOptions<C>>) {
+export function runtime<C extends object>({ model, reviewer, tools = {}, version, logger }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools, model === undefined);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
-
-  function store(options: Store = {}) {
-    if (storage && options.storage) throw new TypeError('Supply storage only once');
-    const selected = options.storage ?? storage;
-    if (actions.size && !selected) throw new TypeError('Actions need storage');
-    return selected;
-  }
 
   function action(name: string, context: C) {
     const tool = actions.get(name);
@@ -292,7 +277,7 @@ export function runtime<C extends object>({
     controls: Initial = {},
   ) {
     const question = operation.op === 'run' ? operation.question : '';
-    return row.locked(store(controls), async (saved, fresh, save) => {
+    return row.locked(controls.storage, async (saved, fresh, save) => {
       const tools = names(context);
       const open = {
         id: row.id,
@@ -317,25 +302,7 @@ export function runtime<C extends object>({
     });
   }
 
-  function thread({ id }: { id?: string } = {}) {
-    const row = conversation(id);
-    return {
-      id: row.id,
-      run: <O extends ObjectSchema = ObjectSchema>(question: string, ...[options]: RunAccess<C, Controls<O>>) =>
-        options && 'prior' in options
-          ? Promise.resolve<Result<Output<O>>>({ finishReason: 'thread_conflict', text: null })
-          : (dispatch(row, { op: 'run', question }, options?.context as C, options) as Promise<Result<Output<O>>>),
-      resume: (decision: Decision, ...[options]: RunAccess<C, Cancellation & Store>) =>
-        dispatch(row, resumeOperation(decision), options?.context as C, {
-          signal: options?.signal,
-          storage: options?.storage,
-        }),
-      restore: (...[options]: RunAccess<C, Store>) =>
-        dispatch(row, { op: 'restore' }, options?.context as C, { storage: options?.storage }),
-    };
-  }
-
-  async function decide(input: DecisionInput, context: C, options?: Cancellation & Store) {
+  async function decide(input: DecisionInput, context: C, options?: Cancellation & Partial<Store>) {
     if (options && Object.keys(options).some(key => key !== 'context' && key !== 'storage' && key !== 'signal'))
       throw new TypeError('Only context, storage and signal are supported for decisions');
     const [key, ...extra] = Object.keys(input);
@@ -363,7 +330,6 @@ export function runtime<C extends object>({
         { approvalTimeoutMs: options?.approvalTimeoutMs, signal: options?.signal, storage: options?.storage },
       );
     },
-    thread,
     /** Read the last saved offer or receipt without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
       if (!threadId) throw new TypeError('Expected a thread ID');
@@ -371,7 +337,8 @@ export function runtime<C extends object>({
     },
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       const context = options?.context as C;
-      const selected = store(options);
+      const selected = options?.storage;
+      if (actions.size && !selected) throw new TypeError('Actions need storage');
       const { serve } = await import('./http.js');
       return serve(
         request,
@@ -414,9 +381,8 @@ export function runtime<C extends object>({
           options,
         ) as Promise<Result<Output<O>>>;
       }
-      if (actions.size)
+      if (actions.size || options?.storage)
         return dispatch(conversation(), { op: 'run', question: input }, context, options) as Promise<Result<Output<O>>>;
-      store(options);
       return drive(input, context, options) as Promise<Result<Output<O>>>;
     },
   };

@@ -7,7 +7,7 @@
     {"body": "{\"threadId\":\"ABCDEF12-1234-4ABC-8DEF-123456789ABC\",\"actionId\":\"ABCDEF12-1234-4ABC-8DEF-123456789ABC\",\"approved\":false,\"approved\":true}", "status": 400},
     {"body": "{\"threadId\":\"ABCDEF12-1234-4ABC-8DEF-123456789ABC\",\"restore\":true,\"rest\\u006fre\":true}", "status": 400},
     {"body": {"threadId": "ABCDEF12-1234-4ABC-8DEF-123456789ABC", "restore": true}, "status": 409},
-    {"body": {"threadId": "ABCDEF12-1234-4ABC-8DEF-123456789ABC", "actionId": "ABCDEF12-1234-4ABC-8DEF-123456789ABC", "approved": false}, "status": 409},
+    {"body": {"threadId": "ABCDEF12-1234-4ABC-8DEF-123456789ABC", "actionId": "ABCDEF12-1234-4ABC-8DEF-123456789ABC", "approved": false}, "status": 400},
     {"body": {"question": "hi", "threadId": "abcdef12-1234-4abc-8def-123456789abc"}, "status": 409},
     {"body": {"threadId": "00000000-0000-0000-0000-000000000000", "restore": true}, "status": 409},
     {"body": {"threadId": "ffffffff-ffff-ffff-ffff-ffffffffffff", "restore": true}, "status": 409},

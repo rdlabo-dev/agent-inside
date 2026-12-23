@@ -1,6 +1,6 @@
 # Inputs and outputs · TypeScript
 
-Pass `files` or `output` to `agent.run` or `thread.run` for one turn. These examples use a [configured agent](agent.md).
+Pass `files` or `output` to `agent.run` for one turn. These examples use a [configured agent](agent.md).
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>

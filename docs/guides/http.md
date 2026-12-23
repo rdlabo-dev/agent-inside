@@ -28,7 +28,7 @@ See the [ASGI example](../../test/app_http.py) for JSON and streaming responses.
 
 ## Requests
 
-Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the fields shown below and pass UUIDs back unchanged. Both SDKs trim questions like JavaScript `String.trim()` and reject empty questions.
+Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the fields shown below and pass IDs back unchanged. Both SDKs trim questions like JavaScript `String.trim()` and reject empty questions.
 
 | Request | JSON body |
 | --- | --- |
@@ -38,7 +38,7 @@ Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the
 | Approve | `{ "approve": "..." }` |
 | Reject | `{ "reject": "..." }` |
 
-Use the displayed action ID as the value of `approve` or `reject`. For older UUID offers, send `{ "threadId": "...", "actionId": "...", "approved": true }` with the explicit decision. Clients cannot supply context or spending limits.
+Use the displayed action ID as the value of `approve` or `reject`. Clients cannot supply context or spending limits.
 
 ## Responses
 

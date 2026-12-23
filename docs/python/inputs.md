@@ -1,6 +1,6 @@
 # Inputs and outputs · Python
 
-Pass `files` or `output` to `agent.run` or `thread.run` for one turn. In the [chat example](agent.md), replace the first `agent.run` call and its print block inside `async with AsyncOpenAI() as client:`. Keep the client open while awaiting each call.
+Pass `files` or `output` to `agent.run` for one turn. In the [chat example](agent.md), replace the first `agent.run` call and its print block inside `async with AsyncOpenAI() as client:`. Keep the client open while awaiting each call.
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>

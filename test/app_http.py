@@ -75,11 +75,11 @@ async def main():
     else:
         raise AssertionError("Read failure swallowed")
 
-    agent = Agent(Model(), tools=[reserve], storage=store, version="1")
+    agent = Agent(Model(), tools=[reserve], version="1")
 
     async def post(data, status=200, stream=False, **kwargs):
         async def app(scope, receive, send):
-            await agent.handle(scope, receive, send, **kwargs)
+            await agent.handle(scope, receive, send, storage=store, **kwargs)
 
         headers = {"accept": "text/event-stream"} if stream else {}
         async with httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as client:
@@ -113,7 +113,7 @@ async def main():
     restored = await post(restore)
     for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
         assert restored[field] == offer[field]
-    decision = {"threadId": key, "actionId": offer["actionId"], "approved": True}
+    decision = {"approve": offer["actionId"]}
     assert offer["finishReason"] == "pending" and offer["toolId"] == "booking.update"
     assert offer["warnings"] == ["Non-refundable"]
     assert offer["actionId"] and not {"preview", "interrupt", "revision"}.intersection(offer)
@@ -123,19 +123,19 @@ async def main():
     assert not writes and (await post(restore))["actionId"] == offer["actionId"]
     available = 5
     agent = Agent(Model(), tools=[reserve], version="1")
-    await post({"approve": offer["actionId"], "reject": offer["actionId"]}, 400, storage=store)
-    committed = await post({"approve": offer["actionId"]}, storage=store)
-    agent = Agent(Model(), tools=[reserve], storage=store, version="1")
+    await post({"approve": offer["actionId"], "reject": offer["actionId"]}, 400)
+    committed = await post({"approve": offer["actionId"]})
+    agent = Agent(Model(), tools=[reserve], version="1")
     assert committed["text"] == "Reserved 4" and "actionId" not in committed
     assert offer["actionId"].encode() in await post(restore, stream=True)
     assert (await post(restore))["text"] == "Reserved 4"
-    await post(dict(decision, approved=False), 409)
+    await post({"reject": offer["actionId"]}, 409)
     assert writes == [4]
     body = await post({"question": "Reserve five"}, stream=True)
     assert b"event: progress" in body and b"event: result" in body and b"pending" in body
     assert writes == [4]
 
-    agent = Agent(tools=[reserve], storage=store, version="1")
+    agent = Agent(tools=[reserve], version="1")
     for request in ({"question": "Hello"}, {"question": "Hello", "threadId": key}):
         assert (await post(request, 409))["finishReason"] == "thread_conflict"
         assert b"thread_conflict" in await post(request, stream=True)
@@ -147,26 +147,25 @@ async def main():
         writes.append(guests)
         raise RuntimeError("Lost reply")
 
-    agent = Agent(Model(), tools=[reserve], storage=store, version="2")
+    agent = Agent(Model(), tools=[reserve], version="2")
     offer = await post({"question": "Reserve four"})
     key = offer["threadId"]
-    await post({"threadId": key, "actionId": offer["actionId"], "approved": True}, 500)
+    await post({"approve": offer["actionId"]}, 500)
     result = await post({"threadId": key, "restore": True})
     assert result["finishReason"] == "outcome_unknown" and "actionStatus" not in result
     assert "Lost reply" not in json.dumps(rows[key])
     assert writes == [4, 4]
 
-    agent = Agent(tools=[reserve], storage=store, version="2")
-    offer = await agent.run({"name": "reserve", "args": {"guests": 3}})
-    thread = agent.thread(id=offer.thread_id)
+    agent = Agent(tools=[reserve], version="2")
+    offer = await agent.run({"name": "reserve", "args": {"guests": 3}}, storage=store)
     try:
-        await thread.resume(action_id=offer.action_id, approved=True)
+        await agent.run({"approve": offer.action_id}, storage=store)
     except RuntimeError as error:
         assert str(error) == "Lost reply"
     else:
         raise AssertionError("Write failure swallowed")
-    assert (await thread.restore()).finish_reason == "outcome_unknown"
-    assert (await thread.resume(action_id=offer.action_id, approved=True)).finish_reason == "thread_conflict"
+    assert (await agent.restore(offer.thread_id, storage=store)).finish_reason == "outcome_unknown"
+    assert (await agent.run({"approve": offer.action_id}, storage=store)).finish_reason == "thread_conflict"
     assert writes == [4, 4, 3]
 
 
@@ -238,22 +237,21 @@ async def cancel_approval(stage):
         await pause("write")
         return {"status": "completed", "text": "Saved"}
 
-    agent = Agent(tools=[reserve], storage=store, version="1")
-    offer = await agent.run({"name": "reserve", "args": {}})
-    thread = agent.thread(id=offer.thread_id)
+    agent = Agent(tools=[reserve], version="1")
+    offer = await agent.run({"name": "reserve", "args": {}}, storage=store)
     if stage == "before_resume":
 
         async def cancelled():
             asyncio.current_task().cancel()
-            await thread.resume(action_id=offer.action_id, approved=True)
+            await agent.run({"approve": offer.action_id}, storage=store)
 
         task = asyncio.create_task(cancelled())
         await asyncio.gather(task, return_exceptions=True)
         assert task.cancelled() and not writes
-        assert await thread.restore() == offer
+        assert await agent.restore(offer.thread_id, storage=store) == offer
         return
     if stage == "disconnect":
-        body = json.dumps({"threadId": thread.id, "actionId": offer.action_id, "approved": True})
+        body = json.dumps({"approve": offer.action_id})
         packets = iter([{"type": "http.request", "body": body.encode()}, {"type": "http.disconnect"}])
 
         async def receive():
@@ -262,11 +260,13 @@ async def cancel_approval(stage):
         async def send(message):
             raise AssertionError(message)
 
-        await agent.handle({"method": "POST", "headers": [(b"content-type", b"application/json")]}, receive, send)
+        await agent.handle(
+            {"method": "POST", "headers": [(b"content-type", b"application/json")]}, receive, send, storage=store
+        )
         assert not writes
-        assert await thread.restore() == offer
+        assert await agent.restore(offer.thread_id, storage=store) == offer
         return
-    resume = asyncio.create_task(thread.resume(action_id=offer.action_id, approved=True))
+    resume = asyncio.create_task(agent.run({"approve": offer.action_id}, storage=store))
     await asyncio.wait_for(reached.wait(), 2)
     if stage == "claimed":
         # The save can wake before the caller handles CancelledError.
@@ -280,7 +280,7 @@ async def cancel_approval(stage):
         pass
     else:
         raise AssertionError("Caller cancellation swallowed")
-    result = await thread.restore()
+    result = await agent.restore(offer.thread_id, storage=store)
     assert result.action_status == ("not_executed" if stage == "claimed" else "completed"), (stage, result)
     assert writes == ([] if stage == "claimed" else [offer.action_id])
 

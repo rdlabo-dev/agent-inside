@@ -48,15 +48,10 @@ if (pending.finishReason === 'pending') {
 }
 shared.restore('thread', access);
 shared.handle(request, access);
-const saved = createAgent({ model, tools: bookingTools, storage, version: '1' }).thread();
-const offer = await saved.run('Change my booking', { context: guest });
-if (offer.finishReason === 'pending') {
-  offer.summary.toUpperCase();
-  saved.resume({ actionId: offer.actionId, approved: true }, { context: guest });
-}
-if (offer.actionStatus === 'completed') offer.actionId.toUpperCase();
-saved.resume({ actionId: 'abc', approved: true }, { context: guest });
-saved.restore({ context: guest });
+// @ts-expect-error storage belongs to a request
+createAgent({ model, storage });
+// @ts-expect-error actions require scoped storage
+shared.run('Change my booking', { context: guest });
 // @ts-expect-error direct actions require their application context
 bookingTools.update({ guests: 4 });
 await bookingTools.update({ guests: 4 }, { context: guest });
@@ -64,9 +59,6 @@ await bookingTools.update({ guests: 4 }, { context: guest });
 bookingTools.update({ guests: 4 }, { context: guest, preview: true });
 // @ts-expect-error direct actions cannot accept a confirmation hash
 bookingTools.update({ guests: 4 }, { context: guest, hash: 'old' });
-const legacy = { context: guest, preview: false };
-// @ts-expect-error reject legacy options even when passed through a variable
-bookingTools.update({ guests: 4 }, legacy);
 // @ts-expect-error a write cannot be registered on a read-only MCP transport
 createMcpServer({ name: 'venue', version: '1', tools: bookingTools });
 
@@ -79,45 +71,42 @@ agent.handle(request, { context: { allowed: true }, onProgress() {} });
 agent.handle(request);
 
 import { z } from 'zod';
-const typed = await createAgent({ model })
-  .thread()
-  .run('price', { output: z.object({ total: z.int() }) });
+const typed = await createAgent({ model }).run('price', { output: z.object({ total: z.int() }) });
 const _total: number | undefined = typed.output?.total;
 // @ts-expect-error preserve the inferred schema
 void typed.output?.unknown;
 const version = '1';
 const tools = bookingTools;
-declare function confirmInApp(
-  context: typeof guest,
-  threadId: string,
-  actionId: string,
-  interrupt: import('@agent-inside/core').Interrupt,
-): Promise<boolean>;
 createMcpServer({
   name: 'venue',
   tools,
   storage,
   version,
-  async approve({ threadId, actionId, context, interrupt }) {
-    return await confirmInApp(context, threadId, actionId, interrupt);
+  async approve(offer) {
+    offer.summary.toUpperCase();
+    offer.threadId.toUpperCase();
+    offer.context.current();
+    // @ts-expect-error Approval details are only available on the pending result.
+    void offer.interrupt;
+    return false;
   },
 });
 
-const direct = createAgent({ tools, storage, version });
+const direct = createAgent({ tools, version });
+direct.handle(request, access);
+// @ts-expect-error action handlers require scoped storage
 direct.handle(request, { context: guest });
 // @ts-expect-error approval endpoints still require context
 direct.handle(request);
-direct.run({ name: 'update', args: { guests: 3 } }, { context: guest, approvalTimeoutMs: 60_000 });
+direct.run({ name: 'update', args: { guests: 3 } }, { ...access, approvalTimeoutMs: 60_000 });
 // @ts-expect-error only proposals can set the approval window
-direct.run({ approve: 'id' }, { context: guest, approvalTimeoutMs: 60_000 });
+direct.run({ approve: 'id' }, { ...access, approvalTimeoutMs: 60_000 });
 // @ts-expect-error proposal requires the authenticated host context
 direct.run({ name: 'update', args: { guests: 3 } });
 // @ts-expect-error no model is configured
-direct.run('Change to four', { context: guest });
-// @ts-expect-error a read-only thread cannot approve changes
-agent.thread().resume({ actionId: 'id', approved: true }, { context: { allowed: true } });
-// @ts-expect-error a thread owns its history
-saved.run('again', { context: guest, prior: [] });
+direct.run('Change to four', access);
+// @ts-expect-error read-only agents cannot approve changes
+agent.run({ approve: 'id' }, { context: { allowed: true }, storage });
 const draft = await createAgent({ model }).run('Add two guests', {
   output: bookingTools.update.inputSchema,
   ephemeral: { guests: 2 },
@@ -140,37 +129,37 @@ declare const registry: Record<
   string,
   import('@agent-inside/core').Read<object> | import('@agent-inside/core').Action<object>
 >;
-const dynamic = createAgent({ model, tools: registry, storage, version }).thread();
+const dynamic = createAgent({ model, tools: registry, version });
 // @ts-expect-error check that the registry actually supplied actions first
-dynamic.restore();
-dynamic.restore?.();
-// @ts-expect-error actions need a durable store and a contract version
+dynamic.restore('id', { storage });
+dynamic.restore?.('id', { storage });
+// @ts-expect-error actions need a contract version
 createAgent({ model, tools });
 // @ts-expect-error a read-only registry needs a model
-createAgent({ tools: { tables }, storage, version });
+createAgent({ tools: { tables }, version });
 // @ts-expect-error only actions can be proposed
-direct.run({ name: 'booking', args: {} }, { context: guest });
+direct.run({ name: 'booking', args: {} }, access);
 // @ts-expect-error unknown action
-direct.run({ name: 'typo', args: { guests: 3 } }, { context: guest });
+direct.run({ name: 'typo', args: { guests: 3 } }, access);
 // @ts-expect-error guests must be numeric
-direct.run({ name: 'update', args: { guests: '3' } }, { context: guest });
+direct.run({ name: 'update', args: { guests: '3' } }, access);
 // An application can assemble a read-only registry at runtime.
 createAgent({ model, tools: registry }).run('Tonight?');
 const mixed = { single: registry.single };
-createAgent({ model, tools: mixed, storage, version }).thread().restore?.();
-createAgent({ tools: mixed, storage, version }).run({ name: 'single', args: {} });
+createAgent({ model, tools: mixed, version }).restore?.('id', { storage });
+createAgent({ tools: mixed, version }).run({ name: 'single', args: {} }, { storage });
 
 // Supplying just the context leaves the registry dynamic.
-const contextual = createAgent<typeof guest>({ model, tools, storage, version }).thread();
+const contextual = createAgent<typeof guest>({ model, tools, version });
 // @ts-expect-error explicit context alone cannot guarantee an action
-contextual.restore({ context: guest });
-const explicit = createAgent<typeof guest, typeof tools>({ model, tools, storage, version });
-explicit.thread().restore({ context: guest });
-// @ts-expect-error a known action needs storage and version even with explicit types
+contextual.restore('id', access);
+const explicit = createAgent<typeof guest, typeof tools>({ model, tools, version });
+explicit.restore('id', access);
+// @ts-expect-error a known action needs a version even with explicit types
 createAgent<typeof guest, typeof tools>({ model, tools });
-const form = createAgent<typeof guest, typeof tools>({ tools, storage, version });
+const form = createAgent<typeof guest, typeof tools>({ tools, version });
 // @ts-expect-error an explicitly typed registration still checks the action input
-form.run({ name: 'update', args: { guests: '3' } }, { context: guest });
+form.run({ name: 'update', args: { guests: '3' } }, access);
 
 import { type as ark } from 'arktype';
 import { tool } from '@agent-inside/core';
@@ -201,5 +190,5 @@ const approvedOnly = tool({
 });
 // @ts-expect-error Only the SDK can supply the approved revision and action ID.
 approvedOnly({ seats: 2 });
-createAgent({ tools: { approvedOnly }, storage, version }).run({ name: 'approvedOnly', args: { seats: 2 } });
+createAgent({ tools: { approvedOnly }, version }).run({ name: 'approvedOnly', args: { seats: 2 } }, { storage });
 tables({ guests: 2 }, { signal: request.signal, logger: console });

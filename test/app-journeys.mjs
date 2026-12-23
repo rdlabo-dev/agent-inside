@@ -27,25 +27,26 @@ export async function booking(model) {
       return { status: 'completed', text: 'Updated' };
     },
   };
-  const options = { context, ephemeral: { time: '19:00', guests } };
-  const thread = createAgent({ model, tools: bookingTools, version: '1', storage: store() }).thread();
+  const storage = store();
+  const options = { storage, context, ephemeral: { time: '19:00', guests } };
+  const thread = createAgent({ model, tools: bookingTools, version: '1' });
   const quote = await thread.run('この予約を4名にした場合の合計金額は？変更しないでください。', {
     ...options,
     output: z.strictObject({ totalJPY: z.int() }),
   });
   assert.deepEqual(quote.output, { totalJPY: 20000 });
   assert.equal(quote.actionStatus, undefined);
-  const first = await thread.run('その人数に変更してください。', options);
+  const first = await thread.run({ threadId: quote.threadId, question: 'その人数に変更してください。' }, options);
   assert.equal(first.changes.guests.after, 4);
   const old = first.actionId;
   // The guest clicks Edit. Never infer consent or refusal from new text.
-  assert.equal((await thread.resume({ actionId: old, approved: false }, { context })).actionStatus, 'declined');
-  const next = await thread.run('やっぱり3名に変更してください。', options);
+  assert.equal((await thread.run({ reject: old }, { context, storage })).actionStatus, 'declined');
+  const next = await thread.run({ threadId: quote.threadId, question: 'やっぱり3名に変更してください。' }, options);
   assert.equal(next.changes.guests.after, 3);
-  assert.equal((await thread.resume({ actionId: old, approved: true }, { context })).finishReason, 'thread_conflict');
+  assert.equal((await thread.run({ approve: old }, { context, storage })).finishReason, 'thread_conflict');
   assert.deepEqual(changes, []);
   const key = next.actionId;
-  const saved = await thread.resume({ actionId: key, approved: true }, { context });
+  const saved = await thread.run({ approve: key }, { context, storage });
   assert.equal(saved.actionStatus, 'completed');
   assert.equal(saved.actionId, key);
   assert.deepEqual(changes, [key]);
@@ -74,19 +75,19 @@ export async function wine(model) {
   const b = { ...a, revision: 'B:1', orders: new Map() };
   const storage = store();
   const options = { tools: { order }, version: '1' };
-  const offer = await createAgent({ ...options, model, storage }).run('これをあと3本発注してください。', {
+  const shared = createAgent({ ...options, model });
+  const offer = await shared.run('これをあと3本発注してください。', {
     context: a,
+    storage,
     ephemeral: { wine: a.label },
   });
   assert.equal(offer.changes.ordered, 3);
-  const decision = { actionId: offer.actionId, approved: true };
-  const saved = { id: offer.threadId };
+  const decision = { approve: offer.actionId };
+
   // A second store has the same label and permissions but a separate storage scope.
-  const other = createAgent({ ...options, storage: store() }).thread(saved);
-  assert.equal((await other.resume(decision, { context: b })).finishReason, 'thread_conflict');
-  const original = createAgent({ ...options, storage }).thread(saved);
-  assert.equal((await original.resume(decision, { context: a })).actionStatus, 'completed');
-  assert.equal((await original.restore({ context: a })).actionStatus, 'completed');
+  assert.equal((await shared.run(decision, { context: b, storage: store() })).finishReason, 'thread_conflict');
+  assert.equal((await shared.run(decision, { context: a, storage })).actionStatus, 'completed');
+  assert.equal((await shared.restore(offer.threadId, { context: a, storage })).actionStatus, 'completed');
   assert.deepEqual([...a.orders.values()], [3]);
   assert.equal(b.orders.size, 0);
   assert.equal(a.stock, 2);
@@ -126,14 +127,15 @@ export async function draft(model, screen = true) {
       return { status: 'completed' };
     },
   });
-  const editor = createAgent({ tools: { update }, storage: store(), version: '1' });
+  const storage = store();
+  const editor = createAgent({ tools: { update }, version: '1' });
   const form = { ...result.output, quantity: 8 };
-  const pending = editor.run({ name: 'update', args: form });
+  const pending = editor.run({ name: 'update', args: form }, { storage });
   form.quantity = 10;
   const offer = await pending;
   assert.equal(offer.changes.quantity.after, 8);
   assert.equal(record.quantity, 7);
-  const saved = await editor.thread({ id: offer.threadId }).resume({ actionId: offer.actionId, approved: true });
+  const saved = await editor.run({ approve: offer.actionId }, { storage });
   assert.equal(saved.actionStatus, 'completed');
   assert.equal(saved.actionId, offer.actionId);
   assert.equal(record.quantity, 8);

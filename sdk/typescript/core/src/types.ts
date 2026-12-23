@@ -18,7 +18,9 @@ type Maybe<T> = T | Promise<T>;
 export type ToolContext<C> = { context: C; signal?: AbortSignal };
 
 export type RunAccess<C, Options> = object extends C
-  ? [options?: Options & { context?: C }]
+  ? Options extends Store
+    ? [options: Options & { context?: C }]
+    : [options?: Options & { context?: C }]
   : [options: Options & { context: C }];
 
 /** Direct calls accept a logger, cancellation signal and application context. */
@@ -43,7 +45,7 @@ type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
 
 type DirectAction<I extends ObjectSchema, O extends Schema, C> = (
   input: Input<I>,
-  ...options: RunAccess<C, Cancellation & { logger?: Logger; preview?: never; hash?: never }>
+  ...options: Access<C>
 ) => Promise<DirectResult<O>>;
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -118,7 +120,7 @@ export type ModelTool = {
 };
 
 /** Show the summary, changes and warnings to the person deciding whether to approve. */
-export type Interrupt = {
+type Offer = {
   toolId: string;
   expiresAt: number;
   summary: string;
@@ -138,7 +140,7 @@ export type Result<T = unknown> = {
   threadId?: string;
   text: string | null;
 } & (
-  | (Interrupt & { finishReason: 'pending'; actionId: string; actionStatus?: never })
+  | (Offer & { finishReason: 'pending'; actionId: string; actionStatus?: never })
   | {
       finishReason: 'completed';
       actionId: string;
@@ -213,7 +215,7 @@ export type DecisionInput = { approve: string; reject?: never } | { reject: stri
 
 export type Question = string | { threadId: string; question: string };
 
-export type Store = { storage?: ThreadStorage };
+export type Store = { storage: ThreadStorage };
 
 export type Decision = { actionId: string; approved: boolean };
 
@@ -231,7 +233,7 @@ type ApprovalTiming = {
   approvalTimeoutMs?: number;
 };
 
-export type HttpControls = Store &
+export type HttpControls = Partial<Store> &
   ApprovalTiming & {
     instructions?: string;
     ephemeral?: Record<string, JSONValue>;
@@ -257,7 +259,7 @@ export type Command =
   | { preview: Call }
   | { claim: true }
   | { execute: Call; revision: string; actionId: string }
-  | { interrupt: Interrupt; actionId: string }
+  | { interrupt: Offer; actionId: string }
   | { empty: true }
   | Inference
   | { read: Call }
@@ -293,7 +295,6 @@ export type Logger = {
 export type ActionOptions<C extends object, T = Tools<C>> = {
   logger?: Logger;
   version: string;
-  storage?: ThreadStorage;
   tools: Tools<C> & T;
 };
 

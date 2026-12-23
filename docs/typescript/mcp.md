@@ -104,9 +104,8 @@ const tools = bookingTools
 const version = 'booking-v1'
 const server = createMcpServer({
   name: 'venue', tools, storage, version,
-  // Preview fields and expiresAt also remain available at the top level.
-  async approve({ threadId, actionId, context, interrupt }) {
-    return await confirmInApp(context, threadId, actionId, interrupt)
+  async approve(offer) {
+    return await confirmInApp(offer.context, offer.threadId, offer.actionId, offer)
   },
 })
 ```
@@ -118,7 +117,7 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```ts
 import { createAgent } from '@agent-inside/core'

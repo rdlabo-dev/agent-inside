@@ -1,4 +1,4 @@
-import type { Access, Read, Action, Interrupt, ThreadStorage, Logger } from '@agent-inside/core';
+import type { Access, Read, Action, Result, ThreadStorage, Logger } from '@agent-inside/core';
 import { createAgent } from '@agent-inside/core';
 
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
@@ -28,7 +28,7 @@ export function createMcpServer<C extends object = object>(
         tools: Record<string, Read<C> | Action<C>>;
         storage: ThreadStorage;
         approve: (
-          offer: Interrupt & { interrupt: Interrupt; threadId: string; actionId: string; context: C },
+          offer: Extract<Result, { finishReason: 'pending' }> & { threadId: string; context: C },
         ) => Promise<boolean>;
       }
   ),
@@ -38,7 +38,7 @@ export function createMcpServer<C extends object = object>(
     throw new TypeError('Unexpected MCP option');
   const agent =
     options.storage && typeof options.approve === 'function' && Object.values(tools).some(t => !('invoke' in t))
-      ? createAgent<C>({ tools, storage: options.storage, version, logger })
+      ? createAgent<C>({ tools, version, logger })
       : undefined;
   if (!agent) {
     const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
@@ -76,20 +76,13 @@ export function createMcpServer<C extends object = object>(
           const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
           if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
           else {
-            const offer = await agent!.run({ name: key, args }, { context, signal });
+            const access = { context, signal, storage: options.storage! };
+            const offer = await agent!.run({ name: key, args }, access);
             if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
-            const { actionId, toolId, summary, changes, warnings, expiresAt } = offer;
-            const interrupt = { toolId, summary, changes, expiresAt, ...(warnings && { warnings }) };
-            const session = agent!.thread({ id: offer.threadId });
-            const approved = await options.approve!({
-              ...interrupt,
-              interrupt,
-              actionId,
-              threadId: session.id,
-              context,
-            });
+            const { actionId, threadId } = offer;
+            const approved = await options.approve!({ ...offer, threadId, context });
             if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
-            const outcome = await session.resume({ actionId, approved }, { context, signal });
+            const outcome = await agent!.run(approved ? { approve: actionId } : { reject: actionId }, access);
             if (outcome.finishReason === 'pending')
               return {
                 isError: true,

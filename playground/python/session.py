@@ -18,9 +18,9 @@ class Session:
         if self.booking:
             self.update = module.update
             chat_tools = [*self.tools, self.update]
-        self.storage = self.store if self.booking or source == "walkthrough" else None
-        self.agent = Agent(self, tools=chat_tools, version="1" if self.storage else None)
-        self.thread = self.agent.thread()
+
+        self.agent = Agent(self, tools=chat_tools, version="1")
+        self.thread_id = None
 
     @asynccontextmanager
     async def store(self, key):
@@ -106,16 +106,17 @@ class Session:
             reply = await self.agent.run(
                 {"approve" if self.call["approved"] else "reject": self.call["actionId"]},
                 context=self.booking,
-                storage=self.storage,
+                storage=self.store,
             )
         else:
-            reply = await self.thread.run(
-                question,
+            reply = await self.agent.run(
+                {"threadId": self.thread_id, "question": question} if self.thread_id else question,
                 context=self.booking,
-                storage=self.storage,
+                storage=self.store,
                 token_budget=0 if self.call.get("exhausted") else 12000,
                 on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
             )
+        self.thread_id = reply.thread_id or self.thread_id
         self.trace["events"].append(
             dict(type="run.completed", totalTokens=reply.total_tokens, durationMs=(perf_counter() - started) * 1000)
         )

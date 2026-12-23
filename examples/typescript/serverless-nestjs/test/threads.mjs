@@ -31,14 +31,15 @@ const context = {
     return { status: 'completed', text: 'Updated' };
   },
 };
-function agent(storage = open()) {
-  return createAgent({ tools: bookingTools, version: '1', storage });
+function agent() {
+  return createAgent({ tools: bookingTools, version: '1' });
 }
 
 if (mode === 'decision') {
-  const result = await agent()
-    .thread({ id })
-    .resume({ actionId: action, approved: approved === 'true' }, { context });
+  const result = await agent().run(approved === 'true' ? { approve: action } : { reject: action }, {
+    context,
+    storage: open(),
+  });
   console.log(JSON.stringify({ ...result, writes }));
 } else if (mode === 'chat') {
   const body = { question: 'again', threadId: id };
@@ -61,7 +62,7 @@ if (mode === 'decision') {
     ['red', 'again', 'again'],
   );
 
-  const propose = () => agent().run({ name: 'update', args: { guests: 4 } }, { context });
+  const propose = () => agent().run({ name: 'update', args: { guests: 4 } }, { context, storage: open() });
   for (const approveBoth of [true, false]) {
     const { threadId, actionId } = await propose();
     const decide = async yes => {
@@ -85,16 +86,16 @@ if (mode === 'decision') {
   }
 
   const { threadId, actionId } = await propose();
-  const decision = { actionId, approved: true };
+  const decision = { approve: actionId };
   const failing = {
     ...open(),
     async save() {
       throw new Error('save failed');
     },
   };
-  await assert.rejects(agent(failing).thread({ id: threadId }).resume(decision, { context }), /save failed/);
+  await assert.rejects(agent().run(decision, { context, storage: failing }), /save failed/);
   assert.ok(!writes.includes(actionId));
-  assert.equal((await agent().thread({ id: threadId }).restore({ context })).actionId, actionId);
+  assert.equal((await agent().restore(threadId, { context, storage: open() })).actionId, actionId);
 
   // A failure after a committed claim must not roll it back.
   const db = open();
@@ -105,12 +106,9 @@ if (mode === 'decision') {
       throw new Error('lost acknowledgement');
     },
   };
-  await assert.rejects(
-    agent(interrupted).thread({ id: threadId }).resume(decision, { context }),
-    /lost acknowledgement/,
-  );
-  const reopened = agent().thread({ id: threadId });
-  assert.equal((await reopened.resume(decision, { context })).finishReason, 'thread_conflict');
-  assert.equal((await reopened.restore({ context })).finishReason, 'outcome_unknown');
+  await assert.rejects(agent().run(decision, { context, storage: interrupted }), /lost acknowledgement/);
+  const reopened = agent();
+  assert.equal((await reopened.run(decision, { context, storage: open() })).finishReason, 'thread_conflict');
+  assert.equal((await reopened.restore(threadId, { context, storage: open() })).finishReason, 'outcome_unknown');
   assert.ok(!writes.includes(actionId));
 }

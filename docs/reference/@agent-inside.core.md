@@ -157,48 +157,6 @@ Select a review criterion or return a null choice when the decision is inconclus
 
 ***
 
-### Interrupt
-
-```ts
-type Interrupt = object;
-```
-
-Show the summary, changes and warnings to the person deciding whether to approve.
-
-#### Properties
-
-##### changes
-
-```ts
-changes: Record<string, unknown>;
-```
-
-##### expiresAt
-
-```ts
-expiresAt: number;
-```
-
-##### summary
-
-```ts
-summary: string;
-```
-
-##### toolId
-
-```ts
-toolId: string;
-```
-
-##### warnings?
-
-```ts
-warnings?: string[];
-```
-
-***
-
 ### LogEntry
 
 ```ts
@@ -408,7 +366,7 @@ readonly outputSchema: Schema;
 
 ```ts
 type Result<T = unknown> = object & (
-  | Interrupt & object
+  | Offer & object
   | {
   actionId: string;
   actionStatus: "completed" | "declined" | "not_executed";
@@ -531,12 +489,12 @@ Set `approvalTimeoutMs` in the run options to change the 15-minute approval wind
 #### Call Signature
 
 ```ts
-function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, ChatThread<C, T>>;
+function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
 ```
 
-Chat with actions. Supply storage here or on each call. Pass the displayed action ID to
+Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
 `run({ approve: id })` or `run({ reject: id })`. Use `restore(threadId)` after a lost reply.
-Set `approvalTimeoutMs` on `run` or `thread.run` to change the 15-minute approval window.
+Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 ##### Type Parameters
 
@@ -553,7 +511,7 @@ Set `approvalTimeoutMs` on `run` or `thread.run` to change the 15-minute approva
 
 ##### Returns
 
-`Chat`\<`C`, `ChatThread`\<`C`, `T`\>\>
+`Chat`\<`C`, `T`\>
 
 #### Call Signature
 
@@ -562,7 +520,7 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Create a chat agent with a model and optional tools and reviewer.
-Use `run(question)` for one turn, `thread().run(question)` for conversation, or `handle(request)` for HTTP.
+Use `run(question)` for one turn, `run({threadId, question})` for conversation, or `handle(request)` for HTTP.
 
 ##### Type Parameters
 

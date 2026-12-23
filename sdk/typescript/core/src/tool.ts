@@ -91,13 +91,17 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
             terms,
             async commit(write) {
               authorize(write.context);
-              // An old JS callback must not silently drop the approved revision.
-              Object.defineProperty(write, 'expectedVersion', {
-                get() {
-                  throw new TypeError('Use revision instead of expectedVersion');
-                },
-              });
-              const result = await execute(args, write);
+              // Reject an unknown host field before a JS handler can commit with a missing revision.
+              const result = await execute(
+                args,
+                new Proxy(write, {
+                  get(target, key) {
+                    if (typeof key === 'string' && key !== 'signal' && !Reflect.has(target, key))
+                      throw new TypeError('Unknown action context field: ' + key);
+                    return Reflect.get(target, key);
+                  },
+                }),
+              );
               if (conflict(result)) return { status: 'not_executed' };
               return { status: 'completed', result: await validate(outputSchema, result) };
             },
@@ -108,8 +112,8 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     Object.freeze(action[handlers]);
     if (direct === false) return Object.freeze(action);
     async function call(input: unknown, options: { context?: C; logger?: Logger; signal?: AbortSignal } = {}) {
-      if ('preview' in options || 'hash' in options)
-        throw new TypeError('Direct actions no longer accept preview or hash. Use agent.run for approval.');
+      if (Reflect.ownKeys(options).some(key => key !== 'context' && key !== 'logger' && key !== 'signal'))
+        throw new TypeError('Unknown direct action option');
       const context = options.context as C;
       return observe(options.logger, 'execute', action.id, async () => {
         options.signal?.throwIfAborted();

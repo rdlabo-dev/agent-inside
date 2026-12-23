@@ -9,7 +9,7 @@
 Create a chat agent with a model, or supply actions and a version for model-free proposals.
 
 ```text
-Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger=None)
+Agent(model: object | None = None, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -17,7 +17,7 @@ Agent(model=None, *, reviewer=None, tools=(), storage=None, version=None, logger
 Read a saved offer or receipt without executing a tool.
 
 ```text
-agent.restore(thread_id: str, *, context: Any = None, storage=None)
+agent.restore(thread_id: str, *, context: Any = None, storage)
 ```
 
 ### `async agent.run`
@@ -40,22 +40,6 @@ Serve an ASGI chat request using context from the host.
 agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
-### `agent.thread`
-
-Start a conversation or open a saved thread by ID. Without a model, an existing ID is required.
-
-```text
-agent.thread(*, id: str | None = None)
-```
-
-### `Interrupt`
-
-Show the preview to the person deciding whether to approve the change.
-
-```text
-Interrupt(preview: dict[str, Any], expires_at: int)
-```
-
 ### `Result`
 
 Check finish_reason before using output. For pending, show summary, changes, warnings and expires_at
@@ -74,35 +58,7 @@ Wrap a read or change. Direct changes execute immediately. Use Agent.run for app
 tool(*, id=None, enabled=None, preview=None)
 ```
 
-## Threads
-
-Use the object returned by `agent.thread()`. Chat supports `run`. Actions support `resume` and `restore`.
-
-### `async thread.run`
-
-Continue the conversation with the current caller’s context.
-
-```text
-thread.run(question: str, *, context: Any = None, storage=None, **options) -> Result[T]
-```
-
-### `async thread.resume`
-
-Apply a human decision to the pending action identified by action_id.
-
-```text
-thread.resume(*, action_id: str, approved: bool, context: Any = None, storage=None) -> Result[None]
-```
-
-### `async thread.restore`
-
-Restore the saved action. Verify unknown outcomes in your service before retrying.
-
-```text
-thread.restore(*, context: Any = None, storage=None) -> Result[None]
-```
-
-## Keyword options for `agent.run` and `thread.run`
+## Keyword options for `agent.run`
 
 ```python
 approval_timeout_ms: int | None

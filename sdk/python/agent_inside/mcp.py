@@ -11,7 +11,7 @@ from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 
-from . import Agent, Interrupt
+from . import Agent
 from ._callbacks import resolve
 from ._log import observe
 from ._types import _Approve, _Storage, _Tools
@@ -82,7 +82,7 @@ def register_tools(
     actions = {key for key, fn in catalog.items() if hasattr(fn, "_prepare")}
     if actions and (not callable(approve) or storage is None):
         raise ValueError("MCP actions need storage and host approval")
-    agent = Agent(tools=tools, storage=storage, version=server.version, logger=logger) if actions else None
+    agent = Agent(tools=tools, version=server.version, logger=logger) if actions else None
     if not agent:
         ids = [fn.id for fn in tools if fn.id is not None]
         if len(set(ids)) != len(ids):
@@ -158,25 +158,18 @@ def register_tools(
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
         try:
             if params.name in actions:
-                offer = await agent.run({"name": params.name, "args": params.arguments or {}}, context=host)
+                offer = await agent.run(
+                    {"name": params.name, "args": params.arguments or {}}, context=host, storage=storage
+                )
                 if offer.finish_reason != "pending" or not offer.thread_id:
                     raise ValueError("Missing approval")
-                thread = agent.thread(id=offer.thread_id)
                 action_id = offer.action_id
-                terms = dict(toolId=offer.tool_id, summary=offer.summary, changes=offer.changes)
-                if offer.warnings is not None:
-                    terms["warnings"] = offer.warnings
-                approved = await resolve(
-                    approve(
-                        thread_id=thread.id,
-                        action_id=action_id,
-                        interrupt=Interrupt(terms, offer.expires_at),
-                        context=host,
-                    )
-                )
+                approved = await resolve(approve(offer=offer, context=host))
                 if type(approved) is not bool:
                     raise TypeError("Expected a host decision")
-                outcome = await thread.resume(action_id=action_id, approved=approved, context=host)
+                outcome = await agent.run(
+                    {"approve" if approved else "reject": action_id}, context=host, storage=storage
+                )
                 if outcome.finish_reason == "pending":
                     return types.CallToolResult(
                         is_error=True,

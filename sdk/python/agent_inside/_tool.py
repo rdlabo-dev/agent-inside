@@ -65,8 +65,6 @@ def tool(*, id=None, enabled=None, preview=None):
         sig = signature(fn)
         params = sig.parameters
         injected = {"context", "revision", "action_id"} if preview is not None else {"context"}
-        if preview is not None and "expected_version" in params:
-            raise TypeError("Use revision instead of expected_version. Rename any business field named revision.")
         for name, param in params.items():
             if name in injected:
                 if param.kind != Parameter.KEYWORD_ONLY:
@@ -74,6 +72,8 @@ def tool(*, id=None, enabled=None, preview=None):
                 continue
             if param.kind not in (Parameter.POSITIONAL_OR_KEYWORD, Parameter.KEYWORD_ONLY):
                 raise TypeError("Expected named arguments")
+            if name not in hints:
+                raise TypeError(f"Missing type annotation for {name}")
             fields[name] = hints[name] if param.default is Parameter.empty else (hints[name], param.default)
         inputs = create_model(
             fn.__name__, __config__=ConfigDict(strict=True, extra="forbid", validate_default=True), **fields
@@ -131,8 +131,6 @@ def tool(*, id=None, enabled=None, preview=None):
             return handler
 
         if preview is not None:
-            if {"preview", "hash"}.intersection(fields):
-                raise TypeError("preview and hash are reserved for direct actions")
             requires_approval = any(
                 name in params and params[name].default is Parameter.empty for name in ("revision", "action_id")
             )
@@ -150,8 +148,6 @@ def tool(*, id=None, enabled=None, preview=None):
                 return terms, commit
 
             async def action(*args, **kwargs):
-                if "preview" in kwargs or "hash" in kwargs:
-                    raise TypeError("Direct actions no longer accept preview or hash. Use Agent.run for approval.")
                 context = direct_context(kwargs)
                 authorize(context)
                 if "action_id" in kwargs or "revision" in kwargs:

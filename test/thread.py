@@ -12,14 +12,7 @@ async def create(*, model, messages):
     return SimpleNamespace(choices=[SimpleNamespace(message=reply)])
 
 
-async def main():
-    model = chat(create, model="offline")
-    thread = Agent(model).thread()
-    first, second = await asyncio.gather(thread.run("Table"), thread.run("Four"))
-    assert first.thread_id == thread.id and second.text == "Table/How many guests?"
-
-    rows = {}
-
+def account(rows):
     @asynccontextmanager
     async def storage(key):
         async def load():
@@ -30,11 +23,21 @@ async def main():
 
         yield SimpleNamespace(load=load, save=save)
 
-    stored = Agent(model, storage=storage)
-    assert (await stored.run("Private question")).thread_id is None and not rows
-    started = await stored.thread().run("Table")
-    assert started.thread_id in rows
-    assert (await stored.thread(id=started.thread_id).run("Four")).text == "Table/How many guests?"
+    return storage
 
 
-asyncio.run(main())
+async def main():
+    agent = Agent(chat(create, model="offline"))
+    a, b = account({}), account({})
+    assert (await agent.run("Private question")).thread_id is None
+    first, other = await asyncio.gather(agent.run("Table", storage=a), agent.run("Birthday", storage=b))
+    next_turn = {"threadId": first.thread_id, "question": "Four"}
+    assert (await agent.run(next_turn, storage=b)).finish_reason == "thread_conflict"
+    assert (await agent.run(next_turn, storage=a)).text == "Table/How many guests?"
+    assert (
+        await agent.run({"threadId": other.thread_id, "question": "Four"}, storage=b)
+    ).text == "Birthday/How many guests?"
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

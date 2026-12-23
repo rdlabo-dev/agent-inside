@@ -52,7 +52,7 @@ def private() -> str:
 
 sys.modules["paged"] = types.SimpleNamespace(tools=[report, private])
 session = Session("paged")
-session.thread = Agent(session, tools=[report, private]).thread()
+session.agent = Agent(session, tools=[report, private])
 await session.definitions()
 `),
   );

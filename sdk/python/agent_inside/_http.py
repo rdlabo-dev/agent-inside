@@ -32,7 +32,8 @@ def wire(result, restoring):
 async def serve(agent, scope, receive, send, context, storage, **controls):
     from ._turn import Turn
 
-    selected = agent._store(storage)
+    if agent.actions and storage is None:
+        raise ValueError("Actions need storage")
     headers = [(key.lower(), value) for key, value in scope["headers"]]
 
     async def start(status, mime=b"application/json"):
@@ -73,7 +74,7 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
             break
         body.extend(chunk)
     request = Turn.chat_request(
-        b"".join((body, chunk)) if body else chunk, agent.model is not None, selected is not None, bool(agent.actions)
+        b"".join((body, chunk)) if body else chunk, agent.model is not None, storage is not None, bool(agent.actions)
     )
     if request is None:
         return await finish(400)
@@ -83,20 +84,23 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
     async def dispatch():
         if "finishReason" in item:
             return item
-        thread = agent.thread(id=item.get("threadId")) if selected is not None else agent
         if "question" in item:
-            result = await thread.run(
-                item["question"],
+            result = await agent.run(
+                item if "threadId" in item else item["question"],
                 context=context,
                 storage=storage,
                 **controls,
                 on_progress=queue.put_nowait if stream else None,
             )
         elif "restore" in item:
-            result = await thread.restore(context=context, storage=storage)
+            result = await agent.restore(item["threadId"], context=context, storage=storage)
         else:
-            result = await thread.resume(
-                action_id=item["actionId"], approved=item["approved"], context=context, storage=storage
+            result = await agent._decide(
+                item["threadId"],
+                action_id=item["actionId"],
+                approved=item["approved"],
+                context=context,
+                storage=storage,
             )
         return wire(result, "restore" in item)
 

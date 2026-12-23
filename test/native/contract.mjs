@@ -42,10 +42,10 @@ function replay(...facts) {
 }
 
 const open = {
-  id: 't',
+  id: crypto.randomUUID(),
   fresh: true,
   version: '1',
-  nextId: 'a',
+  nextId: crypto.randomUUID(),
   question: '変更 🪑',
   tools: ['book'],
   actions: { book: { id: 'booking.update' } },
@@ -63,7 +63,7 @@ const resume = {
   fresh: false,
   saved: offer.save,
   op: 'resume',
-  nextId: 'b',
+  nextId: crypto.randomUUID(),
   decision: { approved: true, actionId: offer.actionId },
   now: 11,
 };

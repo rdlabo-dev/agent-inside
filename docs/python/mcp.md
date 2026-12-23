@@ -92,11 +92,11 @@ For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the
 Use the same [booking tools](approval.md#define-an-action), storage and version for MCP and recovery. Have the confirmation UI record the thread and action IDs before it waits for the authenticated user.
 
 ```python
-async def approve(*, thread_id, action_id, interrupt, context):
-    return await confirm_in_app(context, thread_id, action_id, interrupt)
+async def approve(*, offer, context):
+    return await confirm_in_app(context, offer.thread_id, offer.action_id, offer)
 
-options = dict(tools=booking_tools, storage=storage, version="booking-v1")
-app = create_mcp_server("venue", **options,
+options = dict(tools=booking_tools, version="booking-v1")
+app = create_mcp_server("venue", **options, storage=storage,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
@@ -107,13 +107,13 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
 from agent_inside import Agent
 
 actions = Agent(**options)
-result = await actions.restore(thread_id, context=context)
+result = await actions.restore(thread_id, context=context, storage=storage)
 ```
 
 If the offer is pending, show it again. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).

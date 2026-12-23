@@ -83,7 +83,7 @@ On a single HTTP route, have the app call `run` for both review and decisions. T
 ### Set the approval window
 
 Offers expire after **15 minutes** by default. For a five-minute window, pass `approvalTimeoutMs: 300_000`
-alongside `context` in `agent.run`, `thread.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+alongside `context` in `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
 Set the window on the proposal. A decision cannot change it.
 The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
 the same duration and requires a new decision. The next run uses the default unless you set it again.
