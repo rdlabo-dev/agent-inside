@@ -25,9 +25,9 @@ Supply `context` when required by the tools.
 | `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
 | `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
 
-Save this as `server.mjs`. MCP requires an explicit `enabled` setting.
+Save this as `server.mts`. MCP requires an explicit `enabled` setting.
 
-```js
+```ts
 import { tool } from '@agent-inside/core'
 import { createMcpServer } from '@agent-inside/mcp'
 import { serve } from '@hono/node-server'
@@ -50,7 +50,7 @@ serve({
 ```
 
 ```sh
-node server.mjs
+node server.mts
 ```
 
 ### What the client sees

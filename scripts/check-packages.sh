@@ -33,7 +33,7 @@ extract_lookup() {
 }
 extract_lookup js README.md > "$tmp/readme.mjs"
 extract_lookup python README.md > "$tmp/readme.py"
-extract_lookup js docs/typescript/README.md > "$tmp/lookup.mjs"
+extract_lookup ts docs/typescript/README.md > "$tmp/lookup.mts"
 extract_lookup python docs/python/README.md > "$tmp/lookup.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
 cd "$tmp"
@@ -49,14 +49,10 @@ uv pip install ./*.whl
 python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$version"
 test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
-for example in readme lookup; do
-  case "$example" in
-    readme) expected='19:00, 20:00' ;;
-    lookup) expected='$200' ;;
-  esac
-  test "$(node "$example.mjs")" = "$expected"
-  test "$(python "$example.py")" = "$expected"
-done
+test "$(node readme.mjs)" = '19:00, 20:00'
+test "$(python readme.py)" = '19:00, 20:00'
+test "$(node lookup.mts)" = '$200'
+test "$(python lookup.py)" = '$200'
 python -B test/quickstart.py
 node test/direct.mjs
 node test/app-journeys.mjs
@@ -65,7 +61,7 @@ python -B test/direct.py
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
 uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
 python -m mypy --strict test/public.py readme.py lookup.py booking.py
-tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mjs booking.mts
+tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
 tsc -p test --skipLibCheck false
 node test/agent.mjs
 python -B test/agent.py
