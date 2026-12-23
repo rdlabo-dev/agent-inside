@@ -116,6 +116,26 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
 
 export type Tools<C> = Record<string, Read<C> | Action<C>>;
 
+// An untyped callback imposes no requirements of its own.
+type TypedCheck<F> = F extends (context: infer C) => boolean
+  ? unknown extends C
+    ? (context: object) => boolean
+    : F
+  : never;
+
+// Collect the predicates before inferring their common parameter. This keeps
+// alternatives within one tool intact and requires every registered tool's services.
+type AccessChecks<T extends Tools<never>> = T extends unknown
+  ? T[keyof T & (string | number)][typeof handlers]['allowed']
+  : never;
+
+/**
+ * The context shared by all tools in a registry. Use `ToolServices<typeof tools>`
+ * to type a host function that supplies the context for chat or MCP.
+ */
+export type ToolServices<T extends Tools<never>> =
+  TypedCheck<AccessChecks<T>> extends (context: infer C extends object) => boolean ? C : object;
+
 // An open dictionary may be empty. Only a required action guarantees that every question needs storage.
 type ActionKeys<T> = {
   [K in keyof T & string]: T[K] extends Action<never> ? K : never;

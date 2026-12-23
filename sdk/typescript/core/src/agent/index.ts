@@ -1,5 +1,5 @@
 import { runtime } from '../runtime.js';
-import type { Tools, HasKnownAction, ActionOptions, ModelOptions, AgentOptions } from '../types.js';
+import type { ToolServices, Tools, HasKnownAction, ActionOptions, ModelOptions, AgentOptions } from '../types.js';
 import type { Chat } from './types.js';
 
 /**
@@ -8,6 +8,16 @@ import type { Chat } from './types.js';
  * After a lost reply, call `agent.restore(threadId, { context, storage })` with fresh authorized context.
  * Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
  */
+export function createAgent<T extends Tools<never>>(
+  options: ModelOptions & ActionOptions<ToolServices<T>, T>,
+): Chat<ToolServices<T>, T>;
+
+/** Infer the caller context from all registered reads. */
+export function createAgent<T extends Tools<never>>(
+  options: AgentOptions<ToolServices<T>, T> & { tools: T } & (HasKnownAction<T> extends true ? never : unknown),
+): Chat<ToolServices<T>>;
+
+/** Use an explicit host context for a versioned agent. */
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
   options: ModelOptions & ActionOptions<C, T>,
 ): Chat<C, T>;

@@ -74,6 +74,8 @@ const booking = tool({
 await booking({}, { context })
 ```
 
+A direct call needs only that tool's context. When you register several tools, `createAgent` and [`createMcpServer`](mcp.md#share-permissions-across-callers) infer one context that satisfies all of them. For example, if `booking` needs `allowed` and `time` and a second tool needs `venueId`, supply all three fields for the signed-in guest. TypeScript checks for missing fields. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) if you need to name the combined type.
+
 ## Actions
 
 Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.

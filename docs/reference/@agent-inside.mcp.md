@@ -10,53 +10,37 @@
 
 ### createMcpServer()
 
+#### Call Signature
+
 ```ts
-function createMcpServer<C extends object = object>(options: object & (
-  | {
-  approve?: undefined;
-  preview?: boolean;
-  storage?: undefined;
-  tools: Record<string, Read<C>>;
-}
-  | {
-  approve?: undefined;
-  preview: false;
-  storage: (context: C) => ThreadStorage;
-  tools: Record<string,
-     | Read<C>
-    | Action<C>>;
-}
-  | {
-  approve: (offer: object & Offer & object & object) => Promise<boolean>;
-  preview?: true;
-  storage: (context: C) => ThreadStorage;
-  tools: Record<string,
-     | Read<C>
-    | Action<C>>;
-})): object;
+function createMcpServer<T extends Catalog<never>, C extends object = object>(options: object & ServerOptions<C, NoInfer<ToolServices<T>>>): object;
 ```
 
 Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
-Actions call `storage(context)` for each invocation and use host approval by default. Pass preview: false only for immediate changes.
+The server infers one context from the tools. The storage factory and approval callback receive that same context.
+Read-only servers need no storage or approval callback. For actions, supply `storage(context)` for each caller
+and an async `approve(offer)` that returns the user's choice as a boolean. For immediate changes only,
+set `preview: false` and omit `approve`. An optional `logger` receives diagnostics.
 
-#### Type Parameters
+##### Type Parameters
 
 | Type Parameter | Default type |
 | ------ | ------ |
+| <a id="type-parameter-t"></a> `T` *extends* `Catalog`\<`never`\> | - |
 | <a id="type-parameter-c"></a> `C` *extends* `object` | `object` |
 
-#### Parameters
+##### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `object` & ( \| \{ `approve?`: `undefined`; `preview?`: `boolean`; `storage?`: `undefined`; `tools`: `Record`\<`string`, [`Read`](@agent-inside.core.md#read)\<`C`\>\>; \} \| \{ `approve?`: `undefined`; `preview`: `false`; `storage`: (`context`: `C`) => [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \} \| \{ `approve`: (`offer`: `object` & `Offer` & `object` & `object`) => `Promise`\<`boolean`\>; `preview?`: `true`; `storage`: (`context`: `C`) => [`ThreadStorage`](@agent-inside.core.md#threadstorage); `tools`: `Record`\<`string`, \| [`Read`](@agent-inside.core.md#read)\<`C`\> \| [`Action`](@agent-inside.core.md#action)\<`C`\>\>; \}) |
+| `options` | `object` & `ServerOptions`\<`C`, `NoInfer`\<[`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>\> |
 
-#### Returns
+##### Returns
 
-##### handle()
+###### handle()
 
 ```ts
-handle(request: Request, ...__namedParameters: Access<C, object>): Promise<Response>;
+handle(request: Request, ...access: RunAccess<ServerContext<C, ToolServices<T>>, object>): Promise<Response>;
 ```
 
 ###### Parameters
@@ -64,16 +48,16 @@ handle(request: Request, ...__namedParameters: Access<C, object>): Promise<Respo
 | Parameter | Type |
 | ------ | ------ |
 | `request` | `Request` |
-| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`, `object`\> |
+| ...`access` | `RunAccess`\<`ServerContext`\<`C`, [`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>, `object`\> |
 
 ###### Returns
 
 `Promise`\<`Response`\>
 
-##### register()
+###### register()
 
 ```ts
-register(server: McpServer, ...__namedParameters: Access<C, object>): McpServer;
+register(server: McpServer, ...access: RunAccess<ServerContext<C, ToolServices<T>>, object>): McpServer;
 ```
 
 Bind a caller-scoped server before it connects to its transport.
@@ -83,7 +67,65 @@ Bind a caller-scoped server before it connects to its transport.
 | Parameter | Type |
 | ------ | ------ |
 | `server` | `McpServer` |
-| ...`__namedParameters` | [`Access`](@agent-inside.core.md#access)\<`C`, `object`\> |
+| ...`access` | `RunAccess`\<`ServerContext`\<`C`, [`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>, `object`\> |
+
+###### Returns
+
+`McpServer`
+
+#### Call Signature
+
+```ts
+function createMcpServer<C extends object = object>(options: ServerOptions<C>): object;
+```
+
+Use an explicit host context for registration and requests.
+
+##### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| <a id="type-parameter-c-1"></a> `C` *extends* `object` | `object` |
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `options` | `ServerOptions`\<`C`\> |
+
+##### Returns
+
+###### handle()
+
+```ts
+handle(request: Request, ...access: RunAccess<C, object>): Promise<Response>;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `request` | `Request` |
+| ...`access` | `RunAccess`\<`C`, `object`\> |
+
+###### Returns
+
+`Promise`\<`Response`\>
+
+###### register()
+
+```ts
+register(server: McpServer, ...access: RunAccess<C, object>): McpServer;
+```
+
+Bind a caller-scoped server before it connects to its transport.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `server` | `McpServer` |
+| ...`access` | `RunAccess`\<`C`, `object`\> |
 
 ###### Returns
 

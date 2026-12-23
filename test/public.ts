@@ -25,7 +25,7 @@ server.handle(request, { context: { allowed: true } });
 server.handle(request);
 
 import { bookingTools } from './booking.ts';
-import type { ThreadStorage } from '@agent-inside/core';
+import type { Read, ThreadStorage, ToolServices } from '@agent-inside/core';
 declare const storage: ThreadStorage;
 const reader = createAgent({ model });
 const threadId = 'thread';
@@ -235,3 +235,120 @@ const approvedOnly = tool({
 approvedOnly({ seats: 2 });
 approvedOnly({ seats: 2 }, { storage });
 tables({ guests: 2 }, { signal: request.signal, logger: console });
+
+// The host supplies one context for every tool it registers.
+const privateTools = { booking, update };
+const caller: ToolServices<typeof privateTools> = { ...guest, allowed: true };
+// @ts-expect-error an explicit host contract must satisfy all registered tools
+createAgent<typeof guest>({ model, tools: privateTools, version });
+const combined = createAgent({ model, tools: privateTools, version });
+createAgent({ model, tools: { update, booking }, version }).handle(request, { context: caller, storage });
+combined.run('Change my booking', { context: caller, storage });
+combined.run({ actionId: 'id', action: 'approve', context: caller, storage });
+// @ts-expect-error missing read permission
+combined.handle(request, access);
+// @ts-expect-error missing change service
+combined.restore(threadId, { context: { allowed: true }, storage });
+// @ts-expect-error approval needs the full context
+combined.run({ actionId: 'id', action: 'reject', ...access });
+const reads = { mine: bookingTools.booking, booking };
+createAgent({ model, tools: reads }).run('When?', { context: caller });
+// @ts-expect-error questions need permissions for both reads
+createAgent({ model, tools: reads }).run('When?', { context: guest });
+booking({}, { context: { allowed: true } });
+const combinedServer = createMcpServer({
+  name: 'venue',
+  version,
+  tools: { update, booking },
+  storage(context) {
+    context.current();
+    // @ts-expect-error storage sees exactly the declared requirements
+    void context.other;
+    return storage;
+  },
+  async approve({ context }) {
+    // @ts-expect-error no other services are available
+    void context.other;
+    return context.allowed && context.canChange;
+  },
+});
+combinedServer.handle(request, { context: caller });
+// @ts-expect-error missing read permission
+combinedServer.handle(request, { context: guest });
+declare const host: Parameters<typeof combinedServer.register>[0];
+combinedServer.register(host, { context: caller });
+// @ts-expect-error registration also needs the full context
+combinedServer.register(host, { context: { allowed: true } });
+createMcpServer<typeof caller>({ name: 'venue', version, tools: reads }).handle(request, { context: caller });
+declare const byName: Record<string, typeof booking | typeof bookingTools.booking>;
+createAgent({ model, tools: byName }).run('When?', { context: caller });
+// @ts-expect-error dictionary entries can require both services
+createAgent({ model, tools: byName }).run('When?', { context: guest });
+declare const selected: { mine: typeof bookingTools.booking } | { booking: typeof booking };
+// @ts-expect-error either set of tools may be active
+createAgent({ model, tools: selected }).run('When?', { context: guest });
+declare const alternative: import('@agent-inside/core').Read<{ a: string } | { b: string }>;
+createAgent({ model, tools: { alternative } }).run('When?', { context: { a: 'a' } });
+declare const incompatible: import('@agent-inside/core').Read<{ allowed: string }>;
+// @ts-expect-error one value cannot be both boolean and string
+createAgent({ model, tools: { booking, incompatible } }).run('When?', { context: { allowed: true } });
+
+const scopedServer = createMcpServer({
+  name: 'venue',
+  version,
+  tools: privateTools,
+  storage: (_context: { owner: string }) => storage,
+  async approve({ context }) {
+    return context.allowed && context.canChange && !!context.owner;
+  },
+});
+scopedServer.handle(request, { context: { ...caller, owner: 'me' } });
+// @ts-expect-error storage needs the authenticated owner as well
+scopedServer.handle(request, { context: caller });
+createAgent({ model, tools: {} }).run('Hello');
+
+// @ts-expect-error an explicit MCP context cannot omit read permission
+createMcpServer<typeof guest>({ name: 'venue', version, tools: reads });
+const readServer = createMcpServer({ name: 'venue', version, tools: reads });
+readServer.handle(request, { context: caller });
+// @ts-expect-error reads require the booking service as well
+readServer.handle(request, { context: { allowed: true } });
+const emptyServer: ReturnType<typeof createMcpServer> = createMcpServer({ name: 'venue', version, tools: {} });
+emptyServer.handle(request);
+emptyServer.register(host);
+
+// A loosely typed host callback must not erase the tools' requirements.
+type UncheckedContext = ReturnType<typeof JSON.parse>;
+declare const looseStorage: (context: UncheckedContext) => ThreadStorage;
+const looseServer = createMcpServer({
+  name: 'venue',
+  version,
+  tools: privateTools,
+  storage: looseStorage,
+  async approve({ context }) {
+    // @ts-expect-error storage cannot add arbitrary services
+    void context.other;
+    return context.allowed;
+  },
+});
+// @ts-expect-error a permissive storage adapter cannot make context optional
+looseServer.handle(request);
+looseServer.handle(request, { context: caller });
+
+declare const loose: Read<UncheckedContext>;
+// @ts-expect-error loose tools cannot remove other tools' permissions
+createAgent({ model, tools: { booking, loose } }).run('When?');
+export function withContext<C extends object>(x: Read<C>, context: C) {
+  const wrap = createAgent<C>({ model, tools: { x } });
+  wrap.run('When?', { context });
+  createMcpServer<C>({ name: 'venue', version, tools: { x } }).handle(request, { context });
+}
+
+declare const protectedTools: Record<string, Read<typeof guest> | import('@agent-inside/core').Action<typeof guest>>;
+// @ts-expect-error a dynamic map of reads and actions still requires its context
+createAgent({ model, tools: protectedTools, version }).run('When?');
+
+export function withRegistry<C extends object, T extends Record<string, Read<C>>>(tools: T, context: C) {
+  const wrap = createAgent<C, T>({ model, tools, version });
+  wrap.run('When?', { context, storage });
+}

@@ -1,4 +1,5 @@
-import type { Access, Read, Action, Result, ThreadStorage, Logger } from '@agent-inside/core';
+import type { Access, Read, Action, ToolServices } from '@agent-inside/core';
+import type { Catalog, ServerOptions, ServerContext, Server } from './types.js';
 import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
@@ -17,29 +18,19 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
 
 /**
  * Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
- * Actions call `storage(context)` for each invocation and use host approval by default. Pass preview: false only for immediate changes.
+ * The server infers one context from the tools. The storage factory and approval callback receive that same context.
+ * Read-only servers need no storage or approval callback. For actions, supply `storage(context)` for each caller
+ * and an async `approve(offer)` that returns the user's choice as a boolean. For immediate changes only,
+ * set `preview: false` and omit `approve`. An optional `logger` receives diagnostics.
  */
-export function createMcpServer<C extends object = object>(
-  options: {
-    name: string;
-    version: string;
-    logger?: Logger;
-  } & (
-    | { tools: Record<string, Read<C>>; storage?: never; approve?: never; preview?: boolean }
-    | {
-        tools: Record<string, Read<C> | Action<C>>;
-        storage: (context: C) => ThreadStorage;
-        approve?: never;
-        preview: false;
-      }
-    | {
-        tools: Record<string, Read<C> | Action<C>>;
-        storage: (context: C) => ThreadStorage;
-        preview?: true;
-        approve: (offer: Extract<Result, { status: 'pending' }> & { threadId: string; context: C }) => Promise<boolean>;
-      }
-  ),
-) {
+export function createMcpServer<T extends Catalog<never>, C extends object = object>(
+  options: { tools: T } & ServerOptions<C, NoInfer<ToolServices<T>>>,
+): Server<ServerContext<C, ToolServices<T>>>;
+
+/** Use an explicit host context for registration and requests. */
+export function createMcpServer<C extends object = object>(options: ServerOptions<C>): Server<C>;
+
+export function createMcpServer<C extends object>(options: ServerOptions<C>) {
   if ('preview' in options && !Object.hasOwn(options, 'preview')) throw new TypeError('Inherited preview option');
   const { name, version, tools, logger, preview = true } = options;
   if (typeof preview !== 'boolean' || (!preview && options.approve !== undefined))
@@ -128,7 +119,6 @@ export function createMcpServer<C extends object = object>(
     return server;
   }
   return {
-    /** Bind a caller-scoped server before it connects to its transport. */
     register(server: McpServer, ...[access]: Access<C, object>) {
       return mount(server, access?.context as C);
     },
