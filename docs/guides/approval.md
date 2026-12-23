@@ -4,8 +4,10 @@
 
 | How you call the action | What happens |
 | --- | --- |
-| Direct call | If direct calls are enabled, the handler runs immediately. Your app collects any required approval first. |
-| Form, chat or MCP | The SDK saves an offer and checks its terms again when the guest approves it. |
+| Function, form, chat or MCP | By default the SDK saves an offer and checks its terms again when the guest approves it. |
+| Host sets `preview: false` or `preview=False` | The handler runs without an offer, approved revision or approval ID. The host is responsible for confirmation and duplicate prevention. |
+
+Set this option only in trusted app code. Never copy it from a request body or model output. It applies to every action available in that run or MCP registration. Keep checks on identity, permissions and mutable business conditions in the write transaction.
 
 Use [TypeScript](../typescript/approval.md#request-approval-from-a-form) or [Python](../python/approval.md#request-approval-from-a-form) to request approval from an existing form without a model.
 

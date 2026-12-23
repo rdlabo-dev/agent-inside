@@ -112,6 +112,7 @@ async def main():
         http.headers["authorization"] = "Bearer   valid"
         async with Client(streamable_http_client(resource, http_client=http), mode="2026-07-28") as client:
             assert (await client.call_tool("update", {"guests": 4, "approved": True})).is_error
+            assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error
             assert not calls
             for mode in ("decline", "changed", "revoked", "approve", "lost"):
                 guest.can_change = True
@@ -152,6 +153,17 @@ async def main():
                         confirmed = await thread.run({"approve": restored.action_id}, context=guest, storage=storage)
                         assert confirmed.action_status == "completed" and writes == [restored.action_id]
             assert len(writes) == 3
+
+    mode = "immediate"
+    guest.approval = SimpleNamespace(revision=str(revision), action_id=displayed[-1])
+    app = create_mcp_server("venue", **options, preview=False, context=lambda _: guest, allowed_hosts=["demo.test"])
+    async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
+        async with Client(
+            streamable_http_client("https://demo.test/mcp", http_client=http), mode="2026-07-28"
+        ) as client:
+            result = await client.call_tool("update", {"guests": 4})
+            assert result.structured_content["status"] == "completed"
+            assert len(writes) == 4
 
 
 asyncio.run(main())

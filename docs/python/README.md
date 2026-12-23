@@ -72,7 +72,7 @@ booking(context=context)
 
 ## Actions
 
-Agents and MCP require approval for changes. When available, calling an action directly checks `enabled` and validates the input, then executes immediately.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
 
 | Option | Purpose |
 | --- | --- |
@@ -83,7 +83,7 @@ For estimates, register a read that returns the price. Each agent or MCP server 
 
 Always await actions. Direct reads keep the original function’s sync or async calling convention.
 
-When sharing a handler with an agent, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence on direct calls.
+To allow immediate execution, give the keyword-only `revision` and `action_id` parameters defaults and handle their absence.
 
 ## Request approval
 
@@ -99,4 +99,4 @@ Enable DEBUG on the `agent_inside.tools` logger to trace direct reads and action
 
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 
-Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
+Immediate calls supply no approved revision or action ID. Use [thread approval](approval.md) for durable recovery.

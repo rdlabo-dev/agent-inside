@@ -2,7 +2,7 @@
 
 Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
 
-An action that allows direct calls executes immediately when called as a function. Your app must collect any required approval and handle recovery.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
 
 ## Define an action
 
@@ -43,7 +43,7 @@ booking_tools = [update]
 
 The tool ID `booking.update` stays fixed. Each thread offer gets its own `action_id` and carries the approved `revision`.
 
-If `revision` or `action_id` has no default, a direct call raises `TypeError` before execution.
+If `revision` or `action_id` has no default, `preview=False` raises `TypeError` before execution.
 For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
 
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
@@ -73,6 +73,20 @@ async def storage(thread_id):
 The SDK passes a snapshot object to `save`. Return the decoded object from `load`, or `None` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+
+## Call an action as a function
+
+Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. For complex validation aliases, use the model-free agent below. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+
+```python
+offer = await update(4, context=context, storage=storage)
+if offer.finish_reason == "pending":
+    approved = await confirm_in_app(offer)
+    decision = {"approve" if approved else "reject": offer.action_id}
+    result = await update.run(decision, context=context, storage=storage)
+```
+
+If the result is pending again, show the new terms and collect a new decision. The standalone function uses its tool ID as the contract version. Use `update.restore` with the thread ID and scoped storage to recover a saved result. For an explicit version or shared conversation, use the agent below for both steps.
 
 ## Request approval from a form
 

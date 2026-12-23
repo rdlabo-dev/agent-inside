@@ -100,6 +100,8 @@ app = create_mcp_server("venue", **options, storage=storage,
     approve=approve, context=authenticated_guest, allowed_hosts=["example.org"])
 ```
 
+For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep `storage` for write tracking. Clients cannot set this option through tool arguments.
+
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
 Reopen the saved thread as shown below, display the latest offer, and [ask for a new decision](approval.md)

@@ -26,7 +26,7 @@ pub(super) enum Phase {
     Preview(Value),
     Claim {
         call: Value,
-        revision: String,
+        revision: Option<String>,
         expires: u64,
     },
     Outcome,
@@ -106,6 +106,7 @@ pub(super) struct ActionSpec {
 }
 
 pub(super) struct Session {
+    pub(super) immediate: bool,
     pub(super) row: Row,
     pub(super) question: String,
     pub(super) actions: std::collections::BTreeMap<String, ActionSpec>,

@@ -76,13 +76,12 @@ await booking({}, { context })
 
 ## Actions
 
-Agents and MCP require approval for changes. When available, calling an action directly checks `enabled` and validates the input, then executes immediately.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
 
 | Option | Purpose |
 | --- | --- |
 | `id` | Give each action a stable ID such as `booking.update`. Reads may omit it. |
 | `preview` | Show the change to the person deciding. |
-| `direct: false` | Require SDK approval and receive a typed revision and action ID. |
 
 For estimates, register a read that returns the price. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
 
@@ -100,4 +99,4 @@ Direct reads and actions accept `{ context, logger, signal }`. Reads and preview
 
 If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
 
-Direct calls supply no managed revision or action ID. Use [thread approval](approval.md) for durable recovery.
+Immediate calls supply no approved revision or action ID. Use [thread approval](approval.md) for durable recovery.

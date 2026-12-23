@@ -82,7 +82,7 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
       assert.deepEqual(trace.args, call.args);
       assert.deepEqual(
         trace.reviews.map(r => r.decision),
-        ['accept'],
+        id === 'restaurant' ? ['accept', 'accept'] : ['accept'],
       );
       assert.ok(inspect(trace, 'Reviewer').rows[0][1].includes(call.name));
       assert.ok(trace.events.some(e => e.type === 'tool.completed'));
@@ -109,11 +109,11 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
     const first = await ask('Check red');
     assert.deepEqual(
       first.reviews.map(r => r.decision),
-      ['arguments', 'accept'],
+      ['arguments', 'accept', 'accept'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
-    assert.equal(first.usage.total_tokens, 23);
-    assert.equal(first.events.at(-1).totalTokens, 23);
+    assert.equal(first.usage.total_tokens, 24);
+    assert.equal(first.events.at(-1).totalTokens, 24);
     assert.ok(first.events.at(-1).durationMs >= 0);
     const fresh = create('walkthrough');
     try {

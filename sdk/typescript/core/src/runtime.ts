@@ -45,6 +45,14 @@ function resumeOperation({ actionId, approved }: Decision): Operation {
   return { op: 'resume', decision: { actionId, approved } };
 }
 
+export function previewOption(options?: { preview?: boolean }) {
+  if (options && 'preview' in options && !Object.hasOwn(options, 'preview'))
+    throw new TypeError('Inherited preview option');
+  const value = options?.preview;
+  if (value !== undefined && typeof value !== 'boolean') throw new TypeError('Expected boolean preview option');
+  return value ?? true;
+}
+
 export function runtime<C extends object>({ model, reviewer, tools = {}, version, logger }: Partial<AgentOptions<C>>) {
   const prepare = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools, model === undefined);
@@ -69,13 +77,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     context: C,
     controls: Initial = {},
     session?: {
-      open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number };
+      open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number; preview?: boolean };
       save: (row: unknown) => Promise<void>;
     },
   ): Promise<Result> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
     const { tokenBudget, onProgress, output: answer, approvalTimeoutMs } = controls;
+    if (session && !previewOption(controls)) session.open.preview = false;
     if (approvalTimeoutMs !== undefined) {
       if (
         !Number.isSafeInteger(approvalTimeoutMs) ||
@@ -126,22 +135,33 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               ...cmd.interrupt,
               actionId: cmd.actionId,
             };
-          if ('preview' in cmd) {
-            prepared = await observe(logger, 'preview', cmd.preview.name, () =>
-              action(cmd.preview.name, context).prepare(checked ?? cmd.preview.args, context, signal),
-            );
-            input = { terms: prepared.terms, now: Date.now() };
+          if ('preview' in cmd || 'prepare' in cmd) {
+            const call = 'preview' in cmd ? cmd.preview : cmd.prepare;
+            const handler = action(call.name, context);
+            if ('preview' in cmd) {
+              prepared = await observe(logger, 'preview', call.name, () =>
+                handler.prepare(checked ?? call.args, context, signal),
+              );
+              input = { terms: prepared.terms, now: Date.now() };
+            } else {
+              prepared = await handler.prepare(checked ?? call.args, context, signal, false);
+              input = { prepared: true };
+            }
             continue;
           }
           if ('execute' in cmd) {
             if (!prepared) throw new Error('Missing preview');
             const current = prepared;
             input = await observe(logger, 'execute', cmd.execute.name, () =>
-              current.commit({
-                context,
-                revision: cmd.revision,
-                actionId: cmd.actionId,
-              }),
+              current.commit(
+                cmd.revision === null
+                  ? { context }
+                  : {
+                      context,
+                      revision: cmd.revision,
+                      actionId: cmd.actionId,
+                    },
+              ),
             );
             continue;
           }
@@ -327,7 +347,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         conversation(),
         { op: 'propose', proposal: { name: input.name, args: structuredClone(input.args) } },
         options?.context as C,
-        { approvalTimeoutMs: options?.approvalTimeoutMs, signal: options?.signal, storage: options?.storage },
+        {
+          preview: previewOption(options),
+          approvalTimeoutMs: options?.approvalTimeoutMs,
+          signal: options?.signal,
+          storage: options?.storage,
+        },
       );
     },
     /** Read the last saved offer or receipt without executing a tool. */
@@ -348,7 +373,15 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           const access = { storage: options?.storage, signal };
           if ('question' in input) {
             const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
-            const controls = { instructions, ephemeral, tokenBudget, approvalTimeoutMs, ...access, onProgress };
+            const controls = {
+              preview: previewOption(options),
+              instructions,
+              ephemeral,
+              tokenBudget,
+              approvalTimeoutMs,
+              ...access,
+              onProgress,
+            };
             if (!selected) return drive(input.question, context, controls);
             return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, controls);
           }

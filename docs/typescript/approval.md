@@ -2,7 +2,7 @@
 
 Use a thread when you want the SDK to pause for approval and recheck the offer. Chat, MCP and a form using `agent.run(proposal)` all support this flow.
 
-An action that allows direct calls executes immediately when called as a function. Your app must collect any required approval and handle recovery.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
 
 ## Define an action
 
@@ -29,11 +29,11 @@ const update = tool({
   enabled: (booking: Booking) => booking.canChange,
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
-  direct: false,
   preview({ guests }, { context }: ToolContext<Booking>) {
     return context.quote(guests)
   },
   execute({ guests }, { context, revision, actionId }) {
+    if (!actionId) throw new Error('Approval required')
     return context.change(guests, revision, actionId)
   },
 })
@@ -43,7 +43,7 @@ const bookingTools = { update }
 
 The tool ID `booking.update` stays fixed. Each thread offer gets its own `actionId` and carries the approved `revision`.
 
-With `direct: false`, only the approval flow can invoke the handler. Omit it to allow immediate function calls. In that case both values are optional and the app must supply its own approval checks.
+This handler requires an approved revision. A handler that supports immediate execution must handle the absence of both fields.
 
 At commit, `change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
@@ -64,6 +64,20 @@ const storage: ThreadStorage = {
 The SDK passes an opaque string to `save`. Return `undefined` from `load` for a new thread. Hold an exclusive lock per thread across all workers. Each save must commit before returning, including the claim saved before the action runs. A single transaction around the whole lock would delay that commit.
 
 Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+
+## Call an action as a function
+
+Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+
+```ts
+const offer = await update({ guests: 4 }, { context, storage })
+if (offer.finishReason === 'pending') {
+  const approved = await confirmInApp(offer)
+  const result = await update.run(approved ? { approve: offer.actionId } : { reject: offer.actionId }, { context, storage })
+}
+```
+
+If the result is pending again, show the new terms and collect a new decision. The standalone function uses its tool ID as the contract version. Use `update.restore` with the thread ID and scoped storage to recover a saved result. For an explicit version or shared conversation, use the agent below for both steps.
 
 ## Request approval from a form
 

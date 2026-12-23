@@ -118,6 +118,7 @@ class Agent:
         """Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
         Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
+        Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
         Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
         """
@@ -134,6 +135,7 @@ class Agent:
                 thread_id, action_id=action_id, approved=key == "approve", context=context, storage=storage
             )
         if self.model is None:
+            preview = options.pop("preview", True)
             timeout = options.pop("approval_timeout_ms", None)
             if not isinstance(question, dict) or set(question) != {"name", "args"} or options or prior is not None:
                 raise TypeError("Expected a direct action with name and args")
@@ -143,6 +145,7 @@ class Agent:
                 context,
                 storage=storage,
                 approval_timeout_ms=timeout,
+                preview=preview,
             )
         if isinstance(question, dict) and set(question) == {"threadId", "question"}:
             if not question["threadId"] or prior is not None or not isinstance(question["question"], str):
@@ -171,6 +174,7 @@ class Agent:
         context: Any = None,
         storage: _Storage | None = None,
         approval_timeout_ms: int | None = None,
+        preview: bool = True,
         token_budget: int | None = None,
         instructions: str | None = None,
         ephemeral: dict[str, Any] | None = None,
@@ -186,6 +190,7 @@ class Agent:
             context,
             storage,
             approval_timeout_ms=approval_timeout_ms,
+            preview=preview,
             token_budget=token_budget,
             instructions=instructions,
             ephemeral=ephemeral,
@@ -205,6 +210,7 @@ class Agent:
         save,
         *,
         approval_timeout_ms=None,
+        preview=True,
         token_budget=None,
         on_progress=None,
         output=None,
@@ -215,6 +221,10 @@ class Agent:
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
             raise TypeError("A model is required to run a question")
+        if type(preview) is not bool:
+            raise TypeError("Expected boolean preview")
+        if opening is not None and not preview:
+            opening["preview"] = False
         if approval_timeout_ms is not None:
             if type(approval_timeout_ms) is not int or not 0 < approval_timeout_ms < 2**53 - now():
                 raise ValueError("Invalid approval_timeout_ms")
@@ -330,6 +340,12 @@ class Agent:
                     expires_at=data["expiresAt"],
                     action_id=cmd["actionId"],
                 )
+            if "prepare" in cmd:
+                call = cmd["prepare"]
+                args = checked if checked is not None else call["args"]
+                _, commit = await self.actions[call["name"]]._prepare(args, context, False)
+                value = {"prepared": True}
+                continue
             if "preview" in cmd:
                 call = cmd["preview"]
                 # Direct proposals and resumed approvals validate afresh in this turn.
@@ -340,7 +356,7 @@ class Agent:
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
-                write = {"revision": cmd["revision"], "action_id": cmd["actionId"]}
+                write = {} if cmd["revision"] is None else {"revision": cmd["revision"], "action_id": cmd["actionId"]}
                 value = await observe(self._logger, "execute", cmd["execute"]["name"], commit(write))
                 continue
             if "complete" in cmd:
@@ -461,6 +477,8 @@ class Agent:
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
         if storage is None:
             raise ValueError("A saved thread needs storage")
+        if approval is None and controls.get("preview") is False and self.actions:
+            return await self._protected(thread_id, operation, context, storage, **controls)
         if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
             raise ValueError("Cannot reopen thread")
         key = str(uuid4()) if thread_id is None else thread_id
@@ -498,13 +516,18 @@ class Agent:
         if approved is not True:
             return await self._request(thread_id, operation, context, storage=storage)
 
+        return await self._protected(thread_id, operation, context, storage)
+
+    async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.
         await asyncio.sleep(0)
         # Keep the lock and transaction in one task through the final receipt.
         caller = asyncio.current_task()
         baseline = caller.cancelling()
         approval = _Approval(lambda: caller.cancelling() > baseline)
-        task = asyncio.create_task(self._request(thread_id, operation, context, storage=storage, approval=approval))
+        task = asyncio.create_task(
+            self._request(thread_id, operation, context, storage=storage, approval=approval, **controls)
+        )
         try:
             return await asyncio.shield(task)
         except asyncio.CancelledError:

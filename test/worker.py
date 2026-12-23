@@ -82,6 +82,8 @@ class Model:
             assert script["prior"] in json.dumps(history), history
         if script.get("compare") and self.step <= 4:
             return {"calls": [{"name": "tables", "args": {"guests": self.step}}]}
+        if script.get("correction") and self.step > 2:
+            return {"text": script["correction"]}
         if "reply" in script and not script.get("tool"):
             return {"text": script["reply"]}
         if history and "result" in history[-1] and not script.get("compare"):
@@ -95,9 +97,11 @@ class Model:
             assert script["tool"] in kwargs["tools"], kwargs["tools"]
         return {"calls": [{"name": script["tool"], "args": script["args"]}]}
 
-    def review(self, *args, **kwargs):
+    def review(self, question, proposal, **kwargs):
         assert script
         self.reviews += 1
+        if script.get("correction") and proposal.get("answer") == script["reply"]:
+            return "intent"
         return "accept"
 
 

@@ -1,20 +1,24 @@
+import { runtime, previewOption } from './runtime.js';
 import { observe } from './log.js';
-import type { Logger, ObjectSchema, Schema, Input, Output } from './types.js';
+import type {
+  Logger,
+  ThreadStorage,
+  RunAccess,
+  Store,
+  Cancellation,
+  DecisionInput,
+  ObjectSchema,
+  Schema,
+  Input,
+  Output,
+} from './types.js';
 import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
 /**
- * Require SDK approval. The handler receives a revision and action ID and cannot be called directly.
- */
-export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
-  options: Writer<I, O, C, false>,
-): Action<C, I>;
-
-/**
- * Define a change with a stable id. Direct calls execute immediately. Use agent.run for approval.
- * Use preview for human confirmation. Register a read for estimates.
- * Check the revision in `execute` and deduplicate writes by actionId.
+ * Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
+ * Only pass preview: false when the host authorizes immediate execution.
  */
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Writer<I, O, C>,
@@ -32,18 +36,17 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   ) => Promise<Output<O>>);
 
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
-  options: Reader<I, O, C> | Writer<I, O, C> | Writer<I, O, C, false>,
+  options: Reader<I, O, C> | Writer<I, O, C>,
 ): Read<C> | Action<C> {
-  const { id, description, outputSchema, enabled, execute, direct } = options;
+  const { id, description, outputSchema, enabled, execute } = options;
   // A class method or non-enumerable preview hook also identifies a former action.
   if ('previewInChat' in options) throw new TypeError('Replace previewInChat with preview and a separate read');
   const writing = 'preview' in options;
   if ((writing || id !== undefined) && (typeof id !== 'string' || !id.trim() || id !== id.trim()))
     throw new TypeError('Expected a tool id');
   const keys = ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute'];
-  if (writing) keys.push('preview', 'direct');
-  if ('direct' in options && typeof options.direct !== 'boolean')
-    throw new TypeError('Expected a boolean direct option');
+  if (writing) keys.push('preview');
+  if ('direct' in options) throw new TypeError('Unsupported tool option');
   if (Object.keys(options).some(key => !keys.includes(key))) throw new TypeError('Unsupported tool option');
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
@@ -67,7 +70,6 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   }
 
   async function run(args: Output<I>, context: C, signal?: AbortSignal) {
-    if (direct === false) throw new TypeError('Use agent.run for approval');
     authorize(context);
     signal?.throwIfAborted();
     const result = await execute(args, { context, signal });
@@ -84,11 +86,11 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       ...fields,
       id: id!,
       [handlers]: {
-        async prepare(input, context, signal) {
+        async prepare(input, context, signal, show = true) {
           const args = snapshot(await parse(input));
           authorize(context);
           signal?.throwIfAborted();
-          const terms = await preview(structuredClone(args), { context, signal });
+          const terms = show ? await preview(structuredClone(args), { context, signal }) : undefined;
           return {
             terms,
             async commit(write) {
@@ -98,7 +100,13 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
                 args,
                 new Proxy(write, {
                   get(target, key) {
-                    if (typeof key === 'string' && key !== 'signal' && !Reflect.has(target, key))
+                    if (
+                      typeof key === 'string' &&
+                      key !== 'signal' &&
+                      key !== 'revision' &&
+                      key !== 'actionId' &&
+                      !Reflect.has(target, key)
+                    )
                       throw new TypeError('Unknown action context field: ' + key);
                     return Reflect.get(target, key);
                   },
@@ -112,22 +120,45 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       },
     };
     Object.freeze(action[handlers]);
-    if (direct === false) return Object.freeze(action);
-    async function call(input: unknown, options: { context?: C; logger?: Logger; signal?: AbortSignal } = {}) {
+    async function call(
+      input: unknown,
+      options: { context?: C; logger?: Logger; signal?: AbortSignal; storage?: ThreadStorage; preview?: boolean } = {},
+    ) {
       if (
-        'preview' in options ||
         'hash' in options ||
-        Reflect.ownKeys(options).some(key => key !== 'context' && key !== 'logger' && key !== 'signal')
+        Reflect.ownKeys(options).some(
+          key => !['context', 'logger', 'signal', 'storage', 'preview'].includes(String(key)),
+        )
       )
-        throw new TypeError('Unknown direct action option');
+        throw new TypeError('Unknown action option');
+      const { storage, signal, logger } = options;
       const context = options.context as C;
+      const show = previewOption(options);
+      authorize(context);
+      if (show) {
+        if (!storage) throw new TypeError('A preview needs storage');
+        return standalone(logger).direct({ name: 'action', args: input }, { context, storage, signal });
+      }
       return observe(options.logger, 'execute', action.id, async () => {
         options.signal?.throwIfAborted();
         authorize(context);
         return run(await validate(inputSchema, input), context, options.signal);
       });
     }
-    return Object.freeze(Object.assign(call, action));
+
+    function standalone(logger?: Logger) {
+      return runtime<C>({ tools: { action }, version: action.id, logger });
+    }
+
+    async function decide(input: DecisionInput, ...options: RunAccess<C, Cancellation & Store>) {
+      if ('name' in input) throw new TypeError('Expected a decision');
+      return standalone().direct(input, ...options);
+    }
+
+    async function restore(threadId: string, ...options: RunAccess<C, Store>) {
+      return standalone().restore(threadId, ...options);
+    }
+    return Object.freeze(Object.assign(call, action, { run: decide, restore }));
   }
   async function invoke(input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) {
     return observe(logger, 'read', name ?? id, async () => {

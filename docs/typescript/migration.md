@@ -10,7 +10,7 @@ Finish pending UUID approvals before upgrading or request fresh offers. Send onl
 
 Replace `previewInChat` with `preview`. For price questions, register a read that shares the pricing function and returns only public fields. Check its access independently. Include it in MCP only if those clients should see it.
 
-Estimates now follow the ordinary read path and skip the extra answer review. A model can still claim success after a lookup. Use the completed action receipt to show that a change was saved.
+Estimates follow the ordinary read path. When actions are available, the SDK also reviews each generated answer for false completion claims after a lookup. The reviewer can miss a false claim. Use the completed action receipt to show that a change was saved.
 
 Saved threads check the authorized tool names. To resume existing offers, keep the same names and permissions by registering the read as `preview_<name>` or finish pending offers on the previous version first. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
 
@@ -28,11 +28,9 @@ Existing saved receipts still restore. For a saved claim without a receipt, `res
 
 ## Migrate direct previews
 
-Direct action calls now reject `preview: true` and `hash` before executing, even when an option is false or empty. Keep the preview callback on the tool. Simply dropping the options would execute the change immediately.
+Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution. Immediate function calls return the validated business result without thread storage.
 
-1. Register the action with a contract `version` and pass durable `storage` to `run`. [Submit the form](approval.md#request-approval-from-a-form) with `run` without a model.
-2. Discard outstanding hashes. Show a fresh offer and [submit the decision through `run`](approval.md#confirm-or-decline) with its `actionId` and the guest’s decision. Offers expire after [15 minutes by default](approval.md#set-the-approval-window).
-3. Use the public receipt for confirmation. Read any additional details from the authorized service. Ordinary direct calls still return the validated handler result and require no thread storage.
+Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-function) or [use a model-free agent](approval.md#request-approval-from-a-form) to show a fresh offer. Submit the displayed `actionId` through the same path. Repeat confirmation if the terms change.
 
 ## Changes since 0.3.0
 
@@ -40,7 +38,7 @@ Give every action using `preview` a stable `id`, for example `tool({ ...options,
 
 Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, resuming returns `thread_conflict`. Check the original service by action ID before retrying a write.
 
-Pass storage on each agent call and configure it when creating the MCP server. Calling the tool directly is optional and executes immediately. A shared handler must account for missing `revision` and `actionId` on [direct calls](approval.md#define-an-action).
+Pass storage on each agent call and configure it when creating the MCP server.
 
 Check schema transforms on agent and MCP actions. Return plain JSON data, including when a transform previously returned a class instance.
 

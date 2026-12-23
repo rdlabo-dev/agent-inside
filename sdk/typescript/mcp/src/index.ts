@@ -15,7 +15,7 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
 
 /**
  * Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
- * For actions, provide durable storage and an approval callback that obtains a human decision.
+ * Actions use storage and host approval by default. Pass preview: false only for immediate changes.
  */
 export function createMcpServer<C extends object = object>(
   options: {
@@ -23,21 +23,32 @@ export function createMcpServer<C extends object = object>(
     version: string;
     logger?: Logger;
   } & (
-    | { tools: Record<string, Read<C>>; storage?: never; approve?: never }
+    | { tools: Record<string, Read<C>>; storage?: never; approve?: never; preview?: boolean }
+    | { tools: Record<string, Read<C> | Action<C>>; storage: ThreadStorage; approve?: never; preview: false }
     | {
         tools: Record<string, Read<C> | Action<C>>;
         storage: ThreadStorage;
+        preview?: true;
         approve: (
           offer: Extract<Result, { finishReason: 'pending' }> & { threadId: string; context: C },
         ) => Promise<boolean>;
       }
   ),
 ) {
-  const { name, version, tools, logger } = options;
-  if (Object.keys(options).some(key => !['name', 'version', 'tools', 'storage', 'approve', 'logger'].includes(key)))
+  if ('preview' in options && !Object.hasOwn(options, 'preview')) throw new TypeError('Inherited preview option');
+  const { name, version, tools, logger, preview = true } = options;
+  if (typeof preview !== 'boolean' || (!preview && options.approve !== undefined))
+    throw new TypeError('Expected boolean preview and approval only for previews');
+  if (
+    Object.keys(options).some(
+      key => !['name', 'version', 'tools', 'storage', 'approve', 'logger', 'preview'].includes(key),
+    )
+  )
     throw new TypeError('Unexpected MCP option');
   const agent =
-    options.storage && typeof options.approve === 'function' && Object.values(tools).some(t => !('invoke' in t))
+    options.storage &&
+    (!preview || typeof options.approve === 'function') &&
+    Object.values(tools).some(t => !('invoke' in t))
       ? createAgent<C>({ tools, version, logger })
       : undefined;
   if (!agent) {
@@ -77,19 +88,22 @@ export function createMcpServer<C extends object = object>(
           if ('invoke' in tool) structuredContent = await tool.invoke(args, context, key, logger, signal);
           else {
             const access = { context, signal, storage: options.storage! };
-            const offer = await agent!.run({ name: key, args }, access);
-            if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
-            const { actionId, threadId } = offer;
-            const approved = await options.approve!({ ...offer, threadId, context });
-            if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
-            const outcome = await agent!.run(approved ? { approve: actionId } : { reject: actionId }, access);
-            if (outcome.finishReason === 'pending')
-              return {
-                isError: true,
-                content: [
-                  { type: 'text', text: 'The terms changed. Review the updated terms in the app. Do not retry.' },
-                ],
-              };
+            let outcome = await agent!.run({ name: key, args }, { ...access, preview });
+            if (preview) {
+              const offer = outcome;
+              if (offer.finishReason !== 'pending' || !offer.threadId) throw new Error('Missing approval');
+              const { actionId, threadId } = offer;
+              const approved = await options.approve!({ ...offer, threadId, context });
+              if (typeof approved !== 'boolean') throw new TypeError('Expected a host decision');
+              outcome = await agent!.run(approved ? { approve: actionId } : { reject: actionId }, access);
+              if (outcome.finishReason === 'pending')
+                return {
+                  isError: true,
+                  content: [
+                    { type: 'text', text: 'The terms changed. Review the updated terms in the app. Do not retry.' },
+                  ],
+                };
+            }
             if (!outcome.actionStatus) throw new Error('Check the original thread');
             structuredContent = { status: outcome.actionStatus, text: outcome.text };
           }

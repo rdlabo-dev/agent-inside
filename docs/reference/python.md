@@ -25,6 +25,7 @@ agent.restore(thread_id: str, *, context: Any = None, storage)
 Run one turn with optional prior question and answer pairs. Pass trusted application state in context.
 
 Supply scoped storage for actions. Pass {"approve": result.action_id} or {"reject": result.action_id} for a decision.
+Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
 Without a model, pass a dictionary with `name` and `args` in place of the question to propose an action.
 
@@ -37,7 +38,7 @@ agent.run(question: str | dict[str, Any], *, context: Any = None, storage=None, 
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage=None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
 ```
 
 ### `Result`
@@ -52,7 +53,7 @@ Result(finish_reason: str, text: str | None = None, thread_id: str | None = None
 
 ### `tool`
 
-Wrap a read or change. Direct changes execute immediately. Use Agent.run for approval.
+Wrap a read or change. Changes request approval by default. Only pass preview=False for host-authorized immediate writes.
 
 ```text
 tool(*, id=None, enabled=None, preview=None)
@@ -61,6 +62,7 @@ tool(*, id=None, enabled=None, preview=None)
 ## Keyword options for `agent.run`
 
 ```python
+preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None
 on_progress: Callable[[str], None] | None
@@ -77,7 +79,7 @@ ephemeral: dict[str, Any] | None
 Expose enabled tools to allowed hosts. Supply storage and human approval for actions.
 
 ```text
-create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, logger: logging.Logger | None = None) -> Starlette
+create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
 ```
 
 ### `register_tools`
@@ -85,7 +87,7 @@ create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str], c
 Install the tool handlers on a host's server before connecting a transport.
 
 ```text
-register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, logger: logging.Logger | None = None) -> Server
+register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server
 ```
 
 ## `agent_inside.providers`

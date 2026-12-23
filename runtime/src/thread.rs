@@ -91,6 +91,8 @@ impl Session {
             _ => return None,
         };
         Some(Self {
+            immediate: matches!(input["op"].as_str(), Some("run" | "propose"))
+                && input["preview"] == false,
             row,
             actions,
             question: input["question"].as_str().unwrap_or_default().to_owned(),
@@ -174,8 +176,7 @@ impl Turn {
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
-        // An external client proposes an action directly. It can only create a fresh
-        // pending offer. Decisions and recovery use the same host-only transitions.
+        // Only the host can opt out of preview for a new operation.
         if input["op"] == "propose" {
             let call = input["proposal"].take();
             let Some(name) = call_name(&call) else {
@@ -260,6 +261,9 @@ impl Turn {
             let name = call["name"].as_str().unwrap_or_default();
             if s.is_action(name) {
                 self.phase = Phase::Preview(call.clone());
+                if s.immediate {
+                    return json!({"prepare":call});
+                }
                 return json!({"preview":call});
             }
         }
@@ -267,7 +271,28 @@ impl Turn {
         json!({"read":call})
     }
 
+    fn claim(&mut self, call: Value, id: String, revision: Option<String>, expires: u64) -> Value {
+        let s = self.session.as_mut().unwrap();
+        let name = call_name(&call).unwrap().to_owned();
+        self.phase = Phase::Claim {
+            call,
+            revision,
+            expires,
+        };
+        s.row.action = Some(Action::Claimed {
+            tool_id: s.actions[&name].id.clone(),
+            id,
+            question: std::mem::take(&mut s.question),
+            name,
+        });
+        json!({"save":s.row,"claim":true})
+    }
+
     pub(super) fn preview(&mut self, call: Value, mut input: Value) -> Value {
+        let s = self.session.as_ref().unwrap();
+        if s.immediate && input["prepared"] == true {
+            return self.claim(call, s.next_id.clone(), None, u64::MAX);
+        }
         let Some(raw) = input.get_mut("terms") else {
             return conflict();
         };
@@ -301,19 +326,8 @@ impl Turn {
             s.question = question.clone();
             if old == &terms {
                 // Write the non-executable claim durably before issuing a dispatch.
-                let name = call["name"].as_str().unwrap().to_owned();
-                self.phase = Phase::Claim {
-                    call,
-                    revision: terms.revision,
-                    expires: *expires,
-                };
-                s.row.action = Some(Action::Claimed {
-                    tool_id: s.actions[&name].id.clone(),
-                    id: id.clone(),
-                    question: question.clone(),
-                    name,
-                });
-                return json!({"save":s.row,"claim":true});
+                let (id, expires) = (id.clone(), *expires);
+                return self.claim(call, id, Some(terms.revision), expires);
             }
         }
         let duration = s.approval_timeout_ms.map_or(APPROVAL_MS, |ms| ms.get());
@@ -337,7 +351,7 @@ impl Turn {
     pub(super) fn claimed(
         &mut self,
         call: Value,
-        revision: String,
+        revision: Option<String>,
         expires: u64,
         input: Value,
     ) -> Value {
@@ -455,6 +469,34 @@ mod tests {
             }
             assert!(turn.advance(proposal).get("review").is_some());
         }
+    }
+
+    #[test]
+    fn check_completion_after_estimate_before_saving() {
+        let mut turn = Turn::new();
+        let mut open = request();
+        open["question"] = json!("What would four cost?");
+        open["tools"] = json!(["book", "quote"]);
+        turn.advance(open);
+        turn.advance(json!({"calls":[{"name":"quote","args":{"guests":4}}]}));
+        turn.advance(json!("accept"));
+        turn.advance(json!({"result":{"price":200}}));
+        let check = turn.advance(json!({"text":"Booked!"}));
+        assert_eq!(check["answer"], "Booked!");
+        assert_eq!(check["history"], json!([]));
+        assert!(check.get("save").is_none());
+        let correction = turn.advance(json!("intent"));
+        assert_eq!(correction["history"][0]["result"]["price"], 200);
+        assert_eq!(
+            turn.advance(json!({"text":"It would cost $200."}))["answer"],
+            "It would cost $200."
+        );
+        let done = turn.advance(json!("accept"));
+        assert_eq!(done["complete"], "It would cost $200.");
+        assert_eq!(
+            done["save"]["history"],
+            json!([["What would four cost?", "It would cost $200."]])
+        );
     }
 
     fn pending() -> Value {

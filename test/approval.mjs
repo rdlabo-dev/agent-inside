@@ -200,7 +200,7 @@ assert.equal(answer.text, 'How many guests?');
 assert.equal(answer.totalTokens, 12);
 assert.deepEqual(writes, [4, 5]);
 
-// A read has the same inference cost when an unrelated action is available.
+// Only action-capable turns review the final answer for false completion claims.
 for (const enabled of [false, true]) {
   const history = [];
   const signal = new AbortController().signal;
@@ -227,10 +227,10 @@ for (const enabled of [false, true]) {
       },
     },
   });
-  const result = await a.run('How many seats?', { storage, tokenBudget: 6, signal });
+  const result = await a.run('How many seats?', { storage, tokenBudget: enabled ? 8 : 6, signal });
   assert.equal(result.text, '4');
-  assert.equal(result.totalTokens, 6);
-  assert.deepEqual(history, ['generate', 'review', 'generate']);
+  assert.equal(result.totalTokens, enabled ? 8 : 6);
+  assert.deepEqual(history, ['generate', 'review', 'generate', ...(enabled ? ['review'] : [])]);
 }
 
 // A disconnected client cannot authorize a queued write. Once dispatched,
@@ -423,4 +423,16 @@ for (const selected of [true, false]) {
   assert.equal((await post({ approve: legacyId }, { storage })).status, 400);
   assert.equal((await post({ threadId: old.threadId, actionId: legacyId, approved: true })).status, 400);
   assert.equal(writes.length, before);
+}
+
+{
+  const immediate = createAgent({ model, tools: { change }, version: '1' });
+  const before = writes.length;
+  const saved = await immediate.run('Reserve five', { storage, preview: false });
+  assert.equal(saved.actionStatus, 'completed');
+  assert.equal(writes.length, before + 1);
+  const pending = await immediate.run('Reserve five', { storage });
+  assert.equal(pending.finishReason, 'pending');
+  await assert.rejects(immediate.run({ approve: pending.actionId }, { storage, preview: false }));
+  assert.equal(writes.length, before + 1);
 }

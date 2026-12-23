@@ -34,7 +34,7 @@ async function record(entry) {
   logs.push(entry);
   throw Error('sink unavailable');
 }
-const app = createMcpServer({
+let app = createMcpServer({
   logger: { debug: record, info: record, warn: record, error: record },
   ...options,
   name: 'venue',
@@ -71,6 +71,7 @@ try {
   const update = (await client.listTools()).tools.find(t => t.name === 'update');
   assert.equal(update.annotations.readOnlyHint, false);
   assert.ok((await call({ approved: true })).isError);
+  assert.ok((await call({ preview: false })).isError);
   assert.equal(calls, 0);
   for (mode of ['decline', 'cancel', 'changed', 'revoked', 'approve', 'lost']) {
     context.canChange = true;
@@ -131,6 +132,13 @@ try {
     }
   }
   assert.equal(writes, 2);
+  mode = 'immediate';
+  context.approval = { revision: String(revision), actionId: displayedId };
+  const before = calls;
+  app = createMcpServer({ ...options, name: 'venue', preview: false });
+  assert.equal((await call()).structuredContent.status, 'completed');
+  assert.equal(calls, before);
+  assert.equal(writes, 3);
 } finally {
   await client.close();
 }

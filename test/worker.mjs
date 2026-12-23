@@ -62,8 +62,9 @@ const model = new MockLanguageModelV4({
     assert.ok(script);
     if (!tools) {
       reviews++;
+      const reject = script.correction && JSON.parse(prompt.at(-1).content[0].text).proposal.answer === script.reply;
       return {
-        content: [{ type: 'text', text: 'accept' }],
+        content: [{ type: 'text', text: reject ? 'intent' : 'accept' }],
         finishReason: { unified: 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],
@@ -92,7 +93,13 @@ const model = new MockLanguageModelV4({
           toolName,
           input: JSON.stringify(compare ? { guests: step } : script.args),
         }
-      : { type: 'text', text: script.reply ?? JSON.stringify(script.priceOnly ? value.totalJPY : value) };
+      : {
+          type: 'text',
+          text:
+            script.correction && step > 2
+              ? script.correction
+              : (script.reply ?? JSON.stringify(script.priceOnly ? value.totalJPY : value)),
+        };
     return {
       content: [part],
       finishReason: { unified: toolName ? 'tool-calls' : 'stop' },

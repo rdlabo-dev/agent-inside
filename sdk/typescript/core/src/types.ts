@@ -18,7 +18,7 @@ type Maybe<T> = T | Promise<T>;
 export type ToolContext<C> = { context: C; signal?: AbortSignal };
 
 export type RunAccess<C, Options> = object extends C
-  ? Options extends Store
+  ? Options extends Store | { preview: false }
     ? [options: Options & { context?: C }]
     : [options?: Options & { context?: C }]
   : [options: Options & { context: C }];
@@ -43,14 +43,19 @@ type Terms = { revision: string; summary: string; changes: Record<string, unknow
 
 type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
 
-type DirectAction<I extends ObjectSchema, O extends Schema, C> = (
-  input: Input<I>,
-  ...options: Access<C>
-) => Promise<DirectResult<O>>;
+type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
+  (
+    input: Input<I>,
+    ...options: Access<C, Cancellation & { logger?: Logger; preview: false; storage?: ThreadStorage }>
+  ): Promise<DirectResult<O>>;
+  (input: Input<I>, ...options: Access<C, Cancellation & Store & { logger?: Logger; preview?: true }>): Promise<Result>;
+  run(decision: DecisionInput, ...options: RunAccess<C, Cancellation & Store>): Promise<Result>;
+  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Result>;
+};
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
 
-type Write<C> = ToolContext<C> & { actionId: string; revision: string };
+type Write<C> = ToolContext<C> & ({ actionId: string; revision: string } | { actionId?: never; revision?: never });
 
 type Definition<I extends ObjectSchema, O extends Schema, C> = {
   id?: string;
@@ -62,21 +67,16 @@ type Definition<I extends ObjectSchema, O extends Schema, C> = {
 
 export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
   preview?: never;
-  direct?: never;
   execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
-export type Writer<I extends ObjectSchema, O extends Schema, C, Direct extends boolean = true> = Definition<I, O, C> &
-  (Direct extends false ? { direct: false } : { direct?: true }) & {
-    id: string;
-    preview: Preview<I, C>;
-    execute: (
-      input: Output<I>,
-      options: Direct extends false ? Write<C> : ToolContext<C> & { revision?: string; actionId?: string },
-    ) => Maybe<Input<O> | { status: 'version_conflict' }>;
-  };
+export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
+  id: string;
+  preview: Preview<I, C>;
+  execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O> | { status: 'version_conflict' }>;
+};
 
-/** A change requiring host approval when registered with an agent or MCP. */
+/** A change that requests approval by default. */
 export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never]
   ? unknown
   : DirectAction<I, O, C>) &
@@ -89,8 +89,9 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
         input: unknown,
         context: C,
         signal?: AbortSignal,
+        preview?: boolean,
       ) => Promise<{
-        terms: Terms;
+        terms?: Terms;
         commit: (options: Write<C>) => Promise<{ status: 'completed'; result: unknown } | { status: 'not_executed' }>;
       }>;
     };
@@ -229,6 +230,8 @@ export type ChatRequest =
   { question: string; threadId?: string } | { threadId: string; restore: true } | ({ threadId: string } & Decision);
 
 type ApprovalTiming = {
+  /** Only a trusted host can explicitly skip approval for this operation. */
+  preview?: boolean;
   /** Time to approve each offer, in positive whole milliseconds. Defaults to 15 minutes. */
   approvalTimeoutMs?: number;
 };
@@ -257,8 +260,9 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
 
 export type Command =
   | { preview: Call }
+  | { prepare: Call }
   | { claim: true }
-  | { execute: Call; revision: string; actionId: string }
+  | { execute: Call; revision: string | null; actionId: string }
   | { interrupt: Offer; actionId: string }
   | { empty: true }
   | Inference

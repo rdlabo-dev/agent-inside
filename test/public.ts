@@ -62,8 +62,9 @@ createAgent({ model, storage });
 shared.run('Change my booking', { context: guest });
 // @ts-expect-error direct actions require their application context
 bookingTools.update({ guests: 4 });
-await bookingTools.update({ guests: 4 }, { context: guest });
-// @ts-expect-error proposal requests belong to the agent
+await bookingTools.update({ guests: 4 }, { context: guest, storage });
+await bookingTools.update({ guests: 4 }, { context: guest, preview: false });
+// @ts-expect-error previews need storage
 bookingTools.update({ guests: 4 }, { context: guest, preview: true });
 // @ts-expect-error direct actions cannot accept a confirmation hash
 bookingTools.update({ guests: 4 }, { context: guest, hash: 'old' });
@@ -191,16 +192,16 @@ tables.inputSchema.safeParse({ guests: 4 });
 
 const approvedOnly = tool({
   id: 'reserve',
-  direct: false,
   description: 'Reserve seats',
   inputSchema: z.object({ seats: z.int() }),
   outputSchema: z.string(),
   preview: ({ seats }) => ({ revision: '1', summary: 'Reserve?', changes: { seats } }),
   execute({ seats }, { revision, actionId }) {
+    if (!actionId) throw new Error('Missing approval');
     return [seats.toFixed(), revision.toUpperCase(), actionId.toUpperCase()].join('/');
   },
 });
-// @ts-expect-error Only the SDK can supply the approved revision and action ID.
+// @ts-expect-error Only explicit immediate calls can omit storage.
 approvedOnly({ seats: 2 });
 createAgent({ tools: { approvedOnly }, version }).run({ name: 'approvedOnly', args: { seats: 2 } }, { storage });
 tables({ guests: 2 }, { signal: request.signal, logger: console });

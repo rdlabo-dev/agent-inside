@@ -191,10 +191,10 @@ async def edit_draft():
 
     context.approval = SimpleNamespace(revision="1", action_id="form-42")
     context.change = save
-    assert (await update(4, context=context))["text"] == "Saved"
+    assert (await update(4, context=context, preview=False))["text"] == "Saved"
     assert writes == [3, 4]
     context.change = lambda *_: {"status": "version_conflict", "private": "hidden"}
-    assert await update(4, context=context) == {"status": "not_executed"}
+    assert await update(4, context=context, preview=False) == {"status": "not_executed"}
 
 
 asyncio.run(edit_draft())
@@ -218,7 +218,7 @@ async def direct_change():
 
     ctx.allowed = True
     try:
-        await required(4, context=ctx)
+        await required(4, context=ctx, preview=False)
     except TypeError as error:
         assert "Agent.run" in str(error)
     else:
@@ -236,15 +236,15 @@ async def direct_change():
         return 4
 
     try:
-        await invalid()
+        await invalid(preview=False)
     except ValueError:
         pass
     assert not writes
 
     ctx.allowed = True
-    for unknown in ({"preview": True}, {"hash": None}, {"typo": 1}):
+    for unknown in ({"hash": None}, {"typo": 1}):
         try:
-            await change(4, context=ctx, **unknown)
+            await change(4, context=ctx, preview=False, **unknown)
         except TypeError as error:
             assert "unexpected keyword" in str(error)
         else:
@@ -252,17 +252,17 @@ async def direct_change():
     for value, allowed, error in [(99, True, ValueError), ("4", True, ValueError), (4, False, PermissionError)]:
         ctx.allowed = allowed
         try:
-            await change(value, context=ctx)
+            await change(value, context=ctx, preview=False)
         except error:
             pass
         else:
             raise AssertionError("Invalid write")
     assert not writes
     ctx.allowed = True
-    assert await change(4, context=ctx) == 4
+    assert await change(4, context=ctx, preview=False) == 4
     assert not previews and writes == [4]
     try:
-        await change(0, context=ctx)
+        await change(0, context=ctx, preview=False)
     except ValueError:
         pass
     else:
@@ -344,7 +344,7 @@ async def managed_input():
         raise AssertionError("Invalid input executed")
 
     try:
-        await reserve(Party(guests=3), context=ctx)
+        await reserve(Party(guests=3), context=ctx, preview=False)
     except TypeError as error:
         assert "Agent.run" in str(error)
     else:
@@ -380,6 +380,49 @@ async def managed_input():
     assert result.action_status == "completed"
     pending = await agent.run({"name": "pay", "args": {"day": "2026-12-23", "cost": "1.25"}}, storage=store)
     assert (await agent.run({"approve": pending.action_id}, storage=store)).action_status == "completed"
+
+    try:
+        await reserve(Party(guests=3), context=ctx, storage=store)
+    except TypeError as error:
+        assert "JSON input" in str(error)
+    else:
+        raise AssertionError("Already validated model reinterpreted as raw input")
+    offer = await reserve({"guests": 3}, context=ctx, storage=store)
+    assert offer.finish_reason == "pending"
+    done = await reserve.run({"approve": offer.action_id}, context=ctx, storage=store)
+    assert done.action_status == "completed"
+
+    def quote(value, *, context):
+        return {"revision": "1", "summary": "Pay?", "changes": {"price": value}}
+
+    @tool(id="price", preview=quote)
+    def charge(
+        value: Annotated[
+            int, Field(validation_alias="units", serialization_alias="other"), AfterValidator(lambda n: n * 100)
+        ],
+        *,
+        context,
+    ) -> int:
+        context.total = value
+        return value
+
+    price = await charge(2, context=ctx, storage=store)
+    assert price.changes == {"price": 200}
+    assert (await charge.restore(price.thread_id, context=ctx, storage=store)).action_id == price.action_id
+    await charge.run({"approve": price.action_id}, context=ctx, storage=store)
+    assert ctx.total == 200
+
+    def unexpected_preview(**kwargs):
+        raise AssertionError("Unexpected preview")
+
+    @tool(id="quick", preview=unexpected_preview)
+    def quick(guests: int, *, context) -> int:
+        return guests
+
+    direct = Agent(tools=[quick], version="1")
+    result = await direct.run({"name": "quick", "args": {"guests": 4}}, storage=store, preview=False)
+    assert result.action_status == "completed"
+    assert (await direct.restore(result.thread_id, storage=store)).action_status == "completed"
 
 
 asyncio.run(managed_input())
