@@ -63,13 +63,22 @@ await assert.rejects(agent.run('Four', Object.assign(Object.create({ threadId })
 await assert.rejects(agent.run('Four', { threadId: null, ...a }), TypeError);
 // A versioned registry can be empty on a worker handling a saved decision.
 const empty = createAgent({ model, tools: {}, version: '1' });
-await assert.rejects(empty.restore(first.threadId, a), /action/i);
+await assert.rejects(empty.restore(first.threadId, a), { reason: 'thread_conflict' });
 await assert.rejects(empty.run({ actionId: 'id', action: 'approve', ...a }), /decision/i);
 await assert.rejects(agent.run('Four', { threadId, ...b }), {
   name: 'AgentError',
   reason: 'thread_conflict',
   message: /Restore/,
 });
+const restored = await agent.restore(threadId, a);
+assert.deepEqual(restored, {
+  ...first,
+  history: [
+    { role: 'user', content: 'Table' },
+    { role: 'assistant', content: 'How many guests?' },
+  ],
+});
+await assert.rejects(agent.restore(threadId, b), { reason: 'thread_conflict' });
 assert.equal(model.doGenerateCalls.length, calls);
 assert.equal((await agent.run('Four', { threadId, ...a })).output, 'Table/How many guests?');
 assert.equal((await agent.run('Four', { threadId: other.threadId, ...b })).output, 'Birthday/How many guests?');
@@ -77,6 +86,11 @@ assert.equal((await agent.run('Four', { threadId: other.threadId, ...b })).outpu
 const seeded = await agent.run('Table', { ...a, prior: [['Earlier', 'Private']] });
 assert.equal(seeded.output, 'Earlier/Private');
 assert.equal((await agent.run('Four', { threadId: seeded.threadId, ...a })).output, 'Table/Earlier/Private');
+const saved = await agent.restore(seeded.threadId, a);
+assert.deepEqual(
+  saved.history.map(message => message.content),
+  ['Table', 'Earlier/Private', 'Four', saved.output],
+);
 
 const lengths = [];
 const limited = createAgent({

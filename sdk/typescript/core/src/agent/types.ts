@@ -3,6 +3,7 @@ import type {
   Read,
   HasKnownAction,
   Result,
+  Restored,
   Cancellation,
   DecisionInput,
   Store,
@@ -14,7 +15,6 @@ import type {
 } from '../types.js';
 
 type Decisions<C extends object> = {
-  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Result | null>;
   run(...options: RunAccess<C, DecisionInput & Cancellation & Store>): Promise<Result>;
 };
 
@@ -29,6 +29,7 @@ type Question<T, O extends ObjectSchema> =
   | (Controls<O> & Store & { threadId?: string | undefined; prior?: never });
 
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
+  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Restored>;
   run<O extends ObjectSchema>(
     question: string,
     ...options: RunAccess<C, Question<T, O> & { output: O }>

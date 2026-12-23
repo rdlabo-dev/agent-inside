@@ -30,6 +30,10 @@ const storage: ThreadStorage = memoryStorage();
 const reader = createAgent({ model });
 const threadId = 'thread';
 reader.run('What about six?', { threadId, storage });
+const savedChat = await reader.restore(threadId, { storage });
+const _message: { role: 'user' | 'assistant'; content: string } = savedChat.history[0];
+// @ts-expect-error restore always requires scoped storage
+reader.restore(threadId);
 declare const saved: { threadId?: string; storage: ThreadStorage };
 reader.run('Continue', saved);
 reader.run('How many?', { threadId: Math.random() ? threadId : undefined, storage });

@@ -24,6 +24,7 @@ export function createAgent<C extends object = object, T extends Tools<C> = Tool
 
 /**
  * Create a chat agent with a model and optional tools and reviewer.
+ * Use `restore(threadId, { storage })` to read saved messages and the latest result without executing tools.
  * Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
  */
 export function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(
@@ -37,6 +38,5 @@ export function createAgent<C extends object = object>(options: AgentOptions<C>)
   if ('decide' in options || 'decide' in model) throw new TypeError('Use reviewer instead of decide');
   if ('storage' in options) throw new TypeError('Pass storage on each request');
   const { run, handle, restore } = runtime(options);
-  if (options.version === undefined) return { run, handle };
   return { run, handle, restore };
 }

@@ -14,7 +14,7 @@ Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = No
 
 ### `async agent.restore`
 
-Read a saved offer or receipt without executing a tool.
+Read saved messages and the latest result without calling the model or executing a tool.
 
 ```text
 agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
@@ -55,6 +55,12 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 - `media_type: str`
 - `data: bytes`
 - `filename: NotRequired[str]`
+
+### `Restored`
+
+Saved chat messages and the latest result. Each history item has role and content.
+A None status means no current result is available.
+
 
 ### `Result`
 

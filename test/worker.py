@@ -143,12 +143,15 @@ async def request():
                 await run
             return turn["finishReason"]
         state = await run
-        if state is None:
-            return None
+        if state.status == "completed":
+            assert state.history[-1] == {"role": "assistant", "content": state.output}
+            return state.output
         if state.status == "executed":
             assert state.output == "Booking updated for 4"
             assert db.execute("SELECT guests FROM booking WHERE receipt=?", (state.action_id,)).fetchone()[0] == 4
         if state.status == "pending":
+            assert state.history[-1]["role"] == "user"
+            assert state.history[-1]["content"]
             return [state.action_id, state.changes]
         return state.status
     assert mode in (

@@ -117,6 +117,22 @@ async def main():
     # Reviewer acceptance cannot override availability, even on a later approval.
     assert await post({"question": "Reserve four"}, 500) == {"error": "error"}
     assert not rows
+
+    class Reply:
+        def generate(self, *args, **kwargs):
+            return {"text": "Table for two"}
+
+    agent = Agent(Reply())
+    plain = await post({"question": "My booking?"}, ephemeral={"secret": "private"})
+    request = {"threadId": plain["threadId"], "restore": True}
+    assert "history" not in plain
+    saved = await post(request)
+    assert saved == {
+        **plain,
+        "history": [{"role": "user", "content": "My booking?"}, {"role": "assistant", "content": "Table for two"}],
+    }
+    assert json.loads((await post(request, stream=True)).split(b"data: ")[1]) == saved
+    agent = Agent(Model(), tools=[reserve], version="1")
     available = 4
     defaults.clear()
     await post({"question": "Reserve four", "approvalTimeoutMs": 1}, 400)
@@ -136,6 +152,8 @@ async def main():
         raise AssertionError("A decision cannot choose a thread")
     restore = {"threadId": key, "restore": True}
     restored = await post(restore)
+    assert "history" not in offer and "revision" not in restored
+    assert restored["history"] == [{"role": "user", "content": "Reserve four"}]
     for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
         assert restored[field] == offer[field]
     decision = {"actionId": offer["actionId"], "action": "approve"}
@@ -153,7 +171,10 @@ async def main():
     agent = Agent(Model(), tools=[reserve], version="1")
     assert committed["status"] == "executed" and committed["output"] == "Reserved 4" and "actionId" not in committed
     assert offer["actionId"].encode() in await post(restore, stream=True)
-    assert (await post(restore))["output"] == "Reserved 4"
+    saved = await post(restore)
+    assert saved["output"] == "Reserved 4"
+    assert saved["history"] == [*restored["history"], {"role": "assistant", "content": "Reserved 4"}]
+    assert "history" not in committed
     await post({"actionId": offer["actionId"], "action": "reject"}, 409)
     assert writes == [4]
     body = await post({"question": "Reserve five"}, stream=True)
@@ -173,6 +194,7 @@ async def main():
     await post({"actionId": offer["actionId"], "action": "approve"}, 500)
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
+    assert result["history"] == [{"role": "user", "content": "Reserve four"}]
     assert "Lost reply" not in rows["agent-inside:" + key]
     assert writes == [4, 4]
 

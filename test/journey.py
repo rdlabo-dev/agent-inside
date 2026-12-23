@@ -103,10 +103,10 @@ def check(scenario):
                 thread, text = ask(thread, "How many guests?", "booking", reply="Booked!")
                 history = json.loads(db.execute("SELECT body FROM chats").fetchone()[0])["history"]
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
-                assert request("restore", thread) is None
+                assert request("restore", thread) == text
                 _, current = ask(thread, "Check again.", "booking", prior=text)
                 assert current == {"guests": 2, "totalJPY": 10000}
-                assert request("restore", thread) is None
+                assert json.loads(request("restore", thread)) == current
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 print(
                     sdk,
@@ -149,7 +149,7 @@ def check(scenario):
                 question = "What if I changed my booking to four?"
                 _, quote = ask(thread, question, "tables", 4, "And five?")
                 assert "revision" not in quote and quote["totalJPY"] == 20000, quote
-                assert request("restore", thread) is None
+                assert json.loads(request("restore", thread)) == quote
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 _, button, changes = ask(thread, "Go ahead.", "update", 4, question)
                 assert changes["totalJPY"]["after"] == quote["totalJPY"]

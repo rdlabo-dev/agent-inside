@@ -175,7 +175,14 @@ export type Stop = {
   limitReason?: 'request_size' | 'token_budget';
 };
 
-export type TurnResult = Result<unknown> | Stop | null;
+type History = { role: 'user' | 'assistant'; content: string }[];
+
+type HistoryOnly = { threadId?: string; status: null; history: History; actionId?: never; output?: never };
+
+/** Saved chat messages and the latest result. A null status means no current result is available. */
+export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);
+
+export type TurnResult = Result<unknown> | HistoryOnly | Stop | null;
 
 type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 
@@ -248,7 +255,7 @@ export type Store = { storage: ThreadStorage };
 export type Operation =
   | { op: 'run'; question: string }
   | { op: DecisionInput['action']; actionId: string }
-  | { op: 'restore' }
+  | { op: 'restore'; conversation: boolean }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
 export type ChatRequest = { question: string; threadId?: string } | { threadId: string; restore: true } | DecisionInput;
@@ -280,7 +287,7 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
   prior?: readonly (readonly [string, string])[];
 };
 
-export type Command =
+export type Command = { dialogue?: History } & (
   | { preview: Call }
   | { prepare: Call }
   | { claim: true }
@@ -291,7 +298,8 @@ export type Command =
   | { read: Call }
   | { complete: string; status?: never }
   | { complete: string; status: ActionStatus; actionId: string }
-  | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' });
+  | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' })
+);
 
 /** A single structured diagnostic with no prompt, arguments, results or credentials. */
 export type LogEntry = {

@@ -50,6 +50,48 @@ changes, expires_at and optional warnings. Only executed confirms a write.
 For outcome_unknown, verify the original operation with the service before retrying."""
 
 
+class _Message(TypedDict):
+    role: Literal["user", "assistant"]
+    content: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class _History(_Result):
+    history: list[_Message]
+
+
+@dataclass(frozen=True)
+class _RestoredReply(_Completed[str], _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredPending(_Pending, _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredReceipt(_Receipt, _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredUnknown(_Unknown, _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _HistoryOnly(_History):
+    status: None = None
+    action_id: None = None
+    output: None = None
+
+
+type Restored = _RestoredReply | _RestoredPending | _RestoredReceipt | _RestoredUnknown | _HistoryOnly
+"""Saved chat messages and the latest result. Each history item has role and content.
+A None status means no current result is available."""
+
+
 class Attachment(TypedDict):
     """A file for one turn. Supply media_type and data (bytes), with an optional filename."""
 

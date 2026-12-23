@@ -75,6 +75,7 @@ export class AgentError extends Error {
 function result(turn: TurnResult): Result<unknown> {
   if (!turn) throw new AgentError('error');
   if ('stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
+  if (turn.status === null) throw new AgentError('error');
   return turn;
 }
 
@@ -157,9 +158,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             signal = undefined;
             continue;
           }
-          if ('empty' in cmd) return null;
+          if ('empty' in cmd) return cmd.dialogue ? { history: cmd.dialogue, status: null } : null;
+          const restored = cmd.dialogue ? { history: cmd.dialogue } : {};
           if ('pending' in cmd)
             return {
+              ...restored,
               status: 'pending',
               ...cmd.pending,
               actionId: cmd.actionId,
@@ -195,12 +198,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             continue;
           }
           if ('complete' in cmd) {
-            if (cmd.status) return { status: cmd.status, output: cmd.complete, actionId: cmd.actionId };
-            return { status: 'completed', output: answer ? output : cmd.complete };
+            if (cmd.status) return { ...restored, status: cmd.status, output: cmd.complete, actionId: cmd.actionId };
+            return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
             const { stop, limitReason } = cmd;
-            return stop === 'outcome_unknown' ? { status: stop } : { stop, limitReason };
+            return stop === 'outcome_unknown' ? { ...restored, status: stop } : { stop, limitReason };
           }
           if ('read' in cmd) {
             onProgress?.('read');
@@ -383,14 +386,20 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         controls,
       ).then(result);
     },
-    /** Read the last saved offer or receipt without executing a tool. */
+    /** Read the saved chat or standalone operation without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
       checkOptions(options, restoreKeys);
-      if (!actions.size || !threadId) throw new TypeError('Expected an action thread ID');
-      const turn = await dispatch(conversation(threadId), { op: 'restore' }, options?.context as C, {
-        storage: options?.storage,
-      });
-      return turn === null ? null : result(turn);
+      if (!threadId) throw new TypeError('Expected a thread ID');
+      const turn = await dispatch(
+        conversation(threadId),
+        { op: 'restore', conversation: !!model },
+        options?.context as C,
+        {
+          storage: options?.storage,
+        },
+      );
+      if (turn && 'stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
+      return turn;
     },
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       checkOptions(options, handleKeys);
@@ -418,7 +427,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             if (!selected) return drive(input.question, context, controls);
             return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, controls);
           }
-          if ('restore' in input) return dispatch(conversation(input.threadId), { op: 'restore' }, context, access);
+          if ('restore' in input)
+            return dispatch(conversation(input.threadId), { op: 'restore', conversation: !!model }, context, access);
           return decide({ ...input, context, ...access });
         },
       );

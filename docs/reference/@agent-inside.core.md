@@ -413,6 +413,30 @@ readonly outputSchema: Schema;
 
 ***
 
+### Restored
+
+```ts
+type Restored = object & (Result | HistoryOnly);
+```
+
+Saved chat messages and the latest result. A null status means no current result is available.
+
+#### Type Declaration
+
+##### history
+
+```ts
+history: History;
+```
+
+##### threadId
+
+```ts
+threadId: string;
+```
+
+***
+
 ### Result
 
 ```ts
@@ -586,6 +610,7 @@ function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(o
 ```
 
 Create a chat agent with a model and optional tools and reviewer.
+Use `restore(threadId, { storage })` to read saved messages and the latest result without executing tools.
 Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
 
 ##### Type Parameters

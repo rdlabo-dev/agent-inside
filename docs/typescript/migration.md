@@ -30,7 +30,7 @@ For [HTTP](../guides/http.md), replace the three-field decision with `actionId` 
 
 ## Handle results and failures
 
-Replace `finishReason` and `actionStatus` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. A valid thread with no current offer or receipt restores as `null`.
+Replace `finishReason` and `actionStatus` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`. Chat restore now returns `history` and the latest saved result, including for read-only agents. Check `status` for `null` when no current result is available. Standalone tool restore still returns `null` for a valid thread with no current operation.
 
 Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
 

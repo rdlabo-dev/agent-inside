@@ -10,6 +10,7 @@ export type {
   Access,
   ThreadStorage,
   Result,
+  Restored,
   DecisionProvider,
   Logger,
   LogEntry,

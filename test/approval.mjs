@@ -77,13 +77,20 @@ await assert.rejects(agent.run({ ...decision, reject: actionId, storage }), Type
 available = 3;
 await assert.rejects(agent.run({ ...decision, storage }), /Not enough seats/);
 assert.deepEqual(writes, []);
-assert.equal((await agent.restore(threadId, { storage })).actionId, actionId);
+const pending = await agent.restore(threadId, { storage });
+assert.equal(pending.actionId, actionId);
+assert.deepEqual(pending.history, [{ role: 'user', content: 'Reserve four' }]);
 available = 5;
 await agent.run({ ...decision, storage });
 assert.deepEqual(writes, [4]);
 const reopened = createAgent(options);
-assert.equal((await reopened.restore(threadId, { storage })).status, 'executed');
-assert.equal((await reopened.restore(threadId, { storage })).status, 'executed');
+const receipt = await reopened.restore(threadId, { storage });
+assert.equal(receipt.status, 'executed');
+assert.deepEqual(receipt.history, [
+  { role: 'user', content: 'Reserve four' },
+  { role: 'assistant', content: 'Reserved 4' },
+]);
+assert.deepEqual(await reopened.restore(threadId, { storage }), receipt);
 await assert.rejects(createAgent({ ...options, version: '2' }).restore(threadId, { storage }), Error);
 assert.deepEqual(writes, [4]);
 
@@ -140,7 +147,20 @@ assert.ok(
   ),
 );
 assert.equal(generated.responseFormat, undefined);
-assert.equal((await reply.json()).output, 'hello');
+const plain = await reply.json();
+assert.equal(plain.output, 'hello');
+assert.ok(!('history' in plain));
+const restoreChat = { threadId: plain.threadId, restore: true };
+const savedChat = await (await post(restoreChat, {}, false, chat)).json();
+assert.deepEqual(savedChat, {
+  ...plain,
+  history: [
+    { role: 'user', content: 'Hello' },
+    { role: 'assistant', content: 'hello' },
+  ],
+});
+const streamChat = await (await post(restoreChat, {}, true, chat)).text();
+assert.deepEqual(JSON.parse(streamChat.split('data: ')[1]), savedChat);
 
 const missing = createAgent({
   ...options,
@@ -174,6 +194,8 @@ const restored = await (await post({ threadId: id, restore: true }, {}, false, r
 for (const key of ['toolId', 'summary', 'changes', 'warnings', 'expiresAt'])
   assert.deepEqual(restored[key], offer[key]);
 assert.equal(restored.actionId, offer.actionId);
+assert.deepEqual(restored.history, [{ role: 'user', content: 'Reserve five' }]);
+assert.ok(!('revision' in restored || 'history' in offer));
 assert.equal(offer.status, 'pending');
 assert.equal(offer.toolId, 'booking.update');
 assert.deepEqual(offer.warnings, ['Non-refundable']);
@@ -239,10 +261,12 @@ const guarded = createAgent({
 const answer = await guarded.run('What would four cost?', { storage });
 assert.equal(answer.output, 'How many guests?');
 assert.equal(turn.totalTokens, 12);
-assert.equal(await guarded.restore(answer.threadId, { storage }), null);
+const restoredAnswer = await guarded.restore(answer.threadId, { storage });
+assert.equal(restoredAnswer.output, answer.output);
+assert.equal(restoredAnswer.status, 'completed');
 const empty = await post({ threadId: answer.threadId, restore: true }, {}, false, guarded);
 assert.equal(empty.status, 200);
-assert.equal(await empty.json(), null);
+assert.deepEqual(await empty.json(), restoredAnswer);
 assert.deepEqual(writes, [4, 5]);
 
 // Only action-capable turns review the final answer for false completion claims.

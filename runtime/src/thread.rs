@@ -119,6 +119,24 @@ impl Session {
         })
     }
 
+    // Only project displayable dialogue after checking the stored scope and tool bindings.
+    fn dialogue(&self) -> Value {
+        let mut messages = Vec::new();
+        for [user, assistant] in &self.row.history {
+            if !user.is_empty() {
+                messages.push(json!({"role":"user","content":user}));
+            }
+            messages.push(json!({"role":"assistant","content":assistant}));
+        }
+        if let Some(Action::Pending { question, .. } | Action::Claimed { question, .. }) =
+            &self.row.action
+            && !question.is_empty()
+        {
+            messages.push(json!({"role":"user","content":question}));
+        }
+        Value::Array(messages)
+    }
+
     pub(super) fn is_action(&self, name: &str) -> bool {
         self.actions.contains_key(name)
     }
@@ -216,6 +234,20 @@ impl Turn {
             }
             return self.generate("");
         }
+        let conversation = input["op"] == "restore" && input["conversation"] == true;
+        let mut result = Self::decision(s, &mut self.phase, &input, now);
+        if conversation && result["stop"] != "thread_conflict" {
+            if s.row.action.is_none()
+                && let Some([_, reply]) = s.row.history.last()
+            {
+                result = json!({"complete":reply});
+            }
+            result["dialogue"] = s.dialogue();
+        }
+        result
+    }
+
+    fn decision(s: &mut Session, phase: &mut Phase, input: &Value, now: u64) -> Value {
         let decision = match input["op"].as_str() {
             Some("restore") => None,
             Some(op @ ("approve" | "reject")) => {
@@ -244,7 +276,7 @@ impl Turn {
                 if !approved {
                     return s.resolve(Status::Declined, None);
                 }
-                self.phase = Phase::Preview(call.clone());
+                *phase = Phase::Preview(call.clone());
                 json!({"preview":call})
             }
             Some(Action::Receipt { id, status })
@@ -523,6 +555,23 @@ mod tests {
         open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         open["actionId"] = offer["actionId"].clone();
         open
+    }
+
+    #[test]
+    fn expired_chat_offer_keeps_the_question_without_replaying_a_prior_answer() {
+        let mut open = pending();
+        open["op"] = json!("restore");
+        open["conversation"] = json!(true);
+        open["now"] = open["saved"]["action"]["expires"].clone();
+        open["saved"]["history"] = json!([["How many?", "Two"]]);
+        assert_eq!(
+            Turn::new().advance(open),
+            json!({"empty":true, "dialogue":[
+                {"role":"user","content":"How many?"},
+                {"role":"assistant","content":"Two"},
+                {"role":"user","content":"Change seats"}
+            ]})
+        );
     }
 
     #[test]

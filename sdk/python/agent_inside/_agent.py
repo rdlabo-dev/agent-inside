@@ -17,14 +17,20 @@ from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
 from ._types import (
+    Restored,
     Result,
     ThreadStorage,
     _Approval,
     _Completed,
+    _HistoryOnly,
     _LimitReason,
     _Pending,
     _Reason,
     _Receipt,
+    _RestoredPending,
+    _RestoredReceipt,
+    _RestoredReply,
+    _RestoredUnknown,
     _Result,
     _RunOptions,
     _Stop,
@@ -140,14 +146,16 @@ class Agent:
             "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
-    async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Result[None] | None:
-        """Read a saved offer or receipt without executing a tool."""
+    async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Restored:
+        """Read saved messages and the latest result without calling the model or executing a tool."""
         return _result(await self._restore(thread_id, context=context, storage=storage))
 
     async def _restore(self, thread_id, *, context, storage):
-        if not self.actions or not thread_id:
-            raise ValueError("Expected an action thread ID")
-        return await self._request(thread_id, {"op": "restore"}, context, storage=storage)
+        if not thread_id:
+            raise ValueError("Expected a thread ID")
+        return await self._request(
+            thread_id, {"op": "restore", "conversation": self.model is not None}, context, storage=storage
+        )
 
     async def _propose(self, args, *, context, storage, preview=True, approval_timeout_ms=None):
         return _result(
@@ -378,11 +386,12 @@ class Agent:
                 continue
             if "save" in cmd:
                 await save(cmd["save"])
+            history = cmd.get("dialogue")
             if "empty" in cmd:
-                return None
+                return None if history is None else _HistoryOnly(history=history)
             if "pending" in cmd:
                 data = cmd["pending"]
-                return _Pending(
+                pending = _Pending(
                     tool_id=data["toolId"],
                     summary=data["summary"],
                     changes=data["changes"],
@@ -390,6 +399,7 @@ class Agent:
                     expires_at=data["expiresAt"],
                     action_id=cmd["actionId"],
                 )
+                return pending if history is None else _RestoredPending(**vars(pending), history=history)
             if "prepare" in cmd:
                 call = cmd["prepare"]
                 args = checked if checked is not None else call["args"]
@@ -411,11 +421,14 @@ class Agent:
                 continue
             if "complete" in cmd:
                 if "status" in cmd:
-                    return _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                    receipt = _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                    return receipt if history is None else _RestoredReceipt(**vars(receipt), history=history)
+                if history is not None:
+                    return _RestoredReply(cmd["complete"], history=history)
                 return _Completed(cmd["complete"] if adapter is None else output)
             if "stop" in cmd:
                 if cmd["stop"] == "outcome_unknown":
-                    return _Unknown()
+                    return _Unknown() if history is None else _RestoredUnknown(history=history)
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 if on_progress:

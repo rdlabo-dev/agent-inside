@@ -68,10 +68,21 @@ async def main():
     assert reply.status == "completed" and reply.output == "How many guests?" and reply.thread_id is None
     assert not {"text", "action_status", "finish_reason", "total_tokens", "limit_reason"}.intersection(vars(reply))
     first, other = await asyncio.gather(agent.run("Table", storage=a), agent.run("Birthday", storage=b))
+    reopened = await Agent(object()).restore(first.thread_id, storage=a)
+    assert reopened.thread_id == first.thread_id and reopened.status == "completed"
+    assert reopened.output == first.output
+    assert reopened.history == [
+        {"role": "user", "content": "Table"},
+        {"role": "assistant", "content": "How many guests?"},
+    ]
+    with TestCase().assertRaises(AgentError):
+        await agent.restore(first.thread_id, storage=b)
     seeded = await agent.run("Table", storage=a, prior=[("Earlier", "Private")])
     assert seeded.output == "Earlier/Private"
     follow_up = await agent.run("Four", thread_id=seeded.thread_id, storage=a)
     assert follow_up.output == "Table/Earlier/Private"
+    saved = await agent.restore(seeded.thread_id, storage=a)
+    assert [message["content"] for message in saved.history] == ["Table", "Earlier/Private", "Four", follow_up.output]
     assert isinstance(await a.load("agent-inside:" + first.thread_id), str)
     await a.save("agent-inside:" + seeded.thread_id, "")
     with TestCase().assertRaises(ValueError):

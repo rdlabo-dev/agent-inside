@@ -2,7 +2,7 @@
 
 from typing import Any, assert_type
 
-from agent_inside import Agent, Result, ThreadStorage, memory_storage, tool
+from agent_inside import Agent, Restored, Result, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from pydantic import BaseModel
@@ -60,8 +60,8 @@ async def check() -> None:
         assert_type(offer.action_id, str)
         assert_type(offer.changes, dict[str, Any])
     restored = await forms.restore("thread", storage=storage)
-    assert_type(restored, Result[None] | None)
-    assert restored is not None
+    assert_type(restored, Restored)
+    assert_type(restored.history[0]["content"], str)
     if restored.status == "pending":
         assert_type(restored.action_id, str)
         assert_type(restored.summary, str)
