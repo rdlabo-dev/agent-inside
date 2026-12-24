@@ -79,13 +79,11 @@ Return a short `summary` and the proposed `changes` for the guest to review. The
 | Guests | 2 | 4 |
 | Total | $100 | $200 |
 
-The SDK uses [thread storage](storage.md) to remember the offer until the guest decides. Your app checks access to the booking and selects the guest’s store on each request.
-
 For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `updateBooking`. Create one in-memory store for this guest and reuse it for the decision.
+A form can pass the guest count straight to `updateBooking`. Call `memoryStorage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
 
 ```ts
 import { memoryStorage } from '@agent-inside/core'
@@ -106,9 +104,11 @@ if (result.status === 'pending') {
 
 Use `reject` if the guest declines. If `next.status` is `pending` again, show the new offer and wait for a fresh decision using its new `actionId`. Only `executed` confirms the update.
 
+If the next request can reach another instance or the app can restart, [choose a shared or persistent store](storage.md#choose-a-storage-backend).
+
 ## 5. Use the tool in chat
 
-Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Your app still supplies `context` and `storage`. Use the same `version` when reopening saved offers.
+Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Pass the same `context` and `storage` from step 4. Use the same `version` when reopening saved offers.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -119,11 +119,11 @@ const result = await agent.run('Change my booking to four.', { context, storage 
 
 [Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
 
-The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. Writes stays at 0 until the guest chooses Approve $220.
+The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. The booking stays unchanged until the guest approves `$220`.
 
 ## 6. Expose the tool over MCP
 
-Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. Your app stays in control of approval.
+Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -131,13 +131,13 @@ import { createMcpServer } from '@agent-inside/mcp'
 const server = createMcpServer({
   name: 'restaurant', version: 'booking-v1',
   tools: { updateBooking },
-  storage: storageFor,
+  storage: () => storage,
   async approve({ context, ...offer }) {
     return confirmBookingChange(offer, context)
   },
 })
 ```
 
-Pass the caller’s `context` to `server.handle`. Your app’s `storageFor` selects that caller’s storage and `confirmBookingChange` asks the guest to approve or decline.
+Pass the caller’s `context` to `server.handle`. Your app’s `confirmBookingChange` asks the guest to approve or decline.
 
 [Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Runtime support](../README.md#runtime-support)

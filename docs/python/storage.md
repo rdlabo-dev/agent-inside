@@ -2,7 +2,7 @@
 
 A thread keeps track of a conversation and any pending change. Pass `storage` to continue a conversation across requests. If the agent has any registered actions, every call needs storage, even a question about availability.
 
-For a direct tool call, reuse the same store from preview to decision. [Quick Start step 4](README.md#4-call-the-tool-directly) shows this without a model or database.
+[Quick Start](README.md#4-call-the-tool-directly) uses `memory_storage()` so you can try a booking change without a database. For deployment, [choose a store](#choose-a-storage-backend) that can serve the next request.
 
 ## Save and restore a conversation
 
@@ -19,7 +19,7 @@ storage = memory_storage()
 first = await agent.run("Which times are available for four tonight?", storage=storage)
 ```
 
-Reuse the same store across calls. Each call to `memory_storage()` starts empty. Restarting the process loses the data.
+Reuse the same store across calls. Each call to `memory_storage()` starts empty. The store lives only in this process.
 
 ### Continue and restore
 
@@ -44,7 +44,12 @@ For example, your app can assign a stable scope to each combination of tenant, u
 
 ## Choose a storage backend
 
-Choose [key/value storage](#keyvalue-storage) to reopen a thread from one snapshot. Choose [normalized SQL storage](#normalized-sql-storage) to keep original messages for a transcript or reporting, even after they leave the active conversation.
+Start with `memory_storage()` for local tests. Replace it when either of these conditions applies.
+
+- With multiple instances, a second worker cannot see an offer saved in the first worker’s memory. Use a shared store such as Redis, Valkey or a database accessible to all workers.
+- After a restart, the in-memory store has lost all conversations and pending changes. Use persistent storage, such as a SQLite file on a persistent volume or a database configured for durability.
+
+If both apply, the store must be shared and durable. Use [key/value storage](#keyvalue-storage) for the current snapshot or [normalized SQL storage](#normalized-sql-storage) to keep original messages after they leave the active conversation.
 
 ### Key/value storage
 
