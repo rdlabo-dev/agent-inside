@@ -1,4 +1,5 @@
 import { capture } from './turn.mjs';
+import { sqliteStorage } from '../examples/storage/sqlite.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { MockLanguageModelV4 } from 'ai/test';
 import assert from 'node:assert/strict';
@@ -8,18 +9,14 @@ import { bookingTools } from './booking.ts';
 const [dir, mode, id, actionId] = process.argv.slice(2);
 const db = new DatabaseSync(dir + '/app.db');
 db.exec('PRAGMA busy_timeout=5000');
+const threads = sqliteStorage(db, 'guest');
 const storage = {
-  async load(key) {
-    return db.prepare('SELECT body AS state,version FROM chats WHERE id=?').get(key);
-  },
+  ...threads,
   async save(key, body, version) {
     if (mode === 'before-save') process.exit(85);
-    const write =
-      version === 0
-        ? db.prepare('INSERT INTO chats VALUES (?,?,1) ON CONFLICT(id) DO NOTHING').run(key, body)
-        : db.prepare('UPDATE chats SET body=?,version=version+1 WHERE id=? AND version=?').run(body, key, version);
+    const committed = await threads.save(key, body, version);
     if (mode === 'after-save') process.exit(85);
-    return write.changes === 1;
+    return committed;
   },
 };
 function confirmation(guests) {

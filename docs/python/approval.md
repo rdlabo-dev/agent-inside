@@ -230,4 +230,4 @@ await fill_draft(model, form)
 
 [Storage and commit guarantees](../guides/approval.md#what-the-host-guarantees) · [Recovery](../guides/recovery.md)
 
-[Pricing](../../test/booking.py) · [SQLite storage](../../test/worker.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)
+[Pricing](../../test/booking.py) · [SQLite storage](../../examples/storage/sqlite_store.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)

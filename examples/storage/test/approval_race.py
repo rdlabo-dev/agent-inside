@@ -97,9 +97,16 @@ async def main():
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
+        from redis.exceptions import ResponseError
 
         async with Redis.from_url(url) as client:
             storage = redis_storage(client, prefix=prefix)
+            # A partial hash must never look like a new thread.
+            key = prefix + ":partial"
+            await client.hset(key, "state", "existing")
+            with TestCase().assertRaises(ResponseError):
+                await storage.save("partial", "replacement", 0)
+            assert await client.hget(key, "state") == b"existing"
             await exercise(storage, scope, "-")
     else:
         with TemporaryDirectory() as directory:

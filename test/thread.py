@@ -2,6 +2,7 @@ import asyncio
 import json
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage
 from agent_inside.providers import chat
@@ -106,6 +107,10 @@ async def check_redis():
     store = redis_storage(Client(), prefix="guest")
     assert await store.load("one") == dict(state="first", version=1)
     assert not await store.save("one", "second", 1)
+
+    invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
+    with TestCase().assertRaises(TypeError):
+        await redis_storage(invalid_client).save("one", "second", 1)
 
 
 async def main():

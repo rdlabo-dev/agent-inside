@@ -32,6 +32,9 @@ for (const prefix of [null, false, {}]) {
 }
 assert.ok(await durableStorage(store, { prefix: '' }).save('raw', 'first', 0));
 assert.equal(rows.get('raw').state, 'first');
+rows.set('guest:partial', { state: 'existing' });
+assert.equal(await durableStorage(store, { prefix: 'guest' }).save('partial', 'replacement', 0), false);
+assert.equal(rows.get('guest:partial').state, 'existing');
 for (const storage of [memoryStorage(), durableStorage(store, { prefix: 'guest' })]) {
   assert.equal(await storage.save('one', 'first', 0), true);
   assert.equal(await storage.save('one', 'duplicate', 0), false);
@@ -54,6 +57,8 @@ const redis = redisStorage(
 );
 assert.deepEqual(await redis.load('one'), { state: 'first', version: 1 });
 assert.equal(await redis.save('one', 'second', 1), false);
+// An unexpected client response is a storage failure, not a version conflict.
+await assert.rejects(redisStorage({ eval: async () => null }).save('one', 'second', 1), TypeError);
 
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };

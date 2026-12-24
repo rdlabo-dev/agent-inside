@@ -134,7 +134,9 @@ impl Turn {
         row.check_notes();
         let mut result = json!({"complete":row.history.last().unwrap()[1]});
         if row.compression.is_some() {
+            // A concurrent turn can supersede the notes without invalidating the committed answer.
             result["save"] = json!(row);
+            result["optionalSave"] = json!(true);
         }
         result
     }

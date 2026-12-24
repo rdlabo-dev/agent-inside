@@ -24,7 +24,10 @@ class _RedisStorage:
         return {"state": state.decode() if isinstance(state, bytes) else state, "version": int(version)}
 
     async def save(self, thread_id: str, state: str, version: int) -> bool:
-        return await self.command(thread_id, str(version), state) == 1
+        result = await self.command(thread_id, str(version), state)
+        if type(result) is not int or result not in (0, 1):
+            raise TypeError("Invalid Redis save result")
+        return result == 1
 
 
 def redis_storage(client: _RedisClient, *, prefix: str = "agent-inside") -> ThreadStorage:

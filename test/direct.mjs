@@ -100,7 +100,6 @@ await assert.rejects(bad({}));
   await assert.rejects(replacement({ actionId: offer.actionId, action: 'approve', ...access }), Error);
   const pending = await update.restore(offer.threadId, access);
   assert.deepEqual(pending, offer);
-  assert.equal(pending.actionId, offer.actionId);
   assert.deepEqual(writes, []);
   const decision = { actionId: pending.actionId, action: 'approve' };
   const other = { ...storage, load: () => undefined, save: () => assert.fail('wrong owner') };

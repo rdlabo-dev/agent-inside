@@ -8,32 +8,24 @@ from unittest import TestCase
 
 from agent_inside import Agent, AgentError
 from booking import booking_tools
+from sqlite_store import SQLiteStorage
 from turn import capture
 
 directory, mode, *ids = sys.argv[1:]
-db = sqlite3.connect(Path(directory) / "app.db", isolation_level=None)
+db = sqlite3.connect(Path(directory) / "app.db", autocommit=True)
 
 
-class Storage:
-    async def load(self, key):
-        row = db.execute("SELECT body,version FROM chats WHERE id=?", (key,)).fetchone()
-        return dict(state=row[0], version=row[1]) if row else None
-
+class Storage(SQLiteStorage):
     async def save(self, key, snapshot, version):
         if mode == "before-save":
             os._exit(85)
-        if version == 0:
-            write = db.execute("INSERT INTO chats VALUES (?,?,1) ON CONFLICT(id) DO NOTHING", (key, snapshot))
-        else:
-            write = db.execute(
-                "UPDATE chats SET body=?,version=version+1 WHERE id=? AND version=?", (snapshot, key, version)
-            )
+        committed = await super().save(key, snapshot, version)
         if mode == "after-save":
             os._exit(85)
-        return write.rowcount == 1
+        return committed
 
 
-storage = Storage()
+storage = Storage(db, "guest")
 
 
 def confirmation(guests):

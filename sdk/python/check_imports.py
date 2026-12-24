@@ -13,7 +13,7 @@ for module in sorted(graph.modules):
     imports = graph.find_modules_directly_imported_by(module)
     if module == "agent_inside" or module.startswith("agent_inside._"):
         for target in imports:
-            if target in {"agent_inside.mcp", "agent_inside.providers"}:
+            if target in {"agent_inside.mcp", "agent_inside.providers", "agent_inside.redis"}:
                 raise SystemExit(f"Core cannot import an adapter: {module} -> {target}")
     dependencies.add(module, *sorted(imports))
 

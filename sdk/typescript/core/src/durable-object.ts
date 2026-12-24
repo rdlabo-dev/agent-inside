@@ -1,4 +1,4 @@
-import { storageKey } from './thread.js';
+import { matchesVersion, storageKey } from './thread.js';
 import type { ThreadStorage } from './types.js';
 
 /** Use a Durable Object's storage. Route every request for a scope to the same object. */
@@ -22,7 +22,7 @@ export function durableStorage(
     save(id, state, version) {
       return store.transaction(async tx => {
         const row = await tx.get<{ version: number }>(keyFor(id));
-        if ((row?.version ?? 0) !== version) return false;
+        if (!matchesVersion(row, version)) return false;
         await tx.put(keyFor(id), { state, version: version + 1 });
         return true;
       });

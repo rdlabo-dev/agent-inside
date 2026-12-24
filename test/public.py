@@ -1,6 +1,6 @@
 """Check the installed wheel from an application using strict typing."""
 
-from typing import Any, assert_type
+from typing import Any, TypedDict, assert_type
 
 from agent_inside import Agent, Restored, Result, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
@@ -21,8 +21,13 @@ def lookup(count: int, *, context: str) -> int:
 storage = assert_type(memory_storage(), ThreadStorage)
 
 
+class Row(TypedDict):
+    state: str
+    version: int
+
+
 class LocalStorage:
-    async def load(self, key: str) -> None:
+    async def load(self, key: str) -> Row | None:
         return None
 
     async def save(self, key: str, data: str, version: int) -> bool:

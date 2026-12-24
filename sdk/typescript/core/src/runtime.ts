@@ -142,7 +142,6 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let compressing = false;
       let checked: CheckedInput | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral, prior } = controls;
@@ -155,11 +154,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         for (;;) {
           signal?.throwIfAborted();
           checkAccess();
-          const cmd: Command & { save?: unknown } = JSON.parse(turn.step(JSON.stringify(input)));
+          const cmd: Command = JSON.parse(turn.step(JSON.stringify(input)));
           if (cmd.save) {
-            // A newer turn can supersede optional notes after the answer was committed.
-            if (!(await session!.save(cmd.save)) && !compressing) return { stop: 'thread_conflict' };
-            compressing = 'compress' in cmd;
+            if (!(await session!.save(cmd.save)) && !cmd.optionalSave) return { stop: 'thread_conflict' };
             if ('compress' in cmd) checkAccess();
           }
           if ('claim' in cmd) {

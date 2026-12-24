@@ -1,11 +1,12 @@
 import asyncio
 import json
 import time
+from types import SimpleNamespace
 from typing import Literal, TypedDict
 from unittest import TestCase
 
 import httpx2
-from agent_inside import Agent, tool
+from agent_inside import Agent, memory_storage, tool
 from pydantic import Field
 
 
@@ -247,7 +248,7 @@ asyncio.run(disconnect())
 
 
 async def cancel_approval(stage):
-    rows = {}
+    threads = memory_storage()
     writes = []
     reached = asyncio.Event()
     release = asyncio.Event()
@@ -257,18 +258,11 @@ async def cancel_approval(stage):
             reached.set()
             await release.wait()
 
-    class Store:
-        async def load(self, key):
-            return rows.get(key)
+    async def save(key, value, version):
+        await pause(json.loads(value)["action"]["state"])
+        return await threads.save(key, value, version)
 
-        async def save(self, key, value, version):
-            await pause(json.loads(value)["action"]["state"])
-            if rows.get(key, {}).get("version", 0) != version:
-                return False
-            rows[key] = dict(state=value, version=version + 1)
-            return True
-
-    store = Store()
+    store = SimpleNamespace(load=threads.load, save=save)
     cancel_preview = False
 
     def preview(*, context):

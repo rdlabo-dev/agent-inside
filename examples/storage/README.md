@@ -17,6 +17,8 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 The SDK passes the raw thread ID to `load` and `save`. Your app chooses the schema and scope. Read the opaque state string and its positive integer version together. Return `undefined` in TypeScript or `None` in Python if absent.
 
+The SQL examples store one current snapshot per thread. They use `TEXT` (MySQL `LONGTEXT`) so the driver returns the SDK's JSON string unchanged. Queries use the owner and thread ID, and updates check a separate integer version. Each save replaces the snapshot, including retained dialogue and any compression notes. If your app needs a full transcript, store it separately.
+
 For version zero, insert a new row at version one. Reject duplicate keys. For an existing row, compare and update in one statement. For example, the MySQL adapter uses:
 
 ```sql

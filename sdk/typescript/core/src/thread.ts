@@ -5,6 +5,10 @@ export function storageKey(prefix = 'agent-inside') {
   return (id: string) => (prefix ? prefix + ':' + id : id);
 }
 
+export function matchesVersion(row: { version: number } | undefined, expected: number) {
+  return expected === 0 ? row === undefined : row?.version === expected;
+}
+
 export async function conversation(id: string | undefined, storage?: ThreadStorage) {
   if (!storage) throw new TypeError('A saved thread needs storage');
   if (id !== undefined && !id.trim()) throw new Error('Cannot reopen thread');
@@ -39,7 +43,7 @@ export function memoryStorage(): ThreadStorage {
       return row && { ...row };
     },
     async save(id, state, version) {
-      if ((rows.get(id)?.version ?? 0) !== version) return false;
+      if (!matchesVersion(rows.get(id), version)) return false;
       rows.set(id, { state, version: version + 1 });
       return true;
     },

@@ -19,7 +19,9 @@ export function redisStorage(
       return { state: row[0], version: Number(row[1]) };
     },
     async save(id, state, version) {
-      return (await run(id, String(version), state)) === 1;
+      const result = await run(id, String(version), state);
+      if (result !== 0 && result !== 1) throw new TypeError('Invalid Redis save result');
+      return result === 1;
     },
   };
 }

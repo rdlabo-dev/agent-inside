@@ -283,7 +283,7 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
   prior?: readonly (readonly [string, string])[];
 };
 
-export type Command = { dialogue?: History } & (
+export type Command = { dialogue?: History; save?: unknown; optionalSave?: true } & (
   | { preview: Call }
   | { prepare: Call }
   | { claim: true }
