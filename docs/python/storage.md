@@ -82,23 +82,7 @@ Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It
 
 ## Connect your repository
 
-To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. After checking access, create a storage instance for this request with your app’s repository scoped to the guest and booking.
-
-```python
-class BookingStorage:
-    def __init__(self, repository):
-        self.repository = repository
-
-    async def load(self, thread_id):
-        return await self.repository.find(thread_id)
-
-    async def save(self, thread_id, thread, added):
-        return await self.repository.save(thread_id, thread, added)
-
-storage = BookingStorage(repository)
-```
-
-The same rules apply to key/value stores and SQL databases.
+To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
 
 - `load` returns one committed [thread](#thread-fields) or `None` if the thread does not exist.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
@@ -150,30 +134,76 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ## Map a thread to SQL rows
 
-Commit each save in its own transaction. The [SQL examples](#normalized-sql-storage) use two tables. You can map the same values to your existing tables.
+Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the table search example. Inside `main()`, run this in place of the in-memory example. The scope below is for one test guest.
+
+```python
+import sqlite3
+from sqlite_store import SQLiteStorage
+
+db = sqlite3.connect(":memory:", autocommit=True)
+scope = "demo-guest-booking-42"
+storage = SQLiteStorage(db, scope)
+first = await agent.run("Which times are available for four tonight?", storage=storage)
+```
 
 ### Save the thread and new messages
 
-1. Match the scope, thread ID and incoming `version`. Follow the [version check](#connect-your-repository) above.
-2. In the thread row, store `state` unchanged, the IDs of all active messages in order as `active_ids`, the optional `compression` object and `version + 1`. Clear old notes when the field is absent.
-3. Insert only `added` into the message table. Key each row by scope, thread ID and `message_id`. Preserve `role` and `content` exactly.
-4. Commit both changes together or roll back both.
+After the first reply, the SDK calls `save` with version 0 and two new messages. The SQLite adapter commits these rows in one transaction.
+
+| Table | Rows after the first reply |
+| --- | --- |
+| `agent_inside_threads` | One row for this scope and thread ID with the SDK’s unchanged `state`, version 1, `active_ids` set to `[1, 2]` and null `compression`. |
+| `agent_inside_messages` | Two rows with the same scope and thread ID. Message 1 holds the user’s question and message 2 holds the assistant’s reply. |
+
+On each later save, match the [incoming version](#connect-your-repository), replace the state, active IDs and notes, and increment the version. Clear old notes if absent. Insert only `added` into the message table, keeping the SDK’s IDs, roles and content. Commit both changes together or roll back both.
 
 ### Load the active messages and thread state
 
-For an existing thread, read its active message rows in ID order and rebuild a `Thread`. In the example below, `row` is the thread row and `rows` contains exactly the messages listed in `active_ids`. Decode JSON columns and map field names to the SDK format first.
+Create a fresh adapter on the same open database. The SDK reads the saved rows without calling the model. Closing this in-memory database discards them.
 
 ```python
+if first.thread_id:
+    reopened = SQLiteStorage(db, scope)
+    saved = await agent.restore(first.thread_id, storage=reopened)
+    print(saved.history)
+db.close()
+```
+
+The history should contain the question and reply in order. To see how `load` reconstructs them, follow the two SQLite queries. Bind the authorized scope and thread ID in both. The third parameter in the second query is the `active_ids` JSON from the first row.
+
+```sql
+SELECT state, version, active_ids, compression
+FROM agent_inside_threads
+WHERE scope = ? AND id = ?;
+
+SELECT message_id, role, content
+FROM agent_inside_messages
+WHERE scope = ? AND id = ?
+  AND message_id IN (SELECT value FROM json_each(?))
+ORDER BY message_id;
+```
+
+The first query provides `state` and `version`. The second provides the ordered messages. Here is how [messages.py](../../examples/storage/messages.py) maps the stored fields for valid rows. The adapter also treats malformed notes as absent.
+
+```python
+import json
+
+state, version, active_ids, notes = row
 thread = {
-    "state": row["state"],
-    "version": row["version"],
+    "state": state,
+    "version": version,
     "messages": [
-        {"message_id": m["message_id"], "role": m["role"], "content": m["content"]}
-        for m in rows
+        {"message_id": i, "role": role, "content": content}
+        for i, role, content in rows
     ],
 }
-if row["compression"] is not None:
-    thread["compression"] = row["compression"]
+if notes is not None:
+    data = json.loads(notes)
+    thread["compression"] = {
+        "message_id": data["messageId"],
+        "summary": data["summary"],
+        "goals": data["goals"],
+    }
 ```
 
 After the [booking change](#what-save-receives), return version 4 with messages 1 and 2 and the saved receipt state. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.

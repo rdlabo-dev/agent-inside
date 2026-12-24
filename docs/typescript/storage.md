@@ -83,21 +83,7 @@ For an existing schema, start with [what your repository receives and returns](#
 
 ## Connect your repository
 
-To use your own repository, implement `ThreadStorage`. The SDK calls `load(id)` and `save(id, thread, added)` with the raw thread ID. After checking access, create a storage instance for this request with your app’s repository scoped to the guest and booking.
-
-```ts
-import type { ThreadStorage } from '@agent-inside/core'
-
-// BookingRepository is your app's type.
-function bookingStorage(repository: BookingRepository): ThreadStorage {
-  return {
-    load: id => repository.find(id),
-    save: (id, thread, added) => repository.save(id, thread, added),
-  }
-}
-```
-
-The same rules apply to key/value stores and SQL databases.
+To use your own repository, implement `ThreadStorage`. The SDK calls `load(id)` and `save(id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
 
 - `load` returns one committed [thread](#thread-fields) or `undefined` if the thread does not exist.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `true` after commit.
@@ -149,23 +135,60 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ## Map a thread to SQL rows
 
-Commit each save in its own transaction. The [SQL examples](#normalized-sql-storage) use two tables. You can map the same values to your existing tables.
+Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the table search example. With the same `agent`, run this in place of the in-memory example. The scope below is for one test guest.
+
+```ts
+import { DatabaseSync } from 'node:sqlite'
+import { sqliteStorage } from './sqlite.ts'
+
+const db = new DatabaseSync(':memory:')
+const scope = 'demo-guest-booking-42'
+const storage = sqliteStorage(db, scope)
+const first = await agent.run('Which times are available for four tonight?', { storage })
+```
 
 ### Save the thread and new messages
 
-1. Match the scope, thread ID and incoming `version`. Follow the [version check](#connect-your-repository) above.
-2. In the thread row, store `state` unchanged, the IDs of all active messages in order as `active_ids`, the optional `compression` object and `version + 1`. Clear old notes when the field is absent.
-3. Insert only `added` into the message table. Key each row by scope, thread ID and `messageId`. Preserve `role` and `content` exactly.
-4. Commit both changes together or roll back both.
+After the first reply, the SDK calls `save` with version 0 and two new messages. The SQLite adapter commits these rows in one transaction.
+
+| Table | Rows after the first reply |
+| --- | --- |
+| `agent_inside_threads` | One row for this scope and thread ID with the SDK’s unchanged `state`, version 1, `active_ids` set to `[1, 2]` and null `compression`. |
+| `agent_inside_messages` | Two rows with the same scope and thread ID. Message 1 holds the user’s question and message 2 holds the assistant’s reply. |
+
+On each later save, match the [incoming version](#connect-your-repository), replace the state, active IDs and notes, and increment the version. Clear old notes if absent. Insert only `added` into the message table, keeping the SDK’s IDs, roles and content. Commit both changes together or roll back both.
 
 ### Load the active messages and thread state
 
-For an existing thread, read its active message rows in ID order and rebuild a `Thread`. In the example below, `row` is the thread row and `rows` contains exactly the messages listed in `active_ids`. Decode JSON columns and map field names to the SDK format first.
+Create a fresh adapter on the same open database. The SDK reads the saved rows without calling the model. Closing this in-memory database discards them.
 
 ```ts
-import type { Thread } from '@agent-inside/core'
+if (first.threadId) {
+  const reopened = sqliteStorage(db, scope)
+  const saved = await agent.restore(first.threadId, { storage: reopened })
+  console.log(saved.history)
+}
+db.close()
+```
 
-const thread: Thread = {
+The history should contain the question and reply in order. To see how `load` reconstructs them, follow the two SQLite queries. Bind the authorized scope and thread ID in both. The third parameter in the second query is the `active_ids` JSON from the first row.
+
+```sql
+SELECT state, version, active_ids, compression
+FROM agent_inside_threads
+WHERE scope = ? AND id = ?;
+
+SELECT message_id, role, content
+FROM agent_inside_messages
+WHERE scope = ? AND id = ?
+  AND message_id IN (SELECT value FROM json_each(?))
+ORDER BY message_id;
+```
+
+The first query provides `state` and `version`. The second provides the ordered messages. Here is the mapping for the raw column names above. [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and treats malformed notes as absent.
+
+```ts
+const thread = {
   state: row.state,
   version: row.version,
   messages: rows.map(m => ({
@@ -173,7 +196,7 @@ const thread: Thread = {
     role: m.role,
     content: m.content,
   })),
-  ...(row.compression != null && { compression: row.compression }),
+  ...(row.compression == null ? {} : { compression: JSON.parse(row.compression) }),
 }
 ```
 
