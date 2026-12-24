@@ -44,6 +44,8 @@ if result.thread_id is not None:
 
 Run [mysql.sql](mysql.sql) once. Use `mysqlStorage({ host, user, password, database }, scope)` with `mysql2` or `MySQLStorage(config, scope)` with `aiomysql`. In Python, use the keys `host`, `user`, `password` and `db`. Both examples use the same named lock and table.
 
+If your app uses Drizzle with `mysql2`, keep using Drizzle for the business transaction. Pass the underlying connection settings to `mysqlStorage`. The example opens its own session and does not accept a Drizzle instance or a pool. Keep the business write and receipt together in the app transaction.
+
 Both SQL server examples open a dedicated connection per call and close it to release the lock. Connect directly or use session pooling that preserves the connection and releases locks on disconnect. Each save commits independently so the execution claim is visible before the business write. A lock timeout fails the call. Keep the [business receipt and revision check](../../docs/guides/approval.md#production-checklist) in your app.
 
 ## SQLite
@@ -76,7 +78,9 @@ Install the `redis` client for your language. Connect to one writable primary wi
 import { createClient } from 'redis'
 import { redisStorage } from '@agent-inside/core/redis'
 
-const client = await createClient({ url }).connect()
+const client = createClient({ url })
+client.on('error', error => console.error('Redis client error', error.message))
+await client.connect()
 const storage = redisStorage(client, { prefix: 'booking:' + scope })
 ```
 

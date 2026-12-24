@@ -5,7 +5,14 @@ import { sqliteStorage } from '../sqlite.ts';
 
 const [file, scope, actionId] = process.argv.slice(2);
 const url = process.env.TEST_REDIS_URL;
-const db = url ? await (await import('redis')).createClient({ url }).connect() : new DatabaseSync(file);
+async function connectRedis(url) {
+  const { createClient } = await import('redis');
+  const client = createClient({ url });
+  client.on('error', error => console.error('Redis client error', error.message));
+  return client.connect();
+}
+
+const db = url ? await connectRedis(url) : new DatabaseSync(file);
 try {
   const storage = url
     ? (await import('@agent-inside/core/redis')).redisStorage(db, { prefix: 'agent-inside:' + scope })
