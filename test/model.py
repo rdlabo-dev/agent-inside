@@ -347,3 +347,29 @@ async def transformed():
 
 asyncio.run(transformed())
 asyncio.run(argument_boundaries())
+
+
+async def routing():
+    classifications = iter(["advanced", "reasoning", "routine"])
+
+    def classify(question, *, tools, history, **kwargs):
+        assert not tools and not history
+        return {"text": json.dumps({"tier": next(classifications), "confidence": 1})}, 3
+
+    agent = Agent(
+        {
+            "routine": Item(generate=classify),
+            "reasoning": Item(generate=lambda *a, **kw: {"text": "comparison"}),
+            "advanced": Item(generate=lambda *a, **kw: {"text": "plan"}),
+        }
+    )
+    storage = memory_storage()
+    result = await agent.run("Plan a week", storage=storage)
+    assert result.output == "plan"
+    assert (await agent.run("Compare two menus", storage=storage, thread_id=result.thread_id)).output == "comparison"
+    with TestCase().assertRaises(RuntimeError):
+        await agent.run("Tables for four?", token_budget=3)
+    assert next(classifications, None) is None
+
+
+asyncio.run(routing())

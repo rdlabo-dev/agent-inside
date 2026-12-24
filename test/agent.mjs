@@ -46,7 +46,11 @@ for (const scenario of cases) {
       assert.ok(step);
       if (tools) assert.equal(prompt[1].content[0].text, question);
       assert.ok(!JSON.stringify(prompt).includes('privateNote'));
-      if (step === '$answerOnly') {
+      if (step.tier) {
+        assert.equal(prompt.length, 2);
+        assert.deepEqual(tools, []);
+        step = JSON.stringify(step);
+      } else if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
         step = text;
       } else if (events.at(-1) === 'generate' && events.filter(e => e === 'generate').length === 5) {
@@ -118,12 +122,26 @@ for (const scenario of cases) {
     throw new Error('logger unavailable');
   }
   const logger = { debug: capture, log: capture, warn: capture, error: capture };
-  const run = createAgent({ model, logger, tools: { tables, booking, page, party, warehouse } }).run(question, {
-    context,
-    tokenBudget: scenario.tokenBudget,
-    instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
-    onProgress: stage => events.push(stage),
-  });
+  function provider(tier) {
+    return {
+      doGenerate(request) {
+        assert.equal(scenario.tiers.shift(), tier);
+        return model.doGenerate(request);
+      },
+    };
+  }
+  const selected = scenario.tiers
+    ? { routine: provider('routine'), reasoning: provider('reasoning'), advanced: provider('advanced') }
+    : model;
+  const run = createAgent({ model: selected, logger, tools: { tables, booking, page, party, warehouse } }).run(
+    question,
+    {
+      context,
+      tokenBudget: scenario.tokenBudget,
+      instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
+      onProgress: stage => events.push(stage),
+    },
+  );
   if (stop === 'denied') await assert.rejects(run, /Access denied/);
   else {
     if (stop)
@@ -163,6 +181,7 @@ for (const scenario of cases) {
   if (expectedEvents) assert.deepEqual(events, expectedEvents);
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);
+  if (scenario.tiers) assert.deepEqual(scenario.tiers, []);
 }
 console.log('TypeScript', cases.length, 'shared cases passed');
 

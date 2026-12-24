@@ -145,7 +145,7 @@ Set `enabled` explicitly for MCP. Recheck permissions in the business service. R
 
 ### Migrate model routing
 
-The SDK removed automatic routing by question difficulty in 0.3. Custom `generate` methods no longer receive a `tier` argument for `routine`, `reasoning` or `advanced`. If you still need routing, have your app select a model before creating the agent. A separate [reviewer](models.md#choose-a-reviewer) evaluates proposals and cannot select the generation model.
+Automatic routing was removed in 0.3 and is available again. Pass [three models](models.md#route-questions-by-difficulty) as `model` to route each question. The SDK calls `routine.generate` for classification, then uses the selected model to propose a call or write a reply. Remove the old `tier` parameter from custom adapters.
 
 ### Keep a Chat Completions endpoint
 

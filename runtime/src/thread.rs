@@ -183,7 +183,7 @@ impl Session {
 impl Turn {
     pub(super) fn open(&mut self, mut input: Value) -> Value {
         if input.is_null() {
-            return self.generate("");
+            return self.first_generation();
         }
         let Some(now) = input["now"].as_u64() else {
             return conflict();
@@ -617,6 +617,7 @@ mod tests {
     #[test]
     fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
         let mut open = pending();
+        open["tiered"] = json!(true);
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
         open["saved"]["compression"] =
             json!({"messageId":32,"summary":"Already approved","goals":[]});

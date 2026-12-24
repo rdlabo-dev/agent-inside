@@ -4,11 +4,12 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-The `openai` client uses `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. The app passes the guest’s scoped `storage` to keep the conversation. This check needs no tools. Hosted calls may incur charges.
+The `openai` client uses `OPENAI_API_KEY` on the server. The example extracts the party size from a sentence without tools and keeps the conversation in memory. Hosted calls may incur charges.
 
 ```python
+import asyncio
 from openai import AsyncOpenAI
-from agent_inside import Agent
+from agent_inside import Agent, memory_storage
 from agent_inside.providers import create_openai
 
 async def check_connection(storage):
@@ -19,7 +20,7 @@ async def check_connection(storage):
         if result.status == "completed":
             print(result.output)
 
-await check_connection(storage)
+asyncio.run(check_connection(memory_storage()))
 ```
 
 ### Verify the connection
@@ -32,7 +33,7 @@ Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selec
 
 | Option | Python annotation | Required behavior |
 | --- | --- | --- |
-| `model` | `object` | Provide `generate` for proposals and replies, plus `review` when the same object handles review. |
+| `model` | `object` | Provide `generate` for proposals and replies, plus `review` when the same object handles review. For [routing](#route-questions-by-difficulty), pass a dict with a model for each of `routine`, `reasoning` and `advanced`. |
 | `reviewer` | `Any` | Provide `review`. A chat adapter, a decision adapter or a [custom implementation](#custom-connections) can supply it. |
 
 <a id="send-an-image"></a>
@@ -42,7 +43,39 @@ Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selec
 
 [Files and typed replies](inputs.md) · [Request context](../guides/context.md)
 
-The SDK uses the configured `model` for proposals and replies. It does not classify the first message to choose a model. If your app routes requests by difficulty, select the model in your app before creating the agent. `reviewer` only controls review.
+## Route questions by difficulty
+
+Pass a single model to skip difficulty classification. If you want to reserve a more capable model for harder questions, pass all three tiers together. The same agent can answer a simple lookup and then handle a complex follow-up.
+
+```python
+async def plan(storage):
+    async with AsyncOpenAI() as client:
+        openai = create_openai(client)
+        agent = Agent({
+            "routine": openai("gpt-4.1-nano"),
+            "reasoning": openai("gpt-4.1-mini"),
+            "advanced": openai("gpt-4.1"),
+        })
+        return await agent.run("Plan three dinners for six guests on a $300 budget.", storage=storage)
+
+result = asyncio.run(plan(memory_storage()))
+if result.status == "completed":
+    print(result.output)
+```
+
+| Tier | Example request |
+| --- | --- |
+| `routine` | “What time does the restaurant open?” |
+| `reasoning` | “Which menu costs less for six people after service charges?” |
+| `advanced` | “Plan three dinners for six guests on a $300 budget, accounting for allergies and opening hours.” |
+
+### How the agent selects a model
+
+With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in prior messages, files, tools or app instructions.
+
+If the classifier returns an invalid result or selects `routine` with less than 80% confidence, the SDK uses `reasoning`.
+
+The selected model proposes calls and writes the reply. A successful lookup keeps the same model. When a proposal needs correction, the next attempt moves up one tier, stopping at `advanced`. A new question starts a fresh selection, even in the same thread. Approving, rejecting and restoring skip classification.
 
 ## Swap the connection
 
@@ -84,9 +117,11 @@ Verify function calls and review responses with the target endpoint. Typed repli
 
 ## Choose a reviewer
 
-For “Which times are available for four tonight?”, `model` proposes a `tables` lookup. The reviewer checks that the proposed guest count matches the request. After the lookup, `model` writes the reply. The same `model` also compresses history when needed.
+For “Which times are available for four tonight?”, `model` proposes a `tables` lookup. The reviewer checks that the proposed guest count matches the request. After the lookup, `model` writes the reply. The reviewer never selects a tier.
 
 ### How the SDK selects the reviewer
+
+With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.
 
 1. If you pass `reviewer` to `Agent`, the SDK calls its `review` method.
 2. Otherwise the SDK calls `model.review`.
@@ -102,7 +137,7 @@ Omit `reviewer` to use the default. To override it, choose one of these alternat
 | Another language model | `google("gemini-2.5-flash")` | The model reads the review instructions and returns a verdict. |
 | Decision model | `google.decision_model("gemini-decision-2")` | The Decisions endpoint selects one of the choices supplied by the SDK. |
 
-For requests with attachments and visible tools, choose a language model that supports the file formats. A text-only decision reviewer causes the SDK to reject those requests before generation.
+For requests with attachments and visible tools, choose a language model that supports the file formats. With a text-only decision reviewer, the SDK rejects those requests before generating a proposal or reply. With three tiers, the classification call may already have incurred a charge.
 
 ### Example with a separate reviewer
 

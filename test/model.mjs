@@ -292,3 +292,34 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   await assert.rejects(createAgent({ model, tools: { tables } }).run('Draft a booking', { output }), Error);
   assert.equal(attempts, 1);
 }
+
+{
+  let classifications = 0;
+  const routine = {
+    async doGenerate({ prompt, tools }) {
+      assert.equal(prompt.length, 2);
+      assert.deepEqual(tools, []);
+      const tier = classifications++ === 0 ? 'advanced' : 'reasoning';
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ tier, confidence: 1 }) }],
+        usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
+      };
+    },
+  };
+  function reply(text) {
+    return {
+      async doGenerate() {
+        return { content: [{ type: 'text', text }] };
+      },
+    };
+  }
+  const model = { routine, reasoning: reply('comparison'), advanced: reply('plan') };
+  assert.throws(() => createAgent({ model: { ...model, routine: { ...routine, async decide() {} } } }), /reviewer/);
+  const agent = createAgent({ model });
+  const storage = memoryStorage();
+  const result = await agent.run('Plan a week', { storage });
+  assert.equal(result.output, 'plan');
+  assert.equal((await agent.run('Compare two menus', { storage, threadId: result.threadId })).output, 'comparison');
+  await assert.rejects(agent.run('Tables for four?', { tokenBudget: 3 }), { limitReason: 'token_budget' });
+  assert.equal(classifications, 3);
+}

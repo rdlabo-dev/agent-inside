@@ -56,9 +56,9 @@ If the app already manages history, pass question and answer pairs as `prior`. T
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | [Object with `generate`](models.md#what-model-accepts) | Yes | — | Generate a response or propose calls. |
+| `model` | [Object with `generate`](models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Object with `review`](models.md#choose-a-reviewer) | No | `model` | Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
+| `reviewer` | [Object with `review`](models.md#choose-a-reviewer) | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
 

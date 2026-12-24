@@ -139,7 +139,7 @@ Set `enabled` explicitly for MCP. Recheck permissions in the business service. R
 
 ### Migrate model routing
 
-The SDK removed automatic routing by question difficulty in 0.3. Replace the `routine`, `reasoning` and `advanced` model map with one model object. If you still need routing, have your app select a model before creating the agent. A separate [reviewer](models.md#choose-a-reviewer) evaluates proposals and cannot select the generation model.
+Automatic routing was removed in 0.3 and is available again. Pass [three models](models.md#route-questions-by-difficulty) as `model` to route each question. Use `reviewer` to check proposals independently of routing.
 
 ### Keep a Chat Completions endpoint
 
