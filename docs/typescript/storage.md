@@ -1,6 +1,6 @@
 # Thread storage · TypeScript
 
-Pass `storage` to keep a conversation across requests or [pause for approval](approval.md). For a single read-only question, you can omit it.
+Pass `storage` to save a conversation and pick it up on the next request. For a single read-only question, you can omit it.
 
 Choose [key/value storage](#keyvalue-storage) to reopen a thread from one snapshot. Choose [normalized SQL storage](#normalized-sql-storage) to keep original messages for a transcript or reporting, even after they leave the active conversation.
 
@@ -29,7 +29,9 @@ if (first.threadId) {
 }
 ```
 
-After two successful replies, `history` shows both questions and answers in order. For a pending change, the last message is the guest’s question. Display the offer from the [restored result](agent.md#reopen-a-conversation).
+After two successful replies, `history` shows both questions and answers in order.
+
+If a change is [waiting for approval](approval.md), the last message is the guest’s question. Display the offer from the [restored result](agent.md#reopen-a-conversation).
 
 ## Access control
 
