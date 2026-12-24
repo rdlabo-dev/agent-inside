@@ -1,12 +1,13 @@
 # Thread storage · Python
 
-A thread keeps track of a conversation and any pending change. Pass `storage` to continue a conversation across requests. If the agent has any registered actions, every call needs storage, even a question about availability.
+Agent Inside uses `ThreadStorage` to save a conversation and resume it on a later request. The SDK calls `save` to record the current messages and the state of any booking change. It calls `load` to recover them by thread ID.
 
-[Quick Start](README.md#1-create-a-tool) uses `memory_storage()` so you can try a booking change without a database. For deployment, [choose a store](#choose-a-storage-backend) that can serve the next request.
+- With a [built-in key/value adapter](#choose-a-storage-backend), the SDK implements `ThreadStorage` for you. Each key holds one thread.
+- If your app keeps conversations and messages in separate tables, [implement `ThreadStorage` in your repository](#connect-your-repository). This lets you keep your existing relationships between users, bookings and conversations, along with your access rules.
 
 ## Save and restore a conversation
 
-A guest asks about a table for four, then asks “What about six?” To answer the second question, the agent needs the first one.
+A guest asks about a table for four, then asks “What about six?” Pass `storage` so the agent can use the first question to understand the second. An agent with registered actions requires storage on every call, even for an availability check.
 
 ### Save the first question and reply
 
@@ -44,16 +45,16 @@ For example, your app can assign a stable scope to each combination of tenant, u
 
 ## Choose a storage backend
 
-Start with `memory_storage()` for local tests. Replace it when either of these conditions applies.
+[Quick Start](README.md#1-create-a-tool) uses `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
 
-- With multiple instances, a second worker cannot see an offer saved in the first worker’s memory. Use a shared store such as Redis, Valkey or a database accessible to all workers.
-- After a restart, the in-memory store has lost all conversations and pending changes. Use persistent storage, such as a SQLite file on a persistent volume or a database configured for durability.
+- A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
+- A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.
 
-If both apply, the store must be shared and durable. Use [key/value storage](#keyvalue-storage) for the current snapshot or [normalized SQL storage](#normalized-sql-storage) to keep original messages after they leave the active conversation.
+If both apply, choose a shared store configured for durability.
 
-### Key/value storage
+### Built-in key/value adapters
 
-The built-in adapters keep the current `Thread` together under one key. The SDK replaces the snapshot on each successful save. This is enough for follow-ups and approvals. Older messages can leave the snapshot as the conversation grows.
+Replace `memory_storage()` with one of the adapters below. Keep the same calls to the tool, agent or MCP server. The SDK replaces the thread snapshot on every successful save.
 
 | Where you keep threads | Adapter |
 | --- | --- |
@@ -62,32 +63,24 @@ The built-in adapters keep the current `Thread` together under one key. The SDK 
 
 Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID.
 
-To use a built-in adapter, replace the in-memory store in the example above and keep the same calls. If you have your own key/value repository, [connect it directly](#connect-your-repository).
-
-### Normalized SQL storage
-
-Booking and inventory conversations can share the same two tables. Your app checks access on each request and chooses a trusted `scope`. Together, `scope` and the thread ID identify one conversation.
-
-The examples use these names in PostgreSQL, MySQL and SQLite.
-
-- `agent_inside_threads` holds one row per conversation, including the IDs of the messages to restore.
-- `agent_inside_messages` holds one row per original message.
-
-Your app chooses the table names and schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
-
-For an existing schema, start with [what your repository receives and returns](#connect-your-repository). To try the examples below, follow the [database setup instructions](../../examples/storage/README.md#your-own-repository).
-
-| Database | Repository example | Example schema |
-| --- | --- | --- |
-| PostgreSQL | [asyncpg](../../examples/storage/postgres_store.py) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
-| MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
-| SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
-
-Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
+A snapshot contains enough information to continue the conversation and resolve pending changes. Older messages can leave it as the conversation grows. If you need a complete transcript, store the original messages separately.
 
 ## Connect your repository
 
-To use your own repository, implement `ThreadStorage`. The SDK calls two asynchronous methods, `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
+Suppose your app already links each conversation to a member and a booking. Implement `ThreadStorage` to translate between your records and the SDK’s `Thread`. You can store the whole thread on the conversation row or [split it across tables](#normalized-sql-storage) to keep each original message.
+
+### Implement ThreadStorage
+
+The [SDK types](../../sdk/python/agent_inside/_types.py) define two asynchronous methods. Bind each storage instance to the [authorized scope](#access-control) for the request. The SDK passes the raw thread ID to both methods.
+
+```python
+from agent_inside import ThreadStorage, Thread, Message
+```
+
+| Async method | Returns when awaited |
+| --- | --- |
+| `load(thread_id: str, /)` | `Thread \| None` |
+| `save(thread_id: str, thread: Thread, added: list[Message], /)` | `bool` |
 
 - `load` returns one committed [thread](#thread-fields) or `None` if the thread does not exist.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
@@ -97,7 +90,7 @@ To use your own repository, implement `ThreadStorage`. The SDK calls two asynchr
 
 Start the first run without `thread_id`. The SDK calls `load` with a new UUID. Return `None` if it is absent. On the first successful save, associate the UUID with your app’s conversation. Pass the saved UUID on later calls. Supplying an unknown ID asks the SDK to reopen a missing thread and causes a conflict.
 
-If your app already keeps a transcript, [pass earlier turns as `prior`](agent.md#thread) on the first run. The SDK uses them for that turn only. You can store the whole snapshot on your conversation row if you have no need to archive messages separately.
+If your app already keeps a transcript, [pass earlier turns as `prior`](agent.md#thread) on the first run. The SDK uses them for that turn only.
 
 ### Thread fields
 
@@ -137,7 +130,28 @@ Concurrent turns can generate replies or preview actions in parallel. Before exe
 
 If a turn stops with `thread_conflict`, restore the thread before deciding what to do next. If the outcome is uncertain, [check the business receipt](../guides/recovery.md) before retrying.
 
-## Map a thread to SQL rows
+### Normalized SQL storage
+
+Booking and inventory conversations can share one pair of tables. In the examples, `scope` and the thread ID identify a conversation. The message ID identifies an original message within it.
+
+| Example table | What the app stores |
+| --- | --- |
+| `agent_inside_threads` | One row per conversation with `state`, `version`, the ordered active message IDs and optional compression notes. |
+| `agent_inside_messages` | One row per original message with its ID, role and content. |
+
+Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects active messages and creates [compression notes](../guides/context.md#long-conversations).
+
+Use the [setup instructions](../../examples/storage/README.md#your-own-repository) with the example for your database.
+
+| Database | Repository example | Example schema |
+| --- | --- | --- |
+| PostgreSQL | [asyncpg](../../examples/storage/postgres_store.py) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
+| MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
+| SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
+
+Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
+
+#### Try the SQLite example
 
 Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the [table search example](agent.md). The first question makes a paid model request. Inside `main()`, run this in place of the in-memory example. The scope below is for one test guest.
 
@@ -151,7 +165,7 @@ storage = SQLiteStorage(db, scope)
 first = await agent.run("Which times are available for four tonight?", storage=storage)
 ```
 
-### Save the thread and new messages
+#### Save the thread and new messages
 
 After the first reply, the SDK calls `save` with version 0 and two new messages. The SQLite adapter commits these rows in one transaction.
 
@@ -162,7 +176,7 @@ After the first reply, the SDK calls `save` with version 0 and two new messages.
 
 On each later save, match the [incoming version](#connect-your-repository), replace the state, active IDs and notes, and increment the version. Clear old notes if absent. Insert only `added` into the message table, keeping the SDK’s IDs, roles and content. Commit both changes together or roll back both.
 
-### Load the active messages and thread state
+#### Load the active messages and thread state
 
 Create a fresh adapter on the same open database. The SDK reads the saved rows without calling the model. Closing this in-memory database discards them.
 
@@ -211,7 +225,7 @@ if notes is not None:
     }
 ```
 
-After the [booking change](#what-save-receives), return version 4 with messages 1 and 2 and the saved receipt state. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
+The availability example above has version 1. The [booking change](#what-save-receives) also has two messages, but its four saves produce version 4 and a stored receipt. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
 
 For a longer chat, the archive might hold IDs 1–6 while `active_ids` contains only 3–6. Return messages 3–6 together with the saved notes. The compression boundary alone cannot select this list because some active originals can already be summarized. IDs can also have gaps.
 
