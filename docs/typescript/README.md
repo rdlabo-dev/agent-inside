@@ -77,7 +77,16 @@ A guest may have permission to change a booking and still want to check the pric
     description: 'Change the number of guests on my booking',
 ```
 
-Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Reset the booking to two guests before trying each example below.
+Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change.
+
+Reset the booking to two guests. Pass the `storage` from step 1 so the SDK can save the offer until the guest decides.
+
+```diff
+- const result = await updateBooking({ guests: 4 }, { context })
+- console.log(result) // $200
++ const result = await updateBooking({ guests: 4 }, { context, storage })
++ console.log(result.status) // pending
+```
 
 | | Current | Proposed |
 | --- | ---: | ---: |
@@ -86,13 +95,7 @@ Return a short `summary` and the proposed `changes` for the guest to review. The
 
 For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
 
-## 4. Call the tool directly
-
-Replace the call and console output from step 2 with the following code. Pass the `storage` you created in step 1. The chat and MCP examples reuse it too.
-
-```ts
-const result = await updateBooking({ guests: 4 }, { context, storage })
-```
+## 4. Approve a direct tool call
 
 When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses Approve, pass the displayed offer’s `actionId` back to the same function.
 
@@ -110,7 +113,7 @@ If the next request can reach another instance or the app can restart, [choose a
 
 ## 5. Use the tool in chat
 
-Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
+Start again with a booking for two. Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -125,7 +128,7 @@ The tool and its arguments are unchanged. The new price still needs approval bec
 
 ## 6. Expose the tool over MCP
 
-Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests or bookings, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
+With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests or bookings, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
