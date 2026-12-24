@@ -88,7 +88,9 @@ For a real booking, include every condition that affects the offer in the revisi
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `update_booking`. Call `memory_storage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
+With `preview`, calling the tool is asynchronous. Replace the call and print statement from step 2 with the following code inside an `async def` function. Run the later `await` examples there too.
+
+Call `memory_storage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
 
 ```python
 from agent_inside import memory_storage
@@ -126,7 +128,7 @@ The tool and its arguments are unchanged. The new price still needs approval bec
 
 ## 6. Expose the tool over MCP
 
-Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
+Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests or bookings, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
 
 ```python
 from agent_inside.mcp import create_mcp_server

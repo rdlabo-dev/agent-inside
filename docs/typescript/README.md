@@ -83,7 +83,7 @@ For a real booking, include every condition that affects the offer in the revisi
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `updateBooking`. Call `memoryStorage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
+Replace the call and console output from step 2 with the following code. Call `memoryStorage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
 
 ```ts
 import { memoryStorage } from '@agent-inside/core'
@@ -114,7 +114,7 @@ Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a 
 import { createAgent } from '@agent-inside/core'
 
 const agent = createAgent({ model, tools: { updateBooking }, version: 'booking-v1' })
-const result = await agent.run('Change my booking to four.', { context, storage })
+const chatResult = await agent.run('Change my booking to four.', { context, storage })
 ```
 
 [Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
@@ -123,7 +123,7 @@ The tool and its arguments are unchanged. The new price still needs approval bec
 
 ## 6. Expose the tool over MCP
 
-Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
+Register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests or bookings, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
