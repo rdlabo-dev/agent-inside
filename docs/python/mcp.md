@@ -51,33 +51,26 @@ Use the actual host in production. Supply a `context` callback for private tools
 
 ### Resolve the guest on every request
 
-Reuse `tool` and `create_mcp_server` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
+Keep the imports from the public example. Replace its tool and ASGI app with the code below. This local server uses a fixed test guest. In your app, have the `context` callback resolve the authenticated guest on every request and recheck access in your booking service.
 
 ```python
 from types import SimpleNamespace
-from agent_inside import Agent
 
 @tool(enabled=lambda guest: guest.can_view)
 def booking(*, context) -> str:
     """Read my booking time"""
     return context.time
 
-tools = [booking]
 guest = SimpleNamespace(can_view=True, time="19:00")
-time = booking(context=guest)
-
-async def ask(model, guest):
-    return await Agent(model, tools=tools).run("When is my booking?", context=guest)
-
-private_app = create_mcp_server("venue", version="1", tools=tools,
-    allowed_hosts=["example.org"], context=lambda request: request.state.guest)
+app = create_mcp_server(
+    "restaurant", version="1", tools=[booking],
+    allowed_hosts=["127.0.0.1:8000"], context=lambda request: guest,
+)
 ```
-
-Call `await ask(model, guest)` while the model client is open. For MCP, authentication middleware must set `request.state.guest` on every request.
 
 ### Verify denied access
 
-Set `can_view` to `False` for the test guest. The direct call fails and the tool is hidden from chat and MCP. Check the client’s tool list again with access restored.
+Restart the local server. List the tools and call `booking` with `{}`. The reply should include `19:00`. Set `can_view=False` on the test guest and restart. The tool should disappear from `tools/list` and a direct `tools/call` for `booking` should fail. For production, follow the [MCP authorization guide](../guides/authorization.md).
 
 ## Add tools to an existing server
 
@@ -124,7 +117,7 @@ Your `authenticated_guest(request)` supplies the guest’s booking service. The 
 
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
-Reopen the saved thread as shown below, display the latest offer, and [ask for a new decision](approval.md)
+Reopen the saved thread as shown below, display the latest offer, and ask for a new decision
 using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply

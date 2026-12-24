@@ -113,7 +113,7 @@ If the next request can reach another instance or the app can restart, [choose a
 
 ## 5. Use the tool in chat
 
-Start again with a booking for two. Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
+Start again with a booking for two. Register `updateBooking` in `tools` so your [configured model](models.md#connect-a-model) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -121,6 +121,8 @@ import { createAgent } from '@agent-inside/core'
 const agent = createAgent({ model, tools: { updateBooking }, version: 'booking-v1' })
 const chatResult = await agent.run('Change my booking to four.', { context, storage })
 ```
+
+If `chatResult.status` is `pending`, [send the guest’s decision to `agent.run`](approval.md#confirm-or-decline) with that offer’s ID.
 
 [Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
 

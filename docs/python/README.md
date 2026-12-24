@@ -120,14 +120,16 @@ If the next request can reach another instance or the app can restart, [choose a
 
 ## 5. Use the tool in chat
 
-Start again with a booking for two. Register `update_booking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
+Start again with a booking for two. Register `update_booking` in `tools` so your [configured model](models.md#connect-a-model) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
 
 ```python
 from agent_inside import Agent
 
 agent = Agent(model, tools=[update_booking], version="booking-v1")
-result = await agent.run("Change my booking to four.", context=context, storage=storage)
+chat_result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
+
+If `chat_result.status` is `pending`, [send the guest’s decision to `agent.run`](approval.md#confirm-or-decline) with that offer’s ID.
 
 [Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
 
@@ -147,6 +149,6 @@ server = create_mcp_server(
 )
 ```
 
-Your app supplies the callbacks. `authenticated_guest` identifies the caller and `confirm_booking_change` asks the guest to approve or decline.
+Your app supplies the callbacks. `authenticated_guest` identifies the caller and the MCP host calls `confirm_booking_change(*, offer, context)` to ask the guest for a decision. Return a boolean after an explicit choice.
 
 [Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Runtime support](../README.md#runtime-support)

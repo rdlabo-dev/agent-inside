@@ -6,7 +6,7 @@ Decorate an app function with `@tool()` to check its arguments and result. You c
 
 ## Define a tool to look up a booking
 
-A guest wants to check the guest count and price of their booking. Start with one fixed booking for a local test. You only need the [Quick Start package](README.md#1-create-a-tool).
+A guest wants to check the guest count and price of their booking. Start with one fixed booking for a local test. Install `agent-inside`. This local lookup needs no API key.
 
 ```python
 from typing import TypedDict
@@ -93,7 +93,7 @@ Try setting `can_view=False` on the guest. The call raises `PermissionError` bef
 
 ### Let a chat agent call the tool
 
-Use a [configured model](agent.md#ask-about-available-tables) and keep its client open while awaiting the call. Hosted models may incur charges. The reply should say the booking is for two guests.
+Use a [configured model](models.md#connect-a-model) and keep its client open while awaiting the call. Hosted models may incur charges. The reply should say the booking is for two guests.
 
 ```python
 from agent_inside import Agent
@@ -106,7 +106,7 @@ if result.status == "completed":
 
 ### Expose the tool to an MCP client
 
-Install the [MCP dependencies](mcp.md). In your ASGI app, have authentication middleware set `request.state.guest` for each request. Replace the example host with your own.
+Install `agent-inside[mcp]`. In your ASGI app, have authentication middleware set `request.state.guest` for each request. Replace the example host with your own.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -145,7 +145,7 @@ Pass [storage scoped to the guest and booking](storage.md#access-control). If th
 
 For an approved write, the SDK passes `revision` and `action_id`. Recheck access and the revision at commit and apply the change at most once per action ID. If the revision changed and nothing was written, return `{"status": "version_conflict"}`. The caller receives `{"status": "not_executed"}`.
 
-See the [complete action definition](approval.md#define-an-action), [approval and reapproval](approval.md#call-an-action-as-a-function) and [recovery after an uncertain write](approval.md#recover-an-uncertain-write).
+The [approval guide](approval.md#define-an-action) walks through the complete booking change, from the first offer to recovery.
 
 ## API reference
 

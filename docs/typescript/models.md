@@ -4,24 +4,17 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-Set `OPENAI_API_KEY` on the server. Install `@ai-sdk/openai` alongside `@agent-inside/core`. The example uses the [`tables` lookup from the agent guide](agent.md#ask-about-available-tables).
+Install `@ai-sdk/openai` and set `OPENAI_API_KEY` on the server. Replace only the `model` definition in your agent. You can use the same connection for a lookup or a booking change.
 
 ```ts
 import { openai } from '@ai-sdk/openai'
-import { createAgent } from '@agent-inside/core'
 
 const model = openai('gpt-4.1')
-const agent = createAgent({ model, tools: { tables } })
 ```
 
 ### Verify a tool call
 
-Run the lookup with the connection above. This makes paid requests. With the sample data, the reply should include 19:00 and 20:00. To verify that the agent called `tables`, look for its `read` event in the [turn log](../guides/context.md#observing-calls).
-
-```ts
-const result = await agent.run('Which times are available for four tonight?')
-if (result.status === 'completed') console.log(result.output)
-```
+Keep your existing tools and question. Add `logger: console` to `createAgent`, then run the question once. Hosted calls may incur charges. For the [table lookup](agent.md#ask-about-available-tables), look for a `read` event for `tables` and a reply with 19:00 and 20:00 for four guests.
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -32,7 +25,7 @@ if (result.status === 'completed') console.log(result.output)
 
 ## Swap the connection
 
-Keep the same tool and question when switching providers. Check that the new connection can call `tables` and return the same available times.
+Change the connection, then repeat the same check. This lets you compare providers without changing your tools.
 
 Use an AI SDK `LanguageModelV4` model. For a custom language model, implement the AI SDK’s `doGenerate` method.
 
@@ -50,7 +43,7 @@ Use an AI SDK `LanguageModelV4` model. For a custom language model, implement th
 
 ### Check endpoint support
 
-Feature coverage varies by model and endpoint. [Transport tests](../../test/providers.mjs) use the official SDKs with local responses.
+Check tool calls, supported file formats and typed replies on your chosen endpoint. [Transport tests](../../test/providers.mjs) use the official SDKs with local responses.
 
 ## Choose a separate reviewer
 

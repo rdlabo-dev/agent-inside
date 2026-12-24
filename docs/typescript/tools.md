@@ -6,7 +6,7 @@
 
 ## Define a tool to look up a booking
 
-A guest wants to know how many people are on their booking and what it costs. Start with a fixed booking for a local test. You can run this example with the [Quick Start dependencies](README.md#1-create-a-tool) and no API key.
+A guest wants to know how many people are on their booking and what it costs. Start with a fixed booking for a local test. Install `@agent-inside/core` and `zod`. This local lookup needs no API key.
 
 ```ts
 import { tool } from '@agent-inside/core'
@@ -93,7 +93,7 @@ Try setting `canView` to `false`. The call rejects with `Error: Access denied` b
 
 ### Let a chat agent call the tool
 
-Use the same `getBooking` with a [configured model](agent.md#ask-about-available-tables). The key in `tools` gives the model the name `getBooking`. Running this example with a hosted model may incur charges.
+Use the same `getBooking` with a [configured model](models.md#connect-a-model). The key in `tools` gives the model the name `getBooking`. Running this example with a hosted model may incur charges.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -107,7 +107,7 @@ The reply should say that the booking is for two guests.
 
 ### Expose the tool to an MCP client
 
-Install [the MCP package](mcp.md). Register the tool once, then pass the incoming Fetch `request` and its authenticated context to `server.handle` in your route.
+Install `@agent-inside/mcp`. Register the tool once, then pass the incoming Fetch `request` and its authenticated context to `server.handle` in your route.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -151,7 +151,7 @@ Pass [storage scoped to the guest and booking](storage.md#access-control) to kee
 
 For an approved write, the SDK passes the approved `revision` and `actionId` to `execute`. Your service must recheck access and the revision at commit and apply the change at most once per action ID. If the revision changed and the service wrote nothing, return `{ status: 'version_conflict' }`. The caller receives `{ status: 'not_executed' }`.
 
-See the [complete action definition](approval.md#define-an-action), [approval and reapproval](approval.md#call-an-action-as-a-function) and [recovery after an uncertain write](approval.md#recover-an-uncertain-write).
+The [approval guide](approval.md#define-an-action) walks through the complete booking change, from the first offer to recovery.
 
 ## API reference
 

@@ -1,22 +1,35 @@
 # Migration · TypeScript
 
-Check saved conversations before switching traffic. Then start with your installed version and apply the relevant changes in order, from older releases to newer ones.
+Start with your installed version. If you have persisted threads, check the storage change below before switching traffic.
 
-## Upgrading saved conversations
+<a id="upgrading-saved-conversations"></a>
 
-### Update a custom storage implementation
-
-If you implement [`ThreadStorage`](storage.md#load-and-save), return a `Thread` from `load` for an existing conversation. Replace `save(id, state, version)` with `save(id, thread, added)`. Check the incoming version and commit the next version atomically. Snapshot stores can save the full thread. For separate message records, insert only `added` and update the thread even when no new messages arrive.
-
-### Restore history and the latest result
-
-Chat restore now returns `history` and the latest saved result, including for read-only agents. Check `status` for `null` when no current result is available. Standalone tool restore still returns `null` for a valid thread with no current operation. [HTTP restore](../guides/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
-
-[Long conversations](../guides/context.md#long-conversations) can trigger an additional model call for compression.
+## Upgrade from 0.6.x
 
 ### Separate old and new snapshots
 
-The [current storage format](storage.md#load-and-save) cannot restore older `{state, version}` snapshots, even without compression. Before switching, resolve pending offers with the previous SDK or let them expire. [Check receipts](../guides/recovery.md) for any uncertain writes. Keep new threads separate from old snapshots.
+Use the old SDK and its original storage to finish pending offers and verify uncertain writes. New threads need a separate namespace. The new SDK cannot load old snapshots, even when they contain no compression notes. See [cutover and rollback](../guides/recovery.md#incompatible-storage-formats).
+
+### Update a custom storage implementation
+
+[`ThreadStorage`](storage.md#load-and-save) now has two asynchronous methods, `load` and `save`. If you use a built-in adapter, it implements both for you.
+
+| In 0.6.1 | What to change |
+| --- | --- |
+| `withLock` | The SDK no longer calls this method. Enforce concurrency in `save`. |
+| `load(key)` returns a string for an existing thread | `load(id)` returns a `Thread` or `undefined` if absent. |
+| `save(key, data)` replaces the string | `save(id, thread, added)` checks the version and commits the next version atomically. |
+| The SDK prefixes keys by default | Custom storage receives the raw thread ID. Scope it to the authorized user and resource in your adapter. |
+
+In 0.6.0 the same string adapter received raw IDs.
+
+When the incoming version is zero, create the thread only if absent. Otherwise require a matching version. Commit `version + 1` and return `true` on success. Return `false` only on conflict. A storage failure raises an exception.
+
+### Check what restore returns
+
+Chat restore returns `history` and the latest saved result, including for read-only agents. Check `status` for `null` when no current result is available. Standalone tool restore still returns `null` for a valid thread with no current operation. [HTTP restore](../guides/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
+
+[Long conversations](../guides/context.md#long-conversations) can trigger an additional model call for compression.
 
 ## Upgrade from 0.5.0
 
@@ -50,9 +63,9 @@ Upgrade `@agent-inside/core` and `@agent-inside/mcp` together. Replace `invoke` 
 
 ### Check saved identifiers and HTTP requests
 
-Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write through the SDK, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app. [Check existing offers and writes before switching traffic](../guides/recovery.md#switch-traffic-safely).
+Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write on the original deployment, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app.
 
-Check [storage and downstream ID limits](../guides/approval.md#upgrading-existing-integrations). New action IDs are opaque strings, currently 76 characters long.
+Action IDs are opaque strings, currently 76 characters long. Use text columns for idempotency keys and receipts and check downstream length limits. Upgrade all workers that can reopen a thread before configuring custom approval deadlines. Older runtimes can reject the duration field.
 
 For [HTTP](../guides/http.md), replace the three-field decision with `actionId` and `action`. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
 
@@ -70,7 +83,7 @@ Use the [turn log](../guides/context.md#observing-calls) for token counts. Handl
 
 Agents now require a model. Replace named form proposals with [calls to the action](approval.md#call-an-action-as-a-function). MCP approval callbacks receive the pending result directly with the trusted context. Supply a storage factory scoped to that caller.
 
-Functions, forms and MCP now store a single action under its stable tool ID. Before upgrading, finish outstanding offers on these paths with the previous deployment or let them expire. Use the previous deployment to recover older receipts. Verify uncertain writes against the original receipt before requesting another change. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
+Functions, forms and MCP now store a single action under its stable tool ID. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
 
 ### Separate estimates from approval
 
@@ -90,7 +103,7 @@ Update [JSON and SSE clients](../guides/http.md#waiting-for-approval) and log fi
 
 Remove `reconcile` from tool definitions and logging filters. Catch exceptions around the action or `agent.run()` for reads, previews, approval checks and writes. Keep the thread ID and `actionId` before approving.
 
-Chat receipts still restore with the original registration. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
+For compatible snapshots, chat receipts restore with the original registration. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
 
 ### Migrate direct previews
 

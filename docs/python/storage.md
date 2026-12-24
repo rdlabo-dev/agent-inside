@@ -1,40 +1,12 @@
 # Thread storage · Python
 
-Agent Inside uses `ThreadStorage` to save a conversation and resume it on a later request. The SDK calls `save` to record the current messages and the state of any booking change. It calls `load` to recover them by thread ID.
+`ThreadStorage` keeps the messages and execution state needed to resume a conversation or resolve a pending change. The SDK calls `save` to record a thread and `load` to reopen it by ID. The built-in adapters store snapshots. To keep separate message records, implement the same two methods using your app’s data model.
 
-Both [storage formats](#choose-a-storage-format) use this contract. The built-in adapters save a snapshot. To keep messages as separate records, your app implements `ThreadStorage` using its own data model and access rules.
+## When to use storage
 
-## How ThreadStorage saves and restores a conversation
-
-A guest asks about a table for four, then asks “What about six?” Pass `storage` so the agent can use the first question to understand the second. An agent with registered actions requires storage on every call, even for an availability check.
-
-### Save the first question and reply
-
-The [table search agent](agent.md) uses public availability data, so this example needs no `context`. Inside `main()`, replace the first call and its output with the following examples. Running the chat example makes paid model requests.
-
-```python
-from agent_inside import memory_storage
-
-storage = memory_storage()
-first = await agent.run("Which times are available for four tonight?", storage=storage)
-```
-
-Reuse the same store across calls. Each call to `memory_storage()` starts empty. The store lives only in this process.
-
-### Continue the conversation and restore its history
-
-Keep the returned `thread_id`. Pass it to the next question to continue the same conversation. Use `restore()` to reopen the chat without calling the model or executing a tool.
-
-```python
-if first.thread_id:
-    await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
-    saved = await agent.restore(first.thread_id, storage=storage)
-    print(saved.history)
-```
-
-After two successful replies, `history` shows both questions and answers in order.
-
-If a change is [waiting for approval](approval.md), the last message is the guest’s question. Display the offer from the [restored result](agent.md#reopen-a-conversation).
+- For a single question, a read-only agent can run without storage.
+- To [continue or reopen a conversation](agent.md#continue-a-conversation), pass the same store and keep the returned `thread_id`. Creating a new in-memory store starts with no history.
+- An agent with actions needs storage on every call, even for an availability check. A pending offer lives in the saved result. The last history entry is the guest’s question.
 
 ### Access control
 
@@ -53,7 +25,7 @@ Choose based on what your app needs to keep. For example, the built-in Redis ada
 
 ## Snapshot storage (common in key-value stores)
 
-The built-in adapters implement `ThreadStorage` for you. Each successful save replaces the previous snapshot. Older messages can leave the snapshot as the conversation grows.
+Each successful save replaces the previous snapshot. Older messages can leave the snapshot as the conversation grows.
 
 ### Sharing and persistence
 

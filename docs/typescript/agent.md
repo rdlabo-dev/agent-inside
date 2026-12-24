@@ -4,7 +4,7 @@ An agent connects a model to the [tools](tools.md) your app makes available. A g
 
 ## Ask about available tables
 
-Start with one read tool and a [model that supports tool calls](models.md#connect-a-model). This one-off question needs no storage.
+This example uses one read tool and a model that supports tool calls. A one-off lookup needs no storage.
 
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
@@ -58,11 +58,7 @@ if (first.threadId) {
 }
 ```
 
-The second reply should offer only 20:00. Agents with actions require storage even for a read.
-
-### Start with history your app already has
-
-If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `threadId` reads its own history and cannot accept `prior`.
+The second reply should offer only 20:00.
 
 ### Reopen a conversation
 
@@ -77,31 +73,17 @@ if (first.threadId) {
 
 `history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
 
+### Start with history your app already has
+
+If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `threadId` reads its own history and cannot accept `prior`.
+
 ## Approval and recovery
 
-### Request a booking change
+Registering an action such as a booking change requires a contract `version` and scoped `storage` on every call. To reopen the thread, use the same version and authorized tool names. An agent without actions cannot accept a decision.
 
-If you assemble tools at runtime and the registry can include actions, set `version` and pass scoped storage. The same agent can accept decisions and restore offers. A worker with no actions rejects decisions. Restoring a chat requires the original authorized tool names and contract version.
+For `pending`, show the guest the terms, warnings and expiry. Keep the thread ID for recovery and the action ID for the decision. The [chat approval example](approval.md#request-approval-from-chat) shows how to register the action, submit the request once and handle a changed price.
 
-Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
-
-```ts
-const initial = await agent.run('Change my booking to four.', { context, storage })
-```
-
-When `initial.status` is `pending`, your app needs a decision. Show the target, changes, warnings and expiry, and save the thread and action IDs for recovery. Wait for the guest to choose Approve or Reject. Closing the dialog leaves the offer pending.
-
-### Submit the guest’s decision
-
-After the guest chooses, [submit the decision](approval.md#confirm-or-decline) with fresh access to the same booking. Use `agent.run({ actionId, action, context, storage })`. If the terms change, display the new offer and wait for a new decision. Only `executed` confirms the write.
-
-Use `agent.run(question, { threadId, context, storage })` for a follow-up and `agent.restore(threadId, { context, storage })` for recovery.
-
-### Recover after a disconnect
-
-Check the [restored status](../guides/recovery.md#restore-the-operation). If the offer expired or the latest reply was too large to retain, `status` is `null` and the available history is still returned.
-
-If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
+After a disconnect, use `agent.restore()` with fresh authenticated context. If the offer expired or the latest reply was too large to retain, `status` is `null` and the retained history is still available. For `outcome_unknown`, [verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying.
 
 ## Serve the agent over HTTP
 
@@ -192,4 +174,4 @@ Pass the thread ID first, then `{ storage, context }`. Supply `context` when the
 
 The host options are `context`, `storage`, `instructions`, `ephemeral`, `tokenBudget`, `preview` and `approvalTimeoutMs` with the [same defaults as a question](#async-run).
 
-[TypeScript reference](../reference/@agent-inside.core.md#createagent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)
+[TypeScript reference](../reference/@agent-inside.core.md#createagent)

@@ -58,11 +58,9 @@ In an existing Hono app, replace `serve(...)` with `app.all('/mcp', c => server.
 
 ### Resolve the guest on every request
 
-In your TypeScript app, reuse `tool`, `z` and `createMcpServer` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
+Keep the imports from the public example. Replace its tool, server and route with the following code. The test guest is fixed for this local server only. In your app, resolve the authenticated guest on every request and recheck access in your booking service.
 
 ```ts
-import { createAgent } from '@agent-inside/core'
-
 type Guest = { canView: boolean; time: string }
 const booking = tool({
   enabled: (guest: Guest) => guest.canView,
@@ -72,24 +70,18 @@ const booking = tool({
   execute: (_, { context }) => context.time,
 })
 
-const tools = { booking }
+const server = createMcpServer({ name: 'restaurant', version: '1', tools: { booking } })
 const guest = { canView: true, time: '19:00' }
-const time = await booking({}, { context: guest })
-
-const agent = createAgent({ model, tools })
-const reply = await agent.run('When is my booking?', { context: guest })
-
-const privateServer = createMcpServer({ name: 'venue', version: '1', tools })
-function handle(request: Request, guest: Guest) {
-  return privateServer.handle(request, { context: guest })
-}
+serve({
+  hostname: '127.0.0.1', port: 8000,
+  fetch: request => new URL(request.url).pathname === '/mcp'
+    ? server.handle(request, { context: guest }) : new Response(null, { status: 404 }),
+})
 ```
-
-Pass the current guest to `handle` on every MCP request.
 
 ### Verify denied access
 
-Set `canView` to `false` for the test guest. The direct call fails and the tool is hidden from chat and MCP. Check the client’s tool list again with access restored.
+Restart the local server. List the tools and call `booking` with `{}`. The reply should include `19:00`. Set `canView: false` on the test guest and restart. The tool should disappear from `tools/list` and a direct `tools/call` for `booking` should fail. For production, follow the [MCP authorization guide](../guides/authorization.md).
 
 ## Add tools to an existing server
 
@@ -129,7 +121,7 @@ Pass the guest’s booking service as `context` to `server.handle` on every requ
 
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
-Reopen the saved thread as shown below, display the latest offer, and [ask for a new decision](approval.md)
+Reopen the saved thread as shown below, display the latest offer, and ask for a new decision
 using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply

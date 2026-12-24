@@ -16,7 +16,7 @@ Actions request approval by default. Pass scoped `storage` to the function or ag
 
 ### Show the guest what will change
 
-In `booking.py`, use the SDK’s `@tool` decorator on your own function. This booking accepts one to four guests. Here `context` is your authenticated booking service. `context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. See [all preview fields](#preview-fields).
+In `booking.py`, use the SDK’s `@tool` decorator on your own function. This booking accepts one to four guests. Here `context` is your authenticated booking service. `context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. Here `total` is in dollars. See [all preview fields](#preview-fields).
 
 ```json
 {
@@ -24,7 +24,7 @@ In `booking.py`, use the SDK’s `@tool` decorator on your own function. This bo
   "summary": "Change tonight's booking?",
   "changes": {
     "guests": { "before": 2, "after": 4 },
-    "totalJPY": { "before": 10000, "after": 20000 }
+    "total": { "before": 100, "after": 200 }
   }
 }
 ```
@@ -172,32 +172,32 @@ from agent_inside import Agent
 from booking import update_booking
 
 agent = Agent(model, tools=[update_booking], version="booking-v1")
-initial = await agent.run("Change my booking to four.", context=context, storage=storage)
+chat_result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
 For “What would four cost?”, register a [price lookup](../../test/booking.py) alongside the action. The model can request the price without creating an offer. Show the approval preview only to the person deciding.
 
 #### Confirm or decline
 
-Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `True` to approve or `False` to reject. Any other value, including `None` when the guest closes the dialog, leaves the offer pending.
+Continue with `chat_result` from Quick Start or the example above. Submit the decision to the same agent. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `True` to approve or `False` to reject. Any other value, including `None` when the guest closes the dialog, leaves the offer pending.
 
 This example runs in one authenticated session. Across requests, rebuild the guest’s context and scoped storage for each decision.
 
 ```python
 from booking_ui import confirm_booking_change
 
-result = initial
-while result.status == "pending":
-    approved = await confirm_booking_change(result)
+decision_result = chat_result
+while decision_result.status == "pending":
+    approved = await confirm_booking_change(decision_result)
     if not isinstance(approved, bool):
         break
-    result = await agent.run(
-        action_id=result.action_id, action="approve" if approved else "reject",
+    decision_result = await agent.run(
+        action_id=decision_result.action_id, action="approve" if approved else "reject",
         context=context, storage=storage,
     )
 ```
 
-If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.status == "executed"` confirms a saved change.
+If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `decision_result.status == "executed"` confirms a saved change.
 
 ### Request approval over MCP
 
@@ -209,7 +209,7 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 
 ### Show a confirmed change
 
-When `result.status` is `executed`, show a confirmation separately from the chat transcript and reload the booking from your service. If refreshing fails, retry only the read. For `rejected` or `not_executed`, leave the booking unchanged. A new `pending` result needs a fresh decision.
+When the status is `executed`, show a confirmation separately from the chat transcript and reload the booking from your service. If refreshing fails, retry only the read. For `rejected` or `not_executed`, leave the booking unchanged. A new `pending` result needs a fresh decision.
 
 ### Recover an uncertain write
 

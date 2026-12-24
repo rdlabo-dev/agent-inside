@@ -4,31 +4,20 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-Set `OPENAI_API_KEY` on the server. Install `openai` alongside `agent-inside`. The example uses the [`tables` lookup from the agent guide](agent.md#ask-about-available-tables). Calling `ask` makes paid requests.
+Install `openai` and set `OPENAI_API_KEY` on the server. Create the model inside your async function and keep the client open for the entire call.
 
 ```python
 from openai import AsyncOpenAI
-from agent_inside import Agent
 from agent_inside.providers import create_openai
 
-async def ask(question):
-    async with AsyncOpenAI() as client:
-        model = create_openai(client)("gpt-4.1")
-        agent = Agent(model, tools=[tables])
-        return await agent.run(question)
+async with AsyncOpenAI() as client:
+    model = create_openai(client)("gpt-4.1")
+    # Create your agent and await its calls here.
 ```
 
 ### Verify a tool call
 
-Run the lookup with the connection above. This makes paid requests. With the sample data, the reply should include 19:00 and 20:00. To verify that the agent called `tables`, look for its `read` event in the [turn log](../guides/context.md#observing-calls).
-
-```python
-import asyncio
-
-result = asyncio.run(ask("Which times are available for four tonight?"))
-if result.status == "completed":
-    print(result.output)
-```
+Keep your existing tools and question. In a local script, import `logging`, call `logging.basicConfig(level=logging.DEBUG)` and pass `logger=logging.getLogger("agent")` to `Agent`. Run the question once. Hosted calls may incur charges. For the [table lookup](agent.md#ask-about-available-tables), look for a `read` event for `tables` and a reply with 19:00 and 20:00 for four guests.
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -39,7 +28,7 @@ if result.status == "completed":
 
 ## Swap the connection
 
-Keep the same tool and question when switching providers. Check that the new connection can call `tables` and return the same available times.
+Change the connection, then repeat the same check. This lets you compare providers without changing your tools.
 
 | Provider | Connection |
 | --- | --- |
@@ -64,11 +53,13 @@ client = AsyncOpenAI(base_url=os.environ["CHAT_BASE_URL"], api_key=os.environ["C
 model = create_openai(client)(os.environ["CHAT_MODEL"])
 ```
 
-Close the client after use. Verify function calls and review responses with the target endpoint. Typed replies also require JSON schema support. Check file formats, usage counts and cancellation for each connection. A compatible chat route alone does not supply a Decisions endpoint.
+Close the client after use.
 
 ### Check endpoint support
 
-Feature coverage varies by model and endpoint. [Transport tests](../../test/providers.py) use the official SDKs with local responses.
+Verify function calls and review responses with the target endpoint. Typed replies also require JSON schema support. Check file formats, usage counts and cancellation for each connection. A compatible chat route alone does not supply a Decisions endpoint.
+
+[Transport tests](../../test/providers.py) use the official SDKs with local responses.
 
 ## Choose a separate reviewer
 

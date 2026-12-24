@@ -80,24 +80,19 @@ Rust records completed question and answer pairs and the authorized catalog. App
 
 ## Switch traffic safely
 
-A pending offer or claimed write requires the original registered name and tool ID. A different or missing tool ID stops the operation before preview, execution or restore. The SDK raises an exception. A configured turn logger reports `thread_conflict`. HTTP returns 409 for a valid conflicting request or an SSE error event. Completed receipts and history still reopen with matching ownership, catalog and contract version.
+First check whether both deployments can read the same stored thread. Matching the contract version alone cannot make an older snapshot readable.
 
-For v0.4.0 chat threads, keep the same storage scope, authorized tools and contract version.
+### Compatible storage formats
 
-- **Pending** — A bare UUID action ID cannot be approved or rejected on the new deployment. Finish the decision on the old deployment or wait until expiry. Once expired, restore returns no offer and a new question can continue the UUID thread. Ask for a fresh decision on any new offer.
-- **Claimed** — Restore returns `outcome_unknown`. Check the original service before starting another write, even after expiry.
-- **Receipt** — Restore reads the saved result without executing the action again. Keep the original action ID for receipt lookup.
-
-For custom thread IDs, use SDK restore for receipts and claims. Start a new conversation with an SDK-generated UUID for further questions. HTTP rejects non-UUID thread IDs and old decision bodies with 400.
-
-When upgrading from snapshots without tool IDs, finish pending approvals on the old deployment or ask for a new confirmation in a fresh thread. For a claimed write, **check the original service by action ID before retrying**. A conflict does not prove the write failed. Do not backfill IDs from today's catalog.
+Keep the same owner scope, authorized tool names and contract version to reopen history and receipts. Pending offers and claimed writes also require the original tool ID. A mismatch stops the operation before preview, execution or restore. The SDK raises an exception and a configured logger reports `thread_conflict`. HTTP returns 409 for a valid conflicting request or an SSE error event.
 
 ### Incompatible storage formats
 
-For incompatible deployments, use separate contract versions and storage namespaces during a rolling upgrade. There is no automatic migration from earlier snapshot formats.
+The current SDK cannot restore the string snapshots saved by v0.6.1, earlier chat threads or interim `{state, version}` records. There is no automatic conversion. Use the old SDK with its original storage for all recovery of those threads, including custom thread IDs.
 
-1. Pause new writes on the old deployment. Finish or expire its pending approvals there. Verify uncertain writes against the original service before retrying.
-2. Keep old snapshots separate. Start new threads in a fresh storage namespace scoped to the authenticated user and resource. Never replay an old approval against a new tool.
-3. Verify access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and verify any uncertain writes on the new deployment first. Reopen only the old namespace with the old code. Check business records again before accepting a change.
+1. Pause new writes on the old deployment. Finish pending decisions there or let them expire. Never replay an old approval against a new tool.
+2. For a claimed write without a receipt, check the original service by action ID before retrying, even after expiry. A conflict does not prove the write failed. Read existing receipts on the old deployment and never infer missing IDs from today’s catalog.
+3. Give the new deployment a separate storage namespace and contract version. Start fresh conversations with SDK-generated UUIDs scoped to the authenticated user and resource. HTTP rejects non-UUID thread IDs and old decision bodies with 400.
+4. Test access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and verify uncertain operations on the new deployment first. Reopen the old namespace only with the old code.
 
 [Approval](approval.md) · [TypeScript](../typescript/agent.md#approval-and-recovery) · [Python](../python/agent.md#approval-and-recovery)

@@ -4,7 +4,7 @@ An agent connects a model to the [tools](tools.md) your app makes available. A g
 
 ## Ask about available tables
 
-Start with one read tool and a [model that supports tool calls](models.md#connect-a-model). This one-off question needs no storage.
+This example uses one read tool and a model that supports tool calls. A one-off lookup needs no storage.
 
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
@@ -62,11 +62,7 @@ if first.thread_id:
     print(next_turn.output)
 ```
 
-The second reply should offer only 20:00. Agents with actions require storage even for a read.
-
-### Start with history your app already has
-
-If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
+The second reply should offer only 20:00.
 
 ### Reopen a conversation
 
@@ -81,29 +77,17 @@ if first.thread_id:
 
 `history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
 
+### Start with history your app already has
+
+If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
+
 ## Approval and recovery
 
-### Request a booking change
+Registering an action such as a booking change requires a contract `version` and scoped `storage` on every call. To reopen the thread, use the same version and authorized tool names. An agent without actions cannot accept a decision.
 
-Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
+For `pending`, show the guest the terms, warnings and expiry. Keep the thread ID for recovery and the action ID for the decision. The [chat approval example](approval.md#request-approval-from-chat) shows how to register the action, submit the request once and handle a changed price.
 
-```python
-initial = await agent.run("Change my booking to four.", context=context, storage=storage)
-```
-
-When `initial.status` is `pending`, your app needs a decision. Show the target, changes, warnings and expiry, and save the thread and action IDs for recovery. Wait for the guest to choose Approve or Reject. Closing the dialog leaves the offer pending.
-
-### Submit the guest’s decision
-
-After the guest chooses, [submit the decision](approval.md#confirm-or-decline) with fresh access to the same booking. Use `agent.run(action_id=action_id, action=action, context=context, storage=storage)`. If the terms change, display the new offer and wait for a new decision. Only `executed` confirms the write.
-
-Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
-
-### Recover after a disconnect
-
-Check the [restored status](../guides/recovery.md#restore-the-operation). If the offer expired or the latest reply was too large to retain, `status` is `None` and the available history is still returned.
-
-If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
+After a disconnect, use `agent.restore()` with fresh authenticated context. If the offer expired or the latest reply was too large to retain, `status` is `None` and the retained history is still available. For `outcome_unknown`, [verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying.
 
 ## Serve the agent over HTTP
 
@@ -199,4 +183,4 @@ Pass the thread ID first, then `storage` and `context` as keyword arguments. Sup
 
 The host options are `context`, `storage`, `instructions`, `ephemeral`, `token_budget`, `preview` and `approval_timeout_ms` with the [same defaults as a question](#async-run).
 
-[Python reference](../reference/python.md#agent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)
+[Python reference](../reference/python.md#agent)
