@@ -92,10 +92,10 @@ def check(scenario):
                 return result
 
             def snapshot(db=db):
-                return db.execute("SELECT state, version FROM threads").fetchone()
+                return db.execute("SELECT state, version FROM agent_inside_threads").fetchone()
 
             def transcript(db=db):
-                return [row[0] for row in db.execute("SELECT content FROM messages ORDER BY message_id")]
+                return [row[0] for row in db.execute("SELECT content FROM agent_inside_messages ORDER BY message_id")]
 
             if scenario == "claim":
                 # Reject a false completion after a read and save only the corrected reply.
@@ -254,7 +254,7 @@ def check(scenario):
                 if scenario == "approve":
                     # A damaged notes column must not hide a committed receipt or its original dialogue.
                     for notes in ('{"messageId":2,"summary":"incomplete"}', "{"):
-                        db.execute("UPDATE threads SET compression=? WHERE id=?", (notes, thread))
+                        db.execute("UPDATE agent_inside_threads SET compression=? WHERE id=?", (notes, thread))
                         assert request("restore", thread) == expected
                         assert snapshot() == receipt
             if scenario in ("approve", "conversation"):
