@@ -15,7 +15,7 @@ export function durableStorage(
     locks.set(store, withLock);
   }
   return {
-    ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
+    prefix: options.prefix,
     withLock,
     load: key => store.get<string>(key),
     save: (key, data) => store.put(key, data),

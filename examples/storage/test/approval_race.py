@@ -6,6 +6,7 @@ import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
+from unittest import TestCase
 from uuid import uuid4
 
 from booking import update
@@ -53,7 +54,7 @@ async def exercise(storage, scope, file):
     result = await update(action_id=offer.action_id, action="approve", **options)
     storage.load = load
     assert result.status == "executed"
-    assert len(writes) + contender.count(b"write") == 1, (writes, contender)
+    assert writes == [offer.action_id]
     assert contender == [b"busy"]
     assert await submit() == b""  # A later retry sees the receipt.
     assert (await update.restore(offer.thread_id, **options)).status == "executed"
@@ -64,21 +65,15 @@ async def check_lost_lease(client, storage):
 
     key = storage.prefix + ":stale"
     lock = "lock:" + key
-    try:
+    with TestCase().assertRaisesRegex(ResponseError, "Thread lock lost"):
         async with storage.with_lock(key):
             await storage.save(key, "original")
             # A new worker acquired the lock while this worker was paused.
             await client.set(lock, "successor", ex=30)
-            try:
+            with TestCase().assertRaises(ResponseError) as save:
                 await storage.save(key, "stale")
-            except ResponseError as error:
-                assert "Thread lock lost" in str(error)
-            else:
-                raise AssertionError("Stale save accepted")
-    except ResponseError as error:
-        assert "Thread lock lost" in str(error)
-    else:
-        raise AssertionError("Stale release accepted")
+    # A failed release can mask a failed assertion inside the lock.
+    assert "Thread lock lost" in str(save.exception)
     assert await client.get(key) == b"original"
     assert await client.get(lock) == b"successor"
 

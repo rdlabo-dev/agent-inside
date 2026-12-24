@@ -9,7 +9,7 @@ export function webStorage(
     throw new Error('Use a browser with Web Locks');
   }
   return {
-    ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
+    prefix: options.prefix,
     async withLock(key, work) {
       return await window.navigator.locks.request('agent-inside:' + key, work);
     },

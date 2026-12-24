@@ -16,7 +16,7 @@ export function redisStorage(
   }
 
   return {
-    ...(options.prefix === undefined ? {} : { prefix: options.prefix }),
+    prefix: options.prefix,
     withLock(key, work) {
       return owner.run(crypto.randomUUID(), async () => {
         if ((await command(key, 'acquire')) !== 'OK') throw new Error('Thread busy');

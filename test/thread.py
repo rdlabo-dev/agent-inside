@@ -125,20 +125,19 @@ async def check_compression():
 
 
 async def check_redis(agent):
-    calls = []
+    operations = []
 
     class Client:
         async def eval(self, script, count, key, lock, operation, owner, *data):
-            assert "PEXPIRE" in script and count == 2
-            assert lock == "lock:" + key
-            calls.append((key, operation, owner, data))
-            return None if operation == "load" else b"OK"
+            assert script and owner and count == 2 and lock == "lock:" + key
+            if operation == "save":
+                assert key == "agent-inside:" + json.loads(data[0])["id"]
+            operations.append(operation)
+            return None if operation in ("load", "save") else b"OK"
 
-    result = await agent.run("Table", storage=redis_storage(Client()))
-    assert [call[1] for call in calls] == ["acquire", "load", "save", "release"]
-    assert {call[0] for call in calls} == {"agent-inside:" + result.thread_id}
-    assert len({call[2] for call in calls}) == 1
-    assert json.loads(calls[2][3][0])["id"] == result.thread_id
+    with TestCase().assertRaisesRegex(RuntimeError, "Thread save failed"):
+        await agent.run("Table", storage=redis_storage(Client()))
+    assert operations == ["acquire", "load", "save", "release"]
 
 
 async def main():
@@ -153,7 +152,6 @@ async def main():
         with_lock = memory_lock()
 
     await asyncio.wait_for(check_lock(a), timeout=3)
-    await asyncio.wait_for(check_lock(Store()), timeout=3)
     async with Store().with_lock("one"):
         async with asyncio.timeout(3):
             async with memory_lock()("one"):

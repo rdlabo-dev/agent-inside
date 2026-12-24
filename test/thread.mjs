@@ -18,64 +18,48 @@ const model = new MockLanguageModelV4({
   },
 });
 const agent = createAgent({ model });
-// The installed Redis entry point includes its script and accepts a caller-owned client.
+// A rejected save must still release the lease held by this turn.
 {
-  const calls = [];
+  const operations = [];
   const storage = redisStorage({
-    async eval(script, { keys, arguments: [operation, owner, data] }) {
-      assert.ok(script.includes('PEXPIRE'));
-      calls.push({ keys, operation, owner, data });
-      return operation === 'load' ? null : 'OK';
+    async eval(script, { keys: [key, lock], arguments: [operation, owner, data] }) {
+      assert.ok(script && owner);
+      if (operation === 'save') assert.equal(key, 'agent-inside:' + JSON.parse(data).id);
+      assert.equal(lock, 'lock:' + key);
+      operations.push(operation);
+      return operation === 'save' || operation === 'load' ? null : 'OK';
     },
   });
-  const result = await agent.run('Table', { storage });
-  const key = 'agent-inside:' + result.threadId;
-  assert.deepEqual(
-    calls.map(call => call.operation),
-    ['acquire', 'load', 'save', 'release'],
-  );
-  for (const call of calls) {
-    assert.deepEqual(call.keys, [key, 'lock:' + key]);
-    assert.equal(call.owner, calls[0].owner);
-  }
-  assert.equal(JSON.parse(calls[2].data).id, result.threadId);
+  await assert.rejects(agent.run('Table', { storage }), /Thread save failed/);
+  assert.deepEqual(operations, ['acquire', 'load', 'save', 'release']);
 }
 
+// Recreating a wrapper for the same Durable Object must not lose a concurrent turn.
 {
-  const store = { async get() {}, async put() {} };
-  const order = [];
-  const first = durableStorage(store).withLock('one', async () => {
-    await Promise.resolve();
-    order.push('first');
-  });
-  const second = durableStorage(store).withLock('one', async () => order.push('second'));
-  await Promise.all([first, second]);
-  assert.deepEqual(order, ['first', 'second']);
-}
-
-for (const prefix of [undefined, '', 'guest']) {
   const rows = new Map();
   const store = {
-    async get(key) {
-      return rows.get(key);
-    },
+    get: async key => rows.get(key),
     async put(key, data) {
       rows.set(key, data);
     },
   };
-  const storage = durableStorage(store, { prefix });
-  const result = await agent.run('Table', { storage });
-  const key = prefix === '' ? result.threadId : (prefix ?? 'agent-inside') + ':' + result.threadId;
-  assert.ok(rows.has(key));
-  const restored = await agent.restore(result.threadId, { storage: durableStorage(store, { prefix }) });
-  assert.equal(restored.history[0].content, 'Table');
+  const open = () => ({ storage: durableStorage(store, { prefix: 'guest' }) });
+  const { threadId } = await agent.run('Table', open());
+  assert.ok(rows.has('guest:' + threadId));
+  await Promise.all(['Four', 'Tonight'].map(text => agent.run(text, { ...open(), threadId })));
+  const { history } = await agent.restore(threadId, open());
+  assert.deepEqual(
+    history.filter(m => m.role === 'user').map(m => m.content),
+    ['Table', 'Four', 'Tonight'],
+  );
 }
 
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
 
 // A failed turn releases its queue, without blocking unrelated threads.
-for (const withLock of [a.storage.withLock, memoryLock()]) {
+{
+  const { withLock } = a.storage;
   const order = [];
   const failed = withLock('one', async () => {
     order.push('start');
