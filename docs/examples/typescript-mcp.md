@@ -2,14 +2,24 @@
 
 ## Start a local server
 
-Use the public `tables` lookup from [Quick Start](../typescript/README.md#1-call-a-tool-directly). No model or API key is needed.
+Run this public lookup locally without a model or API key.
 
 ```sh
-npm install @agent-inside/mcp
+npm install @agent-inside/core @agent-inside/mcp zod
 ```
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
+import { tool } from '@agent-inside/core'
+import { z } from 'zod'
+
+const tables = tool({
+  description: 'Find tables tonight',
+  enabled: true,
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+})
 
 const server = createMcpServer({
   name: 'restaurant',

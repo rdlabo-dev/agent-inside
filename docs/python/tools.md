@@ -34,7 +34,9 @@ On SDK 0.6.1, omit `storage` from direct lookups.
 
 ```python
 storage = memory_storage()
-print(tables(4, storage=storage))  # ['19:00', '20:00']
+assert tables(4, storage=storage) == ["19:00", "20:00"]
+assert tables(6, storage=storage) == ["20:00"]
+assert tables(7, storage=storage) == []
 ```
 
 <a id="check-access-with-enabled-and-context"></a>
@@ -70,19 +72,44 @@ print(get_booking("B42", context=context, storage=storage))  # {'guests': 2, 'to
 
 ### Share one access rule
 
-Set `can_view` to `False`. Direct calls fail and the tool disappears from chat and MCP. MCP requires an explicit `enabled` rule, even for a public lookup.
+A guest without permission can still check availability. The private lookup is hidden from chat and MCP and fails on direct calls.
+
+```python
+from dataclasses import replace
+
+denied = replace(context, can_view=False)
+try:
+    get_booking("B42", context=denied, storage=storage)
+except PermissionError:
+    pass
+else:
+    raise AssertionError("Private booking was accessible")
+```
 
 In your app, derive permissions from the authenticated request. Check ownership in the booking service on every lookup.
 
 ## Use multiple tools
 
-Register the public lookup and the private booking lookup together. Supply the same guest context when running the agent or serving an MCP request.
+Register both tools with your [chat model](agent.md#create-a-chat) and MCP server. MCP requires an explicit `enabled` rule for each tool. Resolve the guest from the authenticated request on every call.
 
 ```python
+from agent_inside import Agent
+from agent_inside.mcp import create_mcp_server
+
 tools = [tables, get_booking]
+agent = Agent(model, tools=tools)
+
+# In your chat handler
+reply = await agent.run("How many guests on booking B42?", context=context, storage=storage)
+
+# The app's authenticated_guest(request) returns a Guest for each MCP request.
+app = create_mcp_server(
+    "restaurant", version="1", tools=tools,
+    context=authenticated_guest, allowed_hosts=["booking.example.com"],
+)
 ```
 
-Pass `tools` to both the agent and MCP server. The caller can ask about availability without permission to read a private booking.
+Test with two accounts. Both should see `tables` in `tools/list`. Only the authorized guest should see the booking lookup. Also try a booking belonging to another guest and verify that your service refuses it.
 
 <a id="what-is-an-action"></a>
 

@@ -14,9 +14,13 @@
 
 ### Ask a follow-up question
 
-Use the same `storage` and the thread ID from the [first reply](README.md#2-use-the-tool-in-chat). Add this after the first call inside the `async with` block, while the client is open.
+With your app’s [agent](agent.md#create-a-chat), save the first reply’s thread ID. Pass it back with the same store.
 
 ```python
+from agent_inside import memory_storage
+
+storage = memory_storage()
+reply = await agent.run("A table for four tonight?", storage=storage)
 if reply.thread_id:
     follow_up = await agent.run("What about six?", storage=storage, thread_id=reply.thread_id)
     if follow_up.status == "completed":
@@ -83,7 +87,7 @@ Each successful save replaces the previous snapshot. Older messages can leave th
 
 ### Sharing and persistence
 
-The [Quick Start](README.md) uses `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
+Use `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
 
 - A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
 - A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.
@@ -98,6 +102,18 @@ Replace `memory_storage()` with one of the adapters below. Keep the same calls t
 | --- | --- |
 | One process, for tests and local examples | `memory_storage()` |
 | Redis or Valkey | [`redis_storage(client, prefix=prefix)`](../../examples/storage/README.md#redis-and-valkey) from `agent_inside.redis` with a `redis.asyncio` client |
+
+### Share threads across workers
+
+Use a connected Redis `client` and a stable `scope` assigned by your server to the authenticated guest and booking. Replace the in-memory store before starting a new conversation.
+
+```python
+from agent_inside.redis import redis_storage
+
+storage = redis_storage(client, prefix="booking:" + scope)
+```
+
+Start a chat on one worker and restore it on another with the same prefix. A different scope must have no access. Existing in-memory threads stay in the original process.
 
 Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID.
 
@@ -220,7 +236,23 @@ After the first reply, the SDK calls `save` with version 0 and two new messages.
 | `agent_inside_threads` | One row for this user and thread with the SDK’s unchanged `state`, version 1 and null `compression`. |
 | `agent_inside_messages` | Two rows with `added_version = 1` and `removed_version = NULL`. Message 1 holds the user’s question and message 2 holds the assistant’s reply. |
 
-For each subsequent save, use one transaction.
+For version zero, start a transaction and create the thread. If the ID already exists, roll back and report a conflict.
+
+```sql
+INSERT INTO agent_inside_threads (user_id, thread_id, state, version, compression)
+VALUES (?, ?, ?, 1, ?)
+ON CONFLICT(thread_id) DO NOTHING;
+```
+
+Within the same transaction, run this once per message in `added`. Bind the thread ID, message ID, role, original text and new version (1 on the first save).
+
+```sql
+INSERT INTO agent_inside_messages
+  (thread_id, message_id, role, content, added_version, removed_version)
+VALUES (?, ?, ?, ?, ?, NULL);
+```
+
+Commit only after every insert succeeds. For each subsequent save, use one transaction.
 
 1. Match the user, thread and [incoming version](#load-and-save). Save the new state and notes and increment the version. Clear old notes if absent.
 2. For each previously active message missing from `thread["messages"]`, set `removed_version` to the new version. Keep the original text.
@@ -234,7 +266,16 @@ SET state = ?, compression = ?, version = version + 1
 WHERE user_id = ? AND thread_id = ? AND version = ?;
 ```
 
-If no row matched, roll back and return `False`. Otherwise write the message changes in the same transaction before committing.
+If no row matched, roll back and return `False`. Otherwise, mark messages that left the active set. Bind the new version, the thread ID you just updated and a JSON array of the remaining message IDs, such as `[3,4]`.
+
+```sql
+UPDATE agent_inside_messages
+SET removed_version = ?
+WHERE thread_id = ? AND removed_version IS NULL
+  AND message_id NOT IN (SELECT value FROM json_each(?));
+```
+
+Insert the new messages using the earlier `INSERT` and commit. If `added` is empty, still commit the thread update.
 
 For example, if version 3 summarizes messages 1 and 2, both rows get `removed_version = 3`. A reader that already fetched version 2 can still finish reading those messages. A reader opening version 3 gets the notes and the remaining originals.
 

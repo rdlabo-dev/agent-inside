@@ -34,7 +34,7 @@ The selected model proposes calls and writes the reply. A successful lookup keep
 
 ## Swap the connection
 
-Change the connection in [Quick Start](../typescript/README.md#2-use-the-tool-in-chat) and repeat the lookup. This lets you compare providers without changing your tools.
+To compare providers, run the same question with the same tools and change only the model connection.
 
 | Provider | Connection |
 | --- | --- |

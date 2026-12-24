@@ -18,29 +18,47 @@ If the total rises to $220 before approval, Agent Inside asks again. The booking
 
 ### Preview the change
 
-Add `preview` to a tool. Your booking service calculates the new total without writing. Its quote includes a private revision and the changes the guest will see.
-
-```json
-{
-  "revision": "1",
-  "summary": "Change tonight's booking?",
-  "changes": {
-    "guests": { "before": 2, "after": 4 },
-    "total": { "before": 100, "after": 200 }
-  }
-}
-```
-
-### Apply the approved change
-
-Your app supplies the booking service as `context`. Define `update_booking` in your booking module. Your UI supplies the confirmation dialog.
+Try one booking in memory without a model. The guest has two seats at $50 each. The quote shows the old and new totals. Its private `revision` identifies the terms the guest saw.
 
 ```python
 from typing import Annotated, Literal, TypedDict
 from pydantic import Field
-from agent_inside import tool
-from booking_ui import confirm_booking_change
+from agent_inside import memory_storage, tool
 
+class Booking:
+    can_change = True
+    guests = 2
+    total = 100
+    price = 50
+    writes = 0
+
+    def quote(self, guests):
+        total = guests * self.price
+        return {
+            "revision": f"{self.guests}:{self.total}:{guests}:{total}",
+            "summary": "Change tonight's booking?",
+            "changes": {
+                "guests": {"before": self.guests, "after": guests},
+                "total": {"before": self.total, "after": total},
+            },
+        }
+
+    def change(self, guests, revision, action_id):
+        if not action_id or not self.can_change:
+            raise PermissionError
+        if revision != self.quote(guests)["revision"]:
+            return {"status": "version_conflict"}
+        self.guests = guests
+        self.total = guests * self.price
+        self.writes += 1
+        return {"status": "completed", "text": f"Booked for {guests}. Total ${self.total}."}
+```
+
+### Apply the approved change
+
+Connect the quote to `preview` and the write to the handler. Only the guest count comes from the caller. The server selects the booking.
+
+```python
 type Guests = Annotated[int, Field(ge=1, le=4)]
 
 class Receipt(TypedDict):
@@ -60,27 +78,91 @@ def update_booking(guests: Guests, *, context, revision, action_id) -> Receipt:
 
 ## Show the offer and collect a decision
 
-### Build the confirmation dialog
+### Ask again when the price changes
 
-Show the booking, changes, warnings and expiry to the authorized guest. Before opening the dialog, save the thread ID and displayed action ID in the guest’s session.
+Simulate two separate clicks in a test. Raise the price after displaying the first offer.
 
-Have `confirm_booking_change` return `True` for Approve, `False` for Reject and `None` if the guest closes it. Closing leaves the offer pending.
+```python
+# Inside an async test
+context = Booking()
+storage = memory_storage()
+initial = await update_booking(4, context=context, storage=storage)
+assert initial.status == "pending"
+print(initial.changes)  # Total $100 → $200
+
+context.price = 55
+revised = await update_booking(
+    action_id=initial.action_id, action="approve", context=context, storage=storage,
+)
+assert revised.status == "pending"
+assert revised.action_id != initial.action_id
+assert context.writes == 0
+print(revised.changes)  # Total $100 → $220
+```
 
 ### Approve or reject
 
+The first approval no longer applies. Only after the guest accepts $220 can the booking change.
+
 ```python
-async def change_party_size(context, storage):
-    result = await update_booking(4, context=context, storage=storage)
-    while result.status == "pending":
-        approved = await confirm_booking_change(result)
-        if not isinstance(approved, bool):
-            break
-        result = await update_booking(
-            action_id=result.action_id, action="approve" if approved else "reject",
-            context=context, storage=storage,
-        )
-    return result
+result = await update_booking(
+    action_id=revised.action_id, action="approve", context=context, storage=storage,
+)
+assert result.status == "executed"
+assert context.writes == 1
+assert context.total == 220
 ```
+
+Run the test again with a fresh booking and change the second decision to `reject`. Expect `rejected`, zero writes and the original $100 total.
+
+## Use the action in your app
+
+Replace the in-memory booking with your service and use [durable storage](storage.md#choose-a-storage-format). Rebuild the authenticated context and select the guest’s storage on each request.
+
+### Build the confirmation dialog
+
+Before opening the dialog, save the thread ID and displayed action ID in the guest’s session. Show the booking, changes, warnings and expiry. Closing the dialog leaves the offer pending.
+
+### Request approval from a form
+
+On Review, pass only the edited guest count. Build decision options on the server. Never pass model output or a request body directly as options.
+
+```python
+offer = await update_booking(guests, context=context, storage=storage)
+if not offer.thread_id:
+    raise ValueError("Missing thread")
+```
+
+On submission, load the saved `offer` from the guest’s session. Read the displayed action ID and `approved` from the form. If the result is pending again, save and display the new offer.
+
+```python
+if offer.status == "pending":
+    if submitted_action_id != offer.action_id or not isinstance(approved, bool):
+        raise ValueError("Review the current offer")
+    decision = await update_booking(
+        action_id=offer.action_id, action="approve" if approved else "reject",
+        context=context, storage=storage,
+    )
+    print(decision.status)
+```
+
+[Draft a change in an existing form](../reference/python-approval.md#draft-a-change-in-an-existing-form)
+
+### Let the guest edit the offer
+
+Read `edited_guests` from the form. Reject the old offer before proposing the new count. A chat message alone leaves the offer pending.
+
+```python
+if offer.status == "pending":
+    discarded = await update_booking(action_id=offer.action_id, action="reject", context=context, storage=storage)
+    if discarded.status != "rejected":
+        raise RuntimeError("Restore the original thread")
+    offer = await update_booking(edited_guests, context=context, storage=storage)
+    if not offer.thread_id:
+        raise ValueError("Missing thread")
+```
+
+If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
 
 ### Restore a pending offer
 
@@ -96,55 +178,6 @@ If the result is `pending`, reopen the dialog with the saved offer. If there is 
 
 Offers expire after 15 minutes by default. For five minutes, pass `approval_timeout_ms=5 * 60 * 1000` on the initial proposal. Restoring an offer keeps its deadline.
 
-## Handle changed conditions
-
-### Ask again when the price changes
-
-The SDK previews the change again on approval. A different price or unavailable seat can invalidate the old offer. Include every material term in the revision. A new offer has a new action ID and requires a fresh decision.
-
-### Let the guest edit the offer
-
-Use the pending `offer` returned by the form below. Read `edited_guests` from the form. Reject the old offer before proposing the new count. A chat message alone leaves the offer pending.
-
-```python
-if offer.status == "pending":
-    discarded = await update_booking(action_id=offer.action_id, action="reject", context=context, storage=storage)
-    if discarded.status != "rejected":
-        raise RuntimeError("Restore the original thread")
-    offer = await update_booking(edited_guests, context=context, storage=storage)
-    if not offer.thread_id:
-        raise ValueError("Missing thread")
-```
-
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
-
-## Use the action in your app
-
-Rebuild the authenticated context and select the guest’s storage on each request.
-
-### Request approval from a form
-
-On Review, pass only the edited guest count. Build decision options on the server. Never pass model output or a request body directly as options.
-
-```python
-offer = await update_booking(guests, context=context, storage=storage)
-if not offer.thread_id:
-    raise ValueError("Missing thread")
-```
-
-After the guest chooses Approve or Reject, use that choice as `approved`. If the result is pending again, show the new offer.
-
-```python
-if offer.status == "pending":
-    decision = await update_booking(
-        action_id=offer.action_id, action="approve" if approved else "reject",
-        context=context, storage=storage,
-    )
-    print(decision.status)
-```
-
-[Draft a change in an existing form](../reference/python-approval.md#draft-a-change-in-an-existing-form)
-
 <a id="from-a-question-to-a-confirmed-change"></a>
 
 ### Request approval from chat
@@ -153,7 +186,6 @@ Use the model from [Agent](agent.md#create-a-chat). Keep the version and tool na
 
 ```python
 from agent_inside import Agent
-from booking import update_booking
 
 agent = Agent(model, tools=[update_booking], version="booking-v1")
 chat_result = await agent.run("Change my booking to four.", context=context, storage=storage)
@@ -163,11 +195,9 @@ Show the offer only to the person deciding. To answer price questions as well, r
 
 #### Confirm or decline
 
-Use the same dialog. Return the displayed action ID and the explicit decision to the agent.
+Have your dialog (`confirm_booking_change`) return a boolean for an explicit decision. Return `None` if closed. Ask again on each new offer.
 
 ```python
-from booking_ui import confirm_booking_change
-
 decision_result = chat_result
 while decision_result.status == "pending":
     approved = await confirm_booking_change(decision_result)
@@ -183,14 +213,10 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 
 ### Request approval over MCP
 
-The host displays the offer. Register the same action with a storage factory and an approval callback.
+Supply your host’s storage factory and confirmation dialog. The factory selects storage for the authenticated guest and booking.
 
 ```python
 from agent_inside.mcp import create_mcp_server
-from booking import update_booking
-from mcp_ui import confirm_booking_change
-from database import storage_for
-from auth import authenticated_guest
 
 version = "booking-v1"
 app = create_mcp_server(
@@ -212,7 +238,7 @@ MCP asks once per request. If the total changes, the client receives a tool erro
 
 ### Check permissions and terms
 
-Inside the write transaction, recheck the guest’s access, party size, availability and approved revision. If the revision changed and no write occurred, return `{"status": "version_conflict"}`. The SDK reports `not_executed`.
+In your booking service, lock the booking and pricing rows in one transaction. Include all material terms in the revision, including the booking identity, availability and fees. Before updating the booking, recheck the guest’s access, party size, availability and approved revision. If the revision changed and no write occurred, return `{"status": "version_conflict"}`. The SDK reports `not_executed`.
 
 ### Prevent duplicate writes
 
@@ -220,7 +246,18 @@ The SDK claims an approved action in storage before dispatch. Your service must 
 
 ### Save the receipt
 
-Store the result alongside the booking change. A retry of the same action must return the original receipt. Keep the SDK’s [thread saves](storage.md#what-changes-on-each-save) separate from the business transaction.
+Commit the receipt with the booking change. For example, on PostgreSQL, reserve a unique key before changing the booking in the same transaction.
+
+```sql
+INSERT INTO booking_changes (scope_id, action_id, booking_id)
+VALUES ($1, $2, $3)
+ON CONFLICT (scope_id, action_id) DO NOTHING
+RETURNING action_id;
+```
+
+If no row returns, read the existing receipt for the authorized scope and booking and stop. Otherwise, update the booking and fill in the receipt before committing. Roll back the reservation on any failure.
+
+Keep the SDK’s [thread saves](storage.md#what-changes-on-each-save) separate from the business transaction.
 
 <a id="handle-the-outcome"></a>
 

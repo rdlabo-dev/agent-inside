@@ -2,14 +2,24 @@
 
 ## Start a local server
 
-Use the public `tables` lookup from [Quick Start](../python/README.md#1-call-a-tool-directly). No model or API key is needed.
+Run this public lookup locally without a model or API key.
 
 ```sh
 python -m pip install "agent-inside[mcp]"
 ```
 
 ```python
+from agent_inside import tool
 from agent_inside.mcp import create_mcp_server
+
+@tool(enabled=True)
+def tables(guests: int) -> list[str]:
+    """Find tables tonight"""
+    if guests < 1:
+        raise ValueError("Expected a positive guest count")
+    if guests > 6:
+        return []
+    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
 app = create_mcp_server(
     "restaurant", version="1", tools=[tables],

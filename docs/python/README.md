@@ -12,8 +12,6 @@ python -m pip install agent-inside
 
 ## 1. Call a tool directly
 
-The first lookup runs without an API key.
-
 <!-- quickstart python -->
 
 ```python
@@ -32,8 +30,6 @@ def tables(guests: int) -> list[str]:
 
 print(", ".join(tables(4, storage=storage)))  # 19:00, 20:00
 ```
-
-For six guests, only `20:00` is available.
 
 > On 0.6.1, use `tables(4)` for the direct call.
 
@@ -61,11 +57,9 @@ async with AsyncOpenAI() as client:
 
 > We have tables at 7 PM and 8 PM.
 
-[Ask “What about six?”](storage.md) with the same `storage`.
-
 ## 3. Expose the tool over MCP
 
-Register `tables` directly. The MCP server needs no model or API key.
+No model or API key is required.
 
 ```sh
 python -m pip install "agent-inside[mcp]"

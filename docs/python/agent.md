@@ -2,15 +2,16 @@
 
 ## Create a chat
 
-Use `tables` and `storage` from [Quick Start](README.md#1-call-a-tool-directly). Install `openai` and set `OPENAI_API_KEY` on the server. Hosted requests may incur charges.
+This chat uses your restaurant’s [`tables` lookup](tools.md#wrap-a-lookup). Install `openai` and set `OPENAI_API_KEY` on the server. Hosted requests may incur charges.
 
 ```python
 from openai import AsyncOpenAI
-from agent_inside import Agent
+from agent_inside import Agent, memory_storage
 from agent_inside.providers import create_openai
 
 # Inside your app’s async handler
 async with AsyncOpenAI() as client:
+    storage = memory_storage()
     model = create_openai(client)("gpt-4.1")
     agent = Agent(model, tools=[tables])
     reply = await agent.run("A table for four tonight?", storage=storage)
@@ -35,24 +36,46 @@ answer = await agent.run(
     instructions="Use the 24-hour clock.",
     ephemeral={"venue": "West", "guests": 4},
 )
+if answer.status == "completed":
+    print(answer.output)
 ```
+
+> At West, we have tables for four at 19:00 and 20:00.
 
 Both fields are visible to the model. Keep permissions and database access in [tool context](tools.md#check-access-with-enabled-and-context). Scope the lookup to the authorized venue in your service.
 
 <a id="files"></a>
 <a id="send-an-image"></a>
+
+### Identify a dish from a photo
+
+Validate uploads in your app and choose a model and reviewer that support the file types you send. Start with the JPEG bytes from the guest’s upload.
+
+```python
+photo = {"media_type": "image/jpeg", "data": photo_bytes}
+description = await agent.run("What dish is this?", storage=storage, files=[photo])
+if description.status == "completed":
+    print(description.output)
+```
+
 <a id="send-multiple-files"></a>
 
 ### Attach a photo and a menu
 
-Use a model and reviewer that accept JPEG and PDF. Check file type and size before sending the two byte strings (`photo_bytes` and `menu_pdf`). Attach them again if a later turn needs them.
+To match the photo to a menu item, send both files in one turn. Attach the files again whenever another turn needs them.
+
+```python
+# menu_pdf contains the PDF bytes
+files = [photo, {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"}]
+match = await agent.run("Which menu item matches the photo?", storage=storage, files=files)
+```
 
 <a id="output"></a>
 <a id="request-a-typed-reply"></a>
 
 ### Get a typed reply
 
-Ask which dish matches the photo. Set `output` to get a dish name your app can display.
+For a menu picker, replace the last call with one that returns a name or a missing match.
 
 ```python
 from pydantic import BaseModel, ConfigDict
@@ -62,11 +85,8 @@ class MenuMatch(BaseModel):
     dish_name: str | None
 
 dish = await agent.run(
-    "Which dish is in this photo? Return null for the name if there is no match.",
-    files=[
-        {"media_type": "image/jpeg", "data": photo_bytes},
-        {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
-    ],
+    "Which dish on the menu is in this photo? Return null for the name if there is no match.",
+    files=files,
     output=MenuMatch,
     storage=storage,
 )
@@ -88,19 +108,11 @@ await agent.handle(scope, receive, send, context=context, storage=storage)
 
 ### Send a question
 
-Send `Content-Type: application/json` to the same POST route for the first question and each follow-up. Use the `threadId` returned by the first request.
-
-```json
-{"question":"A table for four tonight?"}
-```
-
-```json
-{"threadId":"<returned UUID>","question":"What about six?"}
-```
+[Send two questions from the browser](../guides/http.md#ask-a-question) to `POST /chat`. The second request carries the first reply’s `threadId`. Check that “What about six?” returns only 20:00. Start a new chat by omitting the ID.
 
 ### Display progress
 
-Send `Accept: text/event-stream`. Display each `progress` event, then handle the final `result` or `error`. The answer arrives in the result.
+Send `Accept: text/event-stream`. Display each `progress` event, then handle the final `result` or `error`. The final event contains the answer. Progress reports stages without streaming individual tokens.
 
 ```text
 event: progress
@@ -170,6 +182,12 @@ async with asyncio.timeout(15):
     )
 ```
 
+For example, a generation can use 320 tokens while the entire turn, including review and a second generation, uses 790. Look for these fields in the logs.
+
+```json
+[{"event":"generate","tokens":320},{"event":"turn","operation":"run","totalTokens":790}]
+```
+
 A single response can exceed the remaining budget. The SDK checks usage before the next call.
 
 ### Cancel a request
@@ -178,6 +196,26 @@ For a user cancellation, cancel the task running `agent.run` and let `asyncio.Ca
 
 ### Handle a stopped turn
 
-Catch `AgentError` and inspect `reason`. For `limit`, check `limit_reason` to distinguish a large request from an exhausted token budget. For `thread_conflict`, restore the thread before continuing. Handle exceptions from your own service separately.
+For a follow-up, keep the original thread ID. If another request updated the conversation, reload the saved history before asking the guest to continue.
+
+```python
+from agent_inside import AgentError
+
+if reply.thread_id:
+    try:
+        next_reply = await agent.run("What about six?", storage=storage, thread_id=reply.thread_id)
+        if next_reply.status == "completed":
+            print(next_reply.output)
+    except AgentError as error:
+        if error.reason == "thread_conflict":
+            saved = await agent.restore(reply.thread_id, storage=storage)
+            print(saved.history)
+        elif error.reason == "limit":
+            print(error.limit_reason)
+        else:
+            raise
+```
+
+For `request_size`, shorten the input. For `token_budget`, review usage before changing the budget. If restore also fails, check the guest’s scope and thread ID before retrying.
 
 [Agent API](../reference/python-agent.md) · [Stop reasons](../guides/recovery.md#stopped-turns) · [Log fields](../guides/context.md#observing-calls)

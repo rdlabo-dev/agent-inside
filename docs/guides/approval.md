@@ -1,5 +1,7 @@
 # Approval in production
 
+Build and test an action in [TypeScript](../typescript/approval.md#define-an-action) or [Python](../python/approval.md#define-an-action). Use the checks below when connecting it to a real booking service.
+
 <a id="thread-approval"></a>
 
 ## Separate a question from a change

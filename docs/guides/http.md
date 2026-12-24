@@ -28,12 +28,28 @@ See the [ASGI example](../../test/app_http.py) for JSON and streaming responses.
 
 ## Ask a question
 
-Send this JSON to the authenticated route with `Content-Type: application/json`.
+In the browser, use the same authenticated route for both questions. Include your app’s CSRF header when required. This client handles a read-only chat with storage.
 
-```json
-{ "question": "A table for four tonight?" }
+```js
+async function ask(question, threadId) {
+  const response = await fetch('/chat', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ question, threadId }),
+  })
+  if (response.status === 409) throw new Error('Reopen the conversation')
+  if (!response.ok) throw new Error(`Chat failed (${response.status})`)
+  const reply = await response.json()
+  if (reply.status !== 'completed' || !reply.threadId) throw new Error('Expected a saved reply')
+  return reply
+}
+
+const first = await ask('A table for four tonight?')
+console.log(first.output) // 19:00 and 20:00
+const next = await ask('What about six?', first.threadId)
+console.log(next.output) // 20:00
 ```
 
-With the Quick Start lookup, a completed reply should offer 19:00 and 20:00. To ask “What about six?”, send the returned `threadId` with the new question to the same route. Keep the caller’s storage scope the same.
+Keep the returned thread ID with the selected conversation. Clear it when the guest starts a new chat. If you add actions, [handle pending offers](../reference/http.md#waiting-for-approval) before displaying the answer.
 
 [Requests, responses, streaming and limits](../reference/http.md)

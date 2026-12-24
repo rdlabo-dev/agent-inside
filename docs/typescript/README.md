@@ -12,8 +12,6 @@ npm install @agent-inside/core zod
 
 ## 1. Call a tool directly
 
-The first lookup runs without an API key.
-
 <!-- quickstart ts -->
 
 ```ts
@@ -33,8 +31,6 @@ const tables = tool({
 const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
-
-For six guests, only `20:00` is available.
 
 > On 0.6.1, use `tables({ guests: 4 })` for the direct call.
 
@@ -57,11 +53,9 @@ if (reply.status === 'completed') console.log(reply.output)
 
 > We have tables at 7 PM and 8 PM.
 
-[Ask “What about six?”](storage.md) with the same `storage`.
-
 ## 3. Expose the tool over MCP
 
-Register `tables` directly. The MCP server needs no model or API key.
+No model or API key is required.
 
 ```sh
 npm install @agent-inside/mcp
