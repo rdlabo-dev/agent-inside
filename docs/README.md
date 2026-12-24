@@ -7,11 +7,13 @@
 <a id="python"></a>
 <a id="models-and-structured-output"></a>
 
-## Start with one app function
+## Quick Start
 
-A guest asks “How much for four?” Wrap your pricing function once. A form can pass the number directly, a chat model can extract it from the question, and an MCP client can request the same calculation. Your app checks access and calculates the price in all three cases.
+| Start here | TypeScript | Python |
+| --- | --- | --- |
+| Define one price quote and use it directly, in chat and over MCP | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
 
-Try the [TypeScript Quick Start](typescript/README.md) or [Python Quick Start](python/README.md). The direct call needs no API key.
+A guest asks “How much for four?” At $50 per guest, all three paths return $200. The direct call needs no API key.
 
 ## Go deeper
 
