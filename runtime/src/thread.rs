@@ -617,6 +617,7 @@ mod tests {
     #[test]
     fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
         let mut open = pending();
+        open["tiered"] = json!(true);
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
         open["saved"]["compression"] =
             json!({"messageId":32,"summary":"Already approved","goals":[]});

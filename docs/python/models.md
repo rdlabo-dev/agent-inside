@@ -30,14 +30,15 @@ async def ask(question):
 A single model answers every question without a classification call. To reserve a more capable model for harder questions, pass all three models together.
 
 ```python
-async with AsyncOpenAI() as client:
-    openai = create_openai(client)
-    agent = Agent({
-        "routine": openai("gpt-4.1-nano"),
-        "reasoning": openai("gpt-4.1-mini"),
-        "advanced": openai("gpt-4.1"),
-    })
-    result = await agent.run("Plan three dinners for six guests on a $300 budget.", storage=storage)
+async def plan(storage):
+    async with AsyncOpenAI() as client:
+        openai = create_openai(client)
+        agent = Agent({
+            "routine": openai("gpt-4.1-nano"),
+            "reasoning": openai("gpt-4.1-mini"),
+            "advanced": openai("gpt-4.1"),
+        })
+        return await agent.run("Plan three dinners for six guests on a $300 budget.", storage=storage)
 ```
 
 | Tier | Example request |

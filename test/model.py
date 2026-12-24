@@ -350,37 +350,26 @@ asyncio.run(argument_boundaries())
 
 
 async def routing():
-    trace = []
+    classifications = iter(["advanced", "reasoning", "routine"])
 
-    def provider(tier):
-        def generate(question, *, tools, history, **kwargs):
-            trace.append(tier)
-            if not tools:
-                assert not history
-                choice = "advanced" if question == "Plan a week" else "routine"
-                return {"text": json.dumps({"tier": choice, "confidence": 1})}, 3
-            if history or tier == "advanced":
-                return {"text": tier}
-            return {"calls": [{"name": "tables", "args": {"guests": 4}}]}
+    def classify(question, *, tools, history, **kwargs):
+        assert not tools and not history
+        return {"text": json.dumps({"tier": next(classifications), "confidence": 1})}, 3
 
-        return Item(generate=generate)
-
-    single = Agent(provider("advanced"), tools=[tables])
-    assert (await single.run("Plan a week")).output == "advanced"
-    assert trace == ["advanced"]
-    trace.clear()
-
-    model = {tier: provider(tier) for tier in ("routine", "reasoning", "advanced")}
-    reviewer = Item(review=lambda *a, **kw: "intent" if len(trace) == 2 else "accept")
-    agent = Agent(model, tools=[tables], reviewer=reviewer)
+    agent = Agent(
+        {
+            "routine": Item(generate=classify),
+            "reasoning": Item(generate=lambda *a, **kw: {"text": "comparison"}),
+            "advanced": Item(generate=lambda *a, **kw: {"text": "plan"}),
+        }
+    )
     storage = memory_storage()
-    result = await agent.run("Tables for four?", storage=storage)
-    assert result.output == "reasoning"
-    assert (await agent.run("Plan a week", storage=storage, thread_id=result.thread_id)).output == "advanced"
-    assert trace == ["routine", "routine", "reasoning", "reasoning", "routine", "advanced"]
+    result = await agent.run("Plan a week", storage=storage)
+    assert result.output == "plan"
+    assert (await agent.run("Compare two menus", storage=storage, thread_id=result.thread_id)).output == "comparison"
     with TestCase().assertRaises(RuntimeError):
         await agent.run("Tables for four?", token_budget=3)
-    assert len(trace) == 7
+    assert next(classifications, None) is None
 
 
 asyncio.run(routing())

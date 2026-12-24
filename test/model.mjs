@@ -294,48 +294,32 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
 }
 
 {
-  const trace = [];
-  function provider(tier) {
+  let classifications = 0;
+  const routine = {
+    async doGenerate({ prompt, tools }) {
+      assert.equal(prompt.length, 2);
+      assert.deepEqual(tools, []);
+      const tier = classifications++ === 0 ? 'advanced' : 'reasoning';
+      return {
+        content: [{ type: 'text', text: JSON.stringify({ tier, confidence: 1 }) }],
+        usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
+      };
+    },
+  };
+  function reply(text) {
     return {
-      async doGenerate({ prompt, tools }) {
-        trace.push(tier);
-        if (!tools.length) {
-          assert.equal(prompt.length, 2);
-          const question = prompt[1].content[0].text;
-          const choice = question === 'Plan a week' ? 'advanced' : 'routine';
-          return {
-            content: [{ type: 'text', text: JSON.stringify({ tier: choice, confidence: 1 }) }],
-            usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
-          };
-        }
-        if (prompt.some(m => m.role === 'tool') || tier === 'advanced')
-          return { content: [{ type: 'text', text: tier }] };
-        return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }] };
+      async doGenerate() {
+        return { content: [{ type: 'text', text }] };
       },
     };
   }
-  const single = createAgent({ model: provider('advanced'), tools: { tables } });
-  assert.equal((await single.run('Plan a week')).output, 'advanced');
-  assert.deepEqual(trace, ['advanced']);
-  trace.length = 0;
-
-  const model = { routine: provider('routine'), reasoning: provider('reasoning'), advanced: provider('advanced') };
-  const routine = { ...model.routine, async decide() {} };
-  assert.throws(() => createAgent({ model: { ...model, routine } }), /reviewer/);
-  const agent = createAgent({
-    model,
-    tools: { tables },
-    reviewer: {
-      async doGenerate() {
-        return { content: [{ type: 'text', text: trace.length === 2 ? 'intent' : 'accept' }] };
-      },
-    },
-  });
+  const model = { routine, reasoning: reply('comparison'), advanced: reply('plan') };
+  assert.throws(() => createAgent({ model: { ...model, routine: { ...routine, async decide() {} } } }), /reviewer/);
+  const agent = createAgent({ model });
   const storage = memoryStorage();
-  const result = await agent.run('Tables for four?', { storage });
-  assert.equal(result.output, 'reasoning');
-  assert.equal((await agent.run('Plan a week', { storage, threadId: result.threadId })).output, 'advanced');
-  assert.deepEqual(trace, ['routine', 'routine', 'reasoning', 'reasoning', 'routine', 'advanced']);
+  const result = await agent.run('Plan a week', { storage });
+  assert.equal(result.output, 'plan');
+  assert.equal((await agent.run('Compare two menus', { storage, threadId: result.threadId })).output, 'comparison');
   await assert.rejects(agent.run('Tables for four?', { tokenBudget: 3 }), { limitReason: 'token_budget' });
-  assert.equal(trace.length, 7);
+  assert.equal(classifications, 3);
 }

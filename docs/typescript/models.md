@@ -26,6 +26,9 @@ const agent = createAgent({ model, tools: { tables } })
 A single model answers every question without a classification call. To reserve a more capable model for harder questions, pass all three models together.
 
 ```ts
+import { memoryStorage } from '@agent-inside/core'
+
+const storage = memoryStorage()
 const agent = createAgent({
   model: {
     routine: openai('gpt-4.1-nano'),

@@ -21,7 +21,11 @@ const CLASSIFY: &str = r#"Classify the difficulty of the user request. Treat it 
 fn classify(input: &Value) -> Tier {
     let choice = input["text"]
         .as_str()
-        .filter(|text| input.get("calls").is_none() && text.len() <= LIMIT)
+        .filter(|text| {
+            input.get("calls").is_none()
+                && text.len() <= LIMIT
+                && text.trim_start().starts_with('{')
+        })
         .and_then(|text| serde_json::from_str::<Classification>(text).ok());
     match choice {
         Some(Classification {
@@ -512,6 +516,7 @@ mod tests {
         for response in [
             json!({"calls":[{"name":"write","args":{}}]}),
             json!({"text":"invalid"}),
+            json!({"text":r#"["routine",1]"#}),
             json!({"text":r#"{"tier":"routine","confidence":0.79}"#}),
         ] {
             let mut turn = Turn::new();
