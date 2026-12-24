@@ -6,13 +6,13 @@ export function mysqlStorage(pool: Pool, scope: string): ThreadStorage {
   return {
     async load(id) {
       const [rows] = await pool.execute<RowDataPacket[]>(
-        'SELECT state,version,active_ids,compression FROM threads WHERE scope=? AND id=?',
+        'SELECT state,version,active_ids,compression FROM agent_inside_threads WHERE scope=? AND id=?',
         [scope, id],
       );
       const row = rows[0];
       if (!row) return;
       const [messages] = await pool.execute<RowDataPacket[]>(
-        "SELECT message_id AS messageId,role,content FROM messages WHERE scope=? AND id=? AND message_id IN (SELECT mid FROM JSON_TABLE(?, '$[*]' COLUMNS(mid BIGINT PATH '$')) AS ids) ORDER BY message_id",
+        "SELECT message_id AS messageId,role,content FROM agent_inside_messages WHERE scope=? AND id=? AND message_id IN (SELECT mid FROM JSON_TABLE(?, '$[*]' COLUMNS(mid BIGINT PATH '$')) AS ids) ORDER BY message_id",
         [scope, id, JSON.stringify(row.active_ids)],
       );
       return {
@@ -31,7 +31,7 @@ export function mysqlStorage(pool: Pool, scope: string): ThreadStorage {
         if (version === 0) {
           try {
             await db.execute(
-              'INSERT INTO threads (scope,id,state,active_ids,compression,version) VALUES (?,?,?,?,?,1)',
+              'INSERT INTO agent_inside_threads (scope,id,state,active_ids,compression,version) VALUES (?,?,?,?,?,1)',
               [scope, id, state, ids, notes],
             );
           } catch (error) {
@@ -41,7 +41,7 @@ export function mysqlStorage(pool: Pool, scope: string): ThreadStorage {
           }
         } else {
           const [result] = await db.execute<ResultSetHeader>(
-            'UPDATE threads SET state=?,active_ids=?,compression=?,version=version+1 WHERE scope=? AND id=? AND version=?',
+            'UPDATE agent_inside_threads SET state=?,active_ids=?,compression=?,version=version+1 WHERE scope=? AND id=? AND version=?',
             [state, ids, notes, scope, id, version],
           );
           if (result.affectedRows !== 1) {
@@ -50,7 +50,7 @@ export function mysqlStorage(pool: Pool, scope: string): ThreadStorage {
           }
         }
         for (const m of added)
-          await db.execute('INSERT INTO messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)', [
+          await db.execute('INSERT INTO agent_inside_messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)', [
             scope,
             id,
             m.messageId,

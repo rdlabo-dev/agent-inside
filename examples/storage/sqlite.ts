@@ -2,27 +2,27 @@ import type { ThreadStorage, Message } from '@agent-inside/core';
 import type { DatabaseSync } from 'node:sqlite';
 
 export function sqliteStorage(db: DatabaseSync, scope: string): ThreadStorage {
-  db.exec(`CREATE TABLE IF NOT EXISTS threads (
+  db.exec(`CREATE TABLE IF NOT EXISTS agent_inside_threads (
       scope TEXT,id TEXT,state TEXT NOT NULL,active_ids TEXT NOT NULL,compression TEXT,
       version INTEGER NOT NULL,PRIMARY KEY(scope,id)
     );
-    CREATE TABLE IF NOT EXISTS messages (
+    CREATE TABLE IF NOT EXISTS agent_inside_messages (
       scope TEXT,id TEXT,message_id INTEGER,role TEXT NOT NULL,content TEXT NOT NULL,
       PRIMARY KEY(scope,id,message_id)
     );`);
   const read = db.prepare(
-    'SELECT state,version,active_ids,CASE WHEN json_valid(compression) THEN compression END AS compression FROM threads WHERE scope=? AND id=?',
+    'SELECT state,version,active_ids,CASE WHEN json_valid(compression) THEN compression END AS compression FROM agent_inside_threads WHERE scope=? AND id=?',
   );
   const messages = db.prepare(
-    'SELECT message_id AS messageId,role,content FROM messages WHERE scope=? AND id=? AND message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id',
+    'SELECT message_id AS messageId,role,content FROM agent_inside_messages WHERE scope=? AND id=? AND message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id',
   );
   const insert = db.prepare(
-    'INSERT INTO threads (scope,id,state,active_ids,compression,version) VALUES (?,?,?,?,?,1) ON CONFLICT(scope,id) DO NOTHING',
+    'INSERT INTO agent_inside_threads (scope,id,state,active_ids,compression,version) VALUES (?,?,?,?,?,1) ON CONFLICT(scope,id) DO NOTHING',
   );
   const update = db.prepare(
-    'UPDATE threads SET state=?,active_ids=?,compression=?,version=version+1 WHERE scope=? AND id=? AND version=?',
+    'UPDATE agent_inside_threads SET state=?,active_ids=?,compression=?,version=version+1 WHERE scope=? AND id=? AND version=?',
   );
-  const append = db.prepare('INSERT INTO messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)');
+  const append = db.prepare('INSERT INTO agent_inside_messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)');
   return {
     async load(id) {
       const row = read.get(scope, id);

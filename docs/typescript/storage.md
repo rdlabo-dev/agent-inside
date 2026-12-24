@@ -62,7 +62,14 @@ To use a built-in adapter, replace the in-memory store in the example above and 
 
 ### Normalized SQL storage
 
-Use this approach when you want to keep each original message as a separate row. Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
+Booking and inventory conversations can share the same two tables. Your app checks access on each request and chooses a trusted `scope`. Together, `scope` and the thread ID identify one conversation.
+
+The examples use these names in PostgreSQL, MySQL and SQLite.
+
+- `agent_inside_threads` holds one row per conversation, including the IDs of the messages to restore.
+- `agent_inside_messages` holds one row per original message.
+
+Your app chooses the table names and schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
 
 For an existing schema, start with [what your repository receives and returns](#connect-your-repository). To try the examples below, follow the [database setup instructions](../../examples/storage/README.md#your-own-repository).
 

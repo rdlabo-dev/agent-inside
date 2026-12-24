@@ -2,6 +2,8 @@
 
 For a local test, start with [`memoryStorage()`](../../docs/typescript/storage.md) or [`memory_storage()`](../../docs/python/storage.md). Choose a built-in adapter below or copy a SQL example into your app. You supply the connected client and manage its lifetime.
 
+The SQL examples share one pair of tables across features. `agent_inside_threads` stores each conversation’s state and `agent_inside_messages` stores its original messages. Your app can map these values to existing tables.
+
 | Where the same thread can run | TypeScript | Python |
 | --- | --- | --- |
 | Multiple workers on one PostgreSQL primary | [pg](../typescript/serverless-nestjs/src/assistant/postgres.ts) | [asyncpg](postgres_store.py) |

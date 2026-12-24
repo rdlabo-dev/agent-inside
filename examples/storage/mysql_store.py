@@ -10,13 +10,13 @@ class MySQLStorage:
     async def load(self, key):
         async with self.pool.acquire() as db, db.cursor() as cursor:
             await cursor.execute(
-                "SELECT state,version,active_ids,compression FROM threads WHERE scope=%s AND id=%s", (self.scope, key)
+                "SELECT state,version,active_ids,compression FROM agent_inside_threads WHERE scope=%s AND id=%s", (self.scope, key)
             )
             row = await cursor.fetchone()
             if row is None:
                 return None
             await cursor.execute(
-                "SELECT message_id,role,content FROM messages WHERE scope=%s AND id=%s AND message_id IN (SELECT mid FROM JSON_TABLE(%s, '$[*]' COLUMNS(mid BIGINT PATH '$')) AS ids) ORDER BY message_id",
+                "SELECT message_id,role,content FROM agent_inside_messages WHERE scope=%s AND id=%s AND message_id IN (SELECT mid FROM JSON_TABLE(%s, '$[*]' COLUMNS(mid BIGINT PATH '$')) AS ids) ORDER BY message_id",
                 (self.scope, key, row[2]),
             )
             return restore(row, await cursor.fetchall())
@@ -32,7 +32,7 @@ class MySQLStorage:
                 if version == 0:
                     try:
                         await cursor.execute(
-                            "INSERT INTO threads (scope,id,state,active_ids,compression,version) VALUES (%s,%s,%s,%s,%s,1)",
+                            "INSERT INTO agent_inside_threads (scope,id,state,active_ids,compression,version) VALUES (%s,%s,%s,%s,%s,1)",
                             (self.scope, key, *values),
                         )
                     except aiomysql.IntegrityError as error:
@@ -42,7 +42,7 @@ class MySQLStorage:
                         return False
                 else:
                     await cursor.execute(
-                        "UPDATE threads SET state=%s,active_ids=%s,compression=%s,version=version+1 WHERE scope=%s AND id=%s AND version=%s",
+                        "UPDATE agent_inside_threads SET state=%s,active_ids=%s,compression=%s,version=version+1 WHERE scope=%s AND id=%s AND version=%s",
                         (*values, self.scope, key, version),
                     )
                     if cursor.rowcount != 1:
@@ -50,7 +50,7 @@ class MySQLStorage:
                         return False
                 if rows := additions(self.scope, key, added):
                     await cursor.executemany(
-                        "INSERT INTO messages (scope,id,message_id,role,content) VALUES (%s,%s,%s,%s,%s)", rows
+                        "INSERT INTO agent_inside_messages (scope,id,message_id,role,content) VALUES (%s,%s,%s,%s,%s)", rows
                     )
                 await db.commit()
                 return True

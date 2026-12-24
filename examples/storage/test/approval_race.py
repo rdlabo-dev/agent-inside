@@ -132,7 +132,7 @@ async def main():
                 storage = SQLiteStorage(db, scope)
                 await exercise(storage, scope, file)
                 # Compression only changes the active IDs. The archive keeps every original.
-                assert db.execute("SELECT message_id FROM messages ORDER BY message_id").fetchall() == [
+                assert db.execute("SELECT message_id FROM agent_inside_messages ORDER BY message_id").fetchall() == [
                     (i,) for i in range(1, 7)
                 ]
             finally:
