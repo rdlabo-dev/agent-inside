@@ -100,4 +100,4 @@ An `execute` event times the callback. Check the receipt for the business outcom
 
 Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions.
 
-Use `onProgress` or `on_progress` for UI updates during generation, review and reads. A throwing progress callback interrupts the operation. The SDK isolates logger failures and leaves the progress stream unchanged.
+Use `onProgress` or `on_progress` for UI updates during compression (`compress`), generation (`generate`), review (`review`) and reads (`read`). A throwing progress callback interrupts the operation. The SDK isolates logger failures and leaves the progress stream unchanged.

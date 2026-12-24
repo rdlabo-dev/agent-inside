@@ -10,7 +10,9 @@ export function sqliteStorage(db: DatabaseSync, scope: string): ThreadStorage {
       scope TEXT,id TEXT,message_id INTEGER,role TEXT NOT NULL,content TEXT NOT NULL,
       PRIMARY KEY(scope,id,message_id)
     );`);
-  const read = db.prepare('SELECT state,version,active_ids,compression FROM threads WHERE scope=? AND id=?');
+  const read = db.prepare(
+    'SELECT state,version,active_ids,CASE WHEN json_valid(compression) THEN compression END AS compression FROM threads WHERE scope=? AND id=?',
+  );
   const messages = db.prepare(
     'SELECT message_id AS messageId,role,content FROM messages WHERE scope=? AND id=? AND message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id',
   );

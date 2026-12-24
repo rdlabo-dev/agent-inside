@@ -12,9 +12,9 @@ def to_wire(thread: Thread):
             {"messageId": m["message_id"], "role": m["role"], "content": m["content"]} for m in thread["messages"]
         ],
     }
-    if "compression" in thread:
-        c = thread["compression"]
-        row["compression"] = {"messageId": c["message_id"], "summary": c["summary"], "goals": c["goals"]}
+    match thread.get("compression"):
+        case {"message_id": through, "summary": summary, "goals": goals}:
+            row["compression"] = {"messageId": through, "summary": summary, "goals": goals}
     return row
 
 
@@ -26,9 +26,9 @@ def from_wire(row) -> Thread:
             {"message_id": m["messageId"], "role": m["role"], "content": m["content"]} for m in row["messages"]
         ],
     }
-    if "compression" in row:
-        c = row["compression"]
-        thread["compression"] = {"message_id": c["messageId"], "summary": c["summary"], "goals": c["goals"]}
+    match row.get("compression"):
+        case {"messageId": through, "summary": summary, "goals": goals}:
+            thread["compression"] = {"message_id": through, "summary": summary, "goals": goals}
     return thread
 
 

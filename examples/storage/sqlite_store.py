@@ -18,7 +18,8 @@ class SQLiteStorage:
 
     async def load(self, key):
         row = self.db.execute(
-            "SELECT state,version,active_ids,compression FROM threads WHERE scope=? AND id=?", (self.scope, key)
+            "SELECT state,version,active_ids,CASE WHEN json_valid(compression) THEN compression END AS compression FROM threads WHERE scope=? AND id=?",
+            (self.scope, key),
         ).fetchone()
         if row is None:
             return None

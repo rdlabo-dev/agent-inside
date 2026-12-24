@@ -46,6 +46,11 @@ async def check_compression():
     assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
+    # An incomplete optional summary from a custom store leaves the original dialogue usable.
+    del row["compression"]["goals"]
+    damaged = SimpleNamespace(load=AsyncMock(return_value=row))
+    assert await agent.restore(thread_id, storage=damaged) == await agent.restore(thread_id, storage=storage)
+
     # Cancellation during compression leaves the answer intact.
     started = asyncio.Event()
 
@@ -91,7 +96,10 @@ async def check_redis():
         async def eval(self, script, count, key, *args):
             assert script and count == 1 and key == "guest:one"
             if not args:
-                return [b'{"state":"first","version":1,"messages":[]}', b"1"]
+                return [
+                    b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished"}}',
+                    b"1",
+                ]
             assert args[0] == "1" and json.loads(args[1])["state"] == "second"
             return 0
 

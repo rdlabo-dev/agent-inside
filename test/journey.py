@@ -251,6 +251,12 @@ def check(scenario):
                 receipt = snapshot()
                 assert request("restore", thread) == expected
                 assert snapshot() == receipt
+                if scenario == "approve":
+                    # A damaged notes column must not hide a committed receipt or its original dialogue.
+                    for notes in ('{"messageId":2,"summary":"incomplete"}', "{"):
+                        db.execute("UPDATE threads SET compression=? WHERE id=?", (notes, thread))
+                        assert request("restore", thread) == expected
+                        assert snapshot() == receipt
             if scenario in ("approve", "conversation"):
                 prior = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
                 _, current = ask(thread, "What is the final total?", "booking", prior=prior)
