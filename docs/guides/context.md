@@ -43,7 +43,7 @@ The compression request includes older exchanges and previous notes. The SDK aim
 
 Only generation receives the notes as unverified assistant text. They summarize background, open goals and constraints and may outlive the original messages. They receive no independent review and can repeat misleading instructions or influence proposals. Reviewers receive the retained original dialogue instead. When an important detail survives only in notes, the agent may need to ask again. Notes cannot establish consent or prove a write. Neither restore nor HTTP returns them as history.
 
-The storage window can include originals already covered by notes. A [SQL archive](../../examples/storage/README.md#your-own-repository) can retain older messages outside that window. Apply your own retention and deletion policy to the archive.
+The reviewer can still see retained originals during the turn that generates the notes. Once that turn commits, the saved thread and `restore()` exclude messages covered by the notes. A [SQL archive](../../examples/storage/README.md#your-own-repository) can retain older messages outside that window. Apply your own retention and deletion policy to the archive.
 
 ## Paging
 

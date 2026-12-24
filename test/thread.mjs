@@ -194,7 +194,12 @@ assert.deepEqual(stages, ['compress', 'generate']);
 assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
 const compressed = await options.storage.load(options.threadId);
 assert.deepEqual(compressed.compression, { messageId: compressions[0].data.dialogue.length * 2, ...memory });
+assert.equal(compressed.messages[0].messageId, compressed.compression.messageId + 1);
 assert.equal(compressed.messages.at(-1).messageId, 86);
+assert.equal(
+  (await longChat.restore(options.threadId, { storage: options.storage })).history[0].content,
+  compressed.messages[0].content,
+);
 assert.equal(compressed.version, 43);
 assert.ok(!compressed.state.includes('terrace'));
 // A malformed summary must not block recovery or reach generation.

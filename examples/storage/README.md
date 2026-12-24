@@ -17,15 +17,15 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 ## Your own repository
 
-Read the [TypeScript](../../docs/typescript/storage.md#connect-your-repository) or [Python](../../docs/python/storage.md#connect-your-repository) guide for the values passed to `save` and the thread to rebuild in `load`.
+Pass the authenticated user ID to the SQL adapter. Check tenant and resource access on every request, including approval and restore. Read the [TypeScript](../../docs/typescript/storage.md#connect-your-repository) or [Python](../../docs/python/storage.md#connect-your-repository) guide for the values passed to `save` and the thread to rebuild in `load`.
 
-These examples use an uncached primary. The thread row stores the active message IDs and optional notes alongside the state and version. PostgreSQL and MySQL store notes as JSON. SQLite uses text. Keep archived message rows immutable and never reuse a deleted thread ID.
+These examples use an uncached primary. The thread row holds the state, version and optional notes. Messages reference the owning thread by `user_id` and `thread_id`. The examples record `added_version` and `removed_version` on each message so both reads see the same committed conversation. PostgreSQL and MySQL store notes as JSON. SQLite uses text. Keep original message content immutable and never reuse a deleted thread ID.
 
 | Example | Setup | TypeScript | Python |
 | --- | --- | --- | --- |
-| PostgreSQL | [threads.sql](../typescript/serverless-nestjs/threads.sql) | `postgres(pool, scope)` | `PostgresStorage(pool, scope)` |
-| MySQL | [mysql.sql](mysql.sql) | `mysqlStorage(pool, scope)` | `MySQLStorage(pool, scope)` |
-| SQLite | Open a local file in autocommit mode | `sqliteStorage(db, scope)` | `SQLiteStorage(db, scope)` |
+| PostgreSQL | [threads.sql](../typescript/serverless-nestjs/threads.sql) | `postgres(pool, userId)` | `PostgresStorage(pool, user_id)` |
+| MySQL | [mysql.sql](mysql.sql) | `mysqlStorage(pool, userId)` | `MySQLStorage(pool, user_id)` |
+| SQLite | Open a local file in autocommit mode | `sqliteStorage(db, userId)` | `SQLiteStorage(db, user_id)` |
 
 Python SQL examples share [messages.py](messages.py). Copy it alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
 

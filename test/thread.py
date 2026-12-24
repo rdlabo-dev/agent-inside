@@ -43,6 +43,8 @@ async def check_compression():
     row = await storage.load(thread_id)
     assert row["messages"][-1]["message_id"] == 84 and row["version"] == 42
     assert row["compression"] == {"message_id": 42, **notes}
+    assert row["messages"][0]["message_id"] == 43
+    assert (await agent.restore(thread_id, storage=storage)).history[0]["content"] == "Topic 21".ljust(335, ".")
     assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 

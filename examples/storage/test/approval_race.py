@@ -73,6 +73,7 @@ async def exercise(storage, scope, file):
     restored = await chat.restore(first.thread_id, storage=storage)
     assert restored.output == "Updated chat"
     assert (await update.restore(offer.thread_id, **options)).status == "executed"
+    return first.thread_id
 
 
 async def main():
@@ -130,11 +131,14 @@ async def main():
             db = sqlite3.connect(file, autocommit=True)
             try:
                 storage = SQLiteStorage(db, scope)
-                await exercise(storage, scope, file)
-                # Compression only changes the active IDs. The archive keeps every original.
-                assert db.execute("SELECT message_id FROM agent_inside_messages ORDER BY message_id").fetchall() == [
-                    (i,) for i in range(1, 7)
-                ]
+                key = await exercise(storage, scope, file)
+                # A reader that saw version 2 can still finish after version 3 compressed the first pair.
+                assert db.execute(
+                    "SELECT message_id FROM agent_inside_messages WHERE user_id=? AND thread_id=? "
+                    "AND added_version<=2 AND (removed_version IS NULL OR removed_version>2) ORDER BY message_id",
+                    (scope, key),
+                ).fetchall() == [(1,), (2,), (3,), (4,)]
+                assert await SQLiteStorage(db, "another-user").load(key) is None
             finally:
                 db.close()
 

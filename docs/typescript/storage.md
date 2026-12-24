@@ -135,12 +135,14 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ### Normalized SQL storage
 
-Booking and inventory conversations can share one pair of tables. In the examples, `scope` and the thread ID identify a conversation. The message ID identifies an original message within it.
+Booking and inventory conversations can share one pair of tables. The examples use the authenticated user’s `user_id` and the SDK’s `thread_id` to identify a conversation. Each `message_id` identifies one message within that conversation.
+
+A guest may have several bookings. Check that the thread belongs to the requested booking on every call, including approval and restore. Include the tenant and booking in your queries when your app requires that separation.
 
 | Example table | What the app stores |
 | --- | --- |
-| `agent_inside_threads` | One row per conversation with `state`, `version`, the ordered active message IDs and optional compression notes. |
-| `agent_inside_messages` | One row per original message with its ID, role and content. |
+| `agent_inside_threads` | One row per conversation with `state`, `version` and optional compression notes. |
+| `agent_inside_messages` | One row per message with its ID, role, content and the versions when it entered and left the active conversation. |
 
 Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects active messages and creates [compression notes](../guides/context.md#long-conversations).
 
@@ -154,15 +156,15 @@ Use the [setup instructions](../../examples/storage/README.md#your-own-repositor
 
 #### Try the SQLite example
 
-Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. With the same `agent`, run this in place of the in-memory example. The scope below is for one test guest.
+Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. With the same `agent`, run this in place of the in-memory example. The example uses one test guest.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
 import { sqliteStorage } from './sqlite.ts'
 
 const db = new DatabaseSync(':memory:')
-const scope = 'demo-guest-booking-42'
-const storage = sqliteStorage(db, scope)
+const userId = 'demo-guest'
+const storage = sqliteStorage(db, userId)
 const first = await agent.run('Which times are available for four tonight?', { storage })
 ```
 
@@ -172,10 +174,16 @@ After the first reply, the SDK calls `save` with version 0 and two new messages.
 
 | Table | Rows after the first reply |
 | --- | --- |
-| `agent_inside_threads` | One row for this scope and thread ID with the SDK’s unchanged `state`, version 1, `active_ids` set to `[1, 2]` and null `compression`. |
-| `agent_inside_messages` | Two rows with the same scope and thread ID. Message 1 holds the user’s question and message 2 holds the assistant’s reply. |
+| `agent_inside_threads` | One row for this user and thread with the SDK’s unchanged `state`, version 1 and null `compression`. |
+| `agent_inside_messages` | Two rows with `added_version = 1` and `removed_version = NULL`. Message 1 holds the user’s question and message 2 holds the assistant’s reply. |
 
-On each later save, match the [incoming version](#connect-your-repository), replace the state, active IDs and notes, and increment the version. Clear old notes if absent. Insert only `added` into the message table, keeping the SDK’s IDs, roles and content. Commit both changes together or roll back both.
+For each subsequent save, use one transaction.
+
+1. Match the user, thread and [incoming version](#implement-threadstorage). Save the new state and notes and increment the version. Clear old notes if absent.
+2. For each previously active message missing from `thread.messages`, set `removed_version` to the new version. Keep the original text.
+3. Insert only `added`, setting `added_version` to the new version. Commit all changes together or roll back the transaction.
+
+For example, if version 3 summarizes messages 1 and 2, both rows get `removed_version = 3`. A reader that already fetched version 2 can still finish reading those messages. A reader opening version 3 gets the notes and the remaining originals.
 
 #### Load the active messages and thread state
 
@@ -183,24 +191,25 @@ Create a fresh adapter on the same open database. The SDK reads the saved rows w
 
 ```ts
 if (first.threadId) {
-  const reopened = sqliteStorage(db, scope)
+  const reopened = sqliteStorage(db, userId)
   const saved = await agent.restore(first.threadId, { storage: reopened })
   console.log(saved.history)
 }
 db.close()
 ```
 
-The history should contain the question and reply in order. To see how `load` reconstructs them, follow the two SQLite queries. Bind the authorized scope and thread ID in both. The third parameter in the second query is the `active_ids` JSON from the first row.
+The history should contain the question and reply in order. To see how `load` reconstructs them, follow the two SQLite queries. Bind the authenticated user ID and thread ID in both. Use the version returned by the first query for both remaining parameters in the second query.
 
 ```sql
-SELECT state, version, active_ids, compression
+SELECT state, version, compression
 FROM agent_inside_threads
-WHERE scope = ? AND id = ?;
+WHERE user_id = ? AND thread_id = ?;
 
 SELECT message_id, role, content
 FROM agent_inside_messages
-WHERE scope = ? AND id = ?
-  AND message_id IN (SELECT value FROM json_each(?))
+WHERE user_id = ? AND thread_id = ?
+  AND added_version <= ?
+  AND (removed_version IS NULL OR removed_version > ?)
 ORDER BY message_id;
 ```
 
@@ -221,8 +230,6 @@ const thread = {
 
 The availability example above has version 1. The [booking change](#what-save-receives) also has two messages, but its four saves produce version 4 and a stored receipt. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
 
-For a longer chat, the archive might hold IDs 1–6 while `active_ids` contains only 3–6. Return messages 3–6 together with the saved notes. The compression boundary alone cannot select this list because some active originals can already be summarized. IDs can also have gaps.
-
-The SQL examples use `active_ids` to select rows. The SDK checks the returned message IDs and roles against `state` and rejects the snapshot if a required message is missing. Keep `state` intact and surface the error to your app.
+After successful compression, `load` returns only original messages after the last summarized message. The examples use the saved versions to select them because older messages can also leave the conversation without a summary. For example, a failed compression can leave a shorter history, and a new request can replace an expired offer.
 
 Your app can query the full archive separately. `agent.restore()` returns the retained conversation and latest result. Apply access checks and deletion policies to both tables.

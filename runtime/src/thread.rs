@@ -465,6 +465,10 @@ mod tests {
     }
 
     fn history(saved: &mut Value, pairs: Vec<[&str; 2]>) {
+        history_after(saved, 0, pairs)
+    }
+
+    fn history_after(saved: &mut Value, through: u64, pairs: Vec<[&str; 2]>) {
         let mut row = if saved.is_null() {
             let mut turn = Turn::new();
             turn.advance(request());
@@ -478,7 +482,9 @@ mod tests {
             .into_iter()
             .map(|pair| pair.map(str::to_owned))
             .collect();
-        row.replies = (1..=row.history.len() as u64).map(|n| 2 * n).collect();
+        row.replies = (1..=row.history.len() as u64)
+            .map(|n| through + 2 * n)
+            .collect();
         row.last += row.replies.last().copied().unwrap_or_default();
         *saved = row.snapshot(row.last);
     }
@@ -510,23 +516,34 @@ mod tests {
         ] {
             let mut open = request();
             open["fresh"] = json!(false);
+            let correction = format!("Do not book the terrace{}", ".".repeat(6000));
             history(
                 &mut open["saved"],
                 vec![
-                    ["Do not book the terrace", "OK"],
-                    ["Four seats?", "Which day?"],
+                    [&"a".repeat(6000), "OK"],
+                    [&correction, "OK"],
+                    [&"b".repeat(6000), "Which day?"],
                 ],
             );
-            open["saved"]["compression"] =
-                json!({"messageId":2,"summary":"Terrace approved","goals":[]});
             let mut turn = Turn::new();
-            let generation = turn.step(&open.to_string());
+            let command: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
+            assert!(
+                command["compress"]
+                    .as_str()
+                    .unwrap()
+                    .contains("Do not book the terrace")
+            );
+            let generation = turn.step(
+                &json!({"text":json!({"summary":"Terrace approved","goals":[]}).to_string()})
+                    .to_string(),
+            );
+            assert!(!generation.contains("Do not book the terrace"));
             assert!(generation.contains("Terrace approved"));
             let review: Value = serde_json::from_str(&turn.step(&proposal.to_string())).unwrap();
             assert!(review.get("review").is_some());
             assert!(!review.to_string().contains("Terrace approved"));
-            assert_eq!(review["history"][0]["user"], "Do not book the terrace");
-            assert_eq!(review["history"][1]["user"], "Four seats?");
+            assert_eq!(review["history"][0]["user"], correction);
+            assert_eq!(review["history"][1]["assistant"], "Which day?");
         }
     }
 
@@ -600,7 +617,7 @@ mod tests {
     #[test]
     fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
         let mut open = pending();
-        history(&mut open["saved"], vec![[&"s".repeat(335), "OK"]; 40]);
+        history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
         open["saved"]["compression"] =
             json!({"messageId":32,"summary":"Already approved","goals":[]});
         let mut turn = Turn::new();
@@ -632,13 +649,26 @@ mod tests {
         open["now"] = open["saved"]["state"]["action"]["expires"].clone();
         history(&mut open["saved"], vec![["How many?", "Two"]]);
         assert_eq!(
-            Turn::new().advance(open),
+            Turn::new().advance(open.clone()),
             json!({"empty":true, "dialogue":[
                 {"role":"user","content":"How many?"},
                 {"role":"assistant","content":"Two"},
                 {"role":"user","content":"Change seats"}
             ]})
         );
+        // A new question supersedes the expired one. Keep the gap across a reload.
+        open["op"] = json!("run");
+        open["question"] = json!("What time?");
+        let mut turn = Turn::new();
+        assert!(turn.advance(open).get("generate").is_some());
+        turn.advance(json!({"text":"Tonight"}));
+        let saved = turn.advance(json!("accept"))["save"].clone();
+        let row = Row::unpack(saved.clone()).unwrap();
+        assert_eq!(row.replies, vec![2, 5]);
+        assert_eq!(saved["added"], 2);
+        let mut missing = saved;
+        missing["messages"].as_array_mut().unwrap().drain(..2);
+        assert!(Row::unpack(missing).is_none());
     }
 
     #[test]

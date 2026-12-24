@@ -1,4 +1,4 @@
-"""Map the SQL examples' active IDs and notes to the same thread used by the SDK."""
+"""Map the SQL examples' original messages and notes to the same thread used by the SDK."""
 
 import json
 
@@ -6,7 +6,7 @@ from agent_inside import Message, Thread
 
 
 def restore(row, messages) -> Thread:
-    state, version, _, notes = row
+    state, version, notes = row
     thread: Thread = dict(
         state=state,
         version=version,
@@ -20,11 +20,10 @@ def restore(row, messages) -> Thread:
 
 
 def metadata(thread: Thread):
-    ids = json.dumps([m["message_id"] for m in thread["messages"]])
     c = thread.get("compression")
     notes = json.dumps({"messageId": c["message_id"], "summary": c["summary"], "goals": c["goals"]}) if c else None
-    return thread["state"], ids, notes
+    return thread["state"], notes
 
 
-def additions(scope, key, added: list[Message]):
-    return [(scope, key, m["message_id"], m["role"], m["content"]) for m in added]
+def additions(user_id, key, version, added: list[Message]):
+    return [(user_id, key, m["message_id"], m["role"], m["content"], version) for m in added]

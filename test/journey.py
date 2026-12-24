@@ -93,14 +93,14 @@ def check(scenario):
 
             def snapshot(thread, db=db):
                 row = db.execute(
-                    "SELECT state, version FROM agent_inside_threads WHERE scope='guest' AND id=?", (thread,)
+                    "SELECT state, version FROM agent_inside_threads WHERE user_id='guest' AND thread_id=?", (thread,)
                 ).fetchone()
                 assert row is not None
                 return row
 
             def transcript(thread, db=db):
                 rows = db.execute(
-                    "SELECT content FROM agent_inside_messages WHERE scope='guest' AND id=? ORDER BY message_id",
+                    "SELECT content FROM agent_inside_messages WHERE user_id='guest' AND thread_id=? ORDER BY message_id",
                     (thread,),
                 )
                 return [row[0] for row in rows]
@@ -263,7 +263,7 @@ def check(scenario):
                     # A damaged notes column must not hide a committed receipt or its original dialogue.
                     for notes in ('{"messageId":2,"summary":"incomplete"}', "{"):
                         db.execute(
-                            "UPDATE agent_inside_threads SET compression=? WHERE scope='guest' AND id=?",
+                            "UPDATE agent_inside_threads SET compression=? WHERE user_id='guest' AND thread_id=?",
                             (notes, thread),
                         )
                         assert request("restore", thread) == expected

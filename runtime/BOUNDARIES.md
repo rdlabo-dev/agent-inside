@@ -14,7 +14,8 @@ the shared runtime can make it from facts the host already has.
   Never persist screen data as dialogue.
 - A `compress` command supplies its own input for one tool-free generation.
   Rust may request it before generation on the next unbudgeted chat turn.
-  Save valid notes with that turn. Reviewers receive retained originals.
+  Reviewers receive retained originals for that turn. Exclude covered
+  messages when committing the notes, so later turns cannot replay them.
   Omit current files, output schema and app guidance. Return a text response or
   null on failure. Rust owns batching, notes validation and retention. Keep
   notes out of restored messages and action evidence.

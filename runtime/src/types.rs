@@ -103,6 +103,7 @@ pub(super) struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) version: Option<String>,
     pub(super) last: u64,
+    #[serde(skip)]
     pub(super) replies: Vec<u64>,
     #[serde(skip)]
     pub(super) history: Vec<[String; 2]>,
