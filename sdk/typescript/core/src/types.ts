@@ -234,7 +234,15 @@ export type Attachment = { mediaType: string; data: Uint8Array; filename?: strin
 export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 
 export type Inference = (
-  | { generate: string; history: Entry[]; compress?: string; answerOnly?: boolean; actionsOnly?: boolean }
+  | {
+      generate: string;
+      history: Entry[];
+      compress?: string;
+      classify?: boolean;
+      tier?: keyof ModelTiers;
+      answerOnly?: boolean;
+      actionsOnly?: boolean;
+    }
   | {
       review: string;
       agentBrief?: string;
@@ -348,6 +356,8 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
   tools: Tools<C> & T;
 };
 
-export type ModelOptions = { model: Model; reviewer?: Reviewer };
+type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
+
+export type ModelOptions = { model: Model | ModelTiers; reviewer?: Reviewer };
 
 export type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;

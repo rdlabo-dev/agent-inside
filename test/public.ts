@@ -5,6 +5,9 @@ import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { booking, tables } from './tools.ts';
 
 declare const model: LanguageModelV4;
+createAgent({ model: { routine: model, reasoning: model, advanced: model } });
+// @ts-expect-error routing needs all three models
+createAgent({ model: { routine: model, advanced: model } });
 createAgent({ model: openai('gpt-4.1'), reviewer: google('gemini-2.5-flash'), tools: { tables } });
 createAgent({ model, reviewer: google.decisionModel('gemini-decision-2'), tools: { tables } });
 const _result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 });

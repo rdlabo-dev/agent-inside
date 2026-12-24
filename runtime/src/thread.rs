@@ -183,7 +183,7 @@ impl Session {
 impl Turn {
     pub(super) fn open(&mut self, mut input: Value) -> Value {
         if input.is_null() {
-            return self.generate("");
+            return self.first_generation();
         }
         let Some(now) = input["now"].as_u64() else {
             return conflict();

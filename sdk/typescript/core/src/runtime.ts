@@ -80,7 +80,7 @@ function result(turn: TurnResult): Result<unknown> {
 }
 
 export function runtime<C extends object>({ model, reviewer, tools = {}, version, logger }: Partial<AgentOptions<C>>) {
-  const prepare = model && connect(model, reviewer);
+  const connection = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
@@ -147,9 +147,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       const { instructions, ephemeral, prior } = controls;
       const open = session?.open ?? null;
       let input: unknown =
-        instructions === undefined && ephemeral === undefined && prior === undefined
+        !connection?.tiered && instructions === undefined && ephemeral === undefined && prior === undefined
           ? open
-          : { open, guidance: { instructions, ephemeral, prior } };
+          : { open, tiered: connection?.tiered, guidance: { instructions, ephemeral, prior } };
       try {
         for (;;) {
           signal?.throwIfAborted();
@@ -224,14 +224,16 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           );
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
-          if (!prepare) throw new Error('Unexpected inference');
+          if (!connection) throw new Error('Unexpected inference');
           const compress = 'generate' in cmd ? cmd.compress : undefined;
-          const request = compress
-            ? prepare(cmd, compress, visible, { files: [] })
-            : prepare(cmd, question, visible, {
-                files,
-                output: outputSchema,
-              });
+          const classify = 'generate' in cmd && cmd.classify;
+          const request =
+            compress || classify
+              ? connection.prepare(cmd, compress ?? question, visible, { files: [] })
+              : connection.prepare(cmd, question, visible, {
+                  files,
+                  output: outputSchema,
+                });
           if (!request) return { stop: 'error' };
           signal?.throwIfAborted();
           const limitReason = Turn.limit_reason(
@@ -275,7 +277,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             } else emit(logger, 'debug', start, { event: 'generate', ...counts });
           }
           total = usage(total, reply.tokens);
-          if (compress) {
+          if (compress || classify) {
             input = reply.response ?? null;
             continue;
           }

@@ -106,7 +106,7 @@ impl Turn {
             return json!({"compress":data.to_string(),"generate":TASK,"answerOnly":true,"history":[]});
         }
         row.trim();
-        self.generate("")
+        self.first_generation()
     }
 
     pub(super) fn compressed(&mut self, input: Value, through: u64) -> Value {
@@ -116,6 +116,6 @@ impl Turn {
             .filter(|_| input.get("calls").is_none())
             .and_then(|text| Compression::parse(text, through));
         row.trim();
-        self.generate("")
+        self.first_generation()
     }
 }

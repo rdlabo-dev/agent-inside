@@ -13,7 +13,22 @@ pub(super) struct Guidance {
     pub(super) prior: Option<Vec<[String; 2]>>,
 }
 
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(super) enum Tier {
+    Routine,
+    Reasoning,
+    Advanced,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Classification {
+    pub(super) tier: Tier,
+    pub(super) confidence: f64,
+}
+
 pub(super) enum Phase {
+    Classify,
     Answer {
         text: String,
         repaired: bool,
@@ -40,6 +55,7 @@ pub(super) enum Phase {
 #[cfg_attr(all(feature = "python", not(target_arch = "wasm32")), pyo3::pyclass)]
 pub struct Turn {
     pub(super) phase: Phase,
+    pub(super) tier: Option<Tier>,
     pub(super) guidance: Guidance,
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,
