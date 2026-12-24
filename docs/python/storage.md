@@ -82,7 +82,7 @@ Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It
 
 ## Connect your repository
 
-To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
+To use your own repository, implement `ThreadStorage`. The SDK calls two asynchronous methods, `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
 
 - `load` returns one committed [thread](#thread-fields) or `None` if the thread does not exist.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
@@ -134,7 +134,7 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ## Map a thread to SQL rows
 
-Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the table search example. Inside `main()`, run this in place of the in-memory example. The scope below is for one test guest.
+Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the [table search example](agent.md). The first question makes a paid model request. Inside `main()`, run this in place of the in-memory example. The scope below is for one test guest.
 
 ```python
 import sqlite3
@@ -183,7 +183,7 @@ WHERE scope = ? AND id = ?
 ORDER BY message_id;
 ```
 
-The first query provides `state` and `version`. The second provides the ordered messages. Here is how [messages.py](../../examples/storage/messages.py) maps the stored fields for valid rows. The adapter also treats malformed notes as absent.
+Inside `load`, return `None` if the first query finds no thread. Otherwise, let `row` be its result and `rows` the ordered messages from the second query. Here is how [messages.py](../../examples/storage/messages.py) maps the stored fields for valid rows. The adapter also treats malformed notes as absent.
 
 ```python
 import json

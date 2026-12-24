@@ -83,7 +83,7 @@ For an existing schema, start with [what your repository receives and returns](#
 
 ## Connect your repository
 
-To use your own repository, implement `ThreadStorage`. The SDK calls `load(id)` and `save(id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
+To use your own repository, implement `ThreadStorage`. The SDK calls two asynchronous methods, `load(id)` and `save(id, thread, added)` with the raw thread ID. Bind the store to the authorized scope for this request. The [SQLite example](#map-a-thread-to-sql-rows) shows both calls against real tables.
 
 - `load` returns one committed [thread](#thread-fields) or `undefined` if the thread does not exist.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `true` after commit.
@@ -135,7 +135,7 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ## Map a thread to SQL rows
 
-Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the table search example. With the same `agent`, run this in place of the in-memory example. The scope below is for one test guest.
+Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. With the same `agent`, run this in place of the in-memory example. The scope below is for one test guest.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
@@ -185,7 +185,7 @@ WHERE scope = ? AND id = ?
 ORDER BY message_id;
 ```
 
-The first query provides `state` and `version`. The second provides the ordered messages. Here is the mapping for the raw column names above. [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and treats malformed notes as absent.
+Inside `load`, return `undefined` if the first query finds no thread. Otherwise, let `row` be its result and `rows` the ordered messages from the second query. Here is the mapping for the raw column names above. [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and treats malformed notes as absent.
 
 ```ts
 const thread = {
