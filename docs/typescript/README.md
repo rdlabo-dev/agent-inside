@@ -78,9 +78,3 @@ const server = createMcpServer({
 ```
 
 Mount `request => server.handle(request)` at `/mcp`. [Call `tables` from an MCP client](../examples/typescript-mcp.md).
-
-## Change a booking
-
-If the total changes from $200 to $220 before approval, Agent Inside asks again.
-
-[Try it without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) · [Add approval](approval.md)

@@ -81,9 +81,3 @@ app = create_mcp_server(
 ```
 
 Serve the ASGI `app` at `127.0.0.1:8000`. It handles requests at `/mcp`. [Call `tables` from an MCP client](../examples/python-mcp.md).
-
-## Change a booking
-
-If the total changes from $200 to $220 before approval, Agent Inside asks again.
-
-[Try it without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py) · [Add approval](approval.md)
