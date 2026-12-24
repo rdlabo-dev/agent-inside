@@ -1,28 +1,14 @@
 # MCP Server · Python
 
-Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
+An MCP server makes your [tools](tools.md) available to external clients. The app still controls access and executes each operation. The MCP client runs its own loop, so you need no model or API key.
 
 ```sh
 python -m pip install "agent-inside[mcp]" uvicorn
 ```
 
-## create_mcp_server
+## Serve a public lookup
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | Yes | — | Server name. |
-| `version` | string | Yes | — | Server version. |
-| `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
-| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
-| `preview` | Boolean | No | `True` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive `offer` and `context` as keywords. Return a boolean directly or asynchronously. Omit for immediate writes. |
-| `allowed_hosts` | List of strings | Without OAuth | OAuth resource host and port | Allow trusted Host headers. |
-| `context` | Function | For private tools | None | Resolve a request to caller context, optionally asynchronously. |
-| `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
-| `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
-
-The factory returns an ASGI app. To reuse a running host, [register tools on its server](#add-tools-to-an-existing-server).
+Start with the [table lookup](agent.md#ask-about-available-tables). Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
 
 Save this as `restaurant.py`. MCP requires an explicit `enabled` setting.
 
@@ -63,6 +49,8 @@ Use the actual host in production. Supply a `context` callback for private tools
 
 ## Share permissions across callers
 
+### Resolve the guest on every request
+
 Reuse `tool` and `create_mcp_server` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
 
 ```python
@@ -87,7 +75,9 @@ private_app = create_mcp_server("venue", version="1", tools=tools,
 
 Call `await ask(model, guest)` while the model client is open. For MCP, authentication middleware must set `request.state.guest` on every request.
 
-With permission denied, the direct call fails and the tool is hidden from chat and MCP.
+### Verify denied access
+
+Set `can_view` to `False` for the test guest. The direct call fails and the tool is hidden from chat and MCP. Check the client’s tool list again with access restored.
 
 ## Add tools to an existing server
 
@@ -104,6 +94,8 @@ Pass a low-level SDK `Server`. For private tools, supply `context=resolve_guest`
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 
 ## Approve a change in the host
+
+### Collect a decision for the displayed offer
 
 Import the [action you defined](approval.md#define-an-action) and the adapters from your own project. Your storage factory scopes each request to the authenticated guest and booking. Your confirmation UI records the tool ID, version, thread ID and displayed action ID before asking the guest. It returns a boolean only after an explicit decision.
 
@@ -128,7 +120,7 @@ app = create_mcp_server(
 
 Your `authenticated_guest(request)` supplies the guest’s booking service. The SDK calls your UI callback with keyword arguments `offer` and `context`.
 
-For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+### Request a new decision when the price changes
 
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
@@ -145,5 +137,33 @@ result = await update_booking.restore(thread_id, **access)
 ```
 
 If the offer is pending, show it again. On explicit approval, use `await update_booking(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+
+### Allow immediate execution
+
+The booking action above requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+
+## API reference
+
+### create_mcp_server
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | Yes | — | Server name. |
+| `version` | string | Yes | — | Server version. |
+| `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
+| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
+| `preview` | Boolean | No | `True` | Host policy for approval. |
+| `approve` | Function | Actions with preview | None | Receive `offer` and `context` as keywords. Return a boolean directly or asynchronously. Omit for immediate writes. |
+| `allowed_hosts` | List of strings | Without OAuth | OAuth resource host and port | Allow trusted Host headers. |
+| `context` | Function | For private tools | None | Resolve a request to caller context, optionally asynchronously. |
+| `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
+| `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
+
+The factory returns an ASGI app. To reuse a running host, [register tools on its server](#add-tools-to-an-existing-server).
+
+### register_tools
+
+Pass an existing `Server` as the first argument. The keyword arguments `tools`, `context`, `storage`, `approve`, `preview` and `logger` have the same roles as above. The function returns the server with the handlers installed. The host manages the transport and authentication.
 
 [Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)

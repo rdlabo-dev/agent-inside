@@ -1,8 +1,10 @@
 # Agent · Python
 
-An agent lets a model call your tools. Here the model gets the party size from the question and `tables` supplies the available times.
+An agent connects a model to the [tools](tools.md) your app makes available. A guest can ask about tables in their own words. The model extracts the party size and your restaurant’s lookup supplies the answer.
 
-## Agent()
+## Ask about available tables
+
+Start with one read tool and a [model that supports tool calls](models.md#connect-a-model). This one-off question needs no storage.
 
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
@@ -34,7 +36,82 @@ async def main():
 asyncio.run(main())
 ```
 
-The answer should include 19:00 and 20:00.
+The answer should include 19:00 and 20:00. Try asking for six guests. Only 20:00 should be available.
+
+### Check the result before displaying it
+
+Use `result.status` to decide what to show. For a `completed` turn, `result.output` contains the reply. A `pending` result asks the guest to review a change. See [all result fields](#result) for the other outcomes.
+
+## Continue a conversation
+
+Inside `main()`, replace the question and print block with the following snippets. Keep the model client open. Create one in-memory store for this guest.
+
+<a id="thread"></a>
+
+### Follow-up questions
+
+Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+
+```python
+from agent_inside import memory_storage
+
+storage = memory_storage()
+first = await agent.run("Which times are available for four tonight?", storage=storage)
+if first.thread_id:
+    next_turn = await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
+    print(next_turn.output)
+```
+
+The second reply should offer only 20:00. Agents with actions require storage even for a read.
+
+### Start with history your app already has
+
+If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
+
+### Reopen a conversation
+
+Use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Reuse the same scoped storage. For private tools, also supply fresh authenticated context. The public lookup above needs only the store.
+
+```python
+if first.thread_id:
+    saved = await agent.restore(first.thread_id, storage=storage)
+    for message in saved.history:
+        print(message["role"], message["content"])
+```
+
+`history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
+
+## Approval and recovery
+
+### Request a booking change
+
+Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
+
+```python
+initial = await agent.run("Change my booking to four.", context=context, storage=storage)
+```
+
+When `initial.status` is `pending`, your app needs a decision. Show the target, changes, warnings and expiry, and save the thread and action IDs for recovery. Wait for the guest to choose Approve or Reject. Closing the dialog leaves the offer pending.
+
+### Submit the guest’s decision
+
+After the guest chooses, [submit the decision](approval.md#confirm-or-decline) with fresh access to the same booking. Use `agent.run(action_id=action_id, action=action, context=context, storage=storage)`. If the terms change, display the new offer and wait for a new decision. Only `executed` confirms the write.
+
+Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
+
+### Recover after a disconnect
+
+Check the [restored status](../guides/recovery.md#restore-the-operation). If the offer expired or the latest reply was too large to retain, `status` is `None` and the available history is still returned.
+
+If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
+
+## Serve the agent over HTTP
+
+Use one [HTTP endpoint](../guides/http.md) for questions, decisions and recovery. Authenticate each request and pass the caller’s context and storage to [`agent.handle()`](#async-handle). Decisions and recovery make no model calls.
+
+## API reference
+
+### Agent()
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -46,7 +123,7 @@ The answer should include 19:00 and 20:00.
 
 <a id="async-run"></a>
 
-## async agent.run()
+### async agent.run()
 
 Pass a question and use keyword arguments for the options. See [context and history](../guides/context.md) for what the model sees.
 
@@ -66,7 +143,7 @@ Pass a question and use keyword arguments for the options. See [context and hist
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
 
-### Decisions
+#### Decisions
 
 Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. See [approval and recovery](#approval-and-recovery).
 
@@ -100,58 +177,17 @@ Check `result.status` to decide what the app should do next.
 | `warnings` | List of strings | Optional on a pending offer. |
 | `expires_at` | Integer | Pending offer only. Unix time in milliseconds. |
 
+### Handle a stopped turn
+
 Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
 
-<a id="thread"></a>
+### async agent.restore()
 
-## Follow-up questions
-
-Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
-
-```python
-first = await agent.run("Which times are available for four tonight?", storage=storage)
-if first.thread_id:
-    next_turn = await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
-    print(next_turn.output)
-```
-
-You can omit `storage` for a one-off question only if the agent has no registered actions. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
-
-## Reopen a conversation
-
-Use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Supply fresh authenticated context and the same scoped storage.
-
-```python
-saved = await agent.restore(thread_id, context=context, storage=storage)
-for message in saved.history:
-    print(message["role"], message["content"])
-```
-
-`history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
-
-## Approval and recovery
-
-Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
-
-```python
-initial = await agent.run("Change my booking to four.", context=context, storage=storage)
-```
-
-When `initial.status` is `pending`, your app needs a decision. Show the target, changes, warnings and expiry, and save the thread and action IDs for recovery. Wait for the guest to choose **Approve** or **Reject**. Closing the dialog leaves the offer pending.
-
-After the guest chooses, [submit the decision](approval.md#confirm-or-decline) with fresh access to the same booking. Use `agent.run(action_id=action_id, action=action, context=context, storage=storage)`. If the terms change, display the new offer and wait for a new decision. Only `executed` confirms the write.
-
-Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
-
-Check the [restored status](../guides/recovery.md#restore-the-operation). If the offer expired or the latest reply was too large to retain, `status` is `None` and the available history is still returned.
-
-If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
+Pass the thread ID first, then `storage` and `context` as keyword arguments. Supply `context` when the tools require it. Restore returns `history` and the latest result. If only history is available, `status` is `None`. See [Reopen a conversation](#reopen-a-conversation).
 
 <a id="async-handle"></a>
 
-## async agent.handle()
-
-Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
+### async agent.handle()
 
 `await agent.handle(scope, receive, send, context=context, storage=storage)` sends the response and returns `None`.
 

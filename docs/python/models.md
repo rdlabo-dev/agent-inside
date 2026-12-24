@@ -1,10 +1,10 @@
 # Models · Python
 
-Use a model that supports function calling for tools. The same model reviews proposed calls by default.
+The model reads a question, proposes tool calls and writes a reply. The reviewer checks proposals before your app runs them. Start with one model for both roles. Choose a model that supports function calling when you use tools.
 
 ## Connect a model
 
-Set `OPENAI_API_KEY` on the server. Install `openai` alongside `agent-inside`. The example uses your existing `tables` tool. Calling `ask` makes paid requests.
+Set `OPENAI_API_KEY` on the server. Install `openai` alongside `agent-inside`. The example uses the [`tables` lookup from the agent guide](agent.md#ask-about-available-tables). Calling `ask` makes paid requests.
 
 ```python
 from openai import AsyncOpenAI
@@ -18,6 +18,18 @@ async def ask(question):
         return await agent.run(question)
 ```
 
+### Verify a tool call
+
+Run the lookup with the connection above. This makes paid requests. With the sample data, the reply should include 19:00 and 20:00. To verify that the agent called `tables`, look for its `read` event in the [turn log](../guides/context.md#observing-calls).
+
+```python
+import asyncio
+
+result = asyncio.run(ask("Which times are available for four tonight?"))
+if result.status == "completed":
+    print(result.output)
+```
+
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
 <a id="request-a-typed-reply"></a>
@@ -26,6 +38,8 @@ async def ask(question):
 [Files and typed replies](inputs.md) · [Request context](../guides/context.md)
 
 ## Swap the connection
+
+Keep the same tool and question when switching providers. Check that the new connection can call `tables` and return the same available times.
 
 | Provider | Connection |
 | --- | --- |
@@ -52,9 +66,15 @@ model = create_openai(client)(os.environ["CHAT_MODEL"])
 
 Close the client after use. Verify function calls and review responses with the target endpoint. Typed replies also require JSON schema support. Check file formats, usage counts and cancellation for each connection. A compatible chat route alone does not supply a Decisions endpoint.
 
+### Check endpoint support
+
 Feature coverage varies by model and endpoint. [Transport tests](../../test/providers.py) use the official SDKs with local responses.
 
 ## Choose a separate reviewer
+
+Set `reviewer` when you want a second model to check proposed calls. Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. A successful review cannot supply a guest’s [approval](approval.md).
+
+### Use a second language model
 
 To review proposed calls with Google, install `google-genai` and set `GEMINI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool. Calling `ask` makes paid requests.
 
@@ -73,9 +93,9 @@ async def ask(question):
         return await agent.run(question)
 ```
 
-Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. By default, changes still require [human approval](../guides/approval.md).
+## Decision models
 
-### Decision models
+A decision model chooses among supplied answers to a review question. Pass it as `reviewer` and keep the language model for generating replies.
 
 For text reviews, replace the `reviewer` assignment above with `reviewer = google.decision_model("gemini-decision-2")`. The agent supplies the questions and checks the answers.
 
@@ -83,28 +103,9 @@ Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions e
 
 A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools.
 
-The provider helpers live in `agent_inside.providers`.
-
-| Call | Required inputs | Returns |
-| --- | --- | --- |
-| `create_openai(client)` | Async OpenAI client | Provider with chat and `decision_model(model)`. |
-| `create_google(client)` | Async Google client | Provider with chat and `decision_model(model)`. |
-| `chat(create, model=...)` | Chat Completions callable and model ID | Chat adapter. |
-| `decision(resource, model=...)` | Decisions resource and model ID | Choice reviewer. |
-
 ## Custom connections
 
-| Argument | Used by | Meaning |
-| --- | --- | --- |
-| `question` | Both | Current user message. |
-| `system` | Both | Instructions for this call. |
-| `history` | Both | Ordered conversation and tool results. |
-| `files` | Both, optional | [Attachments](inputs.md#files), empty by default. |
-| `tools` | `generate` | Available tool definitions. |
-| `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
-| `proposal` | `review` | Candidate to evaluate. |
-| `description` | `review` | Description supplied for review. |
-| `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
+### Try a provider without an API key
 
 This offline example exercises the SDK without a provider account. It answers one fixed question and declines to review any proposal.
 
@@ -125,6 +126,20 @@ answer = asyncio.run(Agent(Hours()).run("When do you close?"))
 assert answer.status == "completed" and answer.output == "We close at 8 pm."
 ```
 
+### Implement `generate` and `review`
+
+| Argument | Used by | Meaning |
+| --- | --- | --- |
+| `question` | Both | Current user message. |
+| `system` | Both | Instructions for this call. |
+| `history` | Both | Ordered conversation and tool results. |
+| `files` | Both, optional | [Attachments](inputs.md#files), empty by default. |
+| `tools` | `generate` | Available tool definitions. |
+| `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
+| `proposal` | `review` | Candidate to evaluate. |
+| `description` | `review` | Description supplied for review. |
+| `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
+
 For a real connection, forward the supplied system instructions, question, history and [files](inputs.md#files) on each applicable call. Keep private application context out of model requests.
 
 | Method | What to return |
@@ -133,3 +148,14 @@ For a real connection, forward the supplied system instructions, question, histo
 | `review` | The verdict requested by `system` for the proposal and its description. Return `None` if the review failed. An accepted proposal still needs any required human approval. |
 
 Return each value paired with the total tokens for that call. Use `None` for unknown usage. A budgeted turn stops if required usage is unavailable. Let task cancellation propagate through your async client. See [scripted provider cases](../../test/model.py).
+
+## Provider reference
+
+The provider helpers live in `agent_inside.providers`.
+
+| Call | Required inputs | Returns |
+| --- | --- | --- |
+| `create_openai(client)` | Async OpenAI client | Provider with chat and `decision_model(model)`. |
+| `create_google(client)` | Async Google client | Provider with chat and `decision_model(model)`. |
+| `chat(create, model=...)` | Chat Completions callable and model ID | Chat adapter. |
+| `decision(resource, model=...)` | Decisions resource and model ID | Choice reviewer. |

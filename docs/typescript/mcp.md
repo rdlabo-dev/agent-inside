@@ -1,29 +1,14 @@
 # MCP Server · TypeScript
 
-Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
+An MCP server makes your [tools](tools.md) available to external clients. The app still controls access and executes each operation. The MCP client runs its own loop, so you need no model or API key.
 
 ```sh
 npm install @agent-inside/core @agent-inside/mcp zod @hono/node-server
 ```
 
-## createMcpServer
+## Serve a public lookup
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | Yes | — | Server name. |
-| `version` | string | Yes | — | Server version. |
-| `tools` | Named tool map | Yes | — | Set `enabled` on every tool. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
-| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
-| `preview` | Boolean | No | `true` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive a pending offer including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
-
-Supply `context` when required by the tools.
-
-| Method | Required argument | Returns |
-| --- | --- | --- |
-| `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
-| `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
+Start with the [table lookup](agent.md#ask-about-available-tables). Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
 
 Save this as `server.mts`. MCP requires an explicit `enabled` setting.
 
@@ -71,6 +56,8 @@ In an existing Hono app, replace `serve(...)` with `app.all('/mcp', c => server.
 
 ## Share permissions across callers
 
+### Resolve the guest on every request
+
 In your TypeScript app, reuse `tool`, `z` and `createMcpServer` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
 
 ```ts
@@ -100,7 +87,9 @@ function handle(request: Request, guest: Guest) {
 
 Pass the current guest to `handle` on every MCP request.
 
-With permission denied, the direct call fails and the tool is hidden from chat and MCP.
+### Verify denied access
+
+Set `canView` to `false` for the test guest. The direct call fails and the tool is hidden from chat and MCP. Check the client’s tool list again with access restored.
 
 ## Add tools to an existing server
 
@@ -113,6 +102,8 @@ server.register(existingMcpServer)
 For private tools, pass `{ context }` as the second argument and use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.
 
 ## Approve a change in the host
+
+### Collect a decision for the displayed offer
 
 Import the [action you defined](approval.md#define-an-action) and the adapters from your own project. Your storage factory scopes each request to the authenticated guest and booking. Your confirmation UI records the tool ID, version, thread ID and displayed action ID before asking the guest. It returns a boolean only after an explicit decision.
 
@@ -134,7 +125,7 @@ const server = createMcpServer({
 
 Pass the guest’s booking service as `context` to `server.handle` on every request.
 
-For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+### Request a new decision when the price changes
 
 If the terms change during approval, MCP asks the user to review the updated terms in the app.
 The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
@@ -151,5 +142,32 @@ const result = await updateBooking.restore(threadId, access)
 ```
 
 If the offer is pending, show it again. On explicit approval, use `await updateBooking({ actionId: result.actionId, action: 'approve', ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+
+### Allow immediate execution
+
+The booking action above requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+
+## API reference
+
+### createMcpServer
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `name` | string | Yes | — | Server name. |
+| `version` | string | Yes | — | Server version. |
+| `tools` | Named tool map | Yes | — | Set `enabled` on every tool. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
+| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
+| `preview` | Boolean | No | `true` | Host policy for approval. |
+| `approve` | Function | Actions with preview | None | Receive a pending offer including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
+
+### Handle requests and register tools
+
+Supply `context` when required by the tools.
+
+| Method | Required argument | Returns |
+| --- | --- | --- |
+| `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
+| `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
 
 [TypeScript reference](../reference/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)

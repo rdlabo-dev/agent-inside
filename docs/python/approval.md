@@ -1,6 +1,12 @@
 # Implementing approval · Python
 
-Use a thread when you want the SDK to pause for approval and recheck the offer. A form can call the same action you register for chat and MCP.
+A guest asks to change a booking from two people to four. Your app shows the new total before changing the booking. If the price changes while the guest is deciding, the SDK returns a new offer and waits for another decision.
+
+## How approval works
+
+1. Your [action](tools.md#what-is-an-action) calculates the proposed change without writing. The SDK stores the offer and returns `pending` to the host.
+2. Your app shows the terms and sends the guest’s explicit decision with the displayed action ID. Closing the dialog leaves the offer pending.
+3. On approval the SDK checks the offer again. If the terms still match, your service checks the revision and applies the change once. Only `executed` confirms a write.
 
 Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution.
 
@@ -8,16 +14,9 @@ Actions request approval by default. Pass scoped `storage` to the function or ag
 
 ## Define an action
 
-Return these fields from the preview. The serialized offer must fit in 16 KiB.
+### Show the guest what will change
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `revision` | string | Yes | — | Nonblank private version covering every material term. Check it again at commit. |
-| `summary` | string | Yes | — | Nonblank description of the proposed change. |
-| `changes` | Object | Yes | — | Nonempty public fields showing the effects. |
-| `warnings` | List of strings | No | None | Show each warning before asking for a decision. |
-
-In `booking.py`, use the SDK’s `@tool` decorator on your own function. This booking accepts one to four guests. Here `context` is your authenticated booking service. `context.quote(4)` calculates the change without saving it. Keep `revision` private and show the guest the summary and changes.
+In `booking.py`, use the SDK’s `@tool` decorator on your own function. This booking accepts one to four guests. Here `context` is your authenticated booking service. `context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. See [all preview fields](#preview-fields).
 
 ```json
 {
@@ -29,6 +28,10 @@ In `booking.py`, use the SDK’s `@tool` decorator on your own function. This bo
   }
 }
 ```
+
+### Check the approved terms when saving
+
+Use your booking service for both the quote and the write. The [complete example](../../examples/python/booking.py) shows the same flow with in-memory data.
 
 ```python
 from typing import Annotated, Literal, TypedDict
@@ -59,7 +62,7 @@ At commit, `context.change` must check access, party size and the approved revis
 
 <a id="thread-storage"></a>
 
-## Keep the offer until the guest decides
+### Keep the offer until the guest decides
 
 For local examples and tests, create a store once per authorized guest and booking.
 
@@ -71,7 +74,19 @@ storage = memory_storage()
 
 Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#access-control).
 
-## Call an action as a function
+### Set the approval window
+
+Offers expire after 15 minutes by default. For a five-minute window, pass `approval_timeout_ms=5 * 60 * 1000`
+alongside `context` in `update_booking`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
+Set the window on the proposal. A decision cannot change it.
+The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
+the same duration and requires a new decision. The next run uses the default unless you set it again.
+
+## Request approval in your app
+
+Choose the path your guest is using. A form can call the function directly. Chat and MCP use the same definition with their own ways of collecting the decision.
+
+### Call an action as a function
 
 Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `action`, `action_id`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `approve`, `reject`, `hash` and `expected_version`. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
@@ -81,7 +96,7 @@ from booking import update_booking
 result = await update_booking(4, context=context, storage=storage)
 ```
 
-The next step belongs to your app. The local `booking_ui` module displays the offer and waits for the guest. Return `True` for **Approve**, `False` for **Reject**, or `None` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
+The next step belongs to your app. The local `booking_ui` module displays the offer and waits for the guest. Return `True` for Approve, `False` for Reject, or `None` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
 
 ```python
 from booking_ui import confirm_booking_change
@@ -98,9 +113,9 @@ while result.status == "pending":
 
 If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `update_booking.restore`.
 
-## Request approval from a form
+### Request approval from a form
 
-Use the [booking action](#define-an-action) with the guest count from your own form (`guests`). On **Review**, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
+Use the [booking action](#define-an-action) with the guest count from your own form (`guests`). On Review, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
 
 ```python
 offer = await update_booking(guests, context=context, storage=storage)
@@ -110,15 +125,7 @@ if not offer.thread_id:
 
 Save the thread ID and displayed action ID in the authorized session. Use the [function above](#call-an-action-as-a-function) for decisions. The built-in chat handler accepts chat requests. A form can use its own route without a model.
 
-### Set the approval window
-
-Offers expire after **15 minutes** by default. For a five-minute window, pass `approval_timeout_ms=5 * 60 * 1000`
-alongside `context` in `update_booking`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
-Set the window on the proposal. A decision cannot change it.
-The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
-the same duration and requires a new decision. The next run uses the default unless you set it again.
-
-### Edit an offer
+#### Edit an offer
 
 When the guest edits the count, read `edited_guests` from your form. Decline the displayed action ID before proposing the new count. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
 
@@ -134,13 +141,31 @@ if offer.status == "pending":
 
 If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. [Send the new decision to the same function](#call-an-action-as-a-function).
 
+#### Draft a change in an existing form
+
+Here `form` is your app’s booking form. The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
+
+Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
+
+```python
+from agent_inside import Agent
+from booking import update_booking
+
+async def fill_draft(model, form):
+    draft = await Agent(model).run(
+        "Add two guests", ephemeral={"guests": 2}, output=update_booking.inputs
+    )
+    if isinstance(draft.output, update_booking.inputs):
+        form.fill(draft.output.model_dump())
+
+await fill_draft(model, form)
+```
+
 <a id="from-a-question-to-a-confirmed-change"></a>
 
-## Request approval from chat
+### Request approval from chat
 
-For “What would four cost?”, register a [price lookup](../../test/booking.py) alongside the action. The model can request the price without creating an offer. Only the person deciding sees the approval preview.
-
-Inside your async function, use the open model client and the authorized booking context.
+Inside your async function, use the open model client and the authorized booking context. The example registers only the change action. Running it with a hosted model may incur charges.
 
 ```python
 from agent_inside import Agent
@@ -150,11 +175,9 @@ agent = Agent(model, tools=[update_booking], version="booking-v1")
 initial = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
-## Request approval over MCP
+For “What would four cost?”, register a [price lookup](../../test/booking.py) alongside the action. The model can request the price without creating an offer. Show the approval preview only to the person deciding.
 
-[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread and action IDs before asking the guest so the app can restore a changed offer or a lost reply.
-
-## Confirm or decline
+#### Confirm or decline
 
 Continue the [chat example](#request-approval-from-chat) with its first result, `initial`. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `True` to approve or `False` to reject. Any other value, including `None` when the guest closes the dialog, leaves the offer pending.
 
@@ -176,7 +199,19 @@ while result.status == "pending":
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `result.status == "executed"` confirms a saved change.
 
-## Recover an uncertain write
+### Request approval over MCP
+
+[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread and action IDs before asking the guest so the app can restore a changed offer or a lost reply.
+
+## Handle the outcome
+
+<a id="keep-the-operation-notice-separate-from-chat"></a>
+
+### Show a confirmed change
+
+When `result.status` is `executed`, show a confirmation separately from the chat transcript and reload the booking from your service. If refreshing fails, retry only the read. For `rejected` or `not_executed`, leave the booking unchanged. A new `pending` result needs a fresh decision.
+
+### Recover an uncertain write
 
 After a disconnect, verify the guest and booking again and use fresh context. Use `update_booking.restore` for a form or `agent.restore` for chat. Restore the saved thread before considering a retry.
 
@@ -186,29 +221,22 @@ pending = await agent.restore(saved_thread_id, context=context, storage=storage)
 
 If a preview is still pending, use the same decision loop with the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
 
-## Keep the operation notice separate from chat
+## Approval reference
 
-When `result.status` is `executed`, show a confirmation in your UI and reload the booking from your service. If refreshing fails, retry only the read.
+### Preview fields
 
-## Draft a change in an existing form
+Return these fields from the preview. The serialized offer must fit in 16 KiB.
 
-Here `form` is your app’s booking form. The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `revision` | string | Yes | — | Nonblank private version covering every material term. Check it again at commit. |
+| `summary` | string | Yes | — | Nonblank description of the proposed change. |
+| `changes` | Object | Yes | — | Nonempty public fields showing the effects. |
+| `warnings` | List of strings | No | None | Show each warning before asking for a decision. |
 
-Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
+### Decision and recovery options
 
-```python
-from agent_inside import Agent
-from booking import update_booking
-
-async def fill_draft(model, form):
-    draft = await Agent(model).run(
-        "Add two guests", ephemeral={"guests": 2}, output=update_booking.inputs
-    )
-    if isinstance(draft.output, update_booking.inputs):
-        form.fill(draft.output.model_dump())
-
-await fill_draft(model, form)
-```
+Use the [direct call options](tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](agent.md#decisions) and [result fields](agent.md#result). For MCP, see [host approval](mcp.md#approve-a-change-in-the-host).
 
 ## Further reading
 

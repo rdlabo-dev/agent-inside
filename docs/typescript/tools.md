@@ -93,7 +93,7 @@ Try setting `canView` to `false`. The call rejects with `Error: Access denied` b
 
 ### Let a chat agent call the tool
 
-Use the same `getBooking` with a [configured model](agent.md#createagent). The key in `tools` gives the model the name `getBooking`. Running this example with a hosted model may incur charges.
+Use the same `getBooking` with a [configured model](agent.md#ask-about-available-tables). The key in `tools` gives the model the name `getBooking`. Running this example with a hosted model may incur charges.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -107,7 +107,7 @@ The reply should say that the booking is for two guests.
 
 ### Expose the tool to an MCP client
 
-Install [the MCP package](mcp.md#createmcpserver). Register the tool once, then pass the incoming Fetch `request` and its authenticated context to `server.handle` in your route.
+Install [the MCP package](mcp.md). Register the tool once, then pass the incoming Fetch `request` and its authenticated context to `server.handle` in your route.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -176,7 +176,7 @@ Both handlers receive validated input first and an options object second. Both m
 | Option | Type | Available when |
 | --- | --- | --- |
 | `context` | App-defined | Supplied by your app for the current call. |
-| `signal` | AbortSignal | When available for reads and previews. |
+| `signal` | AbortSignal | When available for reads, previews and immediate writes. |
 | `revision` | string | Approved writes only. Identifies the reviewed terms. |
 | `actionId` | string | Approved writes only. Identifies the approved operation. |
 
