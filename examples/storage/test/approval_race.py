@@ -31,7 +31,8 @@ async def exercise(storage, scope, file):
 
     chat = Agent(SimpleNamespace(generate=answer))
     first = await chat.run("a" * 9000, storage=storage)
-    await chat.run("b" * 9000, thread_id=first.thread_id, storage=storage)
+    suffix = "\0only if free" if file != "-" else ""
+    await chat.run("b" * 9000 + suffix, thread_id=first.thread_id, storage=storage)
 
     async def submit():
         child = await asyncio.create_subprocess_exec(

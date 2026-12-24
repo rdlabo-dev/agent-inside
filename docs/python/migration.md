@@ -4,7 +4,7 @@
 
 Chat restore now returns `history` and the latest saved result, including for read-only agents. Check `status` for `None` when no current result is available. Standalone tool restore still returns `None` for a valid thread with no current operation. [HTTP restore](../guides/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
 
-[Long conversations](../guides/context.md#long-conversations) can trigger an additional model call. Upgrade readers together. Older SDKs may reject snapshots once they contain compressed notes.
+[Long conversations](../guides/context.md#long-conversations) can trigger an additional model call. The [current storage format](storage.md#load-and-save) cannot restore older `{state, version}` snapshots, even without compression. Before switching, resolve pending offers with the previous SDK or let them expire. [Check receipts](../guides/recovery.md) for any uncertain writes. Keep new threads separate from old snapshots.
 
 ## Upgrade from 0.5.0
 
@@ -14,7 +14,7 @@ Replace file tuples with [attachment dictionaries](inputs.md#files) in calls and
 
 Replace `approve=key` and `reject=key` with `action_id=key, action="approve"` and `action_id=key, action="reject"`. Pass the pair with scoped storage and context to `agent.run` or the action function. Rename any business parameter called `action` on a change tool. Use a Pydantic alias to keep the wire name.
 
-Update [HTTP clients](../guides/http.md) and servers together. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. Existing offers retain their IDs and expiry. The MCP host callback still returns a boolean.
+Update [HTTP clients](../guides/http.md) and servers together. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. The MCP host callback still returns a boolean.
 
 ## Upgrade from 0.4.0
 

@@ -15,8 +15,9 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
   const read = db.prepare(
     'SELECT state,version,CASE WHEN json_valid(compression) THEN compression END AS compression FROM agent_inside_threads WHERE user_id=? AND thread_id=?',
   );
+  // Escape embedded NULs before node:sqlite converts SQLite text to a JS string.
   const messages = db.prepare(
-    'SELECT message_id AS messageId,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id',
+    'SELECT message_id AS messageId,role,json_quote(content) AS content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id',
   );
   const insert = db.prepare(
     'INSERT INTO agent_inside_threads (user_id,thread_id,state,compression,version) VALUES (?,?,?,?,1) ON CONFLICT(thread_id) DO NOTHING',
@@ -38,7 +39,7 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
       return {
         state: row.state as string,
         version: row.version as number,
-        messages: active,
+        messages: active.map(m => ({ ...m, content: JSON.parse(m.content) })),
         ...(row.compression != null && { compression: JSON.parse(String(row.compression)) }),
       };
     },

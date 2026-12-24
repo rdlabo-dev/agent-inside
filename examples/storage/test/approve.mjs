@@ -43,6 +43,10 @@ try {
       },
     },
   });
+  if (file !== '-') {
+    const saved = await chat.restore(threadId, { storage });
+    assert.ok(saved.history.some(m => m.content === 'b'.repeat(9000) + '\0only if free'));
+  }
   if ((await storage.load(threadId)).version === 2) await chat.run('next', { storage, threadId });
   const context = {
     canChange: true,
