@@ -10,13 +10,13 @@ A guest asks about a table for four, then asks “What about six?” To answer t
 
 ### Save the first question and reply
 
-Use the [table search agent](agent.md) and your app’s authenticated `context`. Replace the first call and its output with the following examples. Running the chat example makes paid model requests.
+The [table search agent](agent.md) uses public availability data, so this example needs no `context`. Replace the first call and its output with the following examples. Running the chat example makes paid model requests.
 
 ```ts
 import { memoryStorage } from '@agent-inside/core'
 
 const storage = memoryStorage()
-const first = await agent.run('Which times are available for four tonight?', { context, storage })
+const first = await agent.run('Which times are available for four tonight?', { storage })
 ```
 
 Reuse the same store across calls. Each call to `memoryStorage()` starts empty. Restarting the process loses the data.
@@ -27,8 +27,8 @@ Keep the returned `threadId`. Pass it to the next question to continue the same 
 
 ```ts
 if (first.threadId) {
-  await agent.run('What about six?', { threadId: first.threadId, context, storage })
-  const saved = await agent.restore(first.threadId, { context, storage })
+  await agent.run('What about six?', { threadId: first.threadId, storage })
+  const saved = await agent.restore(first.threadId, { storage })
   console.log(saved.history)
 }
 ```
@@ -39,7 +39,7 @@ If a change is [waiting for approval](approval.md), the last message is the gues
 
 ### Access control
 
-Your app authenticates the guest, checks access to the booking and selects the storage scope on every request, including restore. A thread ID locates a conversation. It grants no access. Use a separate store or key prefix per scope, or include the scope in every SQL query.
+Your app authenticates the guest, checks access to the booking and selects the storage scope on every request, including restore. For tools that need `context`, pass fresh authenticated context to each call. A thread ID locates a conversation. It grants no access. Use a separate store or key prefix per scope, or include the scope in every SQL query.
 
 ## Choose a storage backend
 
@@ -161,6 +161,8 @@ const thread: Thread = {
 
 After the [booking change](#what-save-receives), return version 4 with messages 1 and 2 and the saved receipt state. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
 
-For a longer chat, the archive might hold IDs 1–6 while `active_ids` contains only 3–6. Return messages 3–6 together with the saved notes. The compression boundary alone cannot select this list because some active originals can already be summarized. IDs can also have gaps. If an active row is missing, report a storage error instead of silently shortening the conversation.
+For a longer chat, the archive might hold IDs 1–6 while `active_ids` contains only 3–6. Return messages 3–6 together with the saved notes. The compression boundary alone cannot select this list because some active originals can already be summarized. IDs can also have gaps.
+
+The SQL examples use `active_ids` to select rows. The SDK checks the returned message IDs and roles against `state` and rejects the snapshot if a required message is missing. Keep `state` intact and surface the error to your app.
 
 Your app can query the full archive separately. `agent.restore()` returns the retained conversation and latest result. Apply access checks and deletion policies to both tables.
