@@ -13,11 +13,11 @@ For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.
 
 Use a stable, server-assigned `scope` such as a UUID for the authenticated guest and booking together. Check access on every request, including restore. A thread ID or key prefix alone grants no access.
 
-The built-in adapters use `agent-inside:<threadId>` by default. Use a dedicated store per scope or pass a trusted `prefix` when sharing a store. A custom prefix replaces `agent-inside`. An empty string uses raw thread IDs. Use the same prefix for every call, including approvals and restore. To keep keys from the earlier examples, pass `agent-inside:<scope>` as the prefix.
+The built-in adapters use `agent-inside:<threadId>` by default. Use a dedicated store per scope or pass a trusted `prefix` when sharing a store. A custom prefix replaces `agent-inside`. An empty string uses raw thread IDs. Use the same prefix for every call, including approvals and restore.
 
 ## SQL databases
 
-Apply the migration for your database once. Both SDKs use one row per thread in `agent_inside_threads`. The snapshot contains recent dialogue, compression notes and action state. Keep your own message table if you need a permanent transcript. Only use this storage where the app permits server-side persistence of that content.
+Run the SQL file for your database once. Both SDKs use one row per thread in `agent_inside_threads`. The snapshot contains recent dialogue, compression notes and action state. Keep your own message table if you need a permanent transcript. Only use this storage where the app permits server-side persistence of that content.
 
 Use an uncached primary with autocommit. Each save must be durable before an approved tool runs. Keep the agent outside business transactions and retry callbacks. The adapter uses short statements and renews a 30-second lease every 10 seconds. A competing turn fails with `Thread busy`. Use a prefix and thread ID totaling at most 512 UTF-8 bytes including the separator.
 
@@ -76,10 +76,6 @@ from agent_inside.sqlite import sqlite_storage
 db = sqlite3.connect("conversations.db", autocommit=True)
 storage = sqlite_storage(db, prefix="booking:" + scope)
 ```
-
-### Moving from the SQL examples
-
-Drain all old workers before switching. The old locks do not coordinate with the new leases. Back up the database and copy the old `id` and `body` from `threads` into the empty new table for MySQL or SQLite. Keep the old `agent-inside:<scope>` prefix. For the [NestJS example](../typescript/serverless-nestjs/src/assistant/postgres.ts), combine the old owner and UUID as `agent-inside:<owner>:<id>` and set the prefix to `agent-inside:<owner>`. Verify a pending offer with `restore` before resuming traffic.
 
 ## Redis and Valkey
 
