@@ -109,7 +109,7 @@ if (result.status === 'pending') {
 
 Use `reject` if the guest declines. If `next.status` is `pending` again, show the new offer and wait for a fresh decision using its new `actionId`. Only `executed` confirms the update.
 
-If the next request can reach another instance or the app can restart, [choose a shared or persistent store](storage.md#choose-a-storage-backend).
+If the next request can reach another instance or the app can restart, [choose a shared or persistent store](storage.md#sharing-and-persistence).
 
 ## 5. Use the tool in chat
 
