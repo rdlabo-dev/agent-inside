@@ -69,7 +69,7 @@ from agent_inside import memory_storage
 storage = memory_storage()
 ```
 
-Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#built-in-storage).
+Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#access-control).
 
 ## Call an action as a function
 

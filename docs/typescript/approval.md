@@ -71,7 +71,7 @@ import { memoryStorage } from '@agent-inside/core'
 const storage = memoryStorage()
 ```
 
-Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#built-in-storage).
+Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#access-control).
 
 ## Call an action as a function
 

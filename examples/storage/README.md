@@ -15,15 +15,9 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 ## Your own repository
 
-The SDK passes a raw thread ID and uses the same `Thread` for key/value and SQL storage. Your app chooses the schema and scopes every query. See the [TypeScript](../../docs/typescript/storage.md#thread-fields) and [Python](../../docs/python/storage.md#thread-fields) field lists.
+Read the [TypeScript](../../docs/typescript/storage.md#normalized-sql-storage) or [Python](../../docs/python/storage.md#normalized-sql-storage) guide for the values passed to `save` and the thread to rebuild in `load`.
 
-The SDK calls `save(id, thread, added)`. Key/value adapters replace the snapshot with the next version of `thread`. The SQL examples append `added` to the archive in the same transaction. Each message is identified by scope, thread and message ID. The SDK computes the difference before calling the adapter.
-
-For example, a pending question adds message 1. A revised offer and a claim each advance the version without adding a message. The receipt adds message 2. A standalone function has no chat messages.
-
-The thread row holds opaque state, version, active message IDs and optional compression notes. The notes contain the last covered message ID, `summary` and `goals`. PostgreSQL and MySQL store the object as JSON. SQLite serializes the compression object once as text. On load, fetch those IDs in order. The IDs select the exact original messages even after compression or expiry. Older rows stay in the archive. Keep message rows immutable and apply deletion to the entire thread, including its archive. Never reuse a deleted ID.
-
-In one transaction per save, insert at version one for a new thread or update where the version matches, then append new messages. Commit before returning success. Return false only on conflict. Use an uncached primary. A transaction around a whole run could roll back an execution claim after the business write.
+These examples use an uncached primary. The thread row stores the active message IDs and optional notes alongside the state and version. PostgreSQL and MySQL store notes as JSON. SQLite uses text. Keep archived message rows immutable and never reuse a deleted thread ID.
 
 | Example | Setup | TypeScript | Python |
 | --- | --- | --- | --- |
