@@ -76,6 +76,14 @@ async def exercise(storage, scope, file):
     return first.thread_id
 
 
+async def check_owner(owner, other, key):
+    original = await owner.load(key)
+    assert await other.load(key) is None
+    for version in (0, original["version"]):
+        assert not await other.save(key, dict(state="replacement", version=version, messages=[]), [])
+    assert await owner.load(key) == original
+
+
 async def main():
     scope = str(uuid4())
     prefix = "agent-inside:" + scope
@@ -103,14 +111,18 @@ async def main():
                 for statement in schema("mysql").split(";"):
                     if statement.strip():
                         await cursor.execute(statement)
-            await exercise(MySQLStorage(pool, scope), scope, "-")
+            storage = MySQLStorage(pool, scope)
+            key = await exercise(storage, scope, "-")
+            await check_owner(storage, MySQLStorage(pool, "another-user"), key)
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
         from postgres_store import PostgresStorage
 
         async with asyncpg.create_pool(url) as pool:
             await pool.execute((Path(__file__).parents[2] / "typescript/serverless-nestjs/threads.sql").read_text())
-            await exercise(PostgresStorage(pool, scope), scope, "-")
+            storage = PostgresStorage(pool, scope)
+            key = await exercise(storage, scope, "-")
+            await check_owner(storage, PostgresStorage(pool, "another-user"), key)
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
@@ -134,11 +146,11 @@ async def main():
                 key = await exercise(storage, scope, file)
                 # A reader that saw version 2 can still finish after version 3 compressed the first pair.
                 assert db.execute(
-                    "SELECT message_id FROM agent_inside_messages WHERE user_id=? AND thread_id=? "
+                    "SELECT message_id FROM agent_inside_messages WHERE thread_id=? "
                     "AND added_version<=2 AND (removed_version IS NULL OR removed_version>2) ORDER BY message_id",
-                    (scope, key),
+                    (key,),
                 ).fetchall() == [(1,), (2,), (3,), (4,)]
-                assert await SQLiteStorage(db, "another-user").load(key) is None
+                await check_owner(storage, SQLiteStorage(db, "another-user"), key)
             finally:
                 db.close()
 

@@ -25,5 +25,5 @@ def metadata(thread: Thread):
     return thread["state"], notes
 
 
-def additions(user_id, key, version, added: list[Message]):
-    return [(user_id, key, m["message_id"], m["role"], m["content"], version) for m in added]
+def additions(key, version, added: list[Message]):
+    return [(key, m["message_id"], m["role"], m["content"], version) for m in added]

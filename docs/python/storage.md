@@ -146,14 +146,14 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ### SQL examples
 
-Booking and inventory conversations can share one pair of tables. The examples use the authenticated user’s `user_id` and the SDK’s `thread_id` to identify a conversation. Each `message_id` identifies one message within that conversation.
+Booking and inventory conversations can share one pair of tables. The SDK generates a globally unique `thread_id` for each conversation. Store the owner’s `user_id` once on the thread. A message belongs to that thread through `thread_id`, so two conversations can both start at `message_id` 1.
 
-A guest may have several bookings. Check that the thread belongs to the requested booking on every call, including approval and restore. Include the tenant and booking in your queries when your app requires that separation.
+A guest may have several bookings. Check that the thread belongs to the requested booking on every call, including approval and restore. If user IDs are unique only within a tenant, store `tenant_id` on the thread too and check both IDs on every read and update.
 
 | Example table | What the app stores |
 | --- | --- |
-| `agent_inside_threads` | One row per conversation with `state`, `version` and optional compression notes. |
-| `agent_inside_messages` | One row per message with its ID, role, content and the versions when it entered and left the active conversation. |
+| `agent_inside_threads` | Primary key `thread_id`. Each row holds `user_id`, `state`, `version` and optional compression notes. |
+| `agent_inside_messages` | Primary key `(thread_id, message_id)`. Each row holds the role, content and the versions when the message entered and left the active conversation. |
 
 Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects active messages and creates [compression notes](../guides/context.md#long-conversations).
 
@@ -219,6 +219,7 @@ WHERE user_id = ? AND thread_id = ?;
 
 SELECT message_id, role, content
 FROM agent_inside_messages
+JOIN agent_inside_threads USING (thread_id)
 WHERE user_id = ? AND thread_id = ?
   AND added_version <= ?
   AND (removed_version IS NULL OR removed_version > ?)

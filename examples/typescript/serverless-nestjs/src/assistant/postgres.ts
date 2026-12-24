@@ -11,7 +11,7 @@ export function postgres(pool: Pool, userId: string): ThreadStorage {
       const row = rows[0];
       if (!row) return;
       const { rows: messages } = await pool.query(
-        'SELECT message_id AS "messageId",role,content FROM agent_inside_messages WHERE user_id=$1 AND thread_id=$2 AND added_version<=$3 AND (removed_version IS NULL OR removed_version>$3) ORDER BY message_id',
+        'SELECT message_id AS "messageId",role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=$1 AND thread_id=$2 AND added_version<=$3 AND (removed_version IS NULL OR removed_version>$3) ORDER BY message_id',
         [userId, id, row.version],
       );
       return {
@@ -39,13 +39,13 @@ export function postgres(pool: Pool, userId: string): ThreadStorage {
               );
         if (result.rowCount === 1) {
           await db.query(
-            'UPDATE agent_inside_messages SET removed_version=$3 WHERE user_id=$1 AND thread_id=$2 AND removed_version IS NULL AND NOT (message_id=ANY($4::bigint[]))',
-            [userId, id, version + 1, messages.map(m => m.messageId)],
+            'UPDATE agent_inside_messages SET removed_version=$2 WHERE thread_id=$1 AND removed_version IS NULL AND NOT (message_id=ANY($3::bigint[]))',
+            [id, version + 1, messages.map(m => m.messageId)],
           );
           for (const m of added)
             await db.query(
-              'INSERT INTO agent_inside_messages (user_id,thread_id,message_id,role,content,added_version) VALUES ($1,$2,$3,$4,$5,$6)',
-              [userId, id, m.messageId, m.role, m.content, version + 1],
+              'INSERT INTO agent_inside_messages (thread_id,message_id,role,content,added_version) VALUES ($1,$2,$3,$4,$5)',
+              [id, m.messageId, m.role, m.content, version + 1],
             );
         }
         await db.query('COMMIT');

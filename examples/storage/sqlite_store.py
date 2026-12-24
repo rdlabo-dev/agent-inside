@@ -10,13 +10,13 @@ class SQLiteStorage:
         self.user_id = user_id
         db.executescript("""CREATE TABLE IF NOT EXISTS agent_inside_threads (
       user_id TEXT NOT NULL,thread_id TEXT NOT NULL,state TEXT NOT NULL,compression TEXT,
-      version INTEGER NOT NULL,PRIMARY KEY(user_id,thread_id)
+      version INTEGER NOT NULL,PRIMARY KEY(thread_id)
     );
     CREATE TABLE IF NOT EXISTS agent_inside_messages (
-      user_id TEXT NOT NULL,thread_id TEXT NOT NULL,message_id INTEGER NOT NULL,role TEXT NOT NULL,content TEXT NOT NULL,
+      thread_id TEXT NOT NULL,message_id INTEGER NOT NULL,role TEXT NOT NULL,content TEXT NOT NULL,
       added_version INTEGER NOT NULL,removed_version INTEGER,
-      FOREIGN KEY(user_id,thread_id) REFERENCES agent_inside_threads(user_id,thread_id),
-      PRIMARY KEY(user_id,thread_id,message_id)
+      FOREIGN KEY(thread_id) REFERENCES agent_inside_threads(thread_id),
+      PRIMARY KEY(thread_id,message_id)
     );""")
 
     async def load(self, key):
@@ -27,7 +27,7 @@ class SQLiteStorage:
         if row is None:
             return None
         messages = self.db.execute(
-            "SELECT message_id,role,content FROM agent_inside_messages WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id",
+            "SELECT message_id,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id",
             (self.user_id, key, row[1], row[1]),
         ).fetchall()
         return restore(row, messages)
@@ -41,7 +41,7 @@ class SQLiteStorage:
         try:
             if version == 0:
                 result = self.db.execute(
-                    "INSERT INTO agent_inside_threads (user_id,thread_id,state,compression,version) VALUES (?,?,?,?,1) ON CONFLICT(user_id,thread_id) DO NOTHING",
+                    "INSERT INTO agent_inside_threads (user_id,thread_id,state,compression,version) VALUES (?,?,?,?,1) ON CONFLICT(thread_id) DO NOTHING",
                     (self.user_id, key, *values),
                 )
             else:
@@ -51,12 +51,12 @@ class SQLiteStorage:
                 )
             if result.rowcount == 1:
                 self.db.execute(
-                    "UPDATE agent_inside_messages SET removed_version=? WHERE user_id=? AND thread_id=? AND removed_version IS NULL AND message_id NOT IN (SELECT value FROM json_each(?))",
-                    (version + 1, self.user_id, key, json.dumps([m["message_id"] for m in thread["messages"]])),
+                    "UPDATE agent_inside_messages SET removed_version=? WHERE thread_id=? AND removed_version IS NULL AND message_id NOT IN (SELECT value FROM json_each(?))",
+                    (version + 1, key, json.dumps([m["message_id"] for m in thread["messages"]])),
                 )
                 self.db.executemany(
-                    "INSERT INTO agent_inside_messages (user_id,thread_id,message_id,role,content,added_version) VALUES (?,?,?,?,?,?)",
-                    additions(self.user_id, key, thread["version"] + 1, added),
+                    "INSERT INTO agent_inside_messages (thread_id,message_id,role,content,added_version) VALUES (?,?,?,?,?)",
+                    additions(key, thread["version"] + 1, added),
                 )
             self.db.execute("COMMIT")
             return result.rowcount == 1

@@ -16,7 +16,7 @@ class PostgresStorage:
         if row is None:
             return None
         messages = await self.pool.fetch(
-            "SELECT message_id,role,content FROM agent_inside_messages WHERE user_id=$1 AND thread_id=$2 AND added_version<=$3 AND (removed_version IS NULL OR removed_version>$3) ORDER BY message_id",
+            "SELECT message_id,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=$1 AND thread_id=$2 AND added_version<=$3 AND (removed_version IS NULL OR removed_version>$3) ORDER BY message_id",
             self.user_id,
             key,
             row[1],
@@ -42,14 +42,13 @@ class PostgresStorage:
                 if result != "UPDATE 1":
                     return False
             await db.execute(
-                "UPDATE agent_inside_messages SET removed_version=$3 WHERE user_id=$1 AND thread_id=$2 AND removed_version IS NULL AND NOT (message_id=ANY($4::bigint[]))",
-                self.user_id,
+                "UPDATE agent_inside_messages SET removed_version=$2 WHERE thread_id=$1 AND removed_version IS NULL AND NOT (message_id=ANY($3::bigint[]))",
                 key,
                 thread["version"] + 1,
                 [m["message_id"] for m in thread["messages"]],
             )
             await db.executemany(
-                "INSERT INTO agent_inside_messages (user_id,thread_id,message_id,role,content,added_version) VALUES ($1,$2,$3,$4,$5,$6)",
-                additions(self.user_id, key, thread["version"] + 1, added),
+                "INSERT INTO agent_inside_messages (thread_id,message_id,role,content,added_version) VALUES ($1,$2,$3,$4,$5)",
+                additions(key, thread["version"] + 1, added),
             )
             return True

@@ -12,7 +12,7 @@ export function mysqlStorage(pool: Pool, userId: string): ThreadStorage {
       const row = rows[0];
       if (!row) return;
       const [messages] = await pool.execute<RowDataPacket[]>(
-        'SELECT message_id AS messageId,role,content FROM agent_inside_messages WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id',
+        'SELECT message_id AS messageId,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id',
         [userId, id, row.version, row.version],
       );
       return {
@@ -51,13 +51,13 @@ export function mysqlStorage(pool: Pool, userId: string): ThreadStorage {
           }
         }
         await db.execute(
-          "UPDATE agent_inside_messages SET removed_version=? WHERE user_id=? AND thread_id=? AND removed_version IS NULL AND message_id NOT IN (SELECT mid FROM JSON_TABLE(?, '$[*]' COLUMNS(mid BIGINT PATH '$')) AS ids)",
-          [version + 1, userId, id, ids],
+          "UPDATE agent_inside_messages SET removed_version=? WHERE thread_id=? AND removed_version IS NULL AND message_id NOT IN (SELECT mid FROM JSON_TABLE(?, '$[*]' COLUMNS(mid BIGINT PATH '$')) AS ids)",
+          [version + 1, id, ids],
         );
         for (const m of added)
           await db.execute(
-            'INSERT INTO agent_inside_messages (user_id,thread_id,message_id,role,content,added_version) VALUES (?,?,?,?,?,?)',
-            [userId, id, m.messageId, m.role, m.content, version + 1],
+            'INSERT INTO agent_inside_messages (thread_id,message_id,role,content,added_version) VALUES (?,?,?,?,?)',
+            [id, m.messageId, m.role, m.content, version + 1],
           );
         await db.commit();
         return true;

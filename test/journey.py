@@ -100,7 +100,7 @@ def check(scenario):
 
             def transcript(thread, db=db):
                 rows = db.execute(
-                    "SELECT content FROM agent_inside_messages WHERE user_id='guest' AND thread_id=? ORDER BY message_id",
+                    "SELECT content FROM agent_inside_messages WHERE thread_id=? ORDER BY message_id",
                     (thread,),
                 )
                 return [row[0] for row in rows]
