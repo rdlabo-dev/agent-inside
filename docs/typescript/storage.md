@@ -2,7 +2,7 @@
 
 A thread keeps track of a conversation and any pending change. Pass `storage` to continue a conversation across requests. If the agent has any registered actions, every call needs storage, even a question about availability.
 
-[Quick Start](README.md#4-call-the-tool-directly) uses `memoryStorage()` so you can try a booking change without a database. For deployment, [choose a store](#choose-a-storage-backend) that can serve the next request.
+[Quick Start](README.md#1-create-a-tool) uses `memoryStorage()` so you can try a booking change without a database. For deployment, [choose a store](#choose-a-storage-backend) that can serve the next request.
 
 ## Save and restore a conversation
 

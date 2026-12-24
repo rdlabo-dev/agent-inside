@@ -6,7 +6,7 @@ Define a tool once, then call it directly, from a chat agent or through an MCP s
 
 `@tool()` makes a Python function available to agents and MCP clients. The SDK uses the parameter and return annotations to check the arguments and result.
 
-Here, a restaurant charges `$50` per guest. The example changes an in-memory booking from two guests to four without a model or API key.
+Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Create one store with `memory_storage()` for this guest and booking. Once you add `preview`, the store keeps the offer until the guest decides.
 
 ```sh
 python -m pip install agent-inside
@@ -15,8 +15,9 @@ python -m pip install agent-inside
 <!-- quickstart python -->
 
 ```python
-from agent_inside import tool
+from agent_inside import memory_storage, tool
 
+storage = memory_storage()
 booking = {"guests": 2}
 
 def total(guests: int) -> int:
@@ -96,12 +97,9 @@ For a real booking, include every condition that affects the offer in the revisi
 
 With `preview`, calling the tool is asynchronous. Replace the call and print statement from step 2 with the following code inside an `async def` function. Run the later `await` examples there too.
 
-Call `memory_storage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
+Pass the `storage` you created in step 1. The chat and MCP examples reuse it too.
 
 ```python
-from agent_inside import memory_storage
-
-storage = memory_storage()
 result = await update_booking(4, context=context, storage=storage)
 ```
 
@@ -119,7 +117,7 @@ If the next request can reach another instance or the app can restart, [choose a
 
 ## 5. Use the tool in chat
 
-Register `update_booking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Pass the same `context` and `storage` from step 4. Use the same `version` when reopening saved offers.
+Register `update_booking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
 
 ```python
 from agent_inside import Agent

@@ -6,7 +6,7 @@ Define a tool once, then call it directly, from a chat agent or through an MCP s
 
 `tool()` turns an app operation into a callable function. The SDK checks the arguments against `inputSchema`, calls `execute` and checks the result against `outputSchema`.
 
-Here, a restaurant charges `$50` per guest. The example changes an in-memory booking from two guests to four without a model or API key.
+Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Create one store with `memoryStorage()` for this guest and booking. Once you add `preview`, the store keeps the offer until the guest decides.
 
 ```sh
 npm install @agent-inside/core zod
@@ -15,9 +15,10 @@ npm install @agent-inside/core zod
 <!-- quickstart ts -->
 
 ```ts
-import { tool } from '@agent-inside/core'
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
 
+const storage = memoryStorage()
 const booking = { guests: 2 }
 const total = (guests: number) => guests * 50
 
@@ -87,12 +88,9 @@ For a real booking, include every condition that affects the offer in the revisi
 
 ## 4. Call the tool directly
 
-Replace the call and console output from step 2 with the following code. Call `memoryStorage()` once to keep the offer until the guest decides. The form, chat and MCP examples below all reuse this store for one guest and one booking.
+Replace the call and console output from step 2 with the following code. Pass the `storage` you created in step 1. The chat and MCP examples reuse it too.
 
 ```ts
-import { memoryStorage } from '@agent-inside/core'
-
-const storage = memoryStorage()
 const result = await updateBooking({ guests: 4 }, { context, storage })
 ```
 
@@ -112,7 +110,7 @@ If the next request can reach another instance or the app can restart, [choose a
 
 ## 5. Use the tool in chat
 
-Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Pass the same `context` and `storage` from step 4. Use the same `version` when reopening saved offers.
+Register `updateBooking` in `tools` so the [chat model](agent.md) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
