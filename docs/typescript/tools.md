@@ -1,27 +1,41 @@
 # Tool · TypeScript
 
-## What is a tool?
-
 `tool()` wraps an app operation in a function that checks its inputs and outputs. You can call it directly, let a chat agent call it or expose it to an MCP client. All three paths use the same definition and access check.
+
+<a id="what-is-a-tool"></a>
 
 ## Define a tool to look up a booking
 
-A guest wants to know how many people are on their booking and what it costs. Start with a fixed booking for a local test. Install `@agent-inside/core` and `zod`. This local lookup needs no API key.
+A guest wants to check their booking. The app supplies their permissions and selected booking in `context`. Here `id` gives the lookup a stable name across requests. This example uses local data and needs `@agent-inside/core` and `zod` only.
 
 ```ts
 import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
+type Guest = { canView: boolean; booking: { guests: number; total: number } }
+
+const context: Guest = { canView: true, booking: { guests: 2, total: 100 } }
+
 const getBooking = tool({
+  id: 'booking.get',
   description: 'Get the guest count and total in dollars for my current booking',
+  enabled: (guest: Guest) => guest.canView,
   inputSchema: z.object({}),
-  execute: () => ({ guests: 2, total: 100 }),
+  execute: (_, { context }) => context.booking,
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
 })
 
-const booking = await getBooking({})
+const booking = await getBooking({}, { context })
 console.log(booking) // { guests: 2, total: 100 }
 ```
+
+### Identify the tool with `id`
+
+`booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The key in `tools` gives the model and MCP client the name to call.
+
+### Check access with `enabled` and `context`
+
+The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
 
 ### Describe when to call the tool with `description`
 
@@ -29,45 +43,17 @@ Tell the model and MCP clients what the tool does and when to use it. “My curr
 
 ### Define the arguments with `inputSchema`
 
-The SDK validates the caller’s arguments before running your code. Here the guest has already selected a booking in your app, so the caller supplies an empty object. The next example shows how the app supplies the booking.
+The SDK validates the caller’s arguments before running your code. Here the guest has already selected a booking in your app, so the caller supplies an empty object.
 
 ### Run your operation with `execute`
 
-`execute` receives the validated arguments. Replace the fixed return value with a call to your existing service. The handler can return a value or a promise.
+`execute` receives the validated arguments. The handler reads the selected booking from `context.booking`. The handler can return a value or a promise.
 
 ### Define the public result with `outputSchema`
 
 Return only the fields the caller may see. The SDK validates the result before passing it on. Here the guest count and total are public to the caller. Keep private details such as staff notes out of the result.
 
-## Control access
-
-### Pass the selected booking in `context`
-
-Your app authenticates the guest and determines which booking they can view. Pass that information in [context](../guides/context.md) on each call. The guest or model supplies only the arguments defined by `inputSchema`.
-
-Keep the imports from the first example and replace the rest with the following snippets. The example uses test data. In your app, build a fresh context from the authenticated request and recheck access in your booking service.
-
-```ts
-type Guest = { canView: boolean; booking: { guests: number; total: number } }
-
-const context: Guest = { canView: true, booking: { guests: 2, total: 100 } }
-```
-
-### Check permission with `enabled`
-
-The SDK passes the current context to `enabled`. Return `true` to allow access or `false` to deny it.
-
-```ts
-const getBooking = tool({
-  description: 'Get the guest count and total in dollars for my current booking',
-  enabled: (guest: Guest) => guest.canView,
-  inputSchema: z.object({}),
-  execute: (_, { context }) => context.booking,
-  outputSchema: z.object({ guests: z.int(), total: z.number() }),
-})
-```
-
-### How access differs by caller
+## How access differs by caller
 
 | `enabled` | Direct read | Chat | MCP |
 | --- | --- | --- | --- |
@@ -82,18 +68,11 @@ Use `enabled: true` for public data. For private data, keep the permission check
 
 ### Call the function directly
 
-Pass the arguments first and the options second. The empty object is still required because the lookup takes no arguments from the caller.
-
-```ts
-const booking = await getBooking({}, { context })
-console.log(booking) // { guests: 2, total: 100 }
-```
-
-Try setting `canView` to `false`. The call rejects with `Error: Access denied` before `execute` runs. Set it back to `true` for the next examples.
+`getBooking({}, { context })` takes an empty object because the caller supplies no arguments. The example returns two guests and a total of $100.
 
 ### Let a chat agent call the tool
 
-Use the same `getBooking` with a [configured model](models.md#connect-a-model). The key in `tools` gives the model the name `getBooking`. Running this example with a hosted model may incur charges.
+Use the same `getBooking` with a [configured model](models.md#connect-a-model). Running this example with a hosted model may incur charges.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -202,7 +181,7 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 #### Read
 
-`getBooking({}, { context })` returns the validated output. Reads accept only `context`, `logger` and `signal`.
+`getBooking({}, { context })` returns the validated output. You can pass `logger`, `signal` and `storage`. A direct read never accesses the store.
 
 #### Request approval
 

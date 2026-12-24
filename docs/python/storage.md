@@ -2,6 +2,21 @@
 
 `ThreadStorage` keeps the messages and execution state needed to resume a conversation or resolve a pending change. The SDK calls `save` to record a thread and `load` to reopen it by ID. The built-in adapters store snapshots. To keep separate message records, implement the same two methods using your app’s data model.
 
+## Save and reopen an offer
+
+Use the booking tool with `preview` and the guest’s `context` from Quick Start. This example shows the whole storage lifecycle for one guest. Create the store once, request an offer and reopen it with the returned thread ID. Restoring the offer leaves the booking unchanged.
+
+```python
+from agent_inside import memory_storage
+
+storage = memory_storage()
+offer = await update_booking(4, context=context, storage=storage)
+if offer.status == "pending" and offer.thread_id:
+    saved = await update_booking.restore(offer.thread_id, context=context, storage=storage)
+    if saved is not None:
+        print(saved.status)  # pending
+```
+
 ## When to use storage
 
 - For a single question, a read-only agent can run without storage.
@@ -143,7 +158,7 @@ Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It
 
 #### Try the SQLite example
 
-Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the [table search example](agent.md). The first question makes a paid model request. Inside `main()`, run this in place of the in-memory example. The example uses one test guest.
+Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the [table search example](agent.md). The first question makes a paid model request. Use the table lookup agent with its model client open inside `main`. The example uses one test guest.
 
 ```python
 import sqlite3

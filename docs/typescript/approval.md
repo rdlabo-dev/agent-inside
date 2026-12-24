@@ -2,39 +2,15 @@
 
 A guest asks to change a booking from two people to four. Your app shows the new total before changing the booking. If the price changes while the guest is deciding, the SDK returns a new offer and waits for another decision.
 
-## How approval works
-
-1. Your [action](tools.md#what-is-an-action) calculates the proposed change without writing. The SDK stores the offer and returns `pending` to the host.
-2. Your app shows the terms and sends the guest’s explicit decision with the displayed action ID. Closing the dialog leaves the offer pending.
-3. On approval the SDK checks the offer again. If the terms still match, your service checks the revision and applies the change once. Only `executed` confirms a write.
-
-Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
-
-[Run the complete booking example](../../examples/typescript/booking.mts) with `node booking.mts` after the [Quick Start setup](README.md). Type `Approve` or `Reject` to see the write count. The example holds one guest’s booking in memory for a single sequential session.
+<a id="thread-storage"></a>
 
 ## Define an action
 
-### Show the guest what will change
-
-In `booking.ts`, wrap your app’s `Booking` service with the SDK’s `tool` function. This booking accepts one to four guests. Your app supplies the authenticated service as `context`. `context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. Here `total` is in dollars. See [all preview fields](#preview-fields).
-
-```json
-{
-  "revision": "1",
-  "summary": "Change tonight's booking?",
-  "changes": {
-    "guests": { "before": 2, "after": 4 },
-    "total": { "before": 100, "after": 200 }
-  }
-}
-```
-
-### Check the approved terms when saving
-
-Use your booking service for both the quote and the write. The [complete example](../../examples/typescript/booking.mts) shows the same flow with in-memory data.
+In your app’s `booking.ts`, define `updateBooking` and call it from a form handler. Your app provides the `Booking` service, the `confirmBookingChange` dialog and the guest’s scoped `storage`.
 
 ```ts
-import { tool, type ToolContext } from '@agent-inside/core'
+import { tool, type ThreadStorage, type ToolContext } from '@agent-inside/core'
+import { confirmBookingChange } from './booking-ui'
 import { z } from 'zod'
 import type { Booking } from './booking-service'
 
@@ -52,27 +28,54 @@ export const updateBooking = tool({
     return context.change(guests, revision, actionId)
   },
 })
+
+export async function changePartySize(context: Booking, storage: ThreadStorage) {
+  let result = await updateBooking({ guests: 4 }, { context, storage })
+  while (result.status === 'pending') {
+    const approved = await confirmBookingChange(result)
+    if (typeof approved !== 'boolean') break
+    result = await updateBooking({
+      actionId: result.actionId,
+      action: approved ? 'approve' : 'reject',
+      context, storage,
+    })
+  }
+  return result
+}
 ```
+
+[Run the complete example](../../examples/typescript/booking.mts) to see the write count after approval or rejection.
+
+## How approval works
+
+1. Your [action](tools.md#what-is-an-action) calculates the proposed change without writing. The SDK stores the offer and returns `pending` to the host.
+2. Your app shows the terms and sends the guest’s explicit decision with the displayed action ID. Closing the dialog leaves the offer pending.
+3. On approval the SDK checks the offer again. If the terms still match, your service checks the revision and applies the change once. Only `executed` confirms a write.
+
+Actions request approval by default. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
+
+### Show the guest what will change
+
+`context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. Here `total` is in dollars. See [all preview fields](#preview-fields).
+
+```json
+{
+  "revision": "1",
+  "summary": "Change tonight's booking?",
+  "changes": {
+    "guests": { "before": 2, "after": 4 },
+    "total": { "before": 100, "after": 200 }
+  }
+}
+```
+
+### Check the approved terms when saving
 
 In this example you define `updateBooking`. The SDK adds `updateBooking.restore()` to read a saved offer or receipt. The tool ID `booking.update` stays fixed. Keep existing registration names when reopening saved threads. Each thread offer gets its own `actionId` and carries the approved `revision`.
 
 This handler requires an approved revision. A handler that supports immediate execution must handle the absence of both fields.
 
 At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
-
-<a id="thread-storage"></a>
-
-### Keep the offer until the guest decides
-
-For local examples and tests, create a store once per authorized guest and booking.
-
-```ts
-import { memoryStorage } from '@agent-inside/core'
-
-const storage = memoryStorage()
-```
-
-Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#access-control).
 
 ### Set the approval window
 
@@ -90,27 +93,7 @@ Choose the path your guest is using. A form can call the function directly. Chat
 
 Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
-```ts
-import { updateBooking } from './booking'
-
-let result = await updateBooking({ guests: 4 }, { context, storage })
-```
-
-The next step belongs to your app. The local `booking-ui` module displays the offer and waits for the guest. Return `true` for Approve, `false` for Reject, or `undefined` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
-
-```ts
-import { confirmBookingChange } from './booking-ui'
-
-while (result.status === 'pending') {
-  const approved = await confirmBookingChange(result)
-  if (typeof approved !== 'boolean') break
-  result = await updateBooking({
-    actionId: result.actionId,
-    action: approved ? 'approve' : 'reject',
-    context, storage,
-  })
-}
-```
+Your `booking-ui` module displays the offer and waits for the guest. Return `true` for Approve, `false` for Reject, or `undefined` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
 
 If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `updateBooking.restore`.
 
@@ -123,7 +106,16 @@ let offer = await updateBooking({ guests }, { context, storage })
 if (!offer.threadId) throw new Error('Missing thread')
 ```
 
-Save the thread ID and displayed action ID in the authorized session. Use the [function above](#call-an-action-as-a-function) for decisions. The built-in chat handler accepts chat requests. A form can use its own route without a model.
+Save the thread ID and displayed action ID in the authorized session. Run the decision handler only after the guest chooses Approve or Reject. Here `approved` is the boolean from that choice. A new pending offer requires a fresh choice.
+
+```ts
+if (offer.status === 'pending') {
+  const decision = await updateBooking({
+    actionId: offer.actionId, action: approved ? 'approve' : 'reject', context, storage,
+  })
+  console.log(decision.status)
+}
+```
 
 #### Edit an offer
 
@@ -138,7 +130,7 @@ if (offer.status === 'pending') {
 }
 ```
 
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. [Send the new decision to the same function](#call-an-action-as-a-function).
+If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
 
 #### Draft a change in an existing form
 

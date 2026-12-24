@@ -1,14 +1,15 @@
 # Tool · Python
 
-## What is a tool?
-
 Decorate an app function with `@tool()` to check its arguments and result. You can call it directly, let a chat agent call it or expose it to an MCP client. All three paths use the same definition and access check.
+
+<a id="what-is-a-tool"></a>
 
 ## Define a tool to look up a booking
 
-A guest wants to check the guest count and price of their booking. Start with one fixed booking for a local test. Install `agent-inside`. This local lookup needs no API key.
+A guest wants to check their booking. The app supplies their permissions and selected booking in `context`. Here `id` gives the lookup a stable name across requests. This example uses local data and needs `agent-inside` only.
 
 ```python
+from dataclasses import dataclass
 from typing import TypedDict
 from agent_inside import tool
 
@@ -16,13 +17,28 @@ class Booking(TypedDict):
     guests: int
     total: int
 
-@tool()
-def get_booking() -> Booking:
-    """Get the guest count and total in dollars for my current booking."""
-    return {"guests": 2, "total": 100}
+@dataclass
+class Guest:
+    can_view: bool
+    booking: Booking
 
-print(get_booking())  # {'guests': 2, 'total': 100}
+context = Guest(can_view=True, booking={"guests": 2, "total": 100})
+
+@tool(id="booking.get", enabled=lambda guest: guest.can_view)
+def get_booking(*, context: Guest) -> Booking:
+    """Get the guest count and total in dollars for my current booking."""
+    return context.booking
+
+print(get_booking(context=context))  # {'guests': 2, 'total': 100}
 ```
+
+### Identify the tool with `id`
+
+`booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The function name gives the model and MCP client the name to call.
+
+### Check access with `enabled` and `context`
+
+The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
 
 ### Describe when to call the tool in its docstring
 
@@ -34,43 +50,13 @@ The SDK checks arguments against the annotated types before running your functio
 
 ### Run your operation in the function body
 
-Replace the fixed return value with your existing lookup. A synchronous read returns a value directly. Use `await` for an asynchronous read.
+The function returns the booking selected by the app. A synchronous read returns a value directly. Use `await` for an asynchronous read.
 
 ### Define the public result with a return annotation
 
 The SDK validates the result against `Booking`. Return only the fields the caller may see. Keep staff notes and other private data out of the result.
 
-## Control access
-
-### Pass the selected booking in `context`
-
-Your app authenticates the guest and selects the booking. Pass that information in [context](../guides/context.md) on each call. Keep the imports and `Booking` above and replace the rest of the example with the following snippets.
-
-```python
-from dataclasses import dataclass
-
-@dataclass
-class Guest:
-    can_view: bool
-    booking: Booking
-
-context = Guest(can_view=True, booking={"guests": 2, "total": 100})
-```
-
-This guest is test data. In your app, derive permissions from the authenticated request and recheck access in your booking service.
-
-### Check permission with `enabled`
-
-The SDK passes the current context to `enabled`. Return `True` to allow access or `False` to deny it. Declare `context` after `*` so it stays separate from arguments supplied by the model.
-
-```python
-@tool(enabled=lambda guest: guest.can_view)
-def get_booking(*, context: Guest) -> Booking:
-    """Get the guest count and total in dollars for my current booking."""
-    return context.booking
-```
-
-### How access differs by caller
+## How access differs by caller
 
 | `enabled` | Direct read | Chat | MCP |
 | --- | --- | --- | --- |
@@ -85,11 +71,7 @@ Use `enabled=True` for public data. For private data, keep the permission check 
 
 ### Call the function directly
 
-```python
-print(get_booking(context=context))  # {'guests': 2, 'total': 100}
-```
-
-Try setting `can_view=False` on the guest. The call raises `PermissionError` before the function body runs. Restore access for the next examples.
+`get_booking(context=context)` takes only the keyword argument supplied by your app. The example returns two guests and a total of $100.
 
 ### Let a chat agent call the tool
 
@@ -186,7 +168,7 @@ Always await actions. Use the current authenticated `context` and the same scope
 
 #### Read
 
-`get_booking(context=context)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention.
+`get_booking(context=context)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. With `storage=`, static type checkers may miss invalid arguments or a missing `context`. Runtime validation still applies.
 
 #### Request approval
 

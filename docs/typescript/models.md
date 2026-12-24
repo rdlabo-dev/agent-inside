@@ -4,17 +4,21 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-Install `@ai-sdk/openai` and set `OPENAI_API_KEY` on the server. Replace only the `model` definition in your agent. You can use the same connection for a lookup or a booking change.
+Install `@ai-sdk/openai` and set `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. This connection check needs no tools. Hosted calls may incur charges.
 
 ```ts
+import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
 const model = openai('gpt-4.1')
+const agent = createAgent({ model })
+const result = await agent.run('A guest asks for a table for four. Reply with the number of guests in digits.')
+if (result.status === 'completed') console.log(result.output)
 ```
 
-### Verify a tool call
+### Verify the connection
 
-Keep your existing tools and question. Add `logger: console` to `createAgent`, then run the question once. Hosted calls may incur charges. For the [table lookup](agent.md#ask-about-available-tables), look for a `read` event for `tables` and a reply with 19:00 and 20:00 for four guests.
+Expect `4` in the reply. `openai` selects the model by ID. When tools are available, the same model reviews proposed calls by default.
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -51,7 +55,7 @@ Set `reviewer` when you want a second model to check proposed calls. Review shar
 
 ### Use a second language model
 
-To review proposed calls with Google, install `@ai-sdk/google` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool.
+To review proposed calls with Google, install `@ai-sdk/google` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -60,14 +64,14 @@ import { google } from '@ai-sdk/google'
 
 const model = openai('gpt-4.1')
 const reviewer = google('gemini-2.5-flash')
-const agent = createAgent({ model, reviewer, tools: { tables } })
+const agent = createAgent({ model, reviewer })
 ```
 
 ## Decision models
 
 A decision model chooses among supplied answers to a review question. Pass it as `reviewer` and keep the language model for generating replies.
 
-For text reviews, replace the `reviewer` assignment above with `const reviewer = google.decisionModel('gemini-decision-2')`. The agent supplies the questions and checks the answers.
+For text reviews, use `const reviewer = google.decisionModel('gemini-decision-2')`. The agent supplies the questions and checks the answers.
 
 TypeScript accepts AI SDK v4 decision models that support choice questions and expose the original decision response, including OpenAI, Google and AI Gateway. Use a regular language model for Claude. An incomplete or refused review stops the turn without switching models.
 

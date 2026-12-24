@@ -4,7 +4,7 @@ An agent connects a model to the [tools](tools.md) your app makes available. A g
 
 ## Ask about available tables
 
-This example uses one read tool and a model that supports tool calls. A one-off lookup needs no storage.
+The guest first asks about four seats, then changes the party size to six. Your app supplies `storage` scoped to this guest so the agent can interpret the follow-up. Call `await checkAvailability(storage)` in your app. A one-off lookup can omit storage.
 
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
@@ -14,7 +14,7 @@ npm install @agent-inside/core @ai-sdk/openai zod
 
 ```ts
 import { openai } from '@ai-sdk/openai'
-import { createAgent, tool } from '@agent-inside/core'
+import { createAgent, tool, type ThreadStorage } from '@agent-inside/core'
 import { z } from 'zod'
 
 const tables = tool({
@@ -27,11 +27,18 @@ const tables = tool({
 
 const model = openai('gpt-4.1')
 const agent = createAgent({ model, tools: { tables } })
-const result = await agent.run('Which times are available for four tonight?')
-if (result.status === 'completed') console.log(result.output)
+
+export async function checkAvailability(storage: ThreadStorage) {
+  const result = await agent.run('Which times are available for four tonight?', { storage })
+  if (result.status === 'completed') console.log(result.output)
+  if (result.status === 'completed' && result.threadId) {
+    const next = await agent.run('What about six?', { threadId: result.threadId, storage })
+    if (next.status === 'completed') console.log(next.output)
+  }
+}
 ```
 
-The answer should include 19:00 and 20:00. Try asking for six guests. Only 20:00 should be available.
+The first reply should include 19:00 and 20:00. The second should offer only 20:00.
 
 ### Check the result before displaying it
 
@@ -39,34 +46,19 @@ Use `result.status` to decide what to show. For a `completed` turn, `result.outp
 
 ## Continue a conversation
 
-For the same `agent`, replace the first question and output with the example below. Create one in-memory store for this guest.
-
 <a id="thread"></a>
 
 ### Follow-up questions
 
 Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `threadId` to start a conversation. For follow-ups, pass the UUID returned in `threadId`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
-```ts
-import { memoryStorage } from '@agent-inside/core'
-
-const storage = memoryStorage()
-const first = await agent.run('Which times are available for four tonight?', { storage })
-if (first.threadId) {
-  const next = await agent.run('What about six?', { threadId: first.threadId, storage })
-  console.log(next.output)
-}
-```
-
-The second reply should offer only 20:00.
-
 ### Reopen a conversation
 
-Use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Reuse the same scoped storage. For private tools, also supply fresh authenticated context. The public lookup above needs only the store.
+Inside `checkAvailability`, use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Reuse the same scoped storage. For private tools, also supply fresh authenticated context. The public lookup above needs only the store.
 
 ```ts
-if (first.threadId) {
-  const saved = await agent.restore(first.threadId, { storage })
+if (result.threadId) {
+  const saved = await agent.restore(result.threadId, { storage })
   for (const message of saved.history) console.log(message.role, message.content)
 }
 ```

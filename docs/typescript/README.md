@@ -6,7 +6,7 @@ Define a tool once, then call it directly, from a chat agent or through an MCP s
 
 `tool()` turns an app operation into a callable function. The SDK checks the arguments against `inputSchema`, calls `execute` and checks the result against `outputSchema`.
 
-Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Create one store with `memoryStorage()` for this guest and booking. Once you add `preview`, the store keeps the offer until the guest decides.
+Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. Without `preview`, a direct call accepts `storage` but never uses it, so you can also omit it.
 
 ```sh
 npm install @agent-inside/core zod
@@ -15,25 +15,24 @@ npm install @agent-inside/core zod
 <!-- quickstart ts -->
 
 ```ts
-import { memoryStorage, tool } from '@agent-inside/core'
+import { memoryStorage, tool, type ToolContext } from '@agent-inside/core'
 import { z } from 'zod'
 
 const storage = memoryStorage()
-const booking = { guests: 2 }
-const total = (guests: number) => guests * 50
+const context = { guests: 2, canChange: true }
 
 const updateBooking = tool({
   id: 'booking.update',
   description: 'Change the number of guests on my booking',
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.string(),
-  execute({ guests }) {
+  execute({ guests }, { context: booking }: ToolContext<typeof context>) {
     booking.guests = guests
-    return '$' + total(guests)
+    return '$' + guests * 50
   },
 })
 
-const result = await updateBooking({ guests: 4 })
+const result = await updateBooking({ guests: 4 }, { context, storage })
 console.log(result) // $200
 ```
 
@@ -41,50 +40,38 @@ Calling `updateBooking` updates the booking immediately and returns `$200`. The 
 
 ## 2. Control access with `enabled`
 
-Use `enabled` to control who can run a tool. When calling the tool, your app can pass the signed-in user’s ID or permissions in `context`. The SDK calls `enabled` with that context.
+Use `enabled` to control who can run the tool. The SDK passes your app’s `context` to this check before running the tool. Derive permissions from the signed-in guest.
 
 ```diff
   const updateBooking = tool({
     id: 'booking.update',
-+   enabled: (guest: { canChange: boolean }) => guest.canChange,
++   enabled: (guest: typeof context) => guest.canChange,
     description: 'Change the number of guests on my booking',
 ```
 
-Return `true` to allow the call or `false` to deny it. For this local example, define `context` before the call. In your app, derive permissions from the authenticated guest.
-
-```ts
-const context = { canChange: true }
-```
-
-```diff
-- const result = await updateBooking({ guests: 4 })
-+ const result = await updateBooking({ guests: 4 }, { context })
-```
-
-If `canChange` is `false`, the direct call raises `Error: Access denied` before the booking changes.
+Return `true` to allow the call. If `canChange` is `false`, the direct call raises `Error: Access denied` before the booking changes.
 
 ## 3. Preview the change
 
 A guest may have permission to change a booking and still want to check the price. Add `preview` to pause for approval before the update runs.
 
 ```diff
-    enabled: (guest: { canChange: boolean }) => guest.canChange,
-+   preview: ({ guests }) => ({
-+     revision: String(booking.guests),
+    enabled: (guest: typeof context) => guest.canChange,
++   preview: ({ guests }, { context }) => ({
++     revision: String(context.guests),
 +     summary: 'Change my booking?',
-+     changes: { guests, total: total(guests) },
++     changes: { guests, total: guests * 50 },
 +   }),
     description: 'Change the number of guests on my booking',
 ```
 
 Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change.
 
-Reset the booking to two guests. Pass the `storage` from step 1 so the SDK can save the offer until the guest decides.
+Reset `context.guests` to `2`. The same call now requires `storage` to keep the offer until the guest decides.
 
 ```diff
-- const result = await updateBooking({ guests: 4 }, { context })
+  const result = await updateBooking({ guests: 4 }, { context, storage })
 - console.log(result) // $200
-+ const result = await updateBooking({ guests: 4 }, { context, storage })
 + console.log(result.status) // pending
 ```
 

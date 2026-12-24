@@ -8,7 +8,7 @@ python -m pip install "agent-inside[mcp]" uvicorn
 
 ## Serve a public lookup
 
-Start with the [table lookup](agent.md#ask-about-available-tables). Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
+Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
 
 Save this as `restaurant.py`. MCP requires an explicit `enabled` setting.
 
@@ -51,10 +51,12 @@ Use the actual host in production. Supply a `context` callback for private tools
 
 ### Resolve the guest on every request
 
-Keep the imports from the public example. Replace its tool and ASGI app with the code below. This local server uses a fixed test guest. In your app, have the `context` callback resolve the authenticated guest on every request and recheck access in your booking service.
+This local server uses a fixed test guest. In your app, have the `context` callback resolve the authenticated guest on every request and recheck access in your booking service.
 
 ```python
 from types import SimpleNamespace
+from agent_inside import tool
+from agent_inside.mcp import create_mcp_server
 
 @tool(enabled=lambda guest: guest.can_view)
 def booking(*, context) -> str:
@@ -122,7 +124,7 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-Use the action and storage factory [imported above](#approve-a-change-in-the-host). Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Reuse the server’s action, version and storage scope for the authenticated guest and booking. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
 access = dict(context=context, storage=storage_for(context), version=version)

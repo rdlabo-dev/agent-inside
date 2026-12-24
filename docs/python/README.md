@@ -6,7 +6,7 @@ Define a tool once, then call it directly, from a chat agent or through an MCP s
 
 `@tool()` makes a Python function available to agents and MCP clients. The SDK uses the parameter and return annotations to check the arguments and result.
 
-Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Create one store with `memory_storage()` for this guest and booking. Once you add `preview`, the store keeps the offer until the guest decides.
+Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. Without `preview`, a direct call accepts `storage` but never uses it, so you can also omit it.
 
 ```sh
 python -m pip install agent-inside
@@ -15,23 +15,21 @@ python -m pip install agent-inside
 <!-- quickstart python -->
 
 ```python
+from types import SimpleNamespace
 from agent_inside import memory_storage, tool
 
 storage = memory_storage()
-booking = {"guests": 2}
-
-def total(guests: int) -> int:
-    return guests * 50
+context = SimpleNamespace(guests=2, can_change=True)
 
 @tool(
     id="booking.update",
 )
-def update_booking(guests: int) -> str:
+def update_booking(guests: int, *, context: SimpleNamespace) -> str:
     """Change the number of guests on my booking."""
-    booking["guests"] = guests
-    return f"${total(guests)}"
+    context.guests = guests
+    return f"${guests * 50}"
 
-result = update_booking(4)
+result = update_booking(4, context=context, storage=storage)
 print(result)  # $200
 ```
 
@@ -39,31 +37,16 @@ Calling `update_booking` updates the booking immediately and returns `$200`. The
 
 ## 2. Control access with `enabled`
 
-Use `enabled` to control who can run a tool. When calling the tool, your app can pass the signed-in user’s ID or permissions in `context`. The SDK calls `enabled` with that context.
+Use `enabled` to control who can run the tool. The SDK passes your app’s `context` to this check before running the tool. Derive permissions from the signed-in guest.
 
 ```diff
   @tool(
       id="booking.update",
 +     enabled=lambda guest: guest.can_change,
   )
-- def update_booking(guests: int) -> str:
-+ def update_booking(guests: int, *, context) -> str:
 ```
 
-Return `True` to allow the call or `False` to deny it. For this local example, define `context` before the call. In your app, derive permissions from the authenticated guest.
-
-```python
-from types import SimpleNamespace
-
-context = SimpleNamespace(can_change=True)
-```
-
-```diff
-- result = update_booking(4)
-+ result = update_booking(4, context=context)
-```
-
-If `can_change` is `False`, the direct call raises `PermissionError: Access denied` before the booking changes.
+Return `True` to allow the call. If `can_change` is `False`, the direct call raises `PermissionError: Access denied` before the booking changes.
 
 ## 3. Preview the change
 
@@ -72,9 +55,9 @@ A guest may have permission to change a booking and still want to check the pric
 ```diff
 + def preview(guests, *, context):
 +     return {
-+         "revision": str(booking["guests"]),
++         "revision": str(context.guests),
 +         "summary": "Change my booking?",
-+         "changes": {"guests": guests, "total": total(guests)},
++         "changes": {"guests": guests, "total": guests * 50},
 +     }
 
   @tool(
@@ -86,12 +69,12 @@ A guest may have permission to change a booking and still want to check the pric
 
 Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change.
 
-Reset the booking to two guests. Pass the `storage` from step 1 so the SDK can save the offer until the guest decides.
+Reset `context.guests` to `2`. The same call now requires `storage` to keep the offer until the guest decides.
 
 With `preview`, the call becomes asynchronous. Run the updated call and later `await` examples inside an `async def` function.
 
 ```diff
-- result = update_booking(4, context=context)
+- result = update_booking(4, context=context, storage=storage)
 - print(result)  # $200
 + result = await update_booking(4, context=context, storage=storage)
 + print(result.status)  # pending

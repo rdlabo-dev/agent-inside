@@ -8,7 +8,7 @@ npm install @agent-inside/core @agent-inside/mcp zod @hono/node-server
 
 ## Serve a public lookup
 
-Start with the [table lookup](agent.md#ask-about-available-tables). Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
+Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
 
 Save this as `server.mts`. MCP requires an explicit `enabled` setting.
 
@@ -58,9 +58,14 @@ In an existing Hono app, replace `serve(...)` with `app.all('/mcp', c => server.
 
 ### Resolve the guest on every request
 
-Keep the imports from the public example. Replace its tool, server and route with the following code. The test guest is fixed for this local server only. In your app, resolve the authenticated guest on every request and recheck access in your booking service.
+The test guest is fixed for this local server only. In your app, resolve the authenticated guest on every request and recheck access in your booking service.
 
 ```ts
+import { tool } from '@agent-inside/core'
+import { createMcpServer } from '@agent-inside/mcp'
+import { serve } from '@hono/node-server'
+import { z } from 'zod'
+
 type Guest = { canView: boolean; time: string }
 const booking = tool({
   enabled: (guest: Guest) => guest.canView,
@@ -126,7 +131,7 @@ using its new action ID. Do not repeat `tools/call`.
 
 ### Recover a lost reply
 
-Use the action and storage factory [imported above](#approve-a-change-in-the-host). Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Reuse the server’s action, version and storage scope for the authenticated guest and booking. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```ts
 const access = { context, storage: storageFor(context), version }

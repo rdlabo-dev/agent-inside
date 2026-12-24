@@ -1,6 +1,18 @@
 # Inputs and outputs · TypeScript
 
-Use `files` to give the model a photo or document. Use `output` when your app needs a typed answer. Both options apply to one `agent.run` call. Hosted models may incur charges. These examples use a [configured agent](agent.md).
+A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges. This example uses Zod (`npm install zod`).
+
+```ts
+import { z } from 'zod'
+
+const dish = await agent.run('Which dish on the menu is in this photo? Return null for the name if there is no match.', {
+  files: [{ mediaType: 'image/jpeg', data: photoBytes }, menuPdf],
+  output: z.strictObject({ dishName: z.string().nullable() }),
+})
+if (dish.status === 'completed') {
+  console.log(dish.output.dishName ?? 'No match')
+}
+```
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -10,13 +22,6 @@ Use `files` to give the model a photo or document. Use `output` when your app ne
 ## Attach a photo and a menu with `files`
 
 Pass files in order as `File`, a `Blob` with a media type or an [attachment object](#attachment-fields). Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
-
-```ts
-const dish = await agent.run('Which dish on the menu is in this photo?', {
-  files: [{ mediaType: 'image/jpeg', data: photoBytes }, menuPdf],
-})
-if (dish.status === 'completed') console.log(dish.output)
-```
 
 ### Check file support before sending
 
@@ -32,20 +37,9 @@ Generation and review receive the files on every inference in this turn. The thr
 
 ## Request a typed reply with `output`
 
-Install Zod for this example with `npm install zod`.
+`output` describes the final reply your app receives. `z.strictObject` requires the `dishName` field and rejects extra fields. The SDK checks the JSON Schema type before generation. `nullable()` lets the model return `null` when no dish matches. For example, a match for Margherita pizza prints `Margherita`. A tool’s output schema separately checks the data its handler returns.
 
-Use an object schema for `output` to shape the final answer. The SDK checks the JSON Schema type before generation. A tool's output schema applies to the data returned by the service. For broad model support, require every field and forbid extras.
-
-```ts
-import { z } from 'zod'
-
-const answer = await agent.run('Count the seats at two tables of four.', {
-  output: z.strictObject({ count: z.int() }),
-})
-if (answer.status === 'completed') console.log(answer.output.count)
-```
-
-The example should print `8`. You can also combine `files` and `output` in one call.
+You can use either option on its own. Omit `output` for a text reply or omit `files` when the question needs no attachments.
 
 ### Handle an invalid or pending reply
 

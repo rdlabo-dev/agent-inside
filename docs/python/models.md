@@ -4,20 +4,28 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-Install `openai` and set `OPENAI_API_KEY` on the server. Create the model inside your async function and keep the client open for the entire call.
+Install `openai` and set `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. This connection check needs no tools. Hosted calls may incur charges.
 
 ```python
+import asyncio
 from openai import AsyncOpenAI
+from agent_inside import Agent
 from agent_inside.providers import create_openai
 
-async with AsyncOpenAI() as client:
-    model = create_openai(client)("gpt-4.1")
-    # Create your agent and await its calls here.
+async def check_connection():
+    async with AsyncOpenAI() as client:
+        model = create_openai(client)("gpt-4.1")
+        agent = Agent(model)
+        result = await agent.run("A guest asks for a table for four. Reply with the number of guests in digits.")
+        if result.status == "completed":
+            print(result.output)
+
+asyncio.run(check_connection())
 ```
 
-### Verify a tool call
+### Verify the connection
 
-Keep your existing tools and question. In a local script, import `logging`, call `logging.basicConfig(level=logging.DEBUG)` and pass `logger=logging.getLogger("agent")` to `Agent`. Run the question once. Hosted calls may incur charges. For the [table lookup](agent.md#ask-about-available-tables), look for a `read` event for `tables` and a reply with 19:00 and 20:00 for four guests.
+Expect `4` in the reply. `create_openai` adapts the open client. Keep it open through generation and review. When tools are available, the same model reviews proposed calls by default.
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -67,7 +75,7 @@ Set `reviewer` when you want a second model to check proposed calls. Review shar
 
 ### Use a second language model
 
-To review proposed calls with Google, install `google-genai` and set `GEMINI_API_KEY` alongside `OPENAI_API_KEY`. This example uses your `tables` tool. Calling `ask` makes paid requests.
+To review proposed calls with Google, install `google-genai` and set `GEMINI_API_KEY` alongside `OPENAI_API_KEY`. Calling `ask` makes paid requests.
 
 ```python
 from openai import AsyncOpenAI
@@ -80,7 +88,7 @@ async def ask(question):
         model = create_openai(client)("gpt-4.1")
         google = create_google(gemini)
         reviewer = google("gemini-2.5-flash")
-        agent = Agent(model, reviewer=reviewer, tools=[tables])
+        agent = Agent(model, reviewer=reviewer)
         return await agent.run(question)
 ```
 
@@ -88,7 +96,7 @@ async def ask(question):
 
 A decision model chooses among supplied answers to a review question. Pass it as `reviewer` and keep the language model for generating replies.
 
-For text reviews, replace the `reviewer` assignment above with `reviewer = google.decision_model("gemini-decision-2")`. The agent supplies the questions and checks the answers.
+For text reviews, use `reviewer = google.decision_model("gemini-decision-2")`. The agent supplies the questions and checks the answers.
 
 Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
 

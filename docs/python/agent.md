@@ -4,7 +4,7 @@ An agent connects a model to the [tools](tools.md) your app makes available. A g
 
 ## Ask about available tables
 
-This example uses one read tool and a model that supports tool calls. A one-off lookup needs no storage.
+The guest first asks about four seats, then changes the party size to six. Your app supplies `storage` scoped to this guest so the agent can interpret the follow-up. Call `await main(storage)` from your app. A one-off lookup can omit storage.
 
 Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
 
@@ -13,7 +13,6 @@ python -m pip install agent-inside openai
 ```
 
 ```python
-import asyncio
 from openai import AsyncOpenAI
 from agent_inside.providers import create_openai
 from agent_inside import Agent, tool
@@ -25,18 +24,19 @@ def tables(guests: int) -> list[str]:
         raise ValueError("Expected a positive guest count")
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-async def main():
+async def main(storage):
     async with AsyncOpenAI() as client:
         model = create_openai(client)("gpt-4.1")
         agent = Agent(model, tools=[tables])
-        result = await agent.run("Which times are available for four tonight?")
-        if result.status == "completed":
+        result = await agent.run("Which times are available for four tonight?", storage=storage)
+        if result.status == "completed" and result.thread_id:
             print(result.output)
-
-asyncio.run(main())
+            next_turn = await agent.run("What about six?", thread_id=result.thread_id, storage=storage)
+            if next_turn.status == "completed":
+                print(next_turn.output)
 ```
 
-The answer should include 19:00 and 20:00. Try asking for six guests. Only 20:00 should be available.
+The first reply should include 19:00 and 20:00. The second should offer only 20:00.
 
 ### Check the result before displaying it
 
@@ -44,33 +44,19 @@ Use `result.status` to decide what to show. For a `completed` turn, `result.outp
 
 ## Continue a conversation
 
-Inside `main()`, replace the question and print block with the following snippets. Keep the model client open. Create one in-memory store for this guest.
-
 <a id="thread"></a>
 
 ### Follow-up questions
 
 Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
-```python
-from agent_inside import memory_storage
-
-storage = memory_storage()
-first = await agent.run("Which times are available for four tonight?", storage=storage)
-if first.thread_id:
-    next_turn = await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
-    print(next_turn.output)
-```
-
-The second reply should offer only 20:00.
-
 ### Reopen a conversation
 
-Use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Reuse the same scoped storage. For private tools, also supply fresh authenticated context. The public lookup above needs only the store.
+Inside `main`, use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Reuse the same scoped storage. For private tools, also supply fresh authenticated context. The public lookup above needs only the store.
 
 ```python
-if first.thread_id:
-    saved = await agent.restore(first.thread_id, storage=storage)
+if result.thread_id:
+    saved = await agent.restore(result.thread_id, storage=storage)
     for message in saved.history:
         print(message["role"], message["content"])
 ```

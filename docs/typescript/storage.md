@@ -2,6 +2,21 @@
 
 `ThreadStorage` keeps the messages and execution state needed to resume a conversation or resolve a pending change. The SDK calls `save` to record a thread and `load` to reopen it by ID. The built-in adapters store snapshots. To keep separate message records, implement the same two methods using your app’s data model.
 
+## Save and reopen an offer
+
+Use the booking tool with `preview` and the guest’s `context` from Quick Start. This example shows the whole storage lifecycle for one guest. Create the store once, request an offer and reopen it with the returned thread ID. Restoring the offer leaves the booking unchanged.
+
+```ts
+import { memoryStorage } from '@agent-inside/core'
+
+const storage = memoryStorage()
+const offer = await updateBooking({ guests: 4 }, { context, storage })
+if (offer.status === 'pending' && offer.threadId) {
+  const saved = await updateBooking.restore(offer.threadId, { context, storage })
+  console.log(saved?.status) // pending
+}
+```
+
 ## When to use storage
 
 - For a single question, a read-only agent can run without storage.
@@ -143,7 +158,7 @@ Use the [setup instructions](../../examples/storage/README.md#your-own-repositor
 
 #### Try the SQLite example
 
-Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. With the same `agent`, run this in place of the in-memory example. The example uses one test guest.
+Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. Use the table lookup agent to start a new conversation with SQLite. The example uses one test guest.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'

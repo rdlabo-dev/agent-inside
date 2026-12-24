@@ -1,6 +1,21 @@
 # Inputs and outputs · Python
 
-Use `files` to give the model a photo or document. Use `output` when your app needs a typed answer. Both options apply to one `agent.run` call. Hosted models may incur charges. In the [chat example](agent.md), replace the first `agent.run` call and its print block inside `async with AsyncOpenAI() as client:`. Keep the client open while awaiting each call.
+A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges. Run this example inside your async function with the model client open.
+
+```python
+from pydantic import BaseModel, ConfigDict
+
+class MenuMatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dish_name: str | None
+
+dish = await agent.run("Which dish on the menu is in this photo? Return null for the name if there is no match.", files=[
+    {"media_type": "image/jpeg", "data": photo_bytes},
+    {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
+], output=MenuMatch)
+if dish.status == "completed" and isinstance(dish.output, MenuMatch):
+    print(dish.output.dish_name or "No match")
+```
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -10,15 +25,6 @@ Use `files` to give the model a photo or document. Use `output` when your app ne
 ## Attach a photo and a menu with `files`
 
 Supply an ordered list of [attachment dictionaries](#attachment-fields). Here `photo_bytes` contains a JPEG and `menu_pdf` contains PDF bytes. Custom providers receive the same fields. Chat Completions uses filenames for PDFs. Google receives them as display names.
-
-```python
-dish = await agent.run("Which dish on the menu is in this photo?", files=[
-    {"media_type": "image/jpeg", "data": photo_bytes},
-    {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
-])
-if dish.status == "completed":
-    print(dish.output)
-```
 
 ### Check file support before sending
 
@@ -34,21 +40,9 @@ Generation and review receive the files on every inference in this turn. The thr
 
 ## Request a typed reply with `output`
 
-Use `output` to shape the final answer. A tool's output schema applies to the data returned by the service. For broad model support, require every field and forbid extras.
+`output` describes the final reply your app receives. `MenuMatch` requires the `dish_name` field and rejects extra fields. A missing match is represented by `None`. For example, a match for Margherita pizza prints `Margherita`. A tool’s output schema separately checks the data its handler returns.
 
-```python
-from pydantic import BaseModel, ConfigDict
-
-class Seats(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    count: int
-
-answer = await agent.run("Count the seats at two tables of four.", output=Seats)
-if answer.status == "completed" and isinstance(answer.output, Seats):
-    print(answer.output.count)
-```
-
-The example should print `8`. You can also combine `files` and `output` in one call.
+You can use either option on its own. Omit `output` for a text reply or omit `files` when the question needs no attachments.
 
 ### Handle an invalid or pending reply
 
