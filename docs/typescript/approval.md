@@ -59,7 +59,9 @@ This handler requires an approved revision. A handler that supports immediate ex
 
 At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
-## Thread storage
+<a id="thread-storage"></a>
+
+## Keep the offer until the guest decides
 
 For local examples and tests, create a store once per authorized guest and booking.
 
@@ -69,23 +71,7 @@ import { memoryStorage } from '@agent-inside/core'
 const storage = memoryStorage()
 ```
 
-Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. Restarting the process loses the data.
-
-For durable storage, choose a [built-in adapter or SQL example](../../examples/storage/README.md). To use an existing repository, scope it to the authorized caller and resource on every request, including restore. The SDK passes the raw thread ID.
-
-```ts
-const storage: ThreadStorage = {
-  load: id => repository.find(id),
-  save: (id, state, version) => repository.save(id, state, version),
-}
-```
-
-- `load` returns `{ state, version }` or `undefined` for a missing thread. Keep the JSON string unchanged.
-- `save` creates a row only when the expected version is zero and the row is absent. Otherwise, update only if the stored version matches. Commit the state and version + 1 atomically, then return `true`. Return `false` only on conflict. Raise an error on storage failure.
-
-The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
-
-The storage version counts saves. The agent's `version` identifies the tool contract and changes only when its meaning changes.
+Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#access-control).
 
 ## Call an action as a function
 
@@ -226,4 +212,4 @@ if (draft.status === 'completed') form.fill(draft.output)
 
 [Storage and commit guarantees](../guides/approval.md#what-the-host-guarantees) · [Recovery](../guides/recovery.md)
 
-[Pricing](../../test/booking.ts) · [SQLite storage](../../test/worker.mjs) · [Form approval](../../test/direct.mjs) · [App flows](../../test/app-journeys.mjs)
+[Pricing](../../test/booking.ts) · [SQLite storage](../../examples/storage/sqlite.ts) · [Form approval](../../test/direct.mjs) · [App flows](../../test/app-journeys.mjs)

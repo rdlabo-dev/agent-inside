@@ -19,7 +19,7 @@ pub(super) enum Phase {
         repaired: bool,
     },
     Compress {
-        covered: usize,
+        through: u64,
     },
     Start,
     Generate,
@@ -71,6 +71,7 @@ pub(super) enum Action {
         #[serde(rename = "toolId")]
         tool_id: String,
         id: String,
+        #[serde(skip)]
         question: String,
         call: Value,
         terms: Terms,
@@ -82,12 +83,15 @@ pub(super) enum Action {
         #[serde(rename = "toolId")]
         tool_id: String,
         id: String,
+        #[serde(skip)]
         question: String,
         name: String,
     },
     Receipt {
         id: String,
         status: Status,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        text: Option<String>,
     },
 }
 
@@ -98,21 +102,25 @@ pub(super) struct Row {
     pub(super) tools: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) version: Option<String>,
+    pub(super) last: u64,
+    #[serde(skip)]
+    pub(super) replies: Vec<u64>,
+    #[serde(skip)]
     pub(super) history: Vec<[String; 2]>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) action: Option<Action>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub(super) compression: Option<Compression>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Notes {
     pub(super) summary: String,
     pub(super) goals: Vec<Goal>,
 }
 
-#[derive(Deserialize)]
+#[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Goal {
     pub(super) goal: String,
@@ -121,9 +129,11 @@ pub(super) struct Goal {
 
 #[derive(Serialize, Deserialize)]
 pub(super) struct Compression {
-    // Number of original pairs still available to restore but already summarized.
-    pub(super) covered: usize,
-    pub(super) notes: Value,
+    // ID of the last assistant message covered by the notes.
+    #[serde(rename = "messageId")]
+    pub(super) through: u64,
+    #[serde(flatten)]
+    pub(super) notes: Notes,
 }
 
 #[derive(Deserialize)]
@@ -132,6 +142,7 @@ pub(super) struct ActionSpec {
 }
 
 pub(super) struct Session {
+    pub(super) saved_through: u64,
     pub(super) immediate: bool,
     pub(super) row: Row,
     pub(super) question: String,

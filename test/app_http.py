@@ -1,11 +1,12 @@
 import asyncio
 import json
 import time
+from types import SimpleNamespace
 from typing import Literal, TypedDict
 from unittest import TestCase
 
 import httpx2
-from agent_inside import Agent, tool
+from agent_inside import Agent, memory_storage, tool
 from pydantic import Field
 
 
@@ -24,12 +25,15 @@ async def main():
         async def load(self, key):
             return rows.get(key)
 
-        async def save(self, key, value, version):
+        async def save(self, key, value, added):
             nonlocal n
-            if rows.get(key, {}).get("version", 0) != version:
+            if rows.get(key, {}).get("version", 0) != value["version"]:
                 return False
-            rows[key] = dict(state=value, version=version + 1)
-            if json.loads(value).get("action", {}).get("state") == "claimed":
+            rows[key] = dict(
+                value,
+                version=value["version"] + 1,
+            )
+            if json.loads(value["state"]).get("action", {}).get("state") == "claimed":
                 n = 5
             return True
 
@@ -194,7 +198,7 @@ async def main():
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
     assert result["history"] == [{"role": "user", "content": "Reserve four"}]
-    assert "Lost reply" not in rows[key]["state"]
+    assert "Lost reply" not in str(rows[key])
     assert writes == [4, 4]
 
     offer = await reserve(3, context=None, storage=store)
@@ -247,7 +251,7 @@ asyncio.run(disconnect())
 
 
 async def cancel_approval(stage):
-    rows = {}
+    threads = memory_storage()
     writes = []
     reached = asyncio.Event()
     release = asyncio.Event()
@@ -257,18 +261,11 @@ async def cancel_approval(stage):
             reached.set()
             await release.wait()
 
-    class Store:
-        async def load(self, key):
-            return rows.get(key)
+    async def save(key, value, added):
+        await pause(json.loads(value["state"])["action"]["state"])
+        return await threads.save(key, value, added)
 
-        async def save(self, key, value, version):
-            await pause(json.loads(value)["action"]["state"])
-            if rows.get(key, {}).get("version", 0) != version:
-                return False
-            rows[key] = dict(state=value, version=version + 1)
-            return True
-
-    store = Store()
+    store = SimpleNamespace(load=threads.load, save=save)
     cancel_preview = False
 
     def preview(*, context):

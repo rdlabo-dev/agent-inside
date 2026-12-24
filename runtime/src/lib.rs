@@ -1,6 +1,7 @@
 mod catalog;
 mod compression;
 mod http;
+mod snapshot;
 mod thread;
 mod types;
 
@@ -339,7 +340,7 @@ impl Turn {
             };
             return json!({"review":CHECK,"answer":text,"history":[]});
         }
-        self.finish_answer(text)
+        session.finish(text)
     }
 
     fn proposal(&mut self, call: &Value) -> Value {
@@ -411,7 +412,7 @@ impl Turn {
 
     fn advance(&mut self, input: Value) -> Value {
         match std::mem::replace(&mut self.phase, Phase::Done) {
-            Phase::Compress { covered } => self.compressed(input, covered),
+            Phase::Compress { through } => self.compressed(input, through),
             Phase::Start => self.start(input),
             Phase::Generate => self.generated(input),
             Phase::AnswerOnly => match input["text"].as_str() {
@@ -421,7 +422,7 @@ impl Turn {
                 _ => json!({"stop":"error"}),
             },
             Phase::Answer { text, repaired } => match input.as_str() {
-                Some("accept") => self.finish_answer(&text),
+                Some("accept") => self.session.as_mut().unwrap().finish(&text),
                 Some("intent") if !repaired => {
                     self.generate("No change was made. Correct the completion claim.")
                 }

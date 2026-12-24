@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from uuid import uuid4
 
-from agent_inside import AgentError
+from agent_inside import Agent, AgentError
 from booking import update
 from sqlite_store import SQLiteStorage
 
@@ -25,6 +25,15 @@ async def exercise(storage, scope, file):
     options = dict(context=context, storage=storage)
     offer = await update(4, **options)
 
+    # A different SDK can compress the previous turns and append without renumbering.
+    def answer(question, **kwargs):
+        return {"text": "OK"}
+
+    chat = Agent(SimpleNamespace(generate=answer))
+    first = await chat.run("a" * 9000, storage=storage)
+    suffix = "\0only if free" if file != "-" else ""
+    await chat.run("b" * 9000 + suffix, thread_id=first.thread_id, storage=storage)
+
     async def submit():
         child = await asyncio.create_subprocess_exec(
             "node",
@@ -32,6 +41,7 @@ async def exercise(storage, scope, file):
             file,
             scope,
             offer.action_id,
+            first.thread_id,
             stdout=asyncio.subprocess.PIPE,
         )
         try:
@@ -58,7 +68,21 @@ async def exercise(storage, scope, file):
     assert conflict.exception.reason == "thread_conflict"
     assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
+    row = await load(first.thread_id)
+    assert row["compression"]["message_id"] == 2 and row["compression"]["summary"] == "Earlier"
+    assert [m["message_id"] for m in row["messages"]] == [3, 4, 5, 6]
+    restored = await chat.restore(first.thread_id, storage=storage)
+    assert restored.output == "Updated chat"
     assert (await update.restore(offer.thread_id, **options)).status == "executed"
+    return first.thread_id
+
+
+async def check_owner(owner, other, key):
+    original = await owner.load(key)
+    assert await other.load(key) is None
+    for version in (0, original["version"]):
+        assert not await other.save(key, dict(state="replacement", version=version, messages=[]), [])
+    assert await owner.load(key) == original
 
 
 async def main():
@@ -85,21 +109,34 @@ async def main():
             charset="utf8mb4",
         ) as pool:
             async with pool.acquire() as db, db.cursor() as cursor:
-                await cursor.execute(schema("mysql"))
-            await exercise(MySQLStorage(pool, scope), scope, "-")
+                for statement in schema("mysql").split(";"):
+                    if statement.strip():
+                        await cursor.execute(statement)
+            storage = MySQLStorage(pool, scope)
+            key = await exercise(storage, scope, "-")
+            await check_owner(storage, MySQLStorage(pool, "another-user"), key)
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
         from postgres_store import PostgresStorage
 
         async with asyncpg.create_pool(url) as pool:
             await pool.execute((Path(__file__).parents[2] / "typescript/serverless-nestjs/threads.sql").read_text())
-            await exercise(PostgresStorage(pool, scope), scope, "-")
+            storage = PostgresStorage(pool, scope)
+            key = await exercise(storage, scope, "-")
+            await check_owner(storage, PostgresStorage(pool, "another-user"), key)
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
+        from redis.exceptions import ResponseError
 
         async with Redis.from_url(url) as client:
             storage = redis_storage(client, prefix=prefix)
+            # A partial hash must never look like a new thread.
+            key = prefix + ":partial"
+            await client.hset(key, "state", "existing")
+            with TestCase().assertRaises(ResponseError):
+                await storage.save("partial", dict(state="replacement", version=0, messages=[]), [])
+            assert await client.hget(key, "state") == b"existing"
             await exercise(storage, scope, "-")
     else:
         with TemporaryDirectory() as directory:
@@ -107,7 +144,14 @@ async def main():
             db = sqlite3.connect(file, autocommit=True)
             try:
                 storage = SQLiteStorage(db, scope)
-                await exercise(storage, scope, file)
+                key = await exercise(storage, scope, file)
+                # A reader that saw version 2 can still finish after version 3 compressed the first pair.
+                assert db.execute(
+                    "SELECT message_id FROM agent_inside_messages WHERE thread_id=? "
+                    "AND added_version<=2 AND (removed_version IS NULL OR removed_version>2) ORDER BY message_id",
+                    (key,),
+                ).fetchall() == [(1,), (2,), (3,), (4,)]
+                await check_owner(storage, SQLiteStorage(db, "another-user"), key)
             finally:
                 db.close()
 

@@ -19,6 +19,9 @@ const model = new MockLanguageModelV4({
 });
 const agent = createAgent({ model });
 // A storage adapter must reject both duplicate creates and stale updates.
+function snapshot(state, version) {
+  return { state, version, messages: [] };
+}
 const rows = new Map();
 const store = {
   get: async key => rows.get(key),
@@ -30,14 +33,17 @@ for (const prefix of [null, false, {}]) {
   assert.throws(() => redisStorage({}, { prefix }), TypeError);
   assert.throws(() => webStorage({ prefix }), TypeError);
 }
-assert.ok(await durableStorage(store, { prefix: '' }).save('raw', 'first', 0));
+assert.ok(await durableStorage(store, { prefix: '' }).save('raw', snapshot('first', 0), []));
 assert.equal(rows.get('raw').state, 'first');
+rows.set('guest:partial', { state: 'existing' });
+assert.equal(await durableStorage(store, { prefix: 'guest' }).save('partial', snapshot('replacement', 0), []), false);
+assert.equal(rows.get('guest:partial').state, 'existing');
 for (const storage of [memoryStorage(), durableStorage(store, { prefix: 'guest' })]) {
-  assert.equal(await storage.save('one', 'first', 0), true);
-  assert.equal(await storage.save('one', 'duplicate', 0), false);
-  assert.equal(await storage.save('one', 'second', 1), true);
-  assert.equal(await storage.save('one', 'stale', 1), false);
-  assert.deepEqual(await storage.load('one'), { state: 'second', version: 2 });
+  assert.equal(await storage.save('one', snapshot('first', 0), []), true);
+  assert.equal(await storage.save('one', snapshot('duplicate', 0), []), false);
+  assert.equal(await storage.save('one', snapshot('second', 1), []), true);
+  assert.equal(await storage.save('one', snapshot('stale', 1), []), false);
+  assert.deepEqual(await storage.load('one'), snapshot('second', 2));
 }
 assert.equal(await durableStorage(store, { prefix: 'other' }).load('one'), undefined);
 const redis = redisStorage(
@@ -45,22 +51,40 @@ const redis = redisStorage(
     async eval(script, { keys, arguments: args }) {
       assert.ok(script);
       assert.deepEqual(keys, ['guest:one']);
-      if (!args.length) return ['first', '1'];
-      assert.deepEqual(args, ['1', 'second']);
+      if (!args.length) return [JSON.stringify(snapshot('first', 1)), '1'];
+      assert.equal(args[0], '1');
+      assert.deepEqual(JSON.parse(args[1]), snapshot('second', 2));
       return 0;
     },
   },
   { prefix: 'guest' },
 );
-assert.deepEqual(await redis.load('one'), { state: 'first', version: 1 });
-assert.equal(await redis.save('one', 'second', 1), false);
+assert.deepEqual(await redis.load('one'), snapshot('first', 1));
+assert.equal(await redis.save('one', snapshot('second', 1), []), false);
+// An unexpected client response is a storage failure, not a version conflict.
+await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapshot('second', 1), []), TypeError);
 
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
 assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const { threadId } = first;
+const initial = await a.storage.load(threadId);
+assert.deepEqual(initial.messages, [
+  { messageId: 1, role: 'user', content: 'Table' },
+  { messageId: 2, role: 'assistant', content: 'How many guests?' },
+]);
+assert.ok(!initial.state.includes('How many guests?'));
 assert.equal((await a.storage.load(threadId)).version, 1);
+// Missing or reordered originals must not silently change the model context.
+for (const messages of [
+  initial.messages.slice(1),
+  [...initial.messages].reverse(),
+  [{ ...initial.messages[0], role: 'assistant' }, initial.messages[1]],
+]) {
+  const storage = { load: async () => ({ ...initial, messages }), save: () => assert.fail('Invalid thread saved') };
+  await assert.rejects(agent.run('Next', { threadId, storage }), { reason: 'thread_conflict' });
+}
 const calls = model.doGenerateCalls.length;
 await assert.rejects(agent.run({ threadId, question: 'Four' }, a), TypeError);
 await assert.rejects(agent.run('Four', Object.assign(Object.create({ threadId }), a)), TypeError);
@@ -158,14 +182,36 @@ for (let i = 1; i <= 41; i++) {
   assert.equal(compressions.length, 0);
   assert.equal((await longChat.run(topic(i), options)).output, 'OK');
 }
-assert.equal(compressions.length, 1);
-assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
+assert.equal(compressions.length, 0);
 const reopened = await longChat.restore(options.threadId, { storage: options.storage });
 assert.equal(reopened.history.length, 80);
 assert.ok(Buffer.byteLength(JSON.stringify(reopened.history)) <= 16 * 1024);
 assert.equal(reopened.history[0].content, topic(2));
 assert.ok(!JSON.stringify(reopened).includes('terrace'));
-for (let i = 42; i <= 62; i++) await longChat.run(topic(i), options);
+const stages = [];
+await longChat.run(topic(42), { ...options, onProgress: stage => stages.push(stage) });
+assert.deepEqual(stages, ['compress', 'generate']);
+assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
+const compressed = await options.storage.load(options.threadId);
+assert.deepEqual(compressed.compression, { messageId: compressions[0].data.dialogue.length * 2, ...memory });
+assert.equal(compressed.messages[0].messageId, compressed.compression.messageId + 1);
+assert.equal(compressed.messages.at(-1).messageId, 86);
+assert.equal(
+  (await longChat.restore(options.threadId, { storage: options.storage })).history[0].content,
+  compressed.messages[0].content,
+);
+assert.equal(compressed.version, 43);
+assert.ok(!compressed.state.includes('terrace'));
+// A malformed summary must not block recovery or reach generation.
+const invalid = structuredClone(compressed);
+invalid.compression.goals[0].constraints = 'invalid';
+await longChat.run('Check', {
+  tokenBudget: 100,
+  threadId: options.threadId,
+  storage: { load: async () => invalid, save: async () => true },
+});
+assert.ok(!JSON.stringify(lastPrompt).includes('terrace'));
+for (let i = 43; i <= 63; i++) await longChat.run(topic(i), options);
 assert.equal(compressions.length, 2);
 assert.deepEqual(compressions[1].data.previous, memory);
 for (const { prompt, tools, responseFormat } of compressions) {
@@ -189,6 +235,7 @@ for (const extra of [0, 1]) {
   const before = compressions.length;
   await longChat.run('x'.repeat(remaining + extra), thread);
   const saved = await longChat.restore(first.threadId, { storage: thread.storage });
+  await longChat.run('next', thread);
   assert.equal(compressions.length - before, extra);
   assert.equal(saved.history.length, extra ? 2 : 4);
   if (!extra) assert.equal(Buffer.byteLength(JSON.stringify(saved.history)), 16 * 1024);
@@ -217,25 +264,26 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   let saves = 0;
   const storage = {
     ...store,
-    async save(key, data, version) {
+    async save(key, data, added) {
       saves++;
-      return store.save(key, data, version);
+      return store.save(key, data, added);
     },
   };
   const first = await fallback.run('a'.repeat(9000), { storage });
-  const result = await fallback.run('b'.repeat(9000), {
+  await fallback.run('b'.repeat(9000), { storage, threadId: first.threadId });
+  const result = await fallback.run('next', {
     storage,
     threadId: first.threadId,
     tokenBudget: failure === 'budget' ? 2 : undefined,
   });
   assert.equal(result.output, 'OK');
   assert.equal(attempts, failure === 'budget' ? 0 : 1);
-  assert.equal(saves, 2);
-  assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 2);
-  assert.equal(JSON.parse((await storage.load(first.threadId)).state).compression, undefined);
+  assert.equal(saves, 3);
+  assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 4);
+  assert.equal((await storage.load(first.threadId)).compression, undefined);
 }
 
-// Interrupt compression after the answer has already been generated.
+// Cancellation before the next answer preserves the last committed turn.
 {
   const controller = new AbortController();
   const storage = memoryStorage();
@@ -250,51 +298,30 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   });
   const { threadId } = await chat.run('a'.repeat(9000), { storage });
   const question = 'b'.repeat(9000);
-  await assert.rejects(chat.run(question, { threadId, storage, signal: controller.signal }), { name: 'AbortError' });
+  await chat.run(question, { threadId, storage });
+  await assert.rejects(chat.run('next', { threadId, storage, signal: controller.signal }), { name: 'AbortError' });
   const saved = await chat.restore(threadId, { storage });
   assert.equal(saved.output, 'b');
   assert.equal(saved.history[0].content, question);
 }
 
-// A full history with escaping can exceed 8 KiB even for one compression batch.
-for (const failAt of [0, 1, 2]) {
-  const store = memoryStorage();
-  const first = await longChat.run('旅"\\'.repeat(2300), { storage: store });
-  const saves = [];
-  const storage = {
-    ...store,
-    async save(key, data, version) {
-      saves.push(JSON.parse(data));
-      if (saves.length === failAt) throw new Error('Snapshot failed');
-      return store.save(key, data, version);
-    },
-  };
-  const before = compressions.length;
-  const run = longChat.run('次'.repeat(3000), { storage, threadId: first.threadId });
-  if (failAt) await assert.rejects(run, /Snapshot failed/);
-  else assert.equal((await run).output, 'OK');
-  assert.equal(compressions.length - before, failAt === 1 ? 0 : 1);
-  assert.equal(saves.length, failAt || 2);
-  assert.equal(saves[0].compression, undefined);
-  if (failAt !== 1) {
-    assert.deepEqual(saves[1].history, saves[0].history);
-    assert.deepEqual(saves[1].compression.notes, memory);
-  }
-  const restored = await longChat.restore(first.threadId, { storage });
-  assert.equal(restored.history[0].content[0], failAt === 1 ? '旅' : '次');
-}
-
-// A later answer wins over stale compression without failing the earlier turn.
+// A concurrent answer wins over the stale turn, including its notes.
 {
   const store = memoryStorage();
   const { threadId } = await longChat.run('a'.repeat(9000), { storage: store });
+  await longChat.run('b'.repeat(9000), { threadId, storage: store });
   const storage = {
     ...store,
-    async save(id, state, version) {
-      if (version === 2) await longChat.run('newer', { storage: store, threadId });
-      return store.save(id, state, version);
+    async save(id, thread, added) {
+      assert.deepEqual(
+        added.map(m => m.messageId),
+        [5, 6],
+      );
+      assert.equal(thread.compression.messageId, 2);
+      await longChat.run('newer', { storage: store, threadId });
+      return store.save(id, thread, added);
     },
   };
-  assert.equal((await longChat.run('b'.repeat(9000), { threadId, storage })).output, 'OK');
+  await assert.rejects(longChat.run('stale', { threadId, storage }), { reason: 'thread_conflict' });
   assert.equal((await longChat.restore(threadId, { storage })).history.at(-2).content, 'newer');
 }

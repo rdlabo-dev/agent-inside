@@ -58,7 +58,7 @@ public origin in the controller. API Gateway REST buffers responses.
 
 The demo above needs no database. For multi-turn chat, finish the inventory
 build above, stop the server and set `DEMO_DATABASE_URL` to a dedicated test
-PostgreSQL database. These commands create a table and write synthetic threads.
+PostgreSQL database. These commands create tables and write synthetic threads.
 
 ```sh
 psql "$DEMO_DATABASE_URL" -v ON_ERROR_STOP=1 -f threads.sql

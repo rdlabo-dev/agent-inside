@@ -1,8 +1,24 @@
-import type { ThreadStorage } from './types.js';
+import type { Thread, ThreadStorage, Command } from './types.js';
 
-export function storageKey(prefix = 'agent-inside') {
+export function keyValueStorage(
+  backend: {
+    load(key: string): Promise<Thread | undefined>;
+    save(key: string, next: Thread, expected: number): Promise<boolean>;
+  },
+  prefix = 'agent-inside',
+): ThreadStorage {
   if (typeof prefix !== 'string') throw new TypeError('Expected a string storage prefix');
-  return (id: string) => (prefix ? prefix + ':' + id : id);
+  const key = (id: string) => (prefix ? prefix + ':' + id : id);
+  return {
+    load: id => backend.load(key(id)),
+    save(id, thread) {
+      return backend.save(key(id), { ...thread, version: thread.version + 1 }, thread.version);
+    },
+  };
+}
+
+export function matchesVersion(row: { version: number } | undefined, expected: number) {
+  return expected === 0 ? row === undefined : row?.version === expected;
 }
 
 export async function conversation(id: string | undefined, storage?: ThreadStorage) {
@@ -16,10 +32,15 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
   return {
     id: threadId,
     fresh: id === undefined,
-    saved: row === undefined ? null : JSON.parse(row.state),
-    async save(value: unknown) {
+    saved: row === undefined ? null : { ...row, state: JSON.parse(row.state) },
+    async save(value: NonNullable<Command['save']>) {
       if (version === Number.MAX_SAFE_INTEGER) throw new RangeError('Thread version exhausted');
-      const saved = await storage.save(threadId, JSON.stringify(value), version);
+      const { added, state, ...thread } = value;
+      const saved = await storage.save(
+        threadId,
+        { ...thread, state: JSON.stringify(state), version },
+        thread.messages.slice(thread.messages.length - added),
+      );
       if (typeof saved !== 'boolean') throw new TypeError('Expected a boolean from storage.save');
       if (saved) version++;
       return saved;
@@ -32,16 +53,19 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
 
 /** Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls. */
 export function memoryStorage(): ThreadStorage {
-  const rows = new Map<string, { state: string; version: number }>();
-  return {
-    async load(id) {
-      const row = rows.get(id);
-      return row && { ...row };
+  const rows = new Map<string, Thread>();
+  return keyValueStorage(
+    {
+      async load(id) {
+        const row = rows.get(id);
+        return structuredClone(row);
+      },
+      async save(id, next, version) {
+        if (!matchesVersion(rows.get(id), version)) return false;
+        rows.set(id, structuredClone(next));
+        return true;
+      },
     },
-    async save(id, state, version) {
-      if ((rows.get(id)?.version ?? 0) !== version) return false;
-      rows.set(id, { state, version: version + 1 });
-      return true;
-    },
-  };
+    '',
+  );
 }

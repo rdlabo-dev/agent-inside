@@ -128,20 +128,47 @@ class _Approval:
     claiming: bool = False
 
 
-class _Snapshot(TypedDict):
+class Message(TypedDict):
+    """Original text with a stable, increasing ID within this thread."""
+
+    message_id: int
+    role: Literal["user", "assistant"]
+    content: str
+
+
+class CompressionGoal(TypedDict):
+    """An open goal and its constraints."""
+
+    goal: str
+    constraints: list[str]
+
+
+class Compression(TypedDict):
+    """Unverified background and open goals through the indicated assistant message."""
+
+    message_id: int
+    summary: str
+    goals: list[CompressionGoal]
+
+
+class Thread(TypedDict):
+    """Active messages and execution state. On save, version identifies the previous commit."""
+
     state: str
+    messages: list[Message]
+    compression: NotRequired[Compression]
     version: int
 
 
 class ThreadStorage(Protocol):
-    """Store opaque thread snapshots scoped to the authorized caller."""
+    """Store threads scoped to the authorized caller."""
 
-    async def load(self, thread_id: str, /) -> _Snapshot | None:
-        """Return a dict with state (JSON text) and version (positive integer), or None if absent."""
+    async def load(self, thread_id: str, /) -> Thread | None:
+        """Return the committed thread, or None if absent."""
         ...
 
-    async def save(self, thread_id: str, state: str, version: int, /) -> bool:
-        """Atomically insert for version 0 or match the stored version, then commit version + 1. Return False only on conflict."""
+    async def save(self, thread_id: str, thread: Thread, added: list[Message], /) -> bool:
+        """Match version (zero creates) and commit the next version atomically. added contains only new messages. Return False only on conflict."""
         ...
 
 

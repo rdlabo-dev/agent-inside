@@ -83,18 +83,20 @@ for (const [status, expected] of [
 ]) {
   const saved = {
     ...offer.save,
-    history: [[open.question, 'Saved receipt']],
-    action: { state: 'receipt', status, id: open.nextId },
+    messages: [...offer.save.messages, { messageId: 2, role: 'assistant', content: 'Saved receipt' }],
+    state: { ...offer.save.state, last: 2, pairs: 1, action: { state: 'receipt', status, id: open.nextId } },
   };
   for (const id of [open.id, 'saved']) {
-    assert.deepEqual(replay({ ...open, op: 'restore', fresh: false, id, saved: { ...saved, id } }), [
-      { actionId: open.nextId, status: expected, complete: 'Saved receipt' },
-    ]);
+    assert.deepEqual(
+      replay({ ...open, op: 'restore', fresh: false, id, saved: { ...saved, state: { ...saved.state, id } } }),
+      [{ actionId: open.nextId, status: expected, complete: 'Saved receipt' }],
+    );
   }
 }
 
 // An old offer cannot be accepted. Only expiry releases the conversation.
-const legacy = { ...offer.save, action: { ...offer.save.action, id: open.nextId } };
+const legacy = structuredClone(offer.save);
+legacy.state.action.id = open.nextId;
 const resume = { ...open, fresh: false, saved: legacy, now: offer.pending.expiresAt };
 for (const op of ['approve', 'reject']) {
   assert.deepEqual(replay({ ...resume, op, now: resume.now - 1, actionId: open.nextId }), [
@@ -105,13 +107,18 @@ assert.deepEqual(replay({ ...resume, now: resume.now - 1 }), [{ stop: 'thread_co
 assert.deepEqual(replay({ ...resume, op: 'restore' }), [{ empty: true }]);
 assert.deepEqual(replay(resume), replay(open));
 for (const id of ['broken', 'v1.' + crypto.randomUUID() + '.' + open.nextId]) {
-  const saved = { ...legacy, action: { ...legacy.action, id } };
+  const saved = structuredClone(legacy);
+  saved.state.action.id = id;
   assert.deepEqual(replay({ ...resume, saved }), [{ stop: 'thread_conflict' }]);
 }
-const custom = { ...claim.save, id: 'saved', action: { ...claim.save.action, id: open.nextId } };
-const migrated = { ...resume, saved: custom, id: custom.id };
+const custom = structuredClone(claim.save);
+custom.state.id = 'saved';
+custom.state.action.id = open.nextId;
+const migrated = { ...resume, saved: custom, id: custom.state.id };
 assert.deepEqual(replay({ ...migrated, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
-assert.deepEqual(replay({ ...migrated, saved: { ...custom, action: null } }), [{ stop: 'thread_conflict' }]);
+assert.deepEqual(replay({ ...migrated, saved: { ...custom, state: { ...custom.state, action: null } } }), [
+  { stop: 'thread_conflict' },
+]);
 
 const estimate = { name: 'preview_book', args: call.args };
 const withEstimate = {

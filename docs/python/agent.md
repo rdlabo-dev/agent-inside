@@ -54,14 +54,14 @@ Pass a question and use keyword arguments for the options. See [context and hist
 | --- | --- | --- | --- | --- |
 | `question` | string | Question turn | — | User’s message. |
 | `context` | App-defined | If tools need it | None | Supply current permissions and services. |
-| `storage` | [Thread storage](approval.md#thread-storage) | Actions or saved threads | None | Save turns under the current caller. |
+| `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
 | `thread_id` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
 | `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
 | `output` | Python type | No | Text | Request a [typed reply](inputs.md#output). |
-| `on_progress` | Callback | No | None | Receive `generate`, `review` or `read`. |
+| `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
 | `token_budget` | Integer | No | No custom budget | Limit generation and review tokens. |
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
@@ -106,7 +106,7 @@ Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Ap
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```python
 first = await agent.run("Which times are available for four tonight?", storage=storage)
@@ -115,7 +115,7 @@ if first.thread_id:
     print(next_turn.output)
 ```
 
-For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
+You can omit `storage` for a one-off question only if the agent has no registered actions. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
 
 ## Reopen a conversation
 

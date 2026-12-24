@@ -58,7 +58,7 @@ Pass the input first and options second. Reads return a promise of validated out
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `context` | App-defined | If needed | None | Current permissions and services. |
-| `storage` | [Thread storage](approval.md#thread-storage) | Proposal, decision and restore | None | Scope to the caller and resource. |
+| `storage` | [Thread storage](storage.md) | Proposal, decision and restore | None | Scope to the caller and resource. |
 | `version` | string | No | Tool’s `id` | Contract version for stored actions. |
 | `preview` | Boolean | No | `true` | Request approval on a new proposal. |
 | `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |

@@ -71,6 +71,8 @@ jobs:
           python test/direct.py
           python test/agent.py
           python test/model.py
+          # Also load the Redis Lua resource from the installed wheel.
+          python test/thread.py
           python -m pip install "$1[mcp]" httpx2==2.18.1
           python -m pip check
           python test/mcp_read.py

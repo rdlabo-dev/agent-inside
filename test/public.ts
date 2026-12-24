@@ -27,7 +27,15 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type { Read, ThreadStorage, ToolServices } from '@agent-inside/core';
 const storage: ThreadStorage = memoryStorage();
-const _saved: Promise<boolean> = storage.save('thread', '{}', 0);
+const _saved: Promise<boolean> = storage.save(
+  'thread',
+  {
+    state: '{}',
+    messages: [],
+    version: 0,
+  },
+  [],
+);
 const reader = createAgent({ model });
 const threadId = 'thread';
 reader.run('What about six?', { threadId, storage });

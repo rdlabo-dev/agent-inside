@@ -54,7 +54,7 @@ Pass the function’s arguments and use keywords for the controls below. For a d
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `context` | App-defined | If needed | None | Current permissions and services. |
-| `storage` | [Thread storage](approval.md#thread-storage) | Proposal, decision and restore | None | Scope to the caller and resource. |
+| `storage` | [Thread storage](storage.md) | Proposal, decision and restore | None | Scope to the caller and resource. |
 | `version` | string | No | Tool’s `id` | Contract version for stored actions. |
 | `preview` | Boolean | No | `True` | Request approval on a new proposal. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |

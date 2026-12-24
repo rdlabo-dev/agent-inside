@@ -109,7 +109,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     controls: Initial = {},
     session?: {
       open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number; preview?: boolean };
-      save: (row: unknown) => Promise<boolean>;
+      save: (row: NonNullable<Command['save']>) => Promise<boolean>;
     },
   ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
@@ -142,7 +142,6 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let compressing = false;
       let checked: CheckedInput | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral, prior } = controls;
@@ -155,13 +154,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         for (;;) {
           signal?.throwIfAborted();
           checkAccess();
-          const cmd: Command & { save?: unknown } = JSON.parse(turn.step(JSON.stringify(input)));
-          if (cmd.save) {
-            // A newer turn can supersede optional notes after the answer was committed.
-            if (!(await session!.save(cmd.save)) && !compressing) return { stop: 'thread_conflict' };
-            compressing = 'compress' in cmd;
-            if ('compress' in cmd) checkAccess();
-          }
+          const cmd: Command = JSON.parse(turn.step(JSON.stringify(input)));
+          if (cmd.save && !(await session!.save(cmd.save))) return { stop: 'thread_conflict' };
           if ('claim' in cmd) {
             // Settle the durable claim even if the client disconnected while saving it.
             input = { saved: true, now: Date.now(), cancelled: signal?.aborted };
@@ -251,7 +245,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
-          onProgress?.('generate' in cmd ? 'generate' : 'review');
+          onProgress?.(compress ? 'compress' : 'generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
           const review =
@@ -347,6 +341,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const open = {
       id: row.id,
       saved,
+      budgeted: controls.tokenBudget !== undefined,
       fresh,
       ...operation,
       tools,

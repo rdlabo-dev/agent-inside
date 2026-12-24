@@ -18,6 +18,8 @@ for pack in $packs; do
   ' "$version"
   cp "dist/$pack" "$tmp/"
 done
+mkdir -p "$tmp/examples/storage"
+cp examples/storage/sqlite.ts examples/storage/sqlite_store.py examples/storage/messages.py "$tmp/examples/storage/"
 cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Exercise the README and language guides against the installed packages.

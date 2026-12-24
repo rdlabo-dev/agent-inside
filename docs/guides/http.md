@@ -1,6 +1,6 @@
 # HTTP
 
-One authenticated POST route handles a new question, a follow-up, a decision or a request to recover a lost reply. To continue a conversation across requests, configure thread storage in [TypeScript](../typescript/approval.md#thread-storage) or [Python](../python/approval.md#thread-storage).
+One authenticated POST route handles a new question, a follow-up, a decision or a request to recover a lost reply. To continue a conversation across requests, configure thread storage in [TypeScript](../typescript/storage.md) or [Python](../python/storage.md).
 
 The app authenticates the caller, handles CSRF protection and authorizes access to each thread before loading it. Build `context` on the server.
 
@@ -125,6 +125,8 @@ data: "generate"
 event: result
 data: {"status":"completed","output":"19:00"}
 ```
+
+An optional `compress` progress event precedes `generate` when the SDK [summarizes earlier turns](context.md#long-conversations).
 
 Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
 

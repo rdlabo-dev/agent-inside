@@ -16,6 +16,7 @@ from typing_extensions import TypeVar
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
+from ._storage import Conversation
 from ._types import (
     Restored,
     Result,
@@ -325,7 +326,7 @@ class Agent:
                 kwargs.update(options)
             check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
             if on_progress:
-                on_progress("generate" if "tools" in kwargs else "review")
+                on_progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
             method = self.model.generate if "tools" in kwargs else self.reviewer.review
@@ -382,7 +383,6 @@ class Agent:
         value = {"open": opening, "guidance": guidance} if guidance else opening
         output = None
         checked = None
-        compressing = False
 
         def check_access():
             if opening and self._names(context) != opening["tools"]:
@@ -394,10 +394,8 @@ class Agent:
             if "save" in cmd:
                 claiming = "claim" in cmd
                 committed, cancelled = await save(cmd["save"], claiming=claiming)
-                if not committed and not compressing:
+                if not committed:
                     return _Stop("thread_conflict")
-                # A newer turn supersedes only the optional compression, not the saved answer.
-                compressing = "compress" in cmd
                 if claiming:
                     value = {"saved": True, "now": now(), "cancelled": cancelled}
                     continue
@@ -461,7 +459,6 @@ class Agent:
                 if submitted != json.dumps(cmd["proposal"], sort_keys=True):
                     return _Stop("error")
             if "compress" in cmd:
-                check_access()
                 try:
                     value = await infer(cmd, cmd["compress"], tools={}, system=cmd["generate"], history=[])
                     value = (
@@ -567,32 +564,17 @@ class Agent:
         fresh = thread_id is None
         if fresh:
             thread_id = str(uuid4())
-        row = await storage.load(thread_id)
-        if row is not None and (
-            not isinstance(row, dict)
-            or not isinstance(row.get("state"), str)
-            or type(row.get("version")) is not int
-            or not 0 < row["version"] < 2**53
-        ):
-            raise TypeError("Invalid thread snapshot")
-        saved = None if row is None else json.loads(row["state"])
-        version = 0 if row is None else row["version"]
+        conversation = Conversation(storage, thread_id)
+        saved = await conversation.load()
 
         async def save(value, *, claiming=False):
-            nonlocal version
             if claiming:
                 await asyncio.sleep(0)
                 if approval.cancelled():
                     raise asyncio.CancelledError
                 approval.claiming = True
-            if version == 2**53 - 1:
-                raise ValueError("Thread version exhausted")
-            ok = await storage.save(thread_id, json.dumps(value, allow_nan=False, separators=(",", ":")), version)
-            if type(ok) is not bool:
-                raise TypeError("Expected a boolean from storage.save")
-            if ok:
-                version += 1
-            return ok, claiming and approval.cancelled()
+            committed = await conversation.save(value)
+            return committed, claiming and approval.cancelled()
 
         names = self._names(context)
         opening = {
@@ -603,11 +585,12 @@ class Agent:
             "nextId": str(uuid4()),
             "id": thread_id,
             "saved": saved,
+            "budgeted": controls.get("token_budget") is not None,
             "fresh": fresh,
             "tools": names,
         }
         result = await self._drive(operation.get("question"), context, opening, save, **controls)
-        return replace(result, thread_id=thread_id) if isinstance(result, _Result) and version else result
+        return replace(result, thread_id=thread_id) if isinstance(result, _Result) and conversation.version else result
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.

@@ -1,31 +1,54 @@
 import asyncpg
+from messages import additions, metadata, restore
 
 
 class PostgresStorage:
-    def __init__(self, pool: asyncpg.Pool, owner: str):
+    def __init__(self, pool: asyncpg.Pool, user_id: str):
         self.pool = pool
-        self.owner = owner
+        self.user_id = user_id
 
     async def load(self, key):
         row = await self.pool.fetchrow(
-            "SELECT body AS state,version FROM inventory_threads WHERE owner=$1 AND id=$2", self.owner, key
-        )
-        return dict(row) if row else None
-
-    async def save(self, key, state, version):
-        if version == 0:
-            result = await self.pool.execute(
-                "INSERT INTO inventory_threads (owner,id,body,version) VALUES ($1,$2,$3,1) ON CONFLICT DO NOTHING",
-                self.owner,
-                key,
-                state,
-            )
-            return result == "INSERT 0 1"
-        result = await self.pool.execute(
-            "UPDATE inventory_threads SET body=$3,version=version+1 WHERE owner=$1 AND id=$2 AND version=$4",
-            self.owner,
+            "SELECT state,version,compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
+            self.user_id,
             key,
-            state,
-            version,
         )
-        return result == "UPDATE 1"
+        if row is None:
+            return None
+        messages = await self.pool.fetch(
+            "SELECT message_id,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=$1 AND thread_id=$2 AND added_version<=$3 AND (removed_version IS NULL OR removed_version>$3) ORDER BY message_id",
+            self.user_id,
+            key,
+            row[1],
+        )
+        return restore(row, messages)
+
+    async def save(self, key, thread, added):
+        async with self.pool.acquire() as db, db.transaction():
+            args = self.user_id, key, *metadata(thread)
+            if thread["version"] == 0:
+                result = await db.execute(
+                    "INSERT INTO agent_inside_threads (user_id,thread_id,state,compression,version) VALUES ($1,$2,$3,$4,1) ON CONFLICT DO NOTHING",
+                    *args,
+                )
+                if result != "INSERT 0 1":
+                    return False
+            else:
+                result = await db.execute(
+                    "UPDATE agent_inside_threads SET state=$3,compression=$4,version=version+1 WHERE user_id=$1 AND thread_id=$2 AND version=$5",
+                    *args,
+                    thread["version"],
+                )
+                if result != "UPDATE 1":
+                    return False
+            await db.execute(
+                "UPDATE agent_inside_messages SET removed_version=$2 WHERE thread_id=$1 AND removed_version IS NULL AND NOT (message_id=ANY($3::bigint[]))",
+                key,
+                thread["version"] + 1,
+                [m["message_id"] for m in thread["messages"]],
+            )
+            await db.executemany(
+                "INSERT INTO agent_inside_messages (thread_id,message_id,role,content,added_version) VALUES ($1,$2,$3,$4,$5)",
+                additions(key, thread["version"] + 1, added),
+            )
+            return True

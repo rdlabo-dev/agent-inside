@@ -57,7 +57,9 @@ For agent and MCP actions, declare `context`, `revision` and `action_id` as keyw
 
 At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
-## Thread storage
+<a id="thread-storage"></a>
+
+## Keep the offer until the guest decides
 
 For local examples and tests, create a store once per authorized guest and booking.
 
@@ -67,25 +69,7 @@ from agent_inside import memory_storage
 storage = memory_storage()
 ```
 
-Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. Restarting the process loses the data.
-
-For durable storage, choose a [built-in adapter or SQL example](../../examples/storage/README.md). To use an existing repository, scope it to the authorized caller and resource on every request, including restore. The SDK passes the raw thread ID.
-
-```python
-class BookingStorage:
-    async def load(self, thread_id):
-        return await repository.find(thread_id)
-
-    async def save(self, thread_id, state, version):
-        return await repository.save(thread_id, state, version)
-```
-
-- `load` returns `{"state": state, "version": version}` or `None` for a missing thread. Keep the JSON string unchanged.
-- `save` creates a row only when the expected version is zero and the row is absent. Otherwise, update only if the stored version matches. Commit the state and version + 1 atomically, then return `True`. Return `False` only on conflict. Raise an error on storage failure.
-
-The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
-
-The storage version counts saves. The agent's `version` identifies the tool contract and changes only when its meaning changes.
+Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#access-control).
 
 ## Call an action as a function
 
@@ -230,4 +214,4 @@ await fill_draft(model, form)
 
 [Storage and commit guarantees](../guides/approval.md#what-the-host-guarantees) · [Recovery](../guides/recovery.md)
 
-[Pricing](../../test/booking.py) · [SQLite storage](../../test/worker.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)
+[Pricing](../../test/booking.py) · [SQLite storage](../../examples/storage/sqlite_store.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)

@@ -57,22 +57,17 @@ readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
 
 ### ThreadStorage
 
-Store opaque thread snapshots under IDs scoped to the authorized caller.
+Store threads under IDs scoped to the authorized caller.
 
 #### Methods
 
 ##### load()
 
 ```ts
-load(id: string): Promise<
-  | {
-  state: string;
-  version: number;
-}
-| undefined>;
+load(id: string): Promise<Thread | undefined>;
 ```
 
-Return the opaque state and positive version together, or undefined if absent.
+Return the committed thread, or undefined if absent.
 
 ###### Parameters
 
@@ -82,32 +77,27 @@ Return the opaque state and positive version together, or undefined if absent.
 
 ###### Returns
 
-`Promise`\<
-  \| \{
-  `state`: `string`;
-  `version`: `number`;
-\}
-  \| `undefined`\>
+`Promise`\<[`Thread`](#thread) \| `undefined`\>
 
 ##### save()
 
 ```ts
 save(
    id: string,
-   state: string,
-   version: number
+   thread: Thread,
+   added: Message[]
 ): Promise<boolean>;
 ```
 
-Atomically insert for version 0 or match the stored version, then commit version + 1. Return false only on conflict.
+Match version (zero creates) and commit the next version atomically. added contains only new messages. Return false only on conflict.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `id` | `string` |
-| `state` | `string` |
-| `version` | `number` |
+| `thread` | [`Thread`](#thread) |
+| `added` | [`Message`](#message-1)[] |
 
 ###### Returns
 
@@ -157,6 +147,60 @@ A change that requests approval by default.
 
 ```ts
 readonly id: string;
+```
+
+***
+
+### Compression
+
+```ts
+type Compression = object;
+```
+
+Unverified background and open goals through the indicated assistant message.
+
+#### Properties
+
+##### goals
+
+```ts
+goals: CompressionGoal[];
+```
+
+##### messageId
+
+```ts
+messageId: number;
+```
+
+##### summary
+
+```ts
+summary: string;
+```
+
+***
+
+### CompressionGoal
+
+```ts
+type CompressionGoal = object;
+```
+
+An open goal and its constraints.
+
+#### Properties
+
+##### constraints
+
+```ts
+constraints: string[];
+```
+
+##### goal
+
+```ts
+goal: string;
 ```
 
 ***
@@ -345,6 +389,36 @@ warn(entry: LogEntry): unknown;
 
 ***
 
+### Message
+
+```ts
+type Message = object;
+```
+
+Original text with a stable, increasing ID within this thread.
+
+#### Properties
+
+##### content
+
+```ts
+content: string;
+```
+
+##### messageId
+
+```ts
+messageId: number;
+```
+
+##### role
+
+```ts
+role: "user" | "assistant";
+```
+
+***
+
 ### Read
 
 ```ts
@@ -454,6 +528,42 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 
 ```ts
 threadId?: string;
+```
+
+***
+
+### Thread
+
+```ts
+type Thread = object;
+```
+
+The active window and execution state. On save, version identifies the previous commit.
+
+#### Properties
+
+##### compression?
+
+```ts
+compression?: Compression;
+```
+
+##### messages
+
+```ts
+messages: Message[];
+```
+
+##### state
+
+```ts
+state: string;
+```
+
+##### version
+
+```ts
+version: number;
 ```
 
 ***
