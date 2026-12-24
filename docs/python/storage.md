@@ -1,12 +1,14 @@
 # Thread storage · Python
 
-Pass `storage` to save a conversation and pick it up on the next request. For a single read-only question, you can omit it.
+A thread keeps track of a conversation and any pending change. Pass `storage` when the next request needs to pick up where the last one left off. You can omit it for a single read-only question.
 
-Choose [key/value storage](#keyvalue-storage) to reopen a thread from one snapshot. Choose [normalized SQL storage](#normalized-sql-storage) to keep original messages for a transcript or reporting, even after they leave the active conversation.
+## Save and restore a conversation
 
-## Save a conversation
+A guest asks about a table for four, then asks “What about six?” To answer the second question, the agent needs the first one.
 
-Start with a [configured agent](agent.md) and your app’s authenticated `context`. Create one in-memory store for this guest and booking.
+### Save the first question and reply
+
+Create one in-memory store for this guest and booking. Pass it to your [agent](agent.md) along with the authenticated guest’s `context`.
 
 ```python
 from agent_inside import memory_storage
@@ -17,9 +19,9 @@ first = await agent.run("Which times are available for four tonight?", context=c
 
 Reuse the same store across calls. Each call to `memory_storage()` starts empty. Restarting the process loses the data.
 
-## Continue and restore
+### Continue and restore
 
-Keep the returned `thread_id`. Pass it to the next question so the agent can tell what “six” refers to. Use `restore()` to reopen the chat without calling the model or executing a tool.
+Keep the returned `thread_id`. Pass it to the next question to continue the same conversation. Use `restore()` to reopen the chat without calling the model or executing a tool.
 
 ```python
 if first.thread_id:
@@ -32,11 +34,15 @@ After two successful replies, `history` shows both questions and answers in orde
 
 If a change is [waiting for approval](approval.md), the last message is the guest’s question. Display the offer from the [restored result](agent.md#reopen-a-conversation).
 
-## Access control
+### Access control
 
 Your app authenticates the guest, checks access to the booking and selects the storage scope on every request, including restore. A thread ID locates a conversation. It grants no access. Use a separate store or key prefix per scope, or include the scope in every SQL query.
 
-## Key/value storage
+## Choose a storage backend
+
+Choose [key/value storage](#keyvalue-storage) to reopen a thread from one snapshot. Choose [normalized SQL storage](#normalized-sql-storage) to keep original messages for a transcript or reporting, even after they leave the active conversation.
+
+### Key/value storage
 
 The built-in adapters keep the current `Thread` together under one key. The SDK replaces the snapshot on each successful save. This is enough for follow-ups and approvals. Older messages can leave the snapshot as the conversation grows.
 
@@ -47,11 +53,25 @@ The built-in adapters keep the current `Thread` together under one key. The SDK 
 
 Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID.
 
-If you implement your own key/value store, replace the whole thread on each successful save. You can ignore the third argument, `added`.
+If you already have a key/value repository, [connect it directly](#connect-your-repository).
+
+### Normalized SQL storage
+
+Use this approach when you want to keep each original message as a separate row. Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
+
+See [how to save and restore rows](#map-a-thread-to-sql-rows) and the [setup and connection examples](../../examples/storage/README.md#your-own-repository) for each database.
+
+| Database | Repository example | Example schema |
+| --- | --- | --- |
+| PostgreSQL | [asyncpg](../../examples/storage/postgres_store.py) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
+| MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
+| SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
+
+Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
 
 ## Connect your repository
 
-Implement `ThreadStorage` in your app. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Here `repository` is your app’s repository, already scoped to the guest and booking.
+If you use a built-in adapter, you can stop here. To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Here your app has already scoped `repository` to the guest and booking.
 
 ```python
 class BookingStorage:
@@ -70,23 +90,20 @@ The same rules apply to key/value stores and SQL databases.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
 - On a version conflict, write nothing and return `False`. Raise an exception on storage failure.
 
-## Normalized SQL storage
+### Thread fields
 
-Use this approach when you want to keep each original message as a separate row. Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
+| Field | What to store |
+| --- | --- |
+| `state` | Opaque execution state. Preserve the string exactly. |
+| `messages` | Active original messages in order. Each has a numeric `message_id`, a `role` of `user` or `assistant`, and text `content`. IDs increase within a thread and can have gaps. |
+| `compression` | Optional notes with the last covered assistant `message_id`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
+| `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
 
-See the [setup and connection examples](../../examples/storage/README.md#your-own-repository) for each database.
-
-| Database | Repository example | Example schema |
-| --- | --- | --- |
-| PostgreSQL | [asyncpg](../../examples/storage/postgres_store.py) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
-| MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
-| SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
-
-Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
+The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 
 ### What save receives
 
-`thread` is the complete next snapshot with the previously committed version. `added` contains only the new messages in order. The SDK computes the difference for you.
+`thread` is the complete next snapshot with the previously committed version. `added` contains only the new messages in order. A key/value store can replace the whole thread and ignore `added`. A SQL repository can insert just those new messages.
 
 A guest starts a new chat with “Change my booking to four.” The price rises from $200 to $220 before the first approval. The guest approves the new offer. The SDK calls `save` four times.
 
@@ -105,16 +122,24 @@ The table shows IDs for brevity. Both arrays contain complete message objects. O
 
 A revised offer updates the execution state even when `added` is empty. A standalone tool call has no chat messages.
 
-### What your app writes
+### Concurrent saves
+
+Concurrent turns can generate replies or preview actions in parallel. Before executing an approved change, the SDK records that execution has been claimed. Only the caller that commits this save can run the tool. A transaction around the entire run could roll back that claim after the booking has changed.
+
+If a turn stops with `thread_conflict`, restore the thread before deciding what to do next. If the outcome is uncertain, [check the business receipt](../guides/recovery.md) before retrying.
+
+## Map a thread to SQL rows
 
 Commit each save in its own transaction. The [SQL examples](#normalized-sql-storage) use two tables. You can map the same values to your existing tables.
+
+### Save the thread and new messages
 
 1. Match the scope, thread ID and incoming `version`. Follow the [version check](#connect-your-repository) above.
 2. In the thread row, store `state` unchanged, the IDs of all active messages in order as `active_ids`, the optional `compression` object and `version + 1`. Clear old notes when the field is absent.
 3. Insert only `added` into the message table. Key each row by scope, thread ID and `message_id`. Preserve `role` and `content` exactly.
 4. Commit both changes together or roll back both.
 
-### What load returns
+### Load the active messages and thread state
 
 For an existing thread, read its active message rows in ID order and rebuild a `Thread`. In the example below, `row` is the thread row and `rows` contains exactly the messages listed in `active_ids`. Decode JSON columns and map field names to the SDK format first.
 
@@ -136,20 +161,3 @@ After the booking change above, return version 4 with messages 1 and 2 and the s
 For a longer chat, the archive might hold IDs 1–6 while `active_ids` contains only 3–6. Return messages 3–6 together with the saved notes. The compression boundary alone cannot select this list because some active originals can already be summarized. IDs can also have gaps. If an active row is missing, report a storage error instead of silently shortening the conversation.
 
 Your app can query the full archive separately. `agent.restore()` returns the retained conversation and latest result. Apply access checks and deletion policies to both tables.
-
-## Thread fields
-
-| Field | What to store |
-| --- | --- |
-| `state` | Opaque execution state. Preserve the string exactly. |
-| `messages` | Active original messages in order. Each has a numeric `message_id`, a `role` of `user` or `assistant`, and text `content`. IDs increase within a thread and can have gaps. |
-| `compression` | Optional notes with the last covered assistant `message_id`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
-| `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
-
-## Concurrent saves
-
-Concurrent turns can generate replies or preview actions in parallel. Only the caller that commits the execution claim can proceed. A transaction around the entire run could roll back that claim after the booking has changed.
-
-If a turn stops with `thread_conflict`, restore the thread before deciding what to do next. If the outcome is uncertain, [check the business receipt](../guides/recovery.md) before retrying.
-
-The agent’s `version` identifies the tool contract. It changes only when the contract’s meaning changes.
