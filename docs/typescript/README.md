@@ -68,4 +68,4 @@ export async function handleMcp(request: Request) {
 
 The server checks access and returns the same `$200` quote without calling a model or opening the store.
 
-[Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Chat](agent.md) · [MCP](mcp.md)
+[Tool options](tools.md) · [`enabled`](tools.md#check-access-with-enabled-and-context) · [`storage`](storage.md) · [`preview`](approval.md) · [`files`](inputs.md#files) · [Agent API](agent.md)

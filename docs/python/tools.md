@@ -43,6 +43,19 @@ print(get_booking("B42", context=context, storage=storage))  # {'guests': 2, 'to
 
 The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
 
+<a id="how-access-differs-by-caller"></a>
+
+Omit `enabled` to allow direct calls and chat by default. Agent Inside requires an explicit access rule before exposing a tool to external MCP clients. Without one, server creation fails even for a read.
+
+| `enabled` | Direct read | Chat | MCP |
+| --- | --- | --- | --- |
+| Omitted | Allowed | Available | Registration fails |
+| `True` | Allowed | Available | Available |
+| `False` | Denied | Hidden | Hidden |
+| Predicate | Allowed if true | Visible if true | Visible if true |
+
+Use `enabled=True` for public data. For private data, keep the permission check even when the app hides the corresponding button.
+
 ### Define the arguments with parameter annotations
 
 The SDK checks arguments against the annotated types before running your function. The model sees `booking_id` as a required string. That helps it put “B42” in the right field when proposing a call.
@@ -55,56 +68,9 @@ The built-in chat adapters include the return schema in the tool description. Se
 
 Your app’s `find_booking` must look up the ID within the guest’s authorized bookings. A synchronous read returns a value directly. Use `await` for an asynchronous read.
 
-## How access differs by caller
+## What is an action?
 
-| `enabled` | Direct read | Chat | MCP |
-| --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `True` | Allowed | Available | Available |
-| `False` | Denied | Hidden | Hidden |
-| Predicate | Allowed if true | Visible if true | Visible if true |
-
-Use `enabled=True` for public data. For private data, keep the permission check even when the app hides the corresponding button.
-
-## Use the same tool three ways
-
-### Call the function directly
-
-`get_booking("B42", context=context, storage=storage)` separates the booking ID from the app’s trusted options. The example returns two guests and a total of $100.
-
-### Let a chat agent call the tool
-
-Use a [configured model](models.md#connect-a-model) and keep its client open while awaiting the call. Hosted models may incur charges. The reply should say the booking is for two guests.
-
-```python
-from agent_inside import Agent
-
-agent = Agent(model, tools=[get_booking])
-result = await agent.run("How many guests are on booking B42?", context=context, storage=storage)
-if result.status == "completed":
-    print(result.output)
-```
-
-### Expose the tool to an MCP client
-
-Your authentication middleware sets `request.state.guest` on each request. Your app’s `storage_for` selects the guest’s store.
-
-```python
-from agent_inside.mcp import create_mcp_server
-
-app = create_mcp_server(
-    "restaurant", version="1", tools=[get_booking], storage=storage_for,
-    allowed_hosts=["example.org"], context=lambda request: request.state.guest,
-)
-```
-
-The client calls `get_booking` with `{"booking_id":"B42"}`. Only your host supplies `context` and the storage factory.
-
-## Request approval for a change
-
-### What is an action?
-
-To change the booking, define a separate function with an `id` and a `preview` callback. The SDK calls this kind of tool an action and requests approval by default. The [price estimate in Quick Start](README.md) only reads data.
+To change the booking, define a separate function with an `id` and a `preview` callback. The SDK calls this kind of tool an [action](approval.md#define-an-action) and requests approval by default. The [price estimate in Quick Start](README.md) only reads data.
 
 ### Distinguish the function name, `id` and `action_id`
 
@@ -115,18 +81,6 @@ To change the booking, define a separate function with an `id` and a `preview` c
 | `action_id` | `result.action_id` | Identifies one offer. Use the ID of the offer the guest reviewed. |
 
 Keep names and IDs stable when reopening conversations. An agent or MCP server rejects duplicate IDs, including those on reads.
-
-### Show the proposed change with `preview`
-
-Compute the offer without writing. Return a `summary`, proposed `changes`, any `warnings` and a private `revision` covering every material term. For four guests at $200, include both the guest count and price in the revision.
-
-Pass [storage scoped to the guest and booking](storage.md#access-control). If the price rises to $220 before approval, show the new offer and wait for a new decision.
-
-### Apply the approved change in the function body
-
-For an approved write, the SDK passes `revision` and `action_id`. Recheck access and the revision at commit and apply the change at most once per action ID. If the revision changed and nothing was written, return `{"status": "version_conflict"}`. The caller receives `{"status": "not_executed"}`.
-
-The [approval guide](approval.md#define-an-action) walks through the complete booking change, from the first offer to recovery.
 
 ## API reference
 

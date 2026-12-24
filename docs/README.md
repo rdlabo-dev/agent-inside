@@ -7,21 +7,25 @@
 <a id="python"></a>
 <a id="models-and-structured-output"></a>
 
-## Start with your app
+## Start with one app function
 
-| Goal | What your app supplies | TypeScript | Python |
-| --- | --- | --- | --- |
-| Quote a booking directly, in chat or over MCP | No API key for the direct call | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
-| Save and reopen conversations | A store scoped to the caller | [Storage](typescript/storage.md) | [Storage](python/storage.md) |
-| Define and call a tool | Your function, schemas and access check | [Tool](typescript/tools.md) | [Tool](python/tools.md) |
-| Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |
-| Ask a follow-up question | The saved thread ID and its storage | [Agent](typescript/agent.md#continue-a-conversation) | [Agent](python/agent.md#continue-a-conversation) |
-| Connect a provider | A model ID and server-side credentials | [Models](typescript/models.md) | [Models](python/models.md) |
-| Attach files or request a typed reply | Files or an output schema for this turn | [Inputs and outputs](typescript/inputs.md) | [Inputs and outputs](python/inputs.md) |
-| Confirm a change | A preview, a write, scoped storage and the guest’s choice | [Approval](typescript/approval.md) | [Approval](python/approval.md) |
-| Expose tools over MCP | The authenticated caller and permitted tools | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
+A guest asks “How much for four?” Wrap your pricing function once. A form can pass the number directly, a chat model can extract it from the question, and an MCP client can request the same calculation. Your app checks access and calculates the price in all three cases.
 
-Pass private services and permissions through [context](guides/context.md). For a lost reply after a write, [check the saved operation](guides/recovery.md) before retrying.
+Try the [TypeScript Quick Start](typescript/README.md) or [Python Quick Start](python/README.md). The direct call needs no API key.
+
+## Go deeper
+
+| What you want to do | TypeScript | Python |
+| --- | --- | --- |
+| Describe an existing function and validate its inputs and outputs | [`tool`](typescript/tools.md) | [`@tool`](python/tools.md) |
+| Control who can see and call a tool | [`enabled`](typescript/tools.md#check-access-with-enabled-and-context) | [`enabled`](python/tools.md#check-access-with-enabled-and-context) |
+| Keep a conversation across requests or use your own database | [`storage`](typescript/storage.md) | [`storage`](python/storage.md) |
+| Show the effect of a change and ask for approval | [`preview`](typescript/approval.md) | [`preview`](python/approval.md) |
+| Attach photos and documents | [`files`](typescript/inputs.md#files) | [`files`](python/inputs.md#files) |
+| Get a typed reply | [`output`](typescript/inputs.md#output) | [`output`](python/inputs.md#output) |
+| Choose a model or route questions by difficulty | [`model`](typescript/models.md) | [`model`](python/models.md) |
+| Review proposed calls with a separate model | [`reviewer`](typescript/models.md#choose-a-reviewer) | [`reviewer`](python/models.md#choose-a-reviewer) |
+| Handle approvals over MCP or add tools to an existing server | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
 
 ## Concepts
 
@@ -59,6 +63,7 @@ Pass private services and permissions through [context](guides/context.md). For 
 
 ## API Reference
 
+- [Agent · TypeScript](typescript/agent.md) · [Agent · Python](python/agent.md)
 - [TypeScript](reference/typescript.md)
 - [Python](reference/python.md)
 

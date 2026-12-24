@@ -4,7 +4,7 @@
 
 ## Save and reopen a conversation
 
-In the [Quick Start chat example](README.md#2-use-the-tool-in-chat), `agent` calls the pricing tool with the guest’s `context`. Create one store for that guest and pass it to both calls.
+Use the pricing agent and guest context from [Quick Start](README.md#2-use-the-tool-in-chat). Keep the returned `thread_id` and the same store for that guest. Use `restore` to display saved messages or `run` to ask another question. You can call `run` without restoring first.
 
 ```python
 from agent_inside import memory_storage
@@ -14,20 +14,40 @@ reply = await agent.run("How much for four guests?", context=context, storage=st
 if reply.thread_id:
     saved = await agent.restore(reply.thread_id, context=context, storage=storage)
     print(saved.history)
+
+    follow_up = await agent.run("What about six?", context=context, storage=storage, thread_id=reply.thread_id)
+    if follow_up.status == "completed":
+        print(follow_up.output)
 ```
+
+The saved conversation contains the question about four guests and the $200 reply. The follow-up uses that conversation to interpret “six” as the new guest count. At $50 per guest, the new quote should be $300.
 
 ### What `restore` returns
 
 Pass the saved `thread_id` with the same scoped `storage` and fresh authenticated `context`. Keep the same registered tool names and contract version. `agent.restore` reads the saved thread without calling the model or executing a tool.
 
-- `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`. In this example the guest’s question is followed by the $200 reply.
+- `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`.
 - `status` and the other [result fields](agent.md#result) describe the latest saved turn. A pending offer is separate from the messages. The guest’s question is the last message until the offer is resolved.
 - If the offer expired or the reply was too large to retain, `status` is `None`. You can still display the retained messages.
+
+### Start with history your app already has
+
+If the guest asked about four people in your app before you started an SDK thread, pass those earlier question and answer pairs as `prior` on the first run. Leave out `thread_id`.
+
+```python
+seeded = await agent.run(
+    "What about six?",
+    context=context,
+    storage=storage,
+    prior=[("How much for four guests?", "$200")],
+)
+```
+
+The SDK uses `prior` for this turn only. It saves the new question and reply without copying the supplied pairs into the thread. Continue with the returned `thread_id` and omit `prior`.
 
 ## When to use storage
 
 - For a single question, a read-only agent can run without storage.
-- To [ask a follow-up](agent.md#continue-a-conversation), pass the saved `thread_id` and its store to `agent.run`.
 - An agent with actions needs storage on every call, even for an availability check.
 
 ### Access control
@@ -99,8 +119,6 @@ from agent_inside import ThreadStorage, Thread, Message
 #### Link an existing conversation
 
 Start the first run without `thread_id`. The SDK calls `load` with a new UUID. Return `None` if it is absent. On the first successful save, associate the UUID with your app’s conversation. Pass the saved UUID on later calls. Supplying an unknown ID asks the SDK to reopen a missing thread and causes a conflict.
-
-If your app already keeps a transcript, [pass earlier turns as `prior`](agent.md#thread) on the first run. The SDK uses them for that turn only.
 
 #### Thread fields
 

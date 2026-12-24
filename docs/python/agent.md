@@ -1,58 +1,6 @@
-# Agent · Python
+# Agent API reference · Python
 
-An agent connects a model to the [tools](tools.md) your app makes available. A guest can ask about tables in their own words. The model extracts the party size and your restaurant’s lookup supplies the answer.
-
-## Ask about available tables
-
-The guest first asks about four seats, then changes the party size to six. Your app supplies `storage` scoped to this guest so the agent can interpret the follow-up. Call `await main(storage)` from your app.
-
-The model uses the server’s `OPENAI_API_KEY`. Hosted requests may incur charges.
-
-```python
-from openai import AsyncOpenAI
-from agent_inside.providers import create_openai
-from agent_inside import Agent, tool
-
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
-
-async def main(storage):
-    async with AsyncOpenAI() as client:
-        model = create_openai(client)("gpt-4.1")
-        agent = Agent(model, tools=[tables])
-        result = await agent.run("Which times are available for four tonight?", storage=storage)
-        if result.status == "completed" and result.thread_id:
-            print(result.output)
-            next_turn = await agent.run("What about six?", thread_id=result.thread_id, storage=storage)
-            if next_turn.status == "completed":
-                print(next_turn.output)
-```
-
-The first reply should include 19:00 and 20:00. The second should offer only 20:00.
-
-### How the agent answers
-
-`Agent(model, tools=[tables])` gives the model access to one lookup. For the first question, the model proposes calling `tables` with four guests. After review, the SDK runs the lookup and the model uses the returned times to write the reply.
-
-When `result.status` is `completed`, `result.output` contains that reply.
-
-<a id="thread"></a>
-
-## Continue a conversation
-
-The first call starts a conversation. The SDK saves the exchange in `storage` and returns `thread_id`. The second call passes that ID and the same store, so “What about six?” refers to tonight’s table search. There is no need to load history before asking a follow-up.
-
-### Start with history your app already has
-
-If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
-
-## API reference
-
-### Agent()
+## Agent()
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -64,7 +12,7 @@ If the app already manages history, pass question and answer pairs as `prior`. T
 
 <a id="async-run"></a>
 
-### async agent.run()
+## async agent.run()
 
 Pass a question and use keyword arguments for the options. See [context and history](../guides/context.md) for what the model sees.
 
@@ -73,18 +21,18 @@ Pass a question and use keyword arguments for the options. See [context and hist
 | `question` | string | Question turn | — | User’s message. |
 | `context` | App-defined | If tools need it | None | Supply current permissions and services. |
 | `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
-| `thread_id` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
-| `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
+| `thread_id` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](storage.md#save-and-reopen-a-conversation). |
+| `prior` | `Sequence[tuple[str, str]]` | No | Empty | [App history](storage.md#start-with-history-your-app-already-has) for the first turn only. Omit `thread_id`. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
 | `output` | Python type | No | Text | Request a [typed reply](inputs.md#output). |
 | `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
-| `token_budget` | Integer | No | No custom budget | Limit generation and review tokens. |
+| `token_budget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
 
-#### Decisions
+### Decisions
 
 Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. An agent needs a registered action to [accept a decision](approval.md#request-approval-from-chat).
 
@@ -93,7 +41,7 @@ Omit the question. Supply only these fields and the same scoped `storage` and fr
 | `action_id` | string | Yes | — | Use the ID of the displayed offer. |
 | `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
 
-### Result
+## Result
 
 Check `result.status` to decide what the app should do next.
 
@@ -118,17 +66,17 @@ Check `result.status` to decide what the app should do next.
 | `warnings` | List of strings | Optional on a pending offer. |
 | `expires_at` | Integer | Pending offer only. Unix time in milliseconds. |
 
-### Handle a stopped turn
+## Handle a stopped turn
 
 Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
 
-### async agent.restore()
+## async agent.restore()
 
 `await agent.restore(thread_id, context=context, storage=storage)` returns the [saved conversation and latest result](storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
 
 <a id="async-handle"></a>
 
-### async agent.handle()
+## async agent.handle()
 
 Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
 

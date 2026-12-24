@@ -42,6 +42,21 @@ Tell the model and MCP clients what the tool does and when to use it. “by ID�
 
 The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
 
+<a id="how-access-differs-by-caller"></a>
+
+Omit `enabled` to allow direct calls and chat by default. Agent Inside requires an explicit access rule before exposing a tool to external MCP clients. Without one, server creation fails even for a read.
+
+| `enabled` | Direct read | Chat | MCP |
+| --- | --- | --- | --- |
+| Omitted | Allowed | Available | Registration fails |
+| `true` | Allowed | Available | Available |
+| `false` | Denied | Hidden | Hidden |
+| Function | Allowed if true | Visible if true | Visible if true |
+
+Use `enabled: true` for public data. For private data, keep the permission check in the tool even when the app also hides the corresponding button.
+
+When you register several tools, the agent and MCP server infer a context that satisfies all of them. If another tool needs `venueId`, supply it alongside `canView` and `findBooking`. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) to name the combined type.
+
 ### Define the arguments with `inputSchema`
 
 The SDK validates the caller’s arguments before running your code. The model sees that `bookingId` is a required string. That helps it put “B42” in the right field when proposing a call.
@@ -54,63 +69,9 @@ The built-in chat adapter includes the output schema in the tool description. Se
 
 `execute` receives the validated arguments. Your app’s `findBooking` must look up the ID within the guest’s authorized bookings. A handler can return a value or a promise.
 
-## How access differs by caller
+## What is an action?
 
-| `enabled` | Direct read | Chat | MCP |
-| --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `true` | Allowed | Available | Available |
-| `false` | Denied | Hidden | Hidden |
-| Function | Allowed if true | Visible if true | Visible if true |
-
-Use `enabled: true` for public data. For private data, keep the permission check in the tool even when the app also hides the corresponding button.
-
-## Use the same tool three ways
-
-### Call the function directly
-
-`getBooking({ bookingId: 'B42' }, { context, storage })` separates the booking ID from the app’s trusted options. The example returns two guests and a total of $100.
-
-### Let a chat agent call the tool
-
-Use the same `getBooking` with a [configured model](models.md#connect-a-model). Running this example with a hosted model may incur charges.
-
-```ts
-import { createAgent } from '@agent-inside/core'
-
-const agent = createAgent({ model, tools: { getBooking } })
-const result = await agent.run('How many guests are on booking B42?', { context, storage })
-if (result.status === 'completed') console.log(result.output)
-```
-
-The reply should say that the booking is for two guests.
-
-### Expose the tool to an MCP client
-
-Your app’s `storageFor` selects the store for a guest. Pass the authenticated context to `server.handle` on every request.
-
-```ts
-import { createMcpServer } from '@agent-inside/mcp'
-
-const server = createMcpServer({
-  name: 'restaurant',
-  version: '1',
-  tools: { getBooking },
-  storage: storageFor,
-})
-
-const response = await server.handle(request, { context })
-```
-
-The client calls `getBooking` with `{"bookingId":"B42"}`. Only your host supplies `context` and the storage factory.
-
-When you register multiple tools, both constructors infer a context that satisfies all of them. If another tool needs `venueId`, supply it alongside `canView` and `findBooking`. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) to name the combined type.
-
-## Request approval for a change
-
-### What is an action?
-
-Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an action. The [price estimate in Quick Start](README.md) only reads data.
+Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an [action](approval.md#define-an-action). The [price estimate in Quick Start](README.md) only reads data.
 
 ### Distinguish the registered name, `id` and `actionId`
 
@@ -121,18 +82,6 @@ Reading the guest count leaves the booking unchanged. Changing it can affect the
 | `actionId` | `result.actionId` | Identifies one pending offer. Use the ID of the offer the guest reviewed. |
 
 Keep registration names and tool IDs stable when reopening saved conversations. An agent or MCP server rejects duplicate IDs, including those on reads.
-
-### Show the proposed change with `preview`
-
-Compute the offer without writing. Return a `summary`, the proposed `changes`, any `warnings` and a private `revision` covering all material terms. For example, if four guests cost $200, the revision must cover both the guest count and the price.
-
-Pass [storage scoped to the guest and booking](storage.md#access-control) to keep the offer. If the price rises to $220 before approval, the same arguments now describe a different offer. Show the new terms and wait for a new decision.
-
-### Apply the approved change with `execute`
-
-For an approved write, the SDK passes the approved `revision` and `actionId` to `execute`. Your service must recheck access and the revision at commit and apply the change at most once per action ID. If the revision changed and the service wrote nothing, return `{ status: 'version_conflict' }`. The caller receives `{ status: 'not_executed' }`.
-
-The [approval guide](approval.md#define-an-action) walks through the complete booking change, from the first offer to recovery.
 
 ## API reference
 

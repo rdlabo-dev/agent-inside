@@ -49,7 +49,7 @@ Upgrade both sides of the [HTTP endpoint](../guides/http.md) in the same deploym
 
 ### Replace thread methods with agent calls
 
-Replace `agent.thread()` with [agent calls](agent.md#thread). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. You can omit `storage` for a one-off read only when the agent has no registered actions. An agent with actions requires storage on every call, even for a lookup. To continue even an in-memory conversation, supply storage and keep the returned `threadId`.
+Replace `agent.thread()` with [agent calls](storage.md#save-and-reopen-a-conversation). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. You can omit `storage` for a one-off read only when the agent has no registered actions. An agent with actions requires storage on every call, even for a lookup. To continue even an in-memory conversation, supply storage and keep the returned `threadId`.
 
 | v0.4.0 | Current |
 | --- | --- |
@@ -162,7 +162,7 @@ Remove `kind: ToolKind.Action` and `approval`. When `result.status === 'pending'
 | Chat and resume HTTP handlers | [One authenticated endpoint](../guides/http.md) for questions, decisions and recovery. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
 | Typed replies and attachments | Pass [files and an output schema](inputs.md#send-an-image) per turn. Set upload limits in your app. |
-| Long-running conversations | [Threads](agent.md#thread) retain bounded recent dialogue without automatic summaries. |
+| Long-running conversations | [Threads](storage.md#save-and-reopen-a-conversation) retain bounded recent dialogue without automatic summaries. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Dedicated tracing package | Progress callback and reported token usage. No bundled exporter. |
 | Framework and deployment examples | [Serverless NestJS](../../examples/typescript/serverless-nestjs/) and runnable service, HTTP, SQL and MCP cases in [test](../../test) and the [Playground](../../playground). |

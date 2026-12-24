@@ -45,7 +45,7 @@ With an unchanged offer, approval writes once. Rejection leaves the booking unch
 
 ## How approval works
 
-1. Your [action](tools.md#what-is-an-action) calculates the proposed change without writing. The SDK stores the offer and returns `pending` to the host.
+1. Your action calculates the proposed change without writing. The SDK stores the offer and returns `pending` to the host.
 2. Your app shows the terms and sends the guest’s explicit decision with the displayed action ID. Closing the dialog leaves the offer pending.
 3. On approval the SDK checks the offer again. If the terms still match, your service checks the revision and applies the change once. Only `executed` confirms a write.
 
@@ -73,7 +73,7 @@ In this example you define `update_booking`. The SDK adds `update_booking.restor
 If `revision` or `action_id` has no default, `preview=False` raises `TypeError` before execution.
 For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
 
-At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
+At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can return `{"status": "version_conflict"}`. The SDK reports `not_executed` to the caller.
 
 ### Set the approval window
 
