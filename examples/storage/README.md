@@ -83,6 +83,8 @@ const storage = webStorage({ prefix: 'demo:' + scope })
 
 ## Verify your integration
 
+Start two chats in one scope. Restore each by its thread ID and check that each contains only its own messages, even when both start at message 1.
+
 Start a booking change and restore its thread with the same scope. The pending offer should have the same action ID. A different scope must fail to restore it. Submit the same approval twice concurrently and check that the booking service received only one write. Restore again to see the completed result. See the [PostgreSQL test](../typescript/serverless-nestjs/test/threads.mjs) for a multi-process example.
 
 The [cross-process test](test/approval_race.py) pauses a Python approval immediately after reading the offer and starts a Node process with the same action ID. It also resumes a Python chat in Node, compresses older turns and restores the result in Python. It checks that only one business write occurs and that a later retry returns the receipt. Run it from the repository root after SDK setup.

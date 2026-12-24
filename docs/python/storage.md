@@ -1,6 +1,6 @@
 # Thread storage · Python
 
-A thread keeps track of a conversation and any pending change. Pass `storage` when the next request needs to pick up where the last one left off. You can omit it for a single read-only question.
+A thread keeps track of a conversation and any pending change. Pass `storage` to continue a conversation across requests. If the agent has any registered actions, every call needs storage, even a question about availability.
 
 For a direct tool call, reuse the same store from preview to decision. [Quick Start step 4](README.md#4-call-the-tool-directly) shows this without a model or database.
 
@@ -39,6 +39,8 @@ If a change is [waiting for approval](approval.md), the last message is the gues
 ### Access control
 
 Your app authenticates the guest, checks access to the booking and selects the storage scope on every request, including restore. For tools that need `context`, pass fresh authenticated context to each call. A thread ID locates a conversation. It grants no access. Use a separate store or key prefix per scope, or include the scope in every SQL query.
+
+For example, your app can assign a stable scope to each combination of tenant, user, feature and resource. Booking 42 and inventory item 42 then have different scopes, even for the same user. Two chats about booking 42 can share a scope because each has its own thread ID.
 
 ## Choose a storage backend
 
@@ -80,17 +82,20 @@ Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It
 
 ## Connect your repository
 
-To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Here your app has already scoped `repository` to the guest and booking.
+To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. After checking access, create a storage instance for this request with your app’s repository scoped to the guest and booking.
 
 ```python
 class BookingStorage:
+    def __init__(self, repository):
+        self.repository = repository
+
     async def load(self, thread_id):
-        return await repository.find(thread_id)
+        return await self.repository.find(thread_id)
 
     async def save(self, thread_id, thread, added):
-        return await repository.save(thread_id, thread, added)
+        return await self.repository.save(thread_id, thread, added)
 
-storage = BookingStorage()
+storage = BookingStorage(repository)
 ```
 
 The same rules apply to key/value stores and SQL databases.
@@ -98,6 +103,12 @@ The same rules apply to key/value stores and SQL databases.
 - `load` returns one committed [thread](#thread-fields) or `None` if the thread does not exist.
 - `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
 - On a version conflict, write nothing and return `False`. Raise an exception on storage failure.
+
+### Link an existing conversation
+
+Start the first run without `thread_id`. The SDK calls `load` with a new UUID. Return `None` if it is absent. On the first successful save, associate the UUID with your app’s conversation. Pass the saved UUID on later calls. Supplying an unknown ID asks the SDK to reopen a missing thread and causes a conflict.
+
+If your app already keeps a transcript, [pass earlier turns as `prior`](agent.md#thread) on the first run. The SDK uses them for that turn only. You can store the whole snapshot on your conversation row if you have no need to archive messages separately.
 
 ### Thread fields
 

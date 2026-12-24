@@ -115,7 +115,7 @@ if first.thread_id:
     print(next_turn.output)
 ```
 
-For a single read-only turn, omit `storage`. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
+You can omit `storage` for a one-off question only if the agent has no registered actions. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
 
 ## Reopen a conversation
 

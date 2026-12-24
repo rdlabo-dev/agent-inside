@@ -10,7 +10,8 @@ class MySQLStorage:
     async def load(self, key):
         async with self.pool.acquire() as db, db.cursor() as cursor:
             await cursor.execute(
-                "SELECT state,version,active_ids,compression FROM agent_inside_threads WHERE scope=%s AND id=%s", (self.scope, key)
+                "SELECT state,version,active_ids,compression FROM agent_inside_threads WHERE scope=%s AND id=%s",
+                (self.scope, key),
             )
             row = await cursor.fetchone()
             if row is None:
@@ -50,7 +51,8 @@ class MySQLStorage:
                         return False
                 if rows := additions(self.scope, key, added):
                     await cursor.executemany(
-                        "INSERT INTO agent_inside_messages (scope,id,message_id,role,content) VALUES (%s,%s,%s,%s,%s)", rows
+                        "INSERT INTO agent_inside_messages (scope,id,message_id,role,content) VALUES (%s,%s,%s,%s,%s)",
+                        rows,
                     )
                 await db.commit()
                 return True
