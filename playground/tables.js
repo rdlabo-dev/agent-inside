@@ -3,8 +3,8 @@ import { z } from 'zod';
 
 export const tools = {
   tables: tool({
-    enabled: true,
     description: 'Find tables tonight',
+    enabled: true,
     inputSchema: z.object({ guests: z.int().min(1) }),
     outputSchema: z.array(z.string()),
     execute({ guests }) {

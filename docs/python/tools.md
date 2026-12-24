@@ -36,25 +36,25 @@ print(get_booking(context=context))  # {'guests': 2, 'total': 100}
 
 `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The function name gives the model and MCP client the name to call.
 
-### Check access with `enabled` and `context`
-
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
-
 ### Describe when to call the tool in its docstring
 
 “My current booking” tells a model or MCP client when to choose this lookup over a search for available tables. Include units so callers can interpret the price.
+
+### Check access with `enabled` and `context`
+
+The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
 
 ### Define the arguments with parameter annotations
 
 The SDK checks arguments against the annotated types before running your function. Here the guest already selected a booking in your app, so the caller supplies no arguments.
 
-### Run your operation in the function body
-
-The function returns the booking selected by the app. A synchronous read returns a value directly. Use `await` for an asynchronous read.
-
 ### Define the public result with a return annotation
 
 The SDK validates the result against `Booking`. Return only the fields the caller may see. Keep staff notes and other private data out of the result.
+
+### Run your operation in the function body
+
+The function returns the booking selected by the app. A synchronous read returns a value directly. Use `await` for an asynchronous read.
 
 ## How access differs by caller
 
@@ -136,15 +136,15 @@ The [approval guide](approval.md#define-an-action) walks through the complete bo
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | Actions | None | Stable identifier, unique within a registry. |
-| `enabled` | Boolean or predicate | MCP | [By caller](#how-access-differs-by-caller) | Check the current caller’s context. |
-| `preview` | Function | Actions | No approval step | Compute the [offer](approval.md#define-an-action) without writing. |
 | `Docstring` | str | Chat and MCP | None | Explain when to call the tool. |
+| `enabled` | Boolean or predicate | MCP | [By caller](#how-access-differs-by-caller) | Check the current caller’s context. |
 | `Parameter annotations` | Python types | Inputs | — | Validate arguments. Use parameter defaults for optional values. |
 | `Return annotation` | Python type | Yes | — | Validate the public result. |
+| `preview` | Function | Actions | No approval step | Compute the [offer](approval.md#define-an-action) without writing. |
 
-Pass the first three settings to the decorator. Use `inputs` to inspect the input model. See the [Python reference](../reference/python.md#tool).
+Pass `id`, `enabled` and `preview` to the decorator. The function’s docstring and annotations supply the description and schemas. Use `inputs` to inspect the input model. See the [Python reference](../reference/python.md#tool).
 
-### Arguments to the function and `preview`
+### Arguments to `preview` and the function
 
 The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Only approved writes receive the latter two values.
 

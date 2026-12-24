@@ -19,8 +19,8 @@ import { serve } from '@hono/node-server'
 import { z } from 'zod'
 
 const tables = tool({
-  enabled: true,
   description: 'Find tables tonight',
+  enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
@@ -68,8 +68,8 @@ import { z } from 'zod'
 
 type Guest = { canView: boolean; time: string }
 const booking = tool({
-  enabled: (guest: Guest) => guest.canView,
   description: 'Read my booking time',
+  enabled: (guest: Guest) => guest.canView,
   inputSchema: z.object({}),
   outputSchema: z.string(),
   execute: (_, { context }) => context.time,

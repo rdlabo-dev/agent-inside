@@ -115,7 +115,7 @@ Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-
 
 ### Identify actions across deployments
 
-Give every action using `preview` a stable `id`, for example `tool({ ...options, id: 'booking.update' })`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
+Give every action using `preview` a stable `id`, for example `id: 'booking.update'`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
 
 ### Check pending writes before deployment
 

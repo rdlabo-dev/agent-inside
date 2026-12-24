@@ -43,10 +43,9 @@ Calling `updateBooking` updates the booking immediately and returns `$200`. The 
 Use `enabled` to control who can run the tool. The SDK passes your app’s `context` to this check before running the tool. Derive permissions from the signed-in guest.
 
 ```diff
-  const updateBooking = tool({
-    id: 'booking.update',
-+   enabled: (guest: typeof context) => guest.canChange,
     description: 'Change the number of guests on my booking',
++   enabled: (guest: typeof context) => guest.canChange,
+    inputSchema: z.object({ guests: z.int().positive() }),
 ```
 
 Return `true` to allow the call. If `canChange` is `false`, the direct call raises `Error: Access denied` before the booking changes.
@@ -56,13 +55,13 @@ Return `true` to allow the call. If `canChange` is `false`, the direct call rais
 A guest may have permission to change a booking and still want to check the price. Add `preview` to pause for approval before the update runs.
 
 ```diff
-    enabled: (guest: typeof context) => guest.canChange,
+    outputSchema: z.string(),
 +   preview: ({ guests }, { context }) => ({
 +     revision: String(context.guests),
 +     summary: 'Change my booking?',
 +     changes: { guests, total: guests * 50 },
 +   }),
-    description: 'Change the number of guests on my booking',
+    execute({ guests }, { context: booking }: ToolContext<typeof context>) {
 ```
 
 Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change.

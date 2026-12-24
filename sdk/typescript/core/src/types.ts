@@ -33,9 +33,9 @@ export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger; storag
 export type Read<C> = {
   readonly id?: string;
   readonly description: string;
+  readonly enabled?: boolean | ((context: C) => boolean);
   readonly inputSchema: ObjectSchema;
   readonly outputSchema: Schema;
-  readonly enabled?: boolean | ((context: C) => boolean);
   /** @internal Core and MCP recheck access before invoking a read. */
   readonly [handlers]: {
     allowed: (context: C) => boolean;
@@ -69,9 +69,9 @@ type Write<C> = ToolContext<C> & ({ actionId: string; revision: string } | { act
 type Definition<I extends ObjectSchema, O extends Schema, C> = {
   id?: string;
   description: string;
+  enabled?: boolean | ((context: C) => boolean);
   inputSchema: I;
   outputSchema: O;
-  enabled?: boolean | ((context: C) => boolean);
 };
 
 export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {

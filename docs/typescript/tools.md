@@ -21,8 +21,8 @@ const getBooking = tool({
   description: 'Get the guest count and total in dollars for my current booking',
   enabled: (guest: Guest) => guest.canView,
   inputSchema: z.object({}),
-  execute: (_, { context }) => context.booking,
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  execute: (_, { context }) => context.booking,
 })
 
 const booking = await getBooking({}, { context })
@@ -33,25 +33,25 @@ console.log(booking) // { guests: 2, total: 100 }
 
 `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The key in `tools` gives the model and MCP client the name to call.
 
-### Check access with `enabled` and `context`
-
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
-
 ### Describe when to call the tool with `description`
 
 Tell the model and MCP clients what the tool does and when to use it. “My current booking” distinguishes this lookup from a search for available tables. Naming the currency makes the total easier to interpret.
+
+### Check access with `enabled` and `context`
+
+The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
 
 ### Define the arguments with `inputSchema`
 
 The SDK validates the caller’s arguments before running your code. Here the guest has already selected a booking in your app, so the caller supplies an empty object.
 
-### Run your operation with `execute`
-
-`execute` receives the validated arguments. The handler reads the selected booking from `context.booking`. The handler can return a value or a promise.
-
 ### Define the public result with `outputSchema`
 
 Return only the fields the caller may see. The SDK validates the result before passing it on. Here the guest count and total are public to the caller. Keep private details such as staff notes out of the result.
+
+### Run your operation with `execute`
+
+`execute` receives the validated arguments. The handler reads the selected booking from `context.booking`. The handler can return a value or a promise.
 
 ## How access differs by caller
 
@@ -138,17 +138,17 @@ The [approval guide](approval.md#define-an-action) walks through the complete bo
 
 | Property | Type | Required | Default | Purpose |
 | --- | --- | --- | --- | --- |
-| `description` | string | Yes | — | Explain when to call the tool. |
-| `inputSchema` | Object schema | Yes | — | Validate arguments. |
-| `execute` | Function | Yes | — | Run the operation with validated arguments. |
-| `outputSchema` | Schema | Yes | — | Validate the public result. |
-| `enabled` | Boolean or function | MCP | [By caller](#how-access-differs-by-caller) | Check the caller’s context. |
 | `id` | string | Actions | None | Stable identifier, unique within a registry. |
+| `description` | string | Yes | — | Explain when to call the tool. |
+| `enabled` | Boolean or function | MCP | [By caller](#how-access-differs-by-caller) | Check the caller’s context. |
+| `inputSchema` | Object schema | Yes | — | Validate arguments. |
+| `outputSchema` | Schema | Yes | — | Validate the public result. |
 | `preview` | Function | Actions | No approval step | Compute an [offer](approval.md#define-an-action) without writing. |
+| `execute` | Function | Yes | — | Run the operation with validated arguments. |
 
 The returned function exposes `id`, `description`, `enabled`, `inputSchema` and `outputSchema`. See the [TypeScript signatures](../reference/@agent-inside.core.md#tool).
 
-### Arguments to `execute` and `preview`
+### Arguments to `preview` and `execute`
 
 Both handlers receive validated input first and an options object second. Both may return a promise.
 

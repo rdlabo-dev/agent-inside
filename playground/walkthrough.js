@@ -12,8 +12,8 @@ function remaining() {
 
 export const tools = {
   stock: tool({
-    enabled: true,
     description: 'Check stock',
+    enabled: true,
     inputSchema,
     outputSchema: z.object({ count: z.int() }),
     execute: ({ sku }) => ({ count: sku === 'red' ? redStock : 0 }),
@@ -26,10 +26,10 @@ export const tools = {
   }),
   reserve: tool({
     id: 'order.update',
-    enabled: true,
     description: 'Reserve a bottle',
-    outputSchema: z.object({ available: z.int() }),
+    enabled: true,
     inputSchema: reservation,
+    outputSchema: z.object({ available: z.int() }),
     preview: ({ sku }) => ({
       revision: '1',
       summary: 'Reserve one ' + sku + ' bottle?',

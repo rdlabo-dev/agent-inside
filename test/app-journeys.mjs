@@ -46,9 +46,9 @@ export async function booking(model) {
 const order = tool({
   id: 'order.update',
   description: 'Order more bottles of the selected wine from its supplier. Delivery is separate.',
+  enabled: ctx => ctx.buyer,
   inputSchema: z.strictObject({ quantity: z.int().positive() }),
   outputSchema: z.strictObject({ status: z.literal('completed') }),
-  enabled: ctx => ctx.buyer,
   preview({ quantity }, { context: wine }) {
     return { revision: wine.revision, summary: wine.label, changes: { ordered: quantity } };
   },
