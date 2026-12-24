@@ -131,7 +131,7 @@ pub(super) struct Compression {
     // ID of the last assistant message covered by the notes.
     #[serde(rename = "messageId")]
     pub(super) through: u64,
-    #[serde(rename = "data")]
+    #[serde(flatten)]
     pub(super) notes: Notes,
 }
 
@@ -141,6 +141,7 @@ pub(super) struct ActionSpec {
 }
 
 pub(super) struct Session {
+    pub(super) saved_through: u64,
     pub(super) immediate: bool,
     pub(super) row: Row,
     pub(super) question: String,

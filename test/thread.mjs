@@ -20,7 +20,7 @@ const model = new MockLanguageModelV4({
 const agent = createAgent({ model });
 // A storage adapter must reject both duplicate creates and stale updates.
 function snapshot(state, version) {
-  return { state, version, messages: [], lastSavedMessageId: 0 };
+  return { state, version, messages: [] };
 }
 const rows = new Map();
 const store = {
@@ -33,16 +33,16 @@ for (const prefix of [null, false, {}]) {
   assert.throws(() => redisStorage({}, { prefix }), TypeError);
   assert.throws(() => webStorage({ prefix }), TypeError);
 }
-assert.ok(await durableStorage(store, { prefix: '' }).save('raw', snapshot('first', 0)));
+assert.ok(await durableStorage(store, { prefix: '' }).save('raw', snapshot('first', 0), []));
 assert.equal(rows.get('raw').state, 'first');
 rows.set('guest:partial', { state: 'existing' });
-assert.equal(await durableStorage(store, { prefix: 'guest' }).save('partial', snapshot('replacement', 0)), false);
+assert.equal(await durableStorage(store, { prefix: 'guest' }).save('partial', snapshot('replacement', 0), []), false);
 assert.equal(rows.get('guest:partial').state, 'existing');
 for (const storage of [memoryStorage(), durableStorage(store, { prefix: 'guest' })]) {
-  assert.equal(await storage.save('one', snapshot('first', 0)), true);
-  assert.equal(await storage.save('one', snapshot('duplicate', 0)), false);
-  assert.equal(await storage.save('one', snapshot('second', 1)), true);
-  assert.equal(await storage.save('one', snapshot('stale', 1)), false);
+  assert.equal(await storage.save('one', snapshot('first', 0), []), true);
+  assert.equal(await storage.save('one', snapshot('duplicate', 0), []), false);
+  assert.equal(await storage.save('one', snapshot('second', 1), []), true);
+  assert.equal(await storage.save('one', snapshot('stale', 1), []), false);
   assert.deepEqual(await storage.load('one'), snapshot('second', 2));
 }
 assert.equal(await durableStorage(store, { prefix: 'other' }).load('one'), undefined);
@@ -60,9 +60,9 @@ const redis = redisStorage(
   { prefix: 'guest' },
 );
 assert.deepEqual(await redis.load('one'), snapshot('first', 1));
-assert.equal(await redis.save('one', snapshot('second', 1)), false);
+assert.equal(await redis.save('one', snapshot('second', 1), []), false);
 // An unexpected client response is a storage failure, not a version conflict.
-await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapshot('second', 1)), TypeError);
+await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapshot('second', 1), []), TypeError);
 
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
@@ -74,7 +74,6 @@ assert.deepEqual(initial.messages, [
   { messageId: 1, role: 'user', content: 'Table' },
   { messageId: 2, role: 'assistant', content: 'How many guests?' },
 ]);
-assert.equal(initial.lastSavedMessageId, 2);
 assert.ok(!initial.state.includes('How many guests?'));
 assert.equal((await a.storage.load(threadId)).version, 1);
 // Missing or reordered originals must not silently change the model context.
@@ -194,14 +193,13 @@ await longChat.run(topic(42), { ...options, onProgress: stage => stages.push(sta
 assert.deepEqual(stages, ['compress', 'generate']);
 assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
 const compressed = await options.storage.load(options.threadId);
-assert.deepEqual(compressed.compression.data, memory);
-assert.equal(compressed.compression.messageId, compressions[0].data.dialogue.length * 2);
-assert.equal(compressed.lastSavedMessageId, 86);
+assert.deepEqual(compressed.compression, { messageId: compressions[0].data.dialogue.length * 2, ...memory });
+assert.equal(compressed.messages.at(-1).messageId, 86);
 assert.equal(compressed.version, 43);
 assert.ok(!compressed.state.includes('terrace'));
 // A malformed summary must not block recovery or reach generation.
 const invalid = structuredClone(compressed);
-invalid.compression.data.goals[0].constraints = 'invalid';
+invalid.compression.goals[0].constraints = 'invalid';
 await longChat.run('Check', {
   tokenBudget: 100,
   threadId: options.threadId,
@@ -261,9 +259,9 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   let saves = 0;
   const storage = {
     ...store,
-    async save(key, data) {
+    async save(key, data, added) {
       saves++;
-      return store.save(key, data);
+      return store.save(key, data, added);
     },
   };
   const first = await fallback.run('a'.repeat(9000), { storage });
@@ -309,11 +307,14 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   await longChat.run('b'.repeat(9000), { threadId, storage: store });
   const storage = {
     ...store,
-    async save(id, thread) {
-      assert.equal(thread.lastSavedMessageId, 4);
+    async save(id, thread, added) {
+      assert.deepEqual(
+        added.map(m => m.messageId),
+        [5, 6],
+      );
       assert.equal(thread.compression.messageId, 2);
       await longChat.run('newer', { storage: store, threadId });
-      return store.save(id, thread);
+      return store.save(id, thread, added);
     },
   };
   await assert.rejects(longChat.run('stale', { threadId, storage }), { reason: 'thread_conflict' });

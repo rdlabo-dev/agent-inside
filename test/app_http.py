@@ -25,16 +25,13 @@ async def main():
         async def load(self, key):
             return rows.get(key)
 
-        async def save(self, key, value):
+        async def save(self, key, value, added):
             nonlocal n
             if rows.get(key, {}).get("version", 0) != value["version"]:
                 return False
             rows[key] = dict(
                 value,
                 version=value["version"] + 1,
-                last_saved_message_id=value["messages"][-1]["message_id"]
-                if value["messages"]
-                else value["last_saved_message_id"],
             )
             if json.loads(value["state"]).get("action", {}).get("state") == "claimed":
                 n = 5
@@ -264,9 +261,9 @@ async def cancel_approval(stage):
             reached.set()
             await release.wait()
 
-    async def save(key, value):
+    async def save(key, value, added):
         await pause(json.loads(value["state"])["action"]["state"])
-        return await threads.save(key, value)
+        return await threads.save(key, value, added)
 
     store = SimpleNamespace(load=threads.load, save=save)
     cancel_preview = False

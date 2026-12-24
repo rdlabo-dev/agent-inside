@@ -21,7 +21,7 @@ class MySQLStorage:
             )
             return restore(row, await cursor.fetchall())
 
-    async def save(self, key, thread):
+    async def save(self, key, thread, added):
         async with self.pool.acquire() as db, db.cursor() as cursor:
             if not db.get_autocommit():
                 raise RuntimeError("Thread saves require autocommit")
@@ -48,7 +48,7 @@ class MySQLStorage:
                     if cursor.rowcount != 1:
                         await db.rollback()
                         return False
-                if rows := additions(self.scope, key, thread):
+                if rows := additions(self.scope, key, added):
                     await cursor.executemany(
                         "INSERT INTO messages (scope,id,message_id,role,content) VALUES (%s,%s,%s,%s,%s)", rows
                     )

@@ -2,7 +2,7 @@ import json
 from importlib.resources import files
 
 from ._storage import committed, from_wire, to_wire
-from ._types import Thread, ThreadStorage, _RedisClient
+from ._types import Message, Thread, ThreadStorage, _RedisClient
 
 _script = files("agent_inside").joinpath("thread.lua").read_text(encoding="utf-8")
 
@@ -28,7 +28,7 @@ class _RedisStorage:
             raise ValueError("Invalid thread version")
         return thread
 
-    async def save(self, thread_id: str, thread: Thread) -> bool:
+    async def save(self, thread_id: str, thread: Thread, added: list[Message]) -> bool:
         result = await self.command(
             thread_id,
             str(thread["version"]),

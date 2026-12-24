@@ -25,7 +25,7 @@ class PostgresStorage:
         )
         return restore(row, messages)
 
-    async def save(self, key, thread):
+    async def save(self, key, thread, added):
         async with self.pool.acquire() as db, db.transaction():
             args = self.owner, key, *metadata(thread)
             if thread["version"] == 0:
@@ -45,6 +45,6 @@ class PostgresStorage:
                     return False
             await db.executemany(
                 "INSERT INTO inventory_messages (owner,id,message_id,role,content) VALUES ($1,$2,$3,$4,$5)",
-                additions(self.owner, key, thread),
+                additions(self.owner, key, added),
             )
             return True

@@ -4,7 +4,6 @@ from ._tool import tool
 from ._types import (
     Attachment,
     Compression,
-    CompressionData,
     CompressionGoal,
     Message,
     Restored,
@@ -18,7 +17,6 @@ __all__ = [
     "AgentError",
     "Attachment",
     "Compression",
-    "CompressionData",
     "CompressionGoal",
     "Message",
     "Restored",

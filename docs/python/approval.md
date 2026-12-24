@@ -76,8 +76,8 @@ class BookingStorage:
     async def load(self, thread_id):
         return await repository.find(thread_id)
 
-    async def save(self, thread_id, thread):
-        return await repository.save(thread_id, thread)
+    async def save(self, thread_id, thread, added):
+        return await repository.save(thread_id, thread, added)
 ```
 
 Return a `Thread` from `load`, or `None` when absent. A key/value store can replace the whole thread. A database can [append just the new messages](../../examples/storage/README.md#your-own-repository). Both use the same fields.
@@ -86,11 +86,12 @@ Return a `Thread` from `load`, or `None` when absent. A key/value store can repl
 | --- | --- |
 | `state` | Opaque execution state. Preserve the string exactly. |
 | `messages` | Active originals in order. Each has `message_id`, `role` and `content`. IDs increase within the thread and can have gaps. |
-| `compression` | Optional notes with the last covered assistant `message_id` and structured `data` containing `summary` and `goals`. Each goal has `goal` and `constraints`. Clear previous notes when absent. |
-| `last_saved_message_id` | Highest previously committed message ID, initially zero. Only messages above it are new. |
+| `compression` | Optional notes with the last covered assistant `message_id`, `summary` and `goals`. Each goal has `goal` and `constraints`. Clear previous notes when absent. |
 | `version` | Previously committed save count, initially zero. A save can advance the version without adding messages. |
 
-In `save`, insert only if the version is zero and the thread is absent. Otherwise match the stored version. Atomically commit the data, increment the version and advance `last_saved_message_id` to the latest message ID. Return `True` after commit, `False` on conflict and raise an error on storage failure.
+The third argument to `save`, `added`, contains only new messages in order. A key/value store can ignore it. A database can append these rows directly. Even when `added` is empty, commit the thread because approval state may have changed.
+
+Insert only if the version is zero and the thread is absent. Otherwise match the stored version. Commit the data and increment the version atomically. Return `True` after commit, `False` on conflict and raise an error on storage failure.
 
 The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
 

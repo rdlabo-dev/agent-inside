@@ -84,7 +84,6 @@ for (const [status, expected] of [
   const saved = {
     ...offer.save,
     messages: [...offer.save.messages, { messageId: 2, role: 'assistant', content: 'Saved receipt' }],
-    lastSavedMessageId: 2,
     state: { ...offer.save.state, last: 2, replies: [2], action: { state: 'receipt', status, id: open.nextId } },
   };
   for (const id of [open.id, 'saved']) {

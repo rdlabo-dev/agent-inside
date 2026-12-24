@@ -1,21 +1,20 @@
 import json
 from copy import deepcopy
 
-from ._types import Thread, ThreadStorage
+from ._types import Message, Thread, ThreadStorage
 
 
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],
         "state": thread["state"],
-        "lastSavedMessageId": thread["last_saved_message_id"],
         "messages": [
             {"messageId": m["message_id"], "role": m["role"], "content": m["content"]} for m in thread["messages"]
         ],
     }
     if "compression" in thread:
         c = thread["compression"]
-        row["compression"] = {"messageId": c["message_id"], "data": c["data"]}
+        row["compression"] = {"messageId": c["message_id"], "summary": c["summary"], "goals": c["goals"]}
     return row
 
 
@@ -23,24 +22,18 @@ def from_wire(row) -> Thread:
     thread: Thread = {
         "version": row["version"],
         "state": row["state"],
-        "last_saved_message_id": row["lastSavedMessageId"],
         "messages": [
             {"message_id": m["messageId"], "role": m["role"], "content": m["content"]} for m in row["messages"]
         ],
     }
     if "compression" in row:
         c = row["compression"]
-        thread["compression"] = {"message_id": c["messageId"], "data": c["data"]}
+        thread["compression"] = {"message_id": c["messageId"], "summary": c["summary"], "goals": c["goals"]}
     return thread
 
 
 def committed(thread: Thread) -> Thread:
-    messages = thread["messages"]
-    return {
-        **thread,
-        "version": thread["version"] + 1,
-        "last_saved_message_id": messages[-1]["message_id"] if messages else thread["last_saved_message_id"],
-    }
+    return {**thread, "version": thread["version"] + 1}
 
 
 class Conversation:
@@ -50,7 +43,6 @@ class Conversation:
         self.storage = storage
         self.thread_id = thread_id
         self.version = 0
-        self.last_saved_message_id = 0
 
     async def load(self):
         row = await self.storage.load(self.thread_id)
@@ -64,22 +56,19 @@ class Conversation:
         ):
             raise TypeError("Invalid thread snapshot")
         self.version = row["version"]
-        self.last_saved_message_id = row["last_saved_message_id"]
         return {**to_wire(row), "state": json.loads(row["state"])}
 
     async def save(self, value: dict) -> bool:
         if self.version == 2**53 - 1:
             raise ValueError("Thread version exhausted")
         state = json.dumps(value["state"], allow_nan=False, separators=(",", ":"))
-        thread = from_wire(
-            {**value, "state": state, "version": self.version, "lastSavedMessageId": self.last_saved_message_id}
-        )
-        committed = await self.storage.save(self.thread_id, thread)
+        thread = from_wire({**value, "state": state, "version": self.version})
+        messages = thread["messages"]
+        committed = await self.storage.save(self.thread_id, thread, messages[len(messages) - value["added"] :])
         if type(committed) is not bool:
             raise TypeError("Expected a boolean from storage.save")
         if committed:
             self.version += 1
-            self.last_saved_message_id = value["lastSavedMessageId"]
         return committed
 
 
@@ -91,7 +80,7 @@ class _MemoryStorage:
         row = self._rows.get(thread_id)
         return deepcopy(row)
 
-    async def save(self, thread_id: str, thread: Thread) -> bool:
+    async def save(self, thread_id: str, thread: Thread, added: list[Message]) -> bool:
         row = self._rows.get(thread_id)
         if (row["version"] if row else 0) != thread["version"]:
             return False

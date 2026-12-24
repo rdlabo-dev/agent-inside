@@ -17,7 +17,7 @@ impl Row {
     pub(super) fn unpack(mut input: Value) -> Option<Self> {
         let input = input.as_object_mut()?;
         let mut row: Row = serde_json::from_value(input.remove("state")?).ok()?;
-        if row.last >= 1 << 53 || input.get("lastSavedMessageId")?.as_u64()? != row.last {
+        if row.last >= 1 << 53 {
             return None;
         }
         let Value::Array(messages) = input.remove("messages")? else {
@@ -70,7 +70,8 @@ impl Row {
         Some(row)
     }
 
-    pub(super) fn snapshot(&self) -> Value {
+    // Only new IDs can form the suffix. Trimming never discards a new message.
+    pub(super) fn snapshot(&self, saved_through: u64) -> Value {
         let mut messages = Vec::new();
         for (&reply, [user, assistant]) in self.replies.iter().zip(&self.history) {
             messages.push(json!({"messageId":reply-1,"role":"user","content":user}));
@@ -82,7 +83,7 @@ impl Row {
         {
             messages.push(json!({"messageId":self.last,"role":"user","content":question}));
         }
-        let mut saved = json!({"state":self,"messages":messages,"lastSavedMessageId":self.last});
+        let mut saved = json!({"state":self,"messages":messages,"added":self.last - saved_through});
         if let Some(c) = &self.compression {
             saved["compression"] = json!(c);
         }

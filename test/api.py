@@ -17,16 +17,13 @@ class Account:
     async def load(self, key):
         return self.rows.get(key)
 
-    async def save(self, key, data):
+    async def save(self, key, data, added):
         effects.append("save")
         if self.rows.get(key, {}).get("version", 0) != data["version"]:
             return False
         self.rows[key] = dict(
             data,
             version=data["version"] + 1,
-            last_saved_message_id=data["messages"][-1]["message_id"]
-            if data["messages"]
-            else data["last_saved_message_id"],
         )
         return True
 

@@ -15,13 +15,12 @@ function account(rows) {
   return {
     load: id => rows.get(id),
     save(id, thread) {
-      const { version, messages } = thread;
+      const { version } = thread;
       effects.push('save');
       if ((rows.get(id)?.version ?? 0) !== version) return false;
       rows.set(id, {
         ...thread,
         version: version + 1,
-        lastSavedMessageId: messages.at(-1)?.messageId ?? thread.lastSavedMessageId,
       });
       return true;
     },

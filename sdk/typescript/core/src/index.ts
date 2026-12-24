@@ -13,7 +13,6 @@ export type {
   Thread,
   Message,
   Compression,
-  CompressionData,
   CompressionGoal,
   ThreadStorage,
   Result,

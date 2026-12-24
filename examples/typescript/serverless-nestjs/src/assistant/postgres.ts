@@ -18,11 +18,10 @@ export function postgres(pool: Pool, owner: string): ThreadStorage {
         state: row.body,
         version: row.version,
         messages: messages.map(m => ({ ...m, messageId: Number(m.messageId) })),
-        lastSavedMessageId: Number(messages.at(-1)?.messageId ?? 0),
         ...(row.compression && { compression: row.compression }),
       };
     },
-    async save(id, { state, version, messages, lastSavedMessageId, compression }) {
+    async save(id, { state, version, messages, compression }, added) {
       const args = [owner, id, state, JSON.stringify(messages.map(m => m.messageId)), compression ?? null];
       const db = await pool.connect();
       try {
@@ -38,12 +37,11 @@ export function postgres(pool: Pool, owner: string): ThreadStorage {
                 [...args, version],
               );
         if (result.rowCount === 1)
-          for (const m of messages)
-            if (m.messageId > lastSavedMessageId)
-              await db.query(
-                'INSERT INTO inventory_messages (owner,id,message_id,role,content) VALUES ($1,$2,$3,$4,$5)',
-                [owner, id, m.messageId, m.role, m.content],
-              );
+          for (const m of added)
+            await db.query(
+              'INSERT INTO inventory_messages (owner,id,message_id,role,content) VALUES ($1,$2,$3,$4,$5)',
+              [owner, id, m.messageId, m.role, m.content],
+            );
         await db.query('COMMIT');
         return result.rowCount === 1;
       } catch (error) {

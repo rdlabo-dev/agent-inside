@@ -30,11 +30,10 @@ export function sqliteStorage(db: DatabaseSync, scope: string): ThreadStorage {
         state: row.state as string,
         version: row.version as number,
         messages: active,
-        lastSavedMessageId: active.at(-1)?.messageId ?? 0,
         ...(row.compression != null && { compression: JSON.parse(String(row.compression)) }),
       };
     },
-    async save(id, { state, version, messages, lastSavedMessageId, compression }) {
+    async save(id, { state, version, messages, compression }, added) {
       if (db.isTransaction) throw new Error('Thread saves require autocommit');
       const ids = JSON.stringify(messages.map(m => m.messageId));
       const notes = compression ? JSON.stringify(compression) : null;
@@ -43,8 +42,8 @@ export function sqliteStorage(db: DatabaseSync, scope: string): ThreadStorage {
         const result =
           version === 0 ? insert.run(scope, id, state, ids, notes) : update.run(state, ids, notes, scope, id, version);
         if (result.changes === 1)
-          for (const m of messages) {
-            if (m.messageId > lastSavedMessageId) append.run(scope, id, m.messageId, m.role, m.content);
+          for (const m of added) {
+            append.run(scope, id, m.messageId, m.role, m.content);
           }
         db.exec('COMMIT');
         return result.changes === 1;

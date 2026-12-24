@@ -107,6 +107,7 @@ impl Session {
             _ => return None,
         };
         Some(Self {
+            saved_through: row.last,
             immediate: matches!(input["op"].as_str(), Some("run" | "propose"))
                 && input["preview"] == false,
             row,
@@ -144,7 +145,7 @@ impl Session {
                 .history
                 .push([std::mem::take(&mut self.question), text.to_owned()]);
         }
-        json!({"save":self.row.snapshot(),"complete":text})
+        json!({"save":self.row.snapshot(self.saved_through),"complete":text})
     }
 
     fn resolve(&mut self, status: Status, public: Option<&str>) -> Value {
@@ -310,7 +311,7 @@ impl Turn {
             question: std::mem::take(&mut s.question),
             name,
         });
-        json!({"save":s.row.snapshot(),"claim":true})
+        json!({"save":s.row.snapshot(s.saved_through),"claim":true})
     }
 
     pub(super) fn preview(&mut self, call: Value, mut input: Value) -> Value {
@@ -370,7 +371,7 @@ impl Turn {
             approval_timeout_ms: s.approval_timeout_ms,
             expires,
         });
-        json!({"save":s.row.snapshot(),"pending":pending,"actionId":s.next_id})
+        json!({"save":s.row.snapshot(s.saved_through),"pending":pending,"actionId":s.next_id})
     }
 
     pub(super) fn claimed(
@@ -387,6 +388,7 @@ impl Turn {
         if input["saved"] != true {
             return conflict();
         }
+        s.saved_through = s.row.last;
         if input["cancelled"] == true || !input["now"].as_u64().is_some_and(|now| now < expires) {
             return s.resolve(Status::NotExecuted, None);
         }
@@ -478,7 +480,7 @@ mod tests {
             .collect();
         row.replies = (1..=row.history.len() as u64).map(|n| 2 * n).collect();
         row.last += row.replies.last().copied().unwrap_or_default();
-        *saved = row.snapshot();
+        *saved = row.snapshot(row.last);
     }
 
     #[test]
@@ -516,7 +518,7 @@ mod tests {
                 ],
             );
             open["saved"]["compression"] =
-                json!({"messageId":2,"data":{"summary":"Terrace approved","goals":[]}});
+                json!({"messageId":2,"summary":"Terrace approved","goals":[]});
             let mut turn = Turn::new();
             let generation = turn.step(&open.to_string());
             assert!(generation.contains("Terrace approved"));
@@ -600,7 +602,7 @@ mod tests {
         let mut open = pending();
         history(&mut open["saved"], vec![[&"s".repeat(335), "OK"]; 40]);
         open["saved"]["compression"] =
-            json!({"messageId":32,"data":{"summary":"Already approved","goals":[]}});
+            json!({"messageId":32,"summary":"Already approved","goals":[]});
         let mut turn = Turn::new();
         assert!(turn.advance(open.clone()).get("preview").is_some());
         let mut changed = terms();
@@ -609,10 +611,16 @@ mod tests {
         let offer = turn.advance(json!({"terms": changed, "now": 11}));
         assert_eq!(offer["pending"]["changes"]["totalUSD"], 220);
         assert_ne!(offer["actionId"], open["actionId"]);
+        assert_eq!(offer["save"]["added"], 0);
         open["op"] = json!("reject");
         let rejected = Turn::new().advance(open);
         assert_eq!(rejected["status"], "rejected");
+        assert_eq!(rejected["save"]["added"], 1);
         assert_eq!(rejected["save"]["compression"]["messageId"], 32);
+        assert_eq!(
+            rejected["save"]["compression"]["summary"],
+            "Already approved"
+        );
         assert!(rejected.get("generate").is_none());
     }
 

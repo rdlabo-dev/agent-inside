@@ -9,12 +9,11 @@ const rows = new Map();
 const storage = {
   load: key => rows.get(key),
   save(key, thread) {
-    const { version, messages } = thread;
+    const { version } = thread;
     if ((rows.get(key)?.version ?? 0) !== version) return false;
     rows.set(key, {
       ...thread,
       version: version + 1,
-      lastSavedMessageId: messages.at(-1)?.messageId ?? thread.lastSavedMessageId,
     });
     if (JSON.parse(thread.state).action?.state === 'claimed') n = 5;
     return true;
@@ -510,7 +509,18 @@ for (const selected of [true, false]) {
 {
   const immediate = createAgent({ model, tools: { change }, version: '1' });
   const before = writes.length;
-  const saved = await immediate.run('Reserve five', { storage, preview: false });
+  const batches = [];
+  const saved = await immediate.run('Reserve five', {
+    storage: {
+      ...storage,
+      save(id, thread, added) {
+        batches.push(added.map(m => m.messageId));
+        return storage.save(id, thread);
+      },
+    },
+    preview: false,
+  });
+  assert.deepEqual(batches, [[1], [2]]);
   assert.equal(saved.status, 'executed');
   assert.equal(writes.length, before + 1);
   const pending = await immediate.run('Reserve five', { storage });

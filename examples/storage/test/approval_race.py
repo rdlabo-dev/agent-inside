@@ -68,7 +68,7 @@ async def exercise(storage, scope, file):
     assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
     row = await load(first.thread_id)
-    assert row["compression"]["message_id"] == 2 and row["compression"]["data"]["summary"] == "Earlier"
+    assert row["compression"]["message_id"] == 2 and row["compression"]["summary"] == "Earlier"
     assert [m["message_id"] for m in row["messages"]] == [3, 4, 5, 6]
     restored = await chat.restore(first.thread_id, storage=storage)
     assert restored.output == "Updated chat"
@@ -121,9 +121,7 @@ async def main():
             key = prefix + ":partial"
             await client.hset(key, "state", "existing")
             with TestCase().assertRaises(ResponseError):
-                await storage.save(
-                    "partial", dict(state="replacement", version=0, messages=[], last_saved_message_id=0)
-                )
+                await storage.save("partial", dict(state="replacement", version=0, messages=[]), [])
             assert await client.hget(key, "state") == b"existing"
             await exercise(storage, scope, "-")
     else:

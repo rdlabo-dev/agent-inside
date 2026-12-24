@@ -58,15 +58,9 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 
 ### `Compression`
 
-Notes through the indicated assistant message, inclusive.
+Unverified background and open goals through the indicated assistant message.
 
 - `message_id: int`
-- `data: CompressionData`
-
-### `CompressionData`
-
-Unverified background and open goals.
-
 - `summary: str`
 - `goals: list[CompressionGoal]`
 
@@ -100,13 +94,12 @@ For outcome_unknown, verify the original operation with the service before retry
 
 ### `Thread`
 
-Active messages and execution state. On save both counters describe the previous commit.
+Active messages and execution state. On save, version identifies the previous commit.
 
 - `state: str`
 - `messages: list[Message]`
 - `compression: NotRequired[Compression]`
 - `version: int`
-- `last_saved_message_id: int`
 
 ### `ThreadStorage`
 
@@ -123,10 +116,10 @@ storage.load(thread_id: str, /)
 
 ### `async storage.save`
 
-Match version (zero creates), atomically commit the thread and advance both counters. Return False only on conflict.
+Match version (zero creates) and commit the next version atomically. added contains only new messages. Return False only on conflict.
 
 ```text
-storage.save(thread_id: str, thread: Thread, /)
+storage.save(thread_id: str, thread: Thread, added: list[Message], /)
 ```
 
 ### `memory_storage`

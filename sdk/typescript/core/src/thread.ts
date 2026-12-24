@@ -12,12 +12,7 @@ export function keyValueStorage(
   return {
     load: id => backend.load(key(id)),
     save(id, thread) {
-      const { version, messages, lastSavedMessageId } = thread;
-      return backend.save(
-        key(id),
-        { ...thread, version: version + 1, lastSavedMessageId: messages.at(-1)?.messageId ?? lastSavedMessageId },
-        version,
-      );
+      return backend.save(key(id), { ...thread, version: thread.version + 1 }, thread.version);
     },
   };
 }
@@ -33,7 +28,6 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
   const row = await storage.load(threadId);
   if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
     throw new TypeError('Invalid thread snapshot');
-  let lastSavedMessageId = row?.lastSavedMessageId ?? 0;
   let version = row?.version ?? 0;
   return {
     id: threadId,
@@ -41,17 +35,14 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
     saved: row === undefined ? null : { ...row, state: JSON.parse(row.state) },
     async save(value: NonNullable<Command['save']>) {
       if (version === Number.MAX_SAFE_INTEGER) throw new RangeError('Thread version exhausted');
-      const saved = await storage.save(threadId, {
-        ...value,
-        state: JSON.stringify(value.state),
-        version,
-        lastSavedMessageId,
-      });
+      const { added, state, ...thread } = value;
+      const saved = await storage.save(
+        threadId,
+        { ...thread, state: JSON.stringify(state), version },
+        thread.messages.slice(thread.messages.length - added),
+      );
       if (typeof saved !== 'boolean') throw new TypeError('Expected a boolean from storage.save');
-      if (saved) {
-        version++;
-        lastSavedMessageId = value.lastSavedMessageId;
-      }
+      if (saved) version++;
       return saved;
     },
     get persisted() {

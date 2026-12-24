@@ -17,19 +17,11 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 The SDK passes a raw thread ID and uses the same `Thread` for key/value and SQL storage. Your app chooses the schema and scopes every query. See the [TypeScript](../../docs/typescript/approval.md#thread-storage) and [Python](../../docs/python/approval.md#thread-storage) field lists.
 
-Key/value adapters replace one snapshot. The SQL examples keep original messages by scope, thread and message ID. They append only the new rows.
-
-```ts
-const added = thread.messages.filter(m => m.messageId > thread.lastSavedMessageId)
-```
-
-```python
-added = [m for m in thread["messages"] if m["message_id"] > thread["last_saved_message_id"]]
-```
+The SDK calls `save(id, thread, added)`. Key/value adapters replace the snapshot with the next version of `thread`. The SQL examples append `added` to the archive in the same transaction. Each message is identified by scope, thread and message ID. The SDK computes the difference before calling the adapter.
 
 For example, a pending question adds message 1. A revised offer and a claim each advance the version without adding a message. The receipt adds message 2. A standalone function has no chat messages.
 
-The thread row holds opaque state, version, active message IDs and optional compression notes. The notes contain a structured `data` object with `summary` and `goals`. PostgreSQL and MySQL store it as nested JSON. SQLite serializes the compression object once as text. On load, fetch those IDs in order. The last ID gives the saved cursor, or zero for an empty list. The IDs select the exact original messages even after compression or expiry. Older rows stay in the archive. Keep message rows immutable and apply deletion to the entire thread, including its archive. Never reuse a deleted ID.
+The thread row holds opaque state, version, active message IDs and optional compression notes. The notes contain the last covered message ID, `summary` and `goals`. PostgreSQL and MySQL store the object as JSON. SQLite serializes the compression object once as text. On load, fetch those IDs in order. The IDs select the exact original messages even after compression or expiry. Older rows stay in the archive. Keep message rows immutable and apply deletion to the entire thread, including its archive. Never reuse a deleted ID.
 
 In one transaction per save, insert at version one for a new thread or update where the version matches, then append new messages. Commit before returning success. Return false only on conflict. Use an uncached primary. A transaction around a whole run could roll back an execution claim after the business write.
 

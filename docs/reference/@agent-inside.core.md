@@ -82,10 +82,14 @@ Return the committed thread, or undefined if absent.
 ##### save()
 
 ```ts
-save(id: string, thread: Thread): Promise<boolean>;
+save(
+   id: string,
+   thread: Thread,
+   added: Message[]
+): Promise<boolean>;
 ```
 
-Match version (zero creates), atomically commit the thread and advance both counters. Return false only on conflict.
+Match version (zero creates) and commit the next version atomically. added contains only new messages. Return false only on conflict.
 
 ###### Parameters
 
@@ -93,6 +97,7 @@ Match version (zero creates), atomically commit the thread and advance both coun
 | ------ | ------ |
 | `id` | `string` |
 | `thread` | [`Thread`](#thread) |
+| `added` | [`Message`](#message-1)[] |
 
 ###### Returns
 
@@ -152,31 +157,7 @@ readonly id: string;
 type Compression = object;
 ```
 
-Notes through the indicated assistant message, inclusive.
-
-#### Properties
-
-##### data
-
-```ts
-data: CompressionData;
-```
-
-##### messageId
-
-```ts
-messageId: number;
-```
-
-***
-
-### CompressionData
-
-```ts
-type CompressionData = object;
-```
-
-Unverified background and open goals.
+Unverified background and open goals through the indicated assistant message.
 
 #### Properties
 
@@ -184,6 +165,12 @@ Unverified background and open goals.
 
 ```ts
 goals: CompressionGoal[];
+```
+
+##### messageId
+
+```ts
+messageId: number;
 ```
 
 ##### summary
@@ -551,7 +538,7 @@ threadId?: string;
 type Thread = object;
 ```
 
-The active window and execution state. On save both counters describe the previous commit.
+The active window and execution state. On save, version identifies the previous commit.
 
 #### Properties
 
@@ -559,12 +546,6 @@ The active window and execution state. On save both counters describe the previo
 
 ```ts
 compression?: Compression;
-```
-
-##### lastSavedMessageId
-
-```ts
-lastSavedMessageId: number;
 ```
 
 ##### messages

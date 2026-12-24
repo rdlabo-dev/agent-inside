@@ -114,8 +114,8 @@ if (mode === 'decision') {
   const db = open();
   const interrupted = {
     ...db,
-    async save(key, body) {
-      assert.ok(await db.save(key, body));
+    async save(key, body, added) {
+      assert.ok(await db.save(key, body, added));
       throw new Error('lost acknowledgement');
     },
   };

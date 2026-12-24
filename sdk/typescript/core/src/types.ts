@@ -194,27 +194,23 @@ export type Message = { messageId: number; role: 'user' | 'assistant'; content: 
 /** An open goal and its constraints. */
 export type CompressionGoal = { goal: string; constraints: string[] };
 
-/** Unverified background and open goals. */
-export type CompressionData = { summary: string; goals: CompressionGoal[] };
+/** Unverified background and open goals through the indicated assistant message. */
+export type Compression = { messageId: number; summary: string; goals: CompressionGoal[] };
 
-/** Notes through the indicated assistant message, inclusive. */
-export type Compression = { messageId: number; data: CompressionData };
-
-/** The active window and execution state. On save both counters describe the previous commit. */
+/** The active window and execution state. On save, version identifies the previous commit. */
 export type Thread = {
   state: string;
   messages: Message[];
   compression?: Compression;
   version: number;
-  lastSavedMessageId: number;
 };
 
 /** Store threads under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
   /** Return the committed thread, or undefined if absent. */
   load(id: string): Promise<Thread | undefined>;
-  /** Match version (zero creates), atomically commit the thread and advance both counters. Return false only on conflict. */
-  save(id: string, thread: Thread): Promise<boolean>;
+  /** Match version (zero creates) and commit the next version atomically. added contains only new messages. Return false only on conflict. */
+  save(id: string, thread: Thread, added: Message[]): Promise<boolean>;
 }
 
 export type Review = {
@@ -304,7 +300,10 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
   prior?: readonly (readonly [string, string])[];
 };
 
-export type Command = { dialogue?: History; save?: Omit<Thread, 'version' | 'state'> & { state: unknown } } & (
+export type Command = {
+  dialogue?: History;
+  save?: Omit<Thread, 'version' | 'state'> & { state: unknown; added: number };
+} & (
   | { preview: Call }
   | { prepare: Call }
   | { claim: true }

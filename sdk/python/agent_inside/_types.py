@@ -143,28 +143,21 @@ class CompressionGoal(TypedDict):
     constraints: list[str]
 
 
-class CompressionData(TypedDict):
-    """Unverified background and open goals."""
+class Compression(TypedDict):
+    """Unverified background and open goals through the indicated assistant message."""
 
+    message_id: int
     summary: str
     goals: list[CompressionGoal]
 
 
-class Compression(TypedDict):
-    """Notes through the indicated assistant message, inclusive."""
-
-    message_id: int
-    data: CompressionData
-
-
 class Thread(TypedDict):
-    """Active messages and execution state. On save both counters describe the previous commit."""
+    """Active messages and execution state. On save, version identifies the previous commit."""
 
     state: str
     messages: list[Message]
     compression: NotRequired[Compression]
     version: int
-    last_saved_message_id: int
 
 
 class ThreadStorage(Protocol):
@@ -174,8 +167,8 @@ class ThreadStorage(Protocol):
         """Return the committed thread, or None if absent."""
         ...
 
-    async def save(self, thread_id: str, thread: Thread, /) -> bool:
-        """Match version (zero creates), atomically commit the thread and advance both counters. Return False only on conflict."""
+    async def save(self, thread_id: str, thread: Thread, added: list[Message], /) -> bool:
+        """Match version (zero creates) and commit the next version atomically. added contains only new messages. Return False only on conflict."""
         ...
 
 

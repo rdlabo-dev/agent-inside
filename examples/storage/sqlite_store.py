@@ -28,7 +28,7 @@ class SQLiteStorage:
         ).fetchall()
         return restore(row, messages)
 
-    async def save(self, key, thread):
+    async def save(self, key, thread, added):
         if self.db.autocommit is not True or self.db.in_transaction:
             raise RuntimeError("Thread saves require autocommit")
         version = thread["version"]
@@ -48,7 +48,7 @@ class SQLiteStorage:
             if result.rowcount == 1:
                 self.db.executemany(
                     "INSERT INTO messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)",
-                    additions(self.scope, key, thread),
+                    additions(self.scope, key, added),
                 )
             self.db.execute("COMMIT")
             return result.rowcount == 1

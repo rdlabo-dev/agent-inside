@@ -12,9 +12,9 @@ db.exec('PRAGMA busy_timeout=5000');
 const threads = sqliteStorage(db, 'guest');
 const storage = {
   ...threads,
-  async save(key, body) {
+  async save(key, body, added) {
     if (mode === 'before-save') process.exit(85);
-    const committed = await threads.save(key, body);
+    const committed = await threads.save(key, body, added);
     if (mode === 'after-save') process.exit(85);
     return committed;
   },

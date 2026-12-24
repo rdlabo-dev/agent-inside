@@ -19,11 +19,10 @@ export function mysqlStorage(pool: Pool, scope: string): ThreadStorage {
         state: row.state,
         version: row.version,
         messages: messages.map(m => ({ messageId: Number(m.messageId), role: m.role, content: m.content })),
-        lastSavedMessageId: Number(messages.at(-1)?.messageId ?? 0),
         ...(row.compression && { compression: row.compression }),
       };
     },
-    async save(id, { state, version, messages, lastSavedMessageId, compression }) {
+    async save(id, { state, version, messages, compression }, added) {
       const ids = JSON.stringify(messages.map(m => m.messageId));
       const notes = compression ? JSON.stringify(compression) : null;
       const db = await pool.getConnection();
@@ -50,15 +49,14 @@ export function mysqlStorage(pool: Pool, scope: string): ThreadStorage {
             return false;
           }
         }
-        for (const m of messages)
-          if (m.messageId > lastSavedMessageId)
-            await db.execute('INSERT INTO messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)', [
-              scope,
-              id,
-              m.messageId,
-              m.role,
-              m.content,
-            ]);
+        for (const m of added)
+          await db.execute('INSERT INTO messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)', [
+            scope,
+            id,
+            m.messageId,
+            m.role,
+            m.content,
+          ]);
         await db.commit();
         return true;
       } catch (error) {

@@ -2,7 +2,7 @@
 
 import json
 
-from agent_inside import Thread
+from agent_inside import Message, Thread
 
 
 def restore(row, messages) -> Thread:
@@ -11,24 +11,19 @@ def restore(row, messages) -> Thread:
         state=state,
         version=version,
         messages=[dict(message_id=i, role=role, content=text) for i, role, text in messages],
-        last_saved_message_id=messages[-1][0] if messages else 0,
     )
     if notes:
         c = json.loads(notes)
-        thread["compression"] = {"message_id": c["messageId"], "data": c["data"]}
+        thread["compression"] = {"message_id": c["messageId"], "summary": c["summary"], "goals": c["goals"]}
     return thread
 
 
 def metadata(thread: Thread):
     ids = json.dumps([m["message_id"] for m in thread["messages"]])
     c = thread.get("compression")
-    notes = json.dumps({"messageId": c["message_id"], "data": c["data"]}) if c else None
+    notes = json.dumps({"messageId": c["message_id"], "summary": c["summary"], "goals": c["goals"]}) if c else None
     return thread["state"], ids, notes
 
 
-def additions(scope, key, thread: Thread):
-    return [
-        (scope, key, m["message_id"], m["role"], m["content"])
-        for m in thread["messages"]
-        if m["message_id"] > thread["last_saved_message_id"]
-    ]
+def additions(scope, key, added: list[Message]):
+    return [(scope, key, m["message_id"], m["role"], m["content"]) for m in added]

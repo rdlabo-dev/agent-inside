@@ -2,7 +2,7 @@
 
 from typing import Any, assert_type
 
-from agent_inside import Agent, Restored, Result, Thread, ThreadStorage, memory_storage, tool
+from agent_inside import Agent, Message, Restored, Result, Thread, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from pydantic import BaseModel
@@ -25,7 +25,7 @@ class LocalStorage:
     async def load(self, key: str) -> Thread | None:
         return None
 
-    async def save(self, key: str, thread: Thread) -> bool:
+    async def save(self, key: str, thread: Thread, added: list[Message]) -> bool:
         return False
 
 

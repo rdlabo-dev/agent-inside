@@ -41,8 +41,8 @@ async def check_compression():
     assert "private screen" not in str(prompts[-2])
     assert json.loads(prompts[-2][-1]["content"])["dialogue"][0] == ["Topic 0".ljust(335, "."), "OK"]
     row = await storage.load(thread_id)
-    assert row["last_saved_message_id"] == 84 and row["version"] == 42
-    assert row["compression"] == {"message_id": 42, "data": notes}
+    assert row["messages"][-1]["message_id"] == 84 and row["version"] == 42
+    assert row["compression"] == {"message_id": 42, **notes}
     assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
@@ -83,7 +83,7 @@ async def check_compression():
 
 
 def snapshot(state, version):
-    return dict(state=state, version=version, messages=[], last_saved_message_id=0)
+    return dict(state=state, version=version, messages=[])
 
 
 async def check_redis():
@@ -91,7 +91,7 @@ async def check_redis():
         async def eval(self, script, count, key, *args):
             assert script and count == 1 and key == "guest:one"
             if not args:
-                return [b'{"state":"first","version":1,"messages":[],"lastSavedMessageId":0}', b"1"]
+                return [b'{"state":"first","version":1,"messages":[]}', b"1"]
             assert args[0] == "1" and json.loads(args[1])["state"] == "second"
             return 0
 
@@ -100,11 +100,11 @@ async def check_redis():
             redis_storage(Client(), prefix=invalid)
     store = redis_storage(Client(), prefix="guest")
     assert await store.load("one") == snapshot("first", 1)
-    assert not await store.save("one", snapshot("second", 1))
+    assert not await store.save("one", snapshot("second", 1), [])
 
     invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
     with TestCase().assertRaises(TypeError):
-        await redis_storage(invalid_client).save("one", snapshot("second", 1))
+        await redis_storage(invalid_client).save("one", snapshot("second", 1), [])
 
 
 async def main():
@@ -112,10 +112,10 @@ async def main():
     agent = Agent(chat(create, model="offline"))
     await check_redis()
     a, b = memory_storage(), memory_storage()
-    assert await a.save("one", snapshot("first", 0))
-    assert not await a.save("one", snapshot("duplicate", 0))
-    assert await a.save("one", snapshot("second", 1))
-    assert not await a.save("one", snapshot("stale", 1))
+    assert await a.save("one", snapshot("first", 0), [])
+    assert not await a.save("one", snapshot("duplicate", 0), [])
+    assert await a.save("one", snapshot("second", 1), [])
+    assert not await a.save("one", snapshot("stale", 1), [])
     assert await a.load("one") == snapshot("second", 2)
     reply = await agent.run("Private question")
     assert reply.status == "completed" and reply.output == "How many guests?" and reply.thread_id is None
@@ -137,7 +137,7 @@ async def main():
     saved = await agent.restore(seeded.thread_id, storage=a)
     assert [message["content"] for message in saved.history] == ["Table", "Earlier/Private", "Four", follow_up.output]
     assert (await a.load(first.thread_id))["version"] == 1
-    assert await a.save(seeded.thread_id, snapshot("", 2))
+    assert await a.save(seeded.thread_id, snapshot("", 2), [])
     with TestCase().assertRaises(ValueError):
         await agent.run("Again", thread_id=seeded.thread_id, storage=a)
     assert (await a.load(seeded.thread_id))["state"] == ""

@@ -19,9 +19,10 @@ the shared runtime can make it from facts the host already has.
   null on failure. Rust owns batching, notes validation and retention. Keep
   notes out of restored messages and action evidence.
 - Rust assigns message IDs, validates the active originals against saved state
-  and records the last covered assistant ID with the notes. Bindings pass the
-  previous committed version and message cursor to storage. Advance them only
-  on success. Key/value snapshots and SQL archives use the same contract.
+  and records the last covered assistant ID with the notes. It counts new
+  messages since the last committed save. Bindings pass that suffix to
+  storage alongside the thread and advance the version only on success.
+  Key/value snapshots and SQL archives use the same contract.
 - For a decision, use `Turn.action_thread(actionId, action)` to validate the decision and locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
   Rust checks the full offer ID against the loaded snapshot. Restore by thread ID without dispatching a write.
