@@ -3,9 +3,9 @@
 Agent Inside uses `ThreadStorage` to save a conversation and resume it on a later request. The SDK calls `save` to record the current messages and the state of any booking change. It calls `load` to recover them by thread ID.
 
 - With a [built-in key/value adapter](#choose-a-storage-backend), the SDK implements `ThreadStorage` for you. Each key holds one thread.
-- If your app keeps conversations and messages in separate tables, [implement `ThreadStorage` in your repository](#connect-your-repository). This lets you keep your existing relationships between users, bookings and conversations, along with your access rules.
+- If your app keeps conversations and messages in separate tables, [implement `ThreadStorage` in your repository](#implement-threadstorage-in-your-app). This lets you keep your existing relationships between users, bookings and conversations, along with your access rules.
 
-## Save and restore a conversation
+## How ThreadStorage saves and restores a conversation
 
 A guest asks about a table for four, then asks “What about six?” Pass `storage` so the agent can use the first question to understand the second. An agent with registered actions requires storage on every call, even for an availability check.
 
@@ -22,7 +22,7 @@ const first = await agent.run('Which times are available for four tonight?', { s
 
 Reuse the same store across calls. Each call to `memoryStorage()` starts empty. The store lives only in this process.
 
-### Continue and restore
+### Continue the conversation and restore its history
 
 Keep the returned `threadId`. Pass it to the next question to continue the same conversation. Use `restore()` to reopen the chat without calling the model or executing a tool.
 
@@ -51,9 +51,9 @@ For example, your app can assign a stable scope to each combination of tenant, u
 - A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
 - A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.
 
-If both apply, choose a shared store configured for durability. If your app already manages conversations, you can [connect your existing repository](#connect-your-repository).
+If both apply, choose a shared store configured for durability.
 
-### Built-in key/value adapters
+### Use a built-in key/value adapter
 
 Replace `memoryStorage()` with one of the adapters below. Keep the same calls to the tool, agent or MCP server. The SDK replaces the thread snapshot on every successful save.
 
@@ -68,13 +68,15 @@ Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` repl
 
 A snapshot contains enough information to continue the conversation and resolve pending changes. Older messages can leave it as the conversation grows. If you need a complete transcript, store the original messages separately.
 
-## Connect your repository
+### Use your existing database
 
-Suppose your app already links each conversation to a member and a booking. Implement `ThreadStorage` to translate between your records and the SDK’s `Thread`. You can store the whole thread on the conversation row or [split it across tables](#normalized-sql-storage) to keep each original message.
+Suppose your app already links each conversation to a member and a booking. [Implement `ThreadStorage`](#implement-threadstorage-in-your-app) to translate between your records and the SDK’s `Thread`. You can store the whole thread on the conversation row or [split it across tables](#normalized-sql-storage) to keep each original message.
 
-### Implement ThreadStorage
+## Implement ThreadStorage in your app
 
 The [SDK types](../../sdk/typescript/core/src/types.ts) define two asynchronous methods. Bind each storage instance to the [authorized scope](#access-control) for the request. The SDK passes the raw thread ID to both methods.
+
+### `load` and `save`
 
 ```ts
 import type { ThreadStorage, Thread, Message } from '@agent-inside/core'
@@ -106,7 +108,7 @@ If your app already keeps a transcript, [pass earlier turns as `prior`](agent.md
 
 The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 
-### What save receives
+### What changes on each save
 
 `thread` is the complete next snapshot with the previously committed version. `added` contains only the new messages in order. A key/value store can replace the whole thread and ignore `added`. A SQL repository can insert just those new messages.
 
@@ -133,7 +135,7 @@ Concurrent turns can generate replies or preview actions in parallel. Before exe
 
 If a turn stops with `thread_conflict`, restore the thread before deciding what to do next. If the outcome is uncertain, [check the business receipt](../guides/recovery.md) before retrying.
 
-### Normalized SQL storage
+## Normalized SQL storage
 
 Booking and inventory conversations can share one pair of tables. The examples use the authenticated user’s `user_id` and the SDK’s `thread_id` to identify a conversation. Each `message_id` identifies one message within that conversation.
 
@@ -154,7 +156,7 @@ Use the [setup instructions](../../examples/storage/README.md#your-own-repositor
 | MySQL | [mysql2](../../examples/storage/mysql.ts) | [mysql.sql](../../examples/storage/mysql.sql) |
 | SQLite | [node:sqlite](../../examples/storage/sqlite.ts) | Created by the example |
 
-#### Try the SQLite example
+### Try the SQLite example
 
 Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. With the same `agent`, run this in place of the in-memory example. The example uses one test guest.
 
@@ -168,7 +170,7 @@ const storage = sqliteStorage(db, userId)
 const first = await agent.run('Which times are available for four tonight?', { storage })
 ```
 
-#### Save the thread and new messages
+### Save the thread and new messages
 
 After the first reply, the SDK calls `save` with version 0 and two new messages. The SQLite adapter commits these rows in one transaction.
 
@@ -179,13 +181,13 @@ After the first reply, the SDK calls `save` with version 0 and two new messages.
 
 For each subsequent save, use one transaction.
 
-1. Match the user, thread and [incoming version](#implement-threadstorage). Save the new state and notes and increment the version. Clear old notes if absent.
+1. Match the user, thread and [incoming version](#load-and-save). Save the new state and notes and increment the version. Clear old notes if absent.
 2. For each previously active message missing from `thread.messages`, set `removed_version` to the new version. Keep the original text.
 3. Insert only `added`, setting `added_version` to the new version. Commit all changes together or roll back the transaction.
 
 For example, if version 3 summarizes messages 1 and 2, both rows get `removed_version = 3`. A reader that already fetched version 2 can still finish reading those messages. A reader opening version 3 gets the notes and the remaining originals.
 
-#### Load the active messages and thread state
+### Load the active messages and thread state
 
 Create a fresh adapter on the same open database. The SDK reads the saved rows without calling the model. Closing this in-memory database discards them.
 
@@ -228,7 +230,7 @@ const thread = {
 }
 ```
 
-The availability example above has version 1. The [booking change](#what-save-receives) also has two messages, but its four saves produce version 4 and a stored receipt. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
+The availability example above has version 1. The [booking change](#what-changes-on-each-save) also has two messages, but its four saves produce version 4 and a stored receipt. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
 
 After successful compression, `load` returns only original messages after the last summarized message. The examples use the saved versions to select them because older messages can also leave the conversation without a summary. For example, a failed compression can leave a shorter history, and a new request can replace an expired offer.
 

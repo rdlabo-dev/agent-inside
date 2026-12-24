@@ -17,7 +17,7 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 ## Your own repository
 
-Pass the authenticated user ID to the SQL adapter. Check tenant and resource access on every request, including approval and restore. Read the [TypeScript](../../docs/typescript/storage.md#connect-your-repository) or [Python](../../docs/python/storage.md#connect-your-repository) guide for the values passed to `save` and the thread to rebuild in `load`.
+Pass the authenticated user ID to the SQL adapter. Check tenant and resource access on every request, including approval and restore. Read the [TypeScript](../../docs/typescript/storage.md#implement-threadstorage-in-your-app) or [Python](../../docs/python/storage.md#implement-threadstorage-in-your-app) guide for the values passed to `save` and the thread to rebuild in `load`.
 
 These examples use an uncached primary. The thread row holds the state, version and optional notes. Messages reference the owning thread by `user_id` and `thread_id`. The examples record `added_version` and `removed_version` on each message so both reads see the same committed conversation. PostgreSQL and MySQL store notes as JSON. SQLite uses text. Keep original message content immutable and never reuse a deleted thread ID.
 
