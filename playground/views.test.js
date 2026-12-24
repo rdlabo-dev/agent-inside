@@ -289,8 +289,8 @@ test('two tabs cannot commit the same thread version in IndexedDB', async t => {
   t.after(() => browser.close());
   const context = await browser.newContext();
   await context.route('https://storage.test/**', route =>
-    route.request().url().endsWith('/web.js')
-      ? route.fulfill({ path: '../sdk/typescript/core/dist/web.js' })
+    route.request().resourceType() === 'script'
+      ? route.fulfill({ path: '../sdk/typescript/core/dist' + new URL(route.request().url()).pathname })
       : route.fulfill({ contentType: 'text/html', body: '' }),
   );
   const tabs = await Promise.all([context.newPage(), context.newPage()]);

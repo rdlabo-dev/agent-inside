@@ -615,7 +615,7 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 ### durableStorage()
 
 ```ts
-function durableStorage(store: object, __namedParameters?: object): ThreadStorage;
+function durableStorage(store: object, options?: object): ThreadStorage;
 ```
 
 Use a Durable Object's storage. Route every request for a scope to the same object.
@@ -627,8 +627,8 @@ Use a Durable Object's storage. Route every request for a scope to the same obje
 | `store` | \{ `get`\<`T`\>(`key`: `string`): `Promise`\<`T` \| `undefined`\>; `transaction`\<`T`\>(`work`: (`tx`: `object`) => `Promise`\<`T`\>): `Promise`\<`T`\>; \} |
 | `store.get` | \<`T`\>(`key`: `string`) => `Promise`\<`T` \| `undefined`\> |
 | `store.transaction` | \<`T`\>(`work`: (`tx`: `object`) => `Promise`\<`T`\>) => `Promise`\<`T`\> |
-| `__namedParameters?` | \{ `prefix?`: `string`; \} |
-| `__namedParameters.prefix?` | `string` |
+| `options?` | \{ `prefix?`: `string`; \} |
+| `options.prefix?` | `string` |
 
 #### Returns
 

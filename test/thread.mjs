@@ -25,6 +25,13 @@ const store = {
   put: async (key, row) => rows.set(key, row),
   transaction: work => work(store),
 };
+for (const prefix of [null, false, {}]) {
+  assert.throws(() => durableStorage(store, { prefix }), TypeError);
+  assert.throws(() => redisStorage({}, { prefix }), TypeError);
+  assert.throws(() => webStorage({ prefix }), TypeError);
+}
+assert.ok(await durableStorage(store, { prefix: '' }).save('raw', 'first', 0));
+assert.equal(rows.get('raw').state, 'first');
 for (const storage of [memoryStorage(), durableStorage(store, { prefix: 'guest' })]) {
   assert.equal(await storage.save('one', 'first', 0), true);
   assert.equal(await storage.save('one', 'duplicate', 0), false);

@@ -1,13 +1,15 @@
+import { storageKey } from './thread.js';
 import script from './thread-script.js';
 import type { ThreadStorage } from './types.js';
 
 /** Store threads on a Redis or Valkey primary with node-redis. Scope the key prefix to the authorized caller. */
 export function redisStorage(
   client: { eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> },
-  { prefix = 'agent-inside' }: { prefix?: string } = {},
+  options: { prefix?: string } = {},
 ): ThreadStorage {
+  const keyFor = storageKey(options.prefix);
   function run(id: string, ...args: string[]) {
-    return client.eval(script, { keys: [prefix ? prefix + ':' + id : id], arguments: args });
+    return client.eval(script, { keys: [keyFor(id)], arguments: args });
   }
   return {
     async load(id) {

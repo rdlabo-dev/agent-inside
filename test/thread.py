@@ -100,6 +100,9 @@ async def check_redis():
             assert args == ("1", "second")
             return 0
 
+    for invalid in (None, False, {}):
+        with TestCase().assertRaises(TypeError):
+            redis_storage(Client(), prefix=invalid)
     store = redis_storage(Client(), prefix="guest")
     assert await store.load("one") == dict(state="first", version=1)
     assert not await store.save("one", "second", 1)

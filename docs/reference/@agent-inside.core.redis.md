@@ -11,7 +11,7 @@
 ### redisStorage()
 
 ```ts
-function redisStorage(client: object, __namedParameters?: object): ThreadStorage;
+function redisStorage(client: object, options?: object): ThreadStorage;
 ```
 
 Store threads on a Redis or Valkey primary with node-redis. Scope the key prefix to the authorized caller.
@@ -22,8 +22,8 @@ Store threads on a Redis or Valkey primary with node-redis. Scope the key prefix
 | ------ | ------ |
 | `client` | \{ `eval`(`script`: `string`, `options`: \{ `arguments`: `string`[]; `keys`: `string`[]; \}): `Promise`\<`unknown`\>; \} |
 | `client.eval` | (`script`: `string`, `options`: `object`) => `Promise`\<`unknown`\> |
-| `__namedParameters?` | \{ `prefix?`: `string`; \} |
-| `__namedParameters.prefix?` | `string` |
+| `options?` | \{ `prefix?`: `string`; \} |
+| `options.prefix?` | `string` |
 
 #### Returns
 

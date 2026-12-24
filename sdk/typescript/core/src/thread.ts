@@ -1,5 +1,10 @@
 import type { ThreadStorage } from './types.js';
 
+export function storageKey(prefix = 'agent-inside') {
+  if (typeof prefix !== 'string') throw new TypeError('Expected a string storage prefix');
+  return (id: string) => (prefix ? prefix + ':' + id : id);
+}
+
 export async function conversation(id: string | undefined, storage?: ThreadStorage) {
   if (!storage) throw new TypeError('A saved thread needs storage');
   if (id !== undefined && !id.trim()) throw new Error('Cannot reopen thread');

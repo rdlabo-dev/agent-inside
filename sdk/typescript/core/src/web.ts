@@ -1,16 +1,17 @@
+import { storageKey } from './thread.js';
 import type { ThreadStorage } from './types.js';
 
 /** Store local demo threads in IndexedDB. Browser users can edit or copy snapshots. */
 export function webStorage(options: { prefix?: string } = {}): ThreadStorage {
+  const keyFor = storageKey(options.prefix);
   if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
-  const { prefix = 'agent-inside' } = options;
 
   async function access<T>(
     id: string,
     mode: IDBTransactionMode,
     apply: (row: { state: string; version: number } | undefined, store: IDBObjectStore, key: string) => T,
   ): Promise<T> {
-    const key = prefix ? prefix + ':' + id : id;
+    const key = keyFor(id);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open('agent-inside:threads', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('threads');

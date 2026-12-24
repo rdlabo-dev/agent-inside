@@ -1,3 +1,4 @@
+import { storageKey } from './thread.js';
 import type { ThreadStorage } from './types.js';
 
 /** Use a Durable Object's storage. Route every request for a scope to the same object. */
@@ -11,20 +12,18 @@ export function durableStorage(
       }) => Promise<T>,
     ): Promise<T>;
   },
-  { prefix = 'agent-inside' }: { prefix?: string } = {},
+  options: { prefix?: string } = {},
 ): ThreadStorage {
-  function key(id: string) {
-    return prefix ? prefix + ':' + id : id;
-  }
+  const keyFor = storageKey(options.prefix);
   return {
     load(id) {
-      return store.get<{ state: string; version: number }>(key(id));
+      return store.get<{ state: string; version: number }>(keyFor(id));
     },
     save(id, state, version) {
       return store.transaction(async tx => {
-        const row = await tx.get<{ version: number }>(key(id));
+        const row = await tx.get<{ version: number }>(keyFor(id));
         if ((row?.version ?? 0) !== version) return false;
-        await tx.put(key(id), { state, version: version + 1 });
+        await tx.put(keyFor(id), { state, version: version + 1 });
         return true;
       });
     },

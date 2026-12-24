@@ -7,6 +7,8 @@ _script = files("agent_inside").joinpath("thread.lua").read_text(encoding="utf-8
 
 class _RedisStorage:
     def __init__(self, client: _RedisClient, prefix: str):
+        if not isinstance(prefix, str):
+            raise TypeError("Expected a string storage prefix")
         self.client = client
         self.prefix = prefix
 
