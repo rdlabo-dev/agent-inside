@@ -111,14 +111,14 @@ await assert.rejects(bad({}));
   await assert.rejects(update({ ...decision, context }));
   assert.throws(() => createAgent({ ...options, storage }));
   const approve = () => update({ ...decision, ...access, logger });
-  for (const result of await Promise.all([approve(), approve()])) {
-    assert.equal(result.status, 'executed');
-    assert.equal(result.actionId, offer.actionId);
-  }
+  const attempts = await Promise.allSettled([approve(), approve()]);
+  assert.equal(attempts.filter(r => r.status === 'fulfilled' && r.value.status === 'executed').length, 1);
+  assert.equal(attempts.find(r => r.status === 'rejected')?.reason.reason, 'thread_conflict');
+  assert.equal((await update({ ...decision, ...access })).actionId, offer.actionId);
   assert.equal((await update.restore(offer.threadId, { ...access, logger })).actionId, offer.actionId);
   assert.deepEqual(
     events.map(entry => entry.operation),
-    ['reject', 'approve', 'approve', 'restore'],
+    ['reject', 'approve', 'restore'],
   );
   assert.ok(!JSON.stringify(events).includes(offer.actionId));
   await assert.rejects(replacement.restore(offer.threadId, access), Error);
@@ -168,7 +168,6 @@ await assert.rejects(bad({}));
       {},
       {
         storage: {
-          withLock: (_, work) => work(),
           load: () => undefined,
           save: () => assert.fail('Invalid input saved'),
         },

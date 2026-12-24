@@ -9,7 +9,7 @@ node --test test/release.test.mjs
 .venv/bin/ruff format --check
 .venv/bin/python sdk/python/check_imports.py
 .venv/bin/python sdk/python/check_types.py
-TEST_REDIS_URL= PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py
+TEST_MYSQL_URL= TEST_POSTGRES_URL= TEST_REDIS_URL= PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py
 (
   cd runtime
   cargo fmt --check

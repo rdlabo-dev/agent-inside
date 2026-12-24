@@ -1,41 +1,31 @@
-from contextlib import asynccontextmanager
-from contextvars import ContextVar
-
 import asyncpg
-
-session = ContextVar("session")
 
 
 class PostgresStorage:
-    prefix = ""  # inventory_threads.id stores the raw UUID.
-
-    def __init__(self, url: str, owner: str):
-        self.url = url
+    def __init__(self, pool: asyncpg.Pool, owner: str):
+        self.pool = pool
         self.owner = owner
 
-    @asynccontextmanager
-    async def with_lock(self, key: str):
-        db = await asyncpg.connect(self.url, server_settings={"lock_timeout": "10s"})
-        try:
-            await db.execute("SELECT pg_advisory_lock(hashtextextended($1, 0))", self.owner + ":" + key)
-            token = session.set(db)
-            try:
-                yield
-            finally:
-                session.reset(token)
-        finally:
-            await db.close()  # Releases the session lock. Each save already committed.
-
-    async def load(self, key: str) -> str | None:
-        return await session.get().fetchval(
-            "SELECT body FROM inventory_threads WHERE owner=$1 AND id=$2", self.owner, key
+    async def load(self, key):
+        row = await self.pool.fetchrow(
+            "SELECT body AS state,version FROM inventory_threads WHERE owner=$1 AND id=$2", self.owner, key
         )
+        return dict(row) if row else None
 
-    async def save(self, key: str, data: str) -> None:
-        await session.get().execute(
-            """INSERT INTO inventory_threads (owner,id,body) VALUES ($1,$2,$3)
-               ON CONFLICT (owner,id) DO UPDATE SET body=excluded.body""",
+    async def save(self, key, state, version):
+        if version == 0:
+            result = await self.pool.execute(
+                "INSERT INTO inventory_threads (owner,id,body,version) VALUES ($1,$2,$3,1) ON CONFLICT DO NOTHING",
+                self.owner,
+                key,
+                state,
+            )
+            return result == "INSERT 0 1"
+        result = await self.pool.execute(
+            "UPDATE inventory_threads SET body=$3,version=version+1 WHERE owner=$1 AND id=$2 AND version=$4",
             self.owner,
             key,
-            data,
+            state,
+            version,
         )
+        return result == "UPDATE 1"

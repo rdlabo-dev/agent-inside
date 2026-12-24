@@ -1,18 +1,9 @@
--- KEYS are the snapshot and its lease. ARGV are the operation, owner and optional snapshot.
-local op, owner, ttl = ARGV[1], ARGV[2], 30000
-if op == 'acquire' then
-  return redis.call('SET', KEYS[2], owner, 'NX', 'PX', ttl)
+-- Read both fields together. Version zero is reserved for creation.
+local version = redis.call('HGET', KEYS[1], 'version')
+if #ARGV == 0 then
+  if not version then return nil end
+  return {redis.call('HGET', KEYS[1], 'state'), version}
 end
-if redis.call('GET', KEYS[2]) ~= owner then
-  return redis.error_reply('Thread lock lost')
-end
-if op == 'renew' then
-  return redis.call('PEXPIRE', KEYS[2], ttl)
-elseif op == 'release' then
-  return redis.call('DEL', KEYS[2])
-elseif op == 'load' then
-  return redis.call('GET', KEYS[1])
-elseif op == 'save' then
-  return redis.call('SET', KEYS[1], ARGV[3])
-end
-return redis.error_reply('Unknown thread operation')
+if (version or '0') ~= ARGV[1] then return 0 end
+redis.call('HSET', KEYS[1], 'state', ARGV[2], 'version', string.format('%.0f', tonumber(ARGV[1]) + 1))
+return 1

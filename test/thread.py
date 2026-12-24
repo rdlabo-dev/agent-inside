@@ -3,7 +3,7 @@ import json
 from types import SimpleNamespace
 from unittest import TestCase
 
-from agent_inside import Agent, AgentError, memory_lock, memory_storage
+from agent_inside import Agent, AgentError, memory_storage
 from agent_inside.providers import chat
 from agent_inside.redis import redis_storage
 
@@ -12,51 +12,6 @@ async def create(*, model, messages):
     prior = [m["content"] for m in messages[1:-1]]
     reply = SimpleNamespace(content="/".join(prior) if prior else "How many guests?", tool_calls=[])
     return SimpleNamespace(choices=[SimpleNamespace(message=reply)])
-
-
-async def check_lock(storage):
-    order = []
-
-    async def enter(name):
-        async with storage.with_lock("one"):
-            order.append(name)
-
-    with TestCase().assertRaisesRegex(ValueError, "failed"):
-        async with storage.with_lock("one"):
-            waiting = asyncio.create_task(enter("cancelled"))
-            next_turn = asyncio.create_task(enter("next"))
-            await asyncio.sleep(0)
-            waiting.cancel()
-            with TestCase().assertRaises(asyncio.CancelledError):
-                await waiting
-            async with storage.with_lock("two"):
-                order.append("other")
-            raise ValueError("failed")
-    await next_turn
-    assert order == ["other", "next"]
-
-
-async def check_prefix(agent, prefix):
-    keys = []
-
-    class Store:
-        def with_lock(self, key):
-            keys.append(key)
-            return asyncio.Lock()
-
-        async def load(self, key):
-            keys.append(key)
-
-        async def save(self, key, value):
-            keys.append(key)
-            self.snapshot = value
-
-    store = Store()
-    store.prefix = prefix
-    saved = await agent.run("Table", storage=store)
-    key = f"{prefix}:{saved.thread_id}" if prefix else saved.thread_id
-    assert keys == [key, key, key]
-    assert json.loads(store.snapshot)["id"] == saved.thread_id
 
 
 async def check_compression():
@@ -88,7 +43,19 @@ async def check_compression():
     assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
-    # Cancellation during model I/O releases the lock with the answer intact.
+    # A newer turn can commit between the answer and its optional notes.
+    first = await agent.run("a" * 9000, storage=storage)
+
+    async def race(key, state, version):
+        if version == 2:
+            await agent.run("newer", thread_id=key, storage=storage)
+        return await storage.save(key, state, version)
+
+    racing = SimpleNamespace(load=storage.load, save=race)
+    assert (await agent.run("b" * 9000, thread_id=first.thread_id, storage=racing)).output == "OK"
+    assert (await agent.restore(first.thread_id, storage=storage)).history[-2]["content"] == "newer"
+
+    # Cancellation during compression leaves the answer intact.
     started = asyncio.Event()
 
     async def wait_for_cancel(*, model, messages):
@@ -124,38 +91,33 @@ async def check_compression():
     assert saved.output == "OK"
 
 
-async def check_redis(agent):
-    operations = []
-
+async def check_redis():
     class Client:
-        async def eval(self, script, count, key, lock, operation, owner, *data):
-            assert script and owner and count == 2 and lock == "lock:" + key
-            if operation == "save":
-                assert key == "agent-inside:" + json.loads(data[0])["id"]
-            operations.append(operation)
-            return None if operation in ("load", "save") else b"OK"
+        async def eval(self, script, count, key, *args):
+            assert script and count == 1 and key == "guest:one"
+            if not args:
+                return [b"first", b"1"]
+            assert args == ("1", "second")
+            return 0
 
-    with TestCase().assertRaisesRegex(RuntimeError, "Thread save failed"):
-        await agent.run("Table", storage=redis_storage(Client()))
-    assert operations == ["acquire", "load", "save", "release"]
+    for invalid in (None, False, {}):
+        with TestCase().assertRaises(TypeError):
+            redis_storage(Client(), prefix=invalid)
+    store = redis_storage(Client(), prefix="guest")
+    assert await store.load("one") == dict(state="first", version=1)
+    assert not await store.save("one", "second", 1)
 
 
 async def main():
     await check_compression()
     agent = Agent(chat(create, model="offline"))
-    await check_redis(agent)
-    await check_prefix(agent, "restaurant")
-    await check_prefix(agent, "")
+    await check_redis()
     a, b = memory_storage(), memory_storage()
-
-    class Store:
-        with_lock = memory_lock()
-
-    await asyncio.wait_for(check_lock(a), timeout=3)
-    async with Store().with_lock("one"):
-        async with asyncio.timeout(3):
-            async with memory_lock()("one"):
-                pass
+    assert await a.save("one", "first", 0)
+    assert not await a.save("one", "duplicate", 0)
+    assert await a.save("one", "second", 1)
+    assert not await a.save("one", "stale", 1)
+    assert await a.load("one") == dict(state="second", version=2)
     reply = await agent.run("Private question")
     assert reply.status == "completed" and reply.output == "How many guests?" and reply.thread_id is None
     assert not {"text", "action_status", "finish_reason", "total_tokens", "limit_reason"}.intersection(vars(reply))
@@ -175,11 +137,11 @@ async def main():
     assert follow_up.output == "Table/Earlier/Private"
     saved = await agent.restore(seeded.thread_id, storage=a)
     assert [message["content"] for message in saved.history] == ["Table", "Earlier/Private", "Four", follow_up.output]
-    assert isinstance(await a.load("agent-inside:" + first.thread_id), str)
-    await a.save("agent-inside:" + seeded.thread_id, "")
+    assert (await a.load(first.thread_id))["version"] == 1
+    assert await a.save(seeded.thread_id, "", 2)
     with TestCase().assertRaises(ValueError):
         await agent.run("Again", thread_id=seeded.thread_id, storage=a)
-    assert await a.load("agent-inside:" + seeded.thread_id) == ""
+    assert (await a.load(seeded.thread_id))["state"] == ""
     with TestCase().assertRaises(AgentError) as conflict:
         await agent.run("Four", thread_id=first.thread_id, storage=b)
     assert conflict.exception.reason == "thread_conflict"

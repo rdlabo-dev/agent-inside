@@ -382,6 +382,7 @@ class Agent:
         value = {"open": opening, "guidance": guidance} if guidance else opening
         output = None
         checked = None
+        compressing = False
 
         def check_access():
             if opening and self._names(context) != opening["tools"]:
@@ -390,12 +391,16 @@ class Agent:
         while True:
             check_access()
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
-            if "claim" in cmd:
-                cancelled = await save(cmd["save"], claiming=True)
-                value = {"saved": True, "now": now(), "cancelled": cancelled}
-                continue
             if "save" in cmd:
-                await save(cmd["save"])
+                claiming = "claim" in cmd
+                committed, cancelled = await save(cmd["save"], claiming=claiming)
+                if not committed and not compressing:
+                    return _Stop("thread_conflict")
+                # A newer turn supersedes only the optional compression, not the saved answer.
+                compressing = "compress" in cmd
+                if claiming:
+                    value = {"saved": True, "now": now(), "cancelled": cancelled}
+                    continue
             history = cmd.get("dialogue")
             if "empty" in cmd:
                 return None if history is None else _HistoryOnly(history=history)
@@ -562,45 +567,52 @@ class Agent:
         fresh = thread_id is None
         if fresh:
             thread_id = str(uuid4())
-        prefix = getattr(storage, "prefix", "agent-inside")
-        if not isinstance(prefix, str):
-            raise TypeError("Expected a string storage prefix")
-        key = f"{prefix}:{thread_id}" if prefix else thread_id
-        async with storage.with_lock(key):
-            data = await storage.load(key)
-            saved = None if data is None else json.loads(data)
+        row = await storage.load(thread_id)
+        if row is not None and (
+            not isinstance(row, dict)
+            or not isinstance(row.get("state"), str)
+            or type(row.get("version")) is not int
+            or not 0 < row["version"] < 2**53
+        ):
+            raise TypeError("Invalid thread snapshot")
+        saved = None if row is None else json.loads(row["state"])
+        version = 0 if row is None else row["version"]
 
-            async def save(value, *, claiming=False):
-                nonlocal fresh
-                if claiming:
-                    # Deliver cancellation requested by a synchronous preview before taking the claim.
-                    await asyncio.sleep(0)
-                    if approval.cancelled():
-                        raise asyncio.CancelledError
-                    approval.claiming = True
-                await storage.save(key, json.dumps(value, allow_nan=False, separators=(",", ":")))
-                fresh = False
-                return claiming and approval.cancelled()
+        async def save(value, *, claiming=False):
+            nonlocal version
+            if claiming:
+                await asyncio.sleep(0)
+                if approval.cancelled():
+                    raise asyncio.CancelledError
+                approval.claiming = True
+            if version == 2**53 - 1:
+                raise ValueError("Thread version exhausted")
+            ok = await storage.save(thread_id, json.dumps(value, allow_nan=False, separators=(",", ":")), version)
+            if type(ok) is not bool:
+                raise TypeError("Expected a boolean from storage.save")
+            if ok:
+                version += 1
+            return ok, claiming and approval.cancelled()
 
-            names = self._names(context)
-            opening = {
-                **operation,
-                "actions": {n: {"id": fn.id} for n, fn in self.actions.items() if n in names},
-                "version": self.version,
-                "now": now(),
-                "nextId": str(uuid4()),
-                "id": thread_id,
-                "saved": saved,
-                "fresh": fresh,
-                "tools": names,
-            }
-            result = await self._drive(operation.get("question"), context, opening, save, **controls)
-            return replace(result, thread_id=thread_id) if isinstance(result, _Result) and not fresh else result
+        names = self._names(context)
+        opening = {
+            **operation,
+            "actions": {n: {"id": fn.id} for n, fn in self.actions.items() if n in names},
+            "version": self.version,
+            "now": now(),
+            "nextId": str(uuid4()),
+            "id": thread_id,
+            "saved": saved,
+            "fresh": fresh,
+            "tools": names,
+        }
+        result = await self._drive(operation.get("question"), context, opening, save, **controls)
+        return replace(result, thread_id=thread_id) if isinstance(result, _Result) and version else result
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.
         await asyncio.sleep(0)
-        # Keep the lock and saves in one task through the final receipt.
+        # Shield the claim and saves through the final receipt.
         caller = asyncio.current_task()
         baseline = caller.cancelling()
         approval = _Approval(lambda: caller.cancelling() > baseline)

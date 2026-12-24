@@ -1,38 +1,32 @@
-from contextlib import asynccontextmanager
-from contextvars import ContextVar
-
 import aiomysql
-
-session = ContextVar("session")
 
 
 class MySQLStorage:
-    def __init__(self, config: dict, scope: str):
-        self.config = config
-        self.prefix = "agent-inside:" + scope
+    def __init__(self, pool: aiomysql.Pool, scope: str):
+        self.pool = pool
+        self.scope = scope
 
-    @asynccontextmanager
-    async def with_lock(self, key: str):
-        async with aiomysql.connect(**self.config, charset="utf8mb4", autocommit=True) as db:
-            async with db.cursor() as cursor:
-                # MySQL lock names have a 64-character limit.
-                await cursor.execute("SELECT GET_LOCK(SHA2(%s, 256), 10)", (key,))
-                if await cursor.fetchone() != (1,):
-                    raise RuntimeError("Thread lock unavailable")
-                token = session.set(cursor)
+    async def load(self, key):
+        async with self.pool.acquire() as db, db.cursor(aiomysql.DictCursor) as cursor:
+            await cursor.execute("SELECT state, version FROM threads WHERE scope=%s AND id=%s", (self.scope, key))
+            return await cursor.fetchone()
+
+    async def save(self, key, state, version):
+        async with self.pool.acquire() as db, db.cursor() as cursor:
+            if not db.get_autocommit():
+                raise RuntimeError("Thread saves require autocommit")
+            if version == 0:
                 try:
-                    yield
-                finally:
-                    session.reset(token)
-        # Closing the dedicated connection releases its lock.
-
-    async def load(self, key: str) -> str | None:
-        cursor = session.get()
-        await cursor.execute("SELECT body FROM threads WHERE id = %s", (key,))
-        row = await cursor.fetchone()
-        return row[0] if row else None
-
-    async def save(self, key: str, data: str) -> None:
-        await session.get().execute(
-            "INSERT INTO threads (id, body) VALUES (%s, %s) ON DUPLICATE KEY UPDATE body = %s", (key, data, data)
-        )
+                    await cursor.execute(
+                        "INSERT INTO threads (scope,id,state,version) VALUES (%s,%s,%s,1)", (self.scope, key, state)
+                    )
+                except aiomysql.IntegrityError as error:
+                    if error.args[0] == 1062:
+                        return False
+                    raise
+            else:
+                await cursor.execute(
+                    "UPDATE threads SET state=%s,version=version+1 WHERE scope=%s AND id=%s AND version=%s",
+                    (state, self.scope, key, version),
+                )
+            return cursor.rowcount == 1

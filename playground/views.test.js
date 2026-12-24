@@ -283,3 +283,34 @@ for (const sdk of ['ts', 'py']) {
     assert.equal(await log.locator('.user').count(), 0);
   });
 }
+
+test('two tabs cannot commit the same thread version in IndexedDB', async t => {
+  const browser = await chromium.launch({ channel: 'chrome' });
+  t.after(() => browser.close());
+  const context = await browser.newContext();
+  await context.route('https://storage.test/**', route =>
+    route.request().resourceType() === 'script'
+      ? route.fulfill({ path: '../sdk/typescript/core/dist' + new URL(route.request().url()).pathname })
+      : route.fulfill({ contentType: 'text/html', body: '' }),
+  );
+  const tabs = await Promise.all([context.newPage(), context.newPage()]);
+  await Promise.all(tabs.map(tab => tab.goto('https://storage.test/')));
+  for (const version of [0, 1]) {
+    const saved = await Promise.all(
+      tabs.map((tab, i) =>
+        tab.evaluate(
+          async ({ i, version }) => {
+            const { webStorage } = await import('/web.js');
+            return webStorage().save('thread', String(i), version);
+          },
+          { i, version },
+        ),
+      ),
+    );
+    assert.equal(saved.filter(Boolean).length, 1);
+    const other = tabs[saved.indexOf(false)];
+    await other.reload();
+    const row = await other.evaluate(async () => (await import('/web.js')).webStorage().load('thread'));
+    assert.deepEqual(row, { state: String(saved.indexOf(true)), version: version + 1 });
+  }
+});

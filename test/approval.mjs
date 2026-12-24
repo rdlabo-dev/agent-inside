@@ -7,11 +7,12 @@ let n = 4,
   writes = [];
 const rows = new Map();
 const storage = {
-  withLock: (_, work) => work(),
   load: key => rows.get(key),
-  save(key, value) {
-    rows.set(key, value);
+  save(key, value, version) {
+    if ((rows.get(key)?.version ?? 0) !== version) return false;
+    rows.set(key, { state: value, version: version + 1 });
     if (JSON.parse(value).action?.state === 'claimed') n = 5;
+    return true;
   },
 };
 let available = 3;
@@ -316,9 +317,10 @@ for (const during of ['load', 'claim', 'execute']) {
       if (during === 'load') controller.abort();
       return storage.load(key);
     },
-    save(key, value) {
-      storage.save(key, value);
+    save(key, value, version) {
+      const saved = storage.save(key, value, version);
       if (during === 'claim' && JSON.parse(value).action?.state === 'claimed') controller.abort();
+      return saved;
     },
   };
   const before = writes.length;
@@ -367,7 +369,7 @@ for (const during of ['load', 'claim', 'execute']) {
   const result = await recovery.restore(threadId, { storage });
   assert.equal(result.status, 'outcome_unknown');
   await assert.rejects(recovery.run({ actionId: lostId, action: 'approve', storage }), Error);
-  assert.ok(!rows.get('agent-inside:' + threadId).includes('Lost reply'));
+  assert.ok(!rows.get(threadId).state.includes('Lost reply'));
   assert.equal(attempts, 1);
 }
 
@@ -488,10 +490,10 @@ for (const selected of [true, false]) {
 // The previous SDK stored a bare UUID as the pending action ID.
 {
   const old = await agent.run('Reserve five', { storage });
-  const row = JSON.parse(rows.get('agent-inside:' + old.threadId));
+  const row = JSON.parse(rows.get(old.threadId).state);
   const legacyId = crypto.randomUUID();
   row.action.id = legacyId;
-  rows.set('agent-inside:' + old.threadId, JSON.stringify(row));
+  rows.get(old.threadId).state = JSON.stringify(row);
   const before = writes.length;
   await assert.rejects(agent.restore(old.threadId, { storage }), Error);
   await assert.rejects(agent.run({ actionId: legacyId, action: 'approve', storage }), TypeError);

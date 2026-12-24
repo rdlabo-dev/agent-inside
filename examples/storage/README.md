@@ -13,62 +13,29 @@ For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.
 
 Use a stable, server-assigned `scope` such as a UUID for the authenticated guest and booking together. Check access on every request, including restore. A thread ID or key prefix alone grants no access.
 
-The built-in adapters use `agent-inside:<threadId>` by default. Use a dedicated store per scope or pass a trusted `prefix` when sharing a store. A custom prefix replaces `agent-inside`. An empty string uses raw thread IDs. Use the same prefix for every call, including approvals and restore. To keep keys from the earlier examples, pass `agent-inside:<scope>` as the prefix.
+## Your own repository
 
-## PostgreSQL
+The SDK passes the raw thread ID to `load` and `save`. Your app chooses the schema and scope. Read the opaque state string and its positive integer version together. Return `undefined` in TypeScript or `None` in Python if absent.
 
-Run [threads.sql](../typescript/serverless-nestjs/threads.sql) once. Install `pg` and its TypeScript declarations or `asyncpg`. Pass the connection URL and the authorized scope. Both examples use the same table, raw thread UUID and advisory lock.
+For version zero, insert a new row at version one. Reject duplicate keys. For an existing row, compare and update in one statement. For example, the MySQL adapter uses:
 
-```ts
-import { postgres } from './postgres.js'
-
-const storage = postgres(url, scope)
-const result = await agent.run(message, { context, storage })
-if (result.threadId) {
-  const saved = await agent.restore(result.threadId, { context, storage })
-  console.log(saved.status)
-}
+```sql
+UPDATE threads
+SET state = ?, version = version + 1
+WHERE scope = ? AND id = ? AND version = ?
 ```
 
-```python
-from postgres_store import PostgresStorage
+Return true after committing one row, false on conflict and throw on errors. Never reuse an ID after deleting its thread. Each save must commit independently on an uncached primary before the SDK continues. A transaction around the whole run could roll back the claim after the business write.
 
-storage = PostgresStorage(url, scope)
-result = await agent.run(message, context=context, storage=storage)
-if result.thread_id is not None:
-    saved = await agent.restore(result.thread_id, context=context, storage=storage)
-    print(saved.status)
-```
+| Example | Setup | TypeScript | Python |
+| --- | --- | --- | --- |
+| PostgreSQL | [threads.sql](../typescript/serverless-nestjs/threads.sql) | `postgres(pool, scope)` | `PostgresStorage(pool, scope)` |
+| MySQL | [mysql.sql](mysql.sql) | `mysqlStorage(pool, scope)` | `MySQLStorage(pool, scope)` |
+| SQLite | Open a local file in autocommit mode | `sqliteStorage(db, scope)` | `SQLiteStorage(db, scope)` |
 
-## MySQL
+Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
 
-Run [mysql.sql](mysql.sql) once. Use `mysqlStorage({ host, user, password, database }, scope)` with `mysql2` or `MySQLStorage(config, scope)` with `aiomysql`. In Python, use the keys `host`, `user`, `password` and `db`. Both examples use the same named lock and table.
-
-If your app uses Drizzle with `mysql2`, keep using Drizzle for the business transaction. Pass the underlying connection settings to `mysqlStorage`. The example opens its own session and does not accept a Drizzle instance or a pool. Keep the business write and receipt together in the app transaction.
-
-Both SQL server examples open a dedicated connection per call and close it to release the lock. Connect directly or use session pooling that preserves the connection and releases locks on disconnect. Each save commits independently so the execution claim is visible before the business write. A lock timeout fails the call. Keep the [business receipt and revision check](../../docs/guides/approval.md#production-checklist) in your app.
-
-## SQLite
-
-Use a dedicated connection to a local file in autocommit mode. Close it when your app shuts down. Both SDKs use a separate SQLite file ending in `.threads-lock` next to the database. This lets each snapshot commit before execution while the turn holds a write lock on the separate file.
-
-All threads in that file share one lock. A competing call fails immediately with `Thread busy`. Use the same file path on one host, with a filesystem that supports SQLite locking. Leave the lock file in place.
-
-```ts
-import { DatabaseSync } from 'node:sqlite'
-import { sqliteStorage } from './sqlite.js'
-
-const db = new DatabaseSync('conversations.db')
-const storage = sqliteStorage(db, scope)
-```
-
-```python
-import sqlite3
-from sqlite_store import SQLiteStorage
-
-db = sqlite3.connect("conversations.db", autocommit=True)
-storage = SQLiteStorage(db, scope)
-```
+The Redis, IndexedDB and Durable Object adapters use `agent-inside:<threadId>` by default. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID. Use the same scope on every request.
 
 ## Redis and Valkey
 
@@ -92,21 +59,15 @@ client = Redis.from_url(url)
 storage = redis_storage(client, prefix="booking:" + scope)
 ```
 
-Each turn acquires a 30-second lease on `lock:<snapshot key>` and renews it every 10 seconds. A competing call fails immediately with `Thread busy`. The script checks ownership atomically on every read, write, renewal and release. A worker that loses its lease cannot overwrite a newer snapshot or unlock another worker's turn.
-
-Use a dedicated keyspace with persistent writes and eviction disabled. Reserve the `lock:` namespace for leases. Redis Cluster and failover that loses acknowledged writes are outside its guarantees. Before upgrading, drain workers that still use local locks.
+Each thread is a hash with `state` and `version`. The script checks the version and writes both fields atomically. Use persistent writes and disable eviction. Losing acknowledged claims can allow duplicate execution.
 
 ## Handle contention and recovery
 
-After `Thread busy`, wait for the other call to finish and restore the thread. If a lease expires or a connection drops, an external change may already be in progress. Check the [business receipt](../../docs/guides/recovery.md) before retrying. Enforce idempotency by action ID and check the approved revision when committing the change.
-
-## Share a local lock
-
-Use `memoryLock()` or `memory_lock()` only when all callers for a key share one JavaScript isolate or Python event loop. Create it once and reuse it across storage instances. Each factory call creates an independent queue.
+Concurrent turns can call the model or preview a tool in parallel. If two approvals read the same offer, only the caller that commits the claim can execute it. A stale save stops with `thread_conflict`. Restore the thread before deciding again. If the connection drops, check the [business receipt](../../docs/guides/recovery.md) before retrying. Enforce idempotency by action ID and check the approved revision when committing the change.
 
 ## Cloudflare Durable Objects
 
-Route all requests for a scope to the same object and run the agent inside it. Pass the object's storage to the adapter. Wrappers around the same storage object share a per-key queue.
+Route all requests for a scope to the same object and run the agent inside it. Pass the object's storage to the adapter. Each save compares and updates the version inside a storage transaction.
 
 ```ts
 import { durableStorage } from '@agent-inside/core'
@@ -118,12 +79,12 @@ This adapter uses Durable Object storage. Workers KV does not provide the requir
 
 ## Browser demos
 
-Use `localStorage` across tabs or `sessionStorage` within a tab. Use HTTPS or localhost with Web Locks. Scripts on the origin can edit saved data and duplicating a tab can copy session storage. Use synthetic data and mock actions only.
+Use `webStorage()` to keep demo threads across reloads and tabs in the same browser. IndexedDB checks the version and writes the snapshot in one transaction. Scripts on the origin can edit saved data. Use synthetic data and mock actions only.
 
 ```ts
 import { webStorage } from '@agent-inside/core'
 
-const storage = webStorage(localStorage, { prefix: 'demo:' + scope })
+const storage = webStorage({ prefix: 'demo:' + scope })
 ```
 
 ## Verify your integration
@@ -136,4 +97,4 @@ The [cross-process test](test/approval_race.py) pauses a Python approval immedia
 PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py
 ```
 
-The default test uses a temporary SQLite database. To test Redis or Valkey, install `redis` for both languages and set `TEST_REDIS_URL` to a disposable test instance. This also tests stale writes and releases after lock ownership changes. The test leaves synthetic snapshots in the test database.
+The default test uses a temporary SQLite database. For PostgreSQL or MySQL, install both drivers and set `TEST_POSTGRES_URL` or `TEST_MYSQL_URL` to a disposable database. To test Redis or Valkey, install `redis` for both languages and set `TEST_REDIS_URL` to a disposable test instance. The test leaves synthetic snapshots in the test database.

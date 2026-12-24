@@ -137,8 +137,8 @@ try {
   caller = other;
   mode = 'decline';
   assert.equal((await call()).structuredContent.status, 'declined');
-  assert.ok(await otherStorage.load('agent-inside:' + id));
-  assert.equal(await storage.load('agent-inside:' + id), undefined);
+  assert.ok(await otherStorage.load(id));
+  assert.equal(await storage.load(id), undefined);
   await assert.rejects(tools.update.restore(id, { context, storage, version: '1' }), Error);
   caller = context;
   mode = 'immediate';

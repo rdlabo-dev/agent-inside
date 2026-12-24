@@ -1,36 +1,21 @@
 import type { ThreadStorage } from '@agent-inside/core';
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 
 export function sqliteStorage(db: DatabaseSync, scope: string): ThreadStorage {
-  const file = db.location();
-  if (!file) throw new Error('Use a file-backed database');
-  db.exec('CREATE TABLE IF NOT EXISTS threads (id TEXT PRIMARY KEY, body TEXT NOT NULL)');
-  const read = db.prepare('SELECT body FROM threads WHERE id = ?');
-  const write = db.prepare('INSERT OR REPLACE INTO threads (id, body) VALUES (?, ?)');
+  db.exec(
+    'CREATE TABLE IF NOT EXISTS threads (scope TEXT,id TEXT,state TEXT NOT NULL,version INTEGER NOT NULL,PRIMARY KEY(scope,id))',
+  );
+  const read = db.prepare('SELECT state,version FROM threads WHERE scope=? AND id=?');
+  const insert = db.prepare('INSERT INTO threads VALUES (?,?,?,1) ON CONFLICT(scope,id) DO NOTHING');
+  const update = db.prepare('UPDATE threads SET state=?,version=version+1 WHERE scope=? AND id=? AND version=?');
   return {
-    prefix: 'agent-inside:' + scope,
-    async withLock(_key, work) {
-      // A separate file keeps each snapshot write in autocommit mode.
-      const lock = new DatabaseSync(file + '.threads-lock', { timeout: 0 });
-      try {
-        try {
-          lock.exec('BEGIN IMMEDIATE');
-        } catch (error) {
-          if (error instanceof Error && 'errcode' in error && error.errcode === 5)
-            throw new Error('Thread busy', { cause: error });
-          throw error;
-        }
-        return await work();
-      } finally {
-        lock.close();
-      }
+    async load(id) {
+      return read.get(scope, id) as { state: string; version: number } | undefined;
     },
-    async load(key) {
-      return read.get(key)?.body as string | undefined;
-    },
-    async save(key, data) {
+    async save(id, state, version) {
       if (db.isTransaction) throw new Error('Thread saves require autocommit');
-      write.run(key, data);
+      const result = version === 0 ? insert.run(scope, id, state) : update.run(state, scope, id, version);
+      return result.changes === 1;
     },
   };
 }

@@ -69,40 +69,23 @@ import { memoryStorage } from '@agent-inside/core'
 const storage = memoryStorage()
 ```
 
-Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one JavaScript instance. Restarting the process loses the data.
+Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. Restarting the process loses the data.
 
-Use [`redisStorage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey, [`durableStorage`](../../examples/storage/README.md#cloudflare-durable-objects) inside a Durable Object, or [`webStorage`](../../examples/storage/README.md#browser-demos) for browser demos. For other databases, [copy a SQL example](../../examples/storage/README.md) or implement `ThreadStorage`.
-
-Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
-
-| Method | Returns | Responsibility |
-| --- | --- | --- |
-| `withLock(id, work)` | Promise of the work result | Serialize work for this thread across workers. |
-| `load(id)` | Promise of a string or `undefined` | Read the saved snapshot or indicate a new thread. |
-| `save(id, data)` | `Promise<void>` | Commit the snapshot string before returning. |
-
-If all callers share one JavaScript isolate, you can use [`memoryLock()`](../../examples/storage/README.md#share-a-local-lock) for `withLock`. Create it once and share it across calls. Separate workers need a lock that coordinates across workers.
-
-The SDK passes the same storage key to all three methods. The default is `agent-inside:<threadId>`. Set the optional `prefix` on your storage object to `"restaurant"` for `restaurant:<threadId>` or use `prefix: ''` for raw IDs. The public thread and action IDs stay unchanged. A prefix does not authorize access.
-
-When upgrading a store keyed by raw IDs, use `prefix: ''` or migrate the keys before switching workers. There is no fallback lookup. Keep every worker on the same prefix so they lock the same row.
-
-Here `db` is your app's database adapter, scoped to the guest and booking. When using a connection-level lock, keep the connection bound to the current operation until the lock is released.
+For durable storage, choose a [built-in adapter or SQL example](../../examples/storage/README.md). To use an existing repository, scope it to the authorized caller and resource on every request, including restore. The SDK passes the raw thread ID.
 
 ```ts
-import type { ThreadStorage } from '@agent-inside/core'
-import { db } from './database'
-
 const storage: ThreadStorage = {
-  withLock: (id, work) => db.withThreadLock(id, work),
-  load: async id => (await db.readSnapshot(id)) ?? undefined,
-  save: async (id, data) => { await db.commitSnapshot(id, data) },
+  load: id => repository.find(id),
+  save: (id, state, version) => repository.save(id, state, version),
 }
 ```
 
-Hold the lock from the initial read through the final save for each call. Release it while the guest decides. Commit each save independently so the claim is durable before the action runs. A single transaction around the whole lock would delay that commit.
+- `load` returns `{ state, version }` or `undefined` for a missing thread. Keep the JSON string unchanged.
+- `save` creates a row only when the expected version is zero and the row is absent. Otherwise, update only if the stored version matches. Commit the state and version + 1 atomically, then return `true`. Return `false` only on conflict. Raise an error on storage failure.
 
-Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
+
+The storage version counts saves. The agent's `version` identifies the tool contract and changes only when its meaning changes.
 
 ## Call an action as a function
 

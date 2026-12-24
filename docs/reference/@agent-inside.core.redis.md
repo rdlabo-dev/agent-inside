@@ -11,10 +11,10 @@
 ### redisStorage()
 
 ```ts
-function redisStorage(client: object, options?: Pick<ThreadStorage, "prefix">): ThreadStorage;
+function redisStorage(client: object, options?: object): ThreadStorage;
 ```
 
-Store threads on a single Redis or Valkey primary with a connected node-redis client. Use a trusted prefix for each authorized scope.
+Store threads on a Redis or Valkey primary with node-redis. Scope the key prefix to the authorized caller.
 
 #### Parameters
 
@@ -22,7 +22,8 @@ Store threads on a single Redis or Valkey primary with a connected node-redis cl
 | ------ | ------ |
 | `client` | \{ `eval`(`script`: `string`, `options`: \{ `arguments`: `string`[]; `keys`: `string`[]; \}): `Promise`\<`unknown`\>; \} |
 | `client.eval` | (`script`: `string`, `options`: `object`) => `Promise`\<`unknown`\> |
-| `options?` | `Pick`\<[`ThreadStorage`](@agent-inside.core.md#threadstorage), `"prefix"`\> |
+| `options?` | \{ `prefix?`: `string`; \} |
+| `options.prefix?` | `string` |
 
 #### Returns
 

@@ -1,6 +1,5 @@
 import asyncio
 import json
-from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal, TypedDict
@@ -12,20 +11,18 @@ effects = []
 
 
 class Account:
-    prefix = ""
-
     def __init__(self, rows):
         self.rows = rows
-
-    def with_lock(self, key):
-        return nullcontext()
 
     async def load(self, key):
         return self.rows.get(key)
 
-    async def save(self, key, data):
+    async def save(self, key, data, version):
         effects.append("save")
-        self.rows[key] = data
+        if self.rows.get(key, {}).get("version", 0) != version:
+            return False
+        self.rows[key] = dict(state=data, version=version + 1)
+        return True
 
 
 def generate(question, **kwargs):
@@ -67,7 +64,7 @@ async def main():
         options = {keys.get(k, k): offer.action_id if v == "$offer" else v for k, v in test.get("options", {}).items()}
         if test.get("storage") == "saved":
             key = options["thread_id"]
-            rows[key] = json.dumps({**json.loads(history[first.thread_id]), "id": key})
+            rows[key] = dict(state=json.dumps({**json.loads(history[first.thread_id]["state"]), "id": key}), version=1)
         access = {} if test.get("storage") is False else {"storage": Account(rows)}
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)

@@ -44,7 +44,7 @@ def check(scenario):
             db.executescript("""
                 CREATE TABLE cancelled (key TEXT PRIMARY KEY);
                 CREATE TABLE attempts (id INTEGER PRIMARY KEY);
-                CREATE TABLE chats (id TEXT PRIMARY KEY, body TEXT NOT NULL);
+                CREATE TABLE chats (id TEXT PRIMARY KEY, body TEXT NOT NULL,version INTEGER NOT NULL);
                 CREATE TABLE booking (version INTEGER PRIMARY KEY, guests INTEGER, receipt TEXT UNIQUE);
                 CREATE TRIGGER prevent_cancelled BEFORE INSERT ON booking
                 WHEN EXISTS (SELECT 1 FROM cancelled WHERE key = NEW.receipt)
@@ -238,7 +238,10 @@ def check(scenario):
             elif scenario == "approve":
                 with ThreadPoolExecutor(max_workers=2) as clicks:
                     replies = [clicks.submit(request, "approve", thread, button) for _ in range(2)]
-                    assert [reply.result() for reply in replies] == ["executed", "executed"]
+                    assert sorted(reply.result() for reply in replies) in (
+                        ["executed", "executed"],
+                        ["conflict", "executed"],
+                    )
                 history = json.loads(saved())["history"]
                 for question in ("A table for four tonight?", "Change my 19:00 booking to four."):
                     assert question in json.dumps(history), history

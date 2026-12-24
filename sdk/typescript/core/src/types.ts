@@ -190,14 +190,10 @@ type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
 /** Store opaque thread snapshots under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
-  /** Key prefix without the separator. Defaults to agent-inside. Use an empty string for raw IDs. */
-  prefix?: string;
-  /** Run work exclusively for this thread until it settles, across all callers sharing the store. */
-  withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
-  /** Return the saved snapshot, or undefined for a new thread. */
-  load(id: string): Promise<string | undefined>;
-  /** Replace the snapshot atomically before resolving. */
-  save(id: string, data: string): Promise<void>;
+  /** Return the opaque state and positive version together, or undefined if absent. */
+  load(id: string): Promise<{ state: string; version: number } | undefined>;
+  /** Atomically insert for version 0 or match the stored version, then commit version + 1. Return false only on conflict. */
+  save(id: string, state: string, version: number): Promise<boolean>;
 }
 
 export type Review = {

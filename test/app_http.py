@@ -1,7 +1,6 @@
 import asyncio
 import json
 import time
-from contextlib import nullcontext
 from typing import Literal, TypedDict
 from unittest import TestCase
 
@@ -22,17 +21,17 @@ async def main():
     rows = {}
 
     class Store:
-        def with_lock(self, key):
-            return nullcontext()
-
         async def load(self, key):
             return rows.get(key)
 
-        async def save(self, key, value):
+        async def save(self, key, value, version):
             nonlocal n
-            rows[key] = value
+            if rows.get(key, {}).get("version", 0) != version:
+                return False
+            rows[key] = dict(state=value, version=version + 1)
             if json.loads(value).get("action", {}).get("state") == "claimed":
                 n = 5
+            return True
 
     store = Store()
 
@@ -195,7 +194,7 @@ async def main():
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
     assert result["history"] == [{"role": "user", "content": "Reserve four"}]
-    assert "Lost reply" not in rows["agent-inside:" + key]
+    assert "Lost reply" not in rows[key]["state"]
     assert writes == [4, 4]
 
     offer = await reserve(3, context=None, storage=store)
@@ -259,17 +258,16 @@ async def cancel_approval(stage):
             await release.wait()
 
     class Store:
-        def with_lock(self, key):
-            return lock
-
         async def load(self, key):
             return rows.get(key)
 
-        async def save(self, key, value):
+        async def save(self, key, value, version):
             await pause(json.loads(value)["action"]["state"])
-            rows[key] = value
+            if rows.get(key, {}).get("version", 0) != version:
+                return False
+            rows[key] = dict(state=value, version=version + 1)
+            return True
 
-    lock = asyncio.Lock()
     store = Store()
     cancel_preview = False
 

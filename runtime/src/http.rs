@@ -36,7 +36,7 @@ pub(super) fn uuid(id: &str) -> bool {
         })
 }
 
-// The prefix locates a row, never grants access. The locked transition
+// The prefix locates a row, never grants access. The decision
 // compares the complete ID against the original offer or receipt.
 pub(super) fn action_thread(id: &str) -> Option<&str> {
     let (thread, offer) = id.strip_prefix("v1.")?.split_once('.')?;

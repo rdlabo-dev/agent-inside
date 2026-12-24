@@ -4,19 +4,34 @@ import { bookingTools } from '../../../test/booking.ts';
 import { sqliteStorage } from '../sqlite.ts';
 
 const [file, scope, actionId] = process.argv.slice(2);
-const url = process.env.TEST_REDIS_URL;
-async function connectRedis(url) {
-  const { createClient } = await import('redis');
-  const client = createClient({ url });
-  client.on('error', error => console.error('Redis client error', error.message));
-  return client.connect();
+const options = { prefix: 'agent-inside:' + scope };
+async function open() {
+  if (process.env.TEST_MYSQL_URL) {
+    const { createPool } = await import('mysql2/promise');
+    const { mysqlStorage } = await import('../mysql.ts');
+    const db = createPool(process.env.TEST_MYSQL_URL);
+    return { storage: mysqlStorage(db, scope), close: () => db.end() };
+  }
+  if (process.env.TEST_POSTGRES_URL) {
+    const { Pool } = await import('pg');
+    const { postgres } = await import('../../typescript/serverless-nestjs/src/assistant/postgres.ts');
+    const db = new Pool({ connectionString: process.env.TEST_POSTGRES_URL });
+    return { storage: postgres(db, scope), close: () => db.end() };
+  }
+  if (process.env.TEST_REDIS_URL) {
+    const { createClient } = await import('redis');
+    const { redisStorage } = await import('@agent-inside/core/redis');
+    const client = createClient({ url: process.env.TEST_REDIS_URL });
+    client.on('error', error => console.error('Redis client error', error.message));
+    await client.connect();
+    return { storage: redisStorage(client, options), close: () => client.destroy() };
+  }
+  const db = new DatabaseSync(file);
+  return { storage: sqliteStorage(db, scope), close: () => db.close() };
 }
 
-const db = url ? await connectRedis(url) : new DatabaseSync(file);
+const { storage, close } = await open();
 try {
-  const storage = url
-    ? (await import('@agent-inside/core/redis')).redisStorage(db, { prefix: 'agent-inside:' + scope })
-    : sqliteStorage(db, scope);
   const context = {
     canChange: true,
     current: () => ({ version: 1, guests: 2 }),
@@ -25,14 +40,8 @@ try {
       return { status: 'completed', text: 'Updated' };
     },
   };
-  try {
-    const result = await bookingTools.update({ actionId, action: 'approve', context, storage });
-    assert.equal(result.status, 'executed');
-  } catch (error) {
-    if (error.message !== 'Thread busy') throw error;
-    console.log('busy');
-  }
+  const result = await bookingTools.update({ actionId, action: 'approve', context, storage });
+  assert.equal(result.status, 'executed');
 } finally {
-  if (url) db.destroy();
-  else db.close();
+  await close();
 }

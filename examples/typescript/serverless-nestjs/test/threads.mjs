@@ -1,3 +1,4 @@
+import { Pool } from 'pg';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
@@ -9,10 +10,11 @@ import { invoke } from './invoke.mjs';
 
 const url = process.env.DEMO_DATABASE_URL;
 assert.ok(url, 'Set DEMO_DATABASE_URL to a test database');
+const pool = new Pool({ connectionString: url, allowExitOnIdle: true });
 const [mode, id, action, approved] = process.argv.slice(2);
 const owner = mode ? process.env.TEST_OWNER : crypto.randomUUID();
 function open() {
-  return postgres(url, owner);
+  return postgres(pool, owner);
 }
 const run = promisify(execFile);
 function worker(...args) {
@@ -51,21 +53,26 @@ if (mode === 'decision') {
   const body = { question: 'again', threadId: id };
   assert.equal((await invoke('/chat', process.env.DEMO_CHAT_WEST, body)).status, 409);
   const reply = await invoke('/chat', process.env.DEMO_CHAT_EAST, body);
-  assert.equal(JSON.parse(reply.content).output, 'red: 12 bottles');
+  if (reply.status === 409) {
+    assert.equal(JSON.parse(reply.content).error, 'thread_conflict');
+    console.log('conflict');
+  } else assert.equal(JSON.parse(reply.content).output, 'red: 12 bottles');
 } else {
   process.env.DEMO_CHAT_EAST = crypto.randomUUID();
   process.env.DEMO_CHAT_WEST = crypto.randomUUID();
   const first = await invoke('/chat', process.env.DEMO_CHAT_EAST, { question: 'red' });
   const chatId = JSON.parse(first.content).threadId;
   assert.ok(chatId);
-  // Two cold Lambdas must each see the original SKU and preserve both turns.
+  // A stale turn must conflict rather than overwrite another answer.
   const cold = () => worker('chat', chatId);
-  await Promise.all([cold(), cold()]);
-  const east = postgres(url, 'east');
-  const snapshot = await east.withLock(chatId, () => east.load(chatId));
+  const results = await Promise.all([cold(), cold()]);
+  const conflicts = results.filter(r => r.stdout.includes('conflict')).length;
+  assert.ok(conflicts <= 1);
+  const east = postgres(pool, 'east');
+  const snapshot = await east.load(chatId);
   assert.deepEqual(
-    JSON.parse(snapshot).history.map(([question]) => question),
-    ['red', 'again', 'again'],
+    JSON.parse(snapshot.state).history.map(([question]) => question),
+    ['red', 'again', 'again'].slice(0, 3 - conflicts),
   );
 
   const propose = () => update({ guests: 4 }, { context, storage: open() });
@@ -78,8 +85,8 @@ if (mode === 'decision') {
     const [yes, other] = await Promise.all([decide(true), decide(approveBoth)]);
     const attempts = [...yes.writes, ...other.writes];
     if (approveBoth) {
-      assert.equal(yes.status, 'executed');
-      assert.equal(other.status, 'executed');
+      assert.ok([yes, other].some(r => r.status === 'executed'));
+      assert.ok([yes, other].every(r => r.status === 'executed' || r.conflict));
       assert.deepEqual(attempts, [actionId]);
     } else if (yes.status === 'executed') {
       assert.equal(other.conflict, true);
@@ -107,8 +114,8 @@ if (mode === 'decision') {
   const db = open();
   const interrupted = {
     ...db,
-    async save(key, body) {
-      await db.save(key, body);
+    async save(key, body, version) {
+      assert.ok(await db.save(key, body, version));
       throw new Error('lost acknowledgement');
     },
   };

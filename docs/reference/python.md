@@ -72,20 +72,11 @@ For outcome_unknown, verify the original operation with the service before retry
 ### `ThreadStorage`
 
 Store opaque thread snapshots scoped to the authorized caller.
-An optional string attribute prefix defaults to agent-inside. Set it to "" for raw IDs.
 
-
-### `storage.with_lock`
-
-Serialize work for this thread across all callers sharing the store.
-
-```text
-storage.with_lock(thread_id: str, /)
-```
 
 ### `async storage.load`
 
-Return the saved snapshot, or None for a new thread.
+Return a dict with state (JSON text) and version (positive integer), or None if absent.
 
 ```text
 storage.load(thread_id: str, /)
@@ -93,18 +84,10 @@ storage.load(thread_id: str, /)
 
 ### `async storage.save`
 
-Replace the snapshot atomically before returning.
+Atomically insert for version 0 or match the stored version, then commit version + 1. Return False only on conflict.
 
 ```text
-storage.save(thread_id: str, data: str, /)
-```
-
-### `memory_lock`
-
-Serialize work per key on one event loop. Reuse the returned callable across callers sharing a store.
-
-```text
-memory_lock()
+storage.save(thread_id: str, state: str, version: int, /)
 ```
 
 ### `memory_storage`
@@ -198,8 +181,8 @@ create_google(client: Any)
 
 ### `redis_storage`
 
-Store threads on a single Redis or Valkey primary with a redis.asyncio client. Use a trusted prefix for each authorized scope.
+Store threads on a Redis or Valkey primary with redis.asyncio. Scope the key prefix to the authorized caller.
 
 ```text
-redis_storage(client, *, prefix: str | None = None) -> ThreadStorage
+redis_storage(client, *, prefix: str = 'agent-inside') -> ThreadStorage
 ```

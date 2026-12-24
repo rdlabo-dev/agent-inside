@@ -19,7 +19,7 @@ Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reas
 
 | Reason | Next step |
 | --- | --- |
-| `thread_conflict` | Check caller scope and the thread ID. For an action, restore the latest offer or receipt before deciding again. |
+| `thread_conflict` | Check caller scope and the thread ID. A concurrent save can also cause a conflict. For an action, restore the latest offer or receipt before deciding again. |
 | `limit` | Inspect `limitReason` (Python `limit_reason`) when present. [Reduce the request or adjust the budget](context.md#limits). |
 | `max_steps` | Narrow the question or reduce the number of lookups. Repeating the same request can hit the same step cap. |
 | `error` | Inspect the turn log, provider response and output schema. Verify any possible write before retrying. |

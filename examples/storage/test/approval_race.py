@@ -9,6 +9,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from uuid import uuid4
 
+from agent_inside import AgentError
 from booking import update
 from sqlite_store import SQLiteStorage
 
@@ -51,49 +52,62 @@ async def exercise(storage, scope, file):
         return row
 
     storage.load = race
-    result = await update(action_id=offer.action_id, action="approve", **options)
+    with TestCase().assertRaises(AgentError) as conflict:
+        await update(action_id=offer.action_id, action="approve", **options)
     storage.load = load
-    assert result.status == "executed"
-    assert writes == [offer.action_id]
-    assert contender == [b"busy"]
+    assert conflict.exception.reason == "thread_conflict"
+    assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
     assert (await update.restore(offer.thread_id, **options)).status == "executed"
 
 
-async def check_lost_lease(client, storage):
-    from redis.exceptions import ResponseError
-
-    key = storage.prefix + ":stale"
-    lock = "lock:" + key
-    with TestCase().assertRaisesRegex(ResponseError, "Thread lock lost"):
-        async with storage.with_lock(key):
-            await storage.save(key, "original")
-            # A new worker acquired the lock while this worker was paused.
-            await client.set(lock, "successor", ex=30)
-            with TestCase().assertRaises(ResponseError) as save:
-                await storage.save(key, "stale")
-    # A failed release can mask a failed assertion inside the lock.
-    assert "Thread lock lost" in str(save.exception)
-    assert await client.get(key) == b"original"
-    assert await client.get(lock) == b"successor"
-
-
 async def main():
     scope = str(uuid4())
-    if url := os.getenv("TEST_REDIS_URL"):
+    prefix = "agent-inside:" + scope
+
+    def schema(name):
+        return (Path(__file__).parents[1] / (name + ".sql")).read_text()
+
+    if url := os.getenv("TEST_MYSQL_URL"):
+        from urllib.parse import urlparse
+
+        import aiomysql
+        from mysql_store import MySQLStorage
+
+        config = urlparse(url)
+        async with aiomysql.create_pool(
+            host=config.hostname,
+            port=config.port or 3306,
+            user=config.username,
+            password=config.password,
+            db=config.path[1:],
+            autocommit=True,
+            charset="utf8mb4",
+        ) as pool:
+            async with pool.acquire() as db, db.cursor() as cursor:
+                await cursor.execute(schema("mysql"))
+            await exercise(MySQLStorage(pool, scope), scope, "-")
+    elif url := os.getenv("TEST_POSTGRES_URL"):
+        import asyncpg
+        from postgres_store import PostgresStorage
+
+        async with asyncpg.create_pool(url) as pool:
+            await pool.execute((Path(__file__).parents[2] / "typescript/serverless-nestjs/threads.sql").read_text())
+            await exercise(PostgresStorage(pool, scope), scope, "-")
+    elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
 
         async with Redis.from_url(url) as client:
-            storage = redis_storage(client, prefix="agent-inside:" + scope)
+            storage = redis_storage(client, prefix=prefix)
             await exercise(storage, scope, "-")
-            await check_lost_lease(client, storage)
     else:
         with TemporaryDirectory() as directory:
             file = str(Path(directory) / "threads.db")
             db = sqlite3.connect(file, autocommit=True)
             try:
-                await exercise(SQLiteStorage(db, scope), scope, file)
+                storage = SQLiteStorage(db, scope)
+                await exercise(storage, scope, file)
             finally:
                 db.close()
 
