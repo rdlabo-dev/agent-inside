@@ -57,7 +57,9 @@ For agent and MCP actions, declare `context`, `revision` and `action_id` as keyw
 
 At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically.
 
-## Thread storage
+<a id="thread-storage"></a>
+
+## Keep the offer until the guest decides
 
 For local examples and tests, create a store once per authorized guest and booking.
 
@@ -67,35 +69,7 @@ from agent_inside import memory_storage
 storage = memory_storage()
 ```
 
-Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. Restarting the process loses the data.
-
-For durable storage, choose a [built-in adapter or SQL example](../../examples/storage/README.md). To use an existing repository, scope it to the authorized caller and resource on every request, including restore. The SDK passes the raw thread ID.
-
-```python
-class BookingStorage:
-    async def load(self, thread_id):
-        return await repository.find(thread_id)
-
-    async def save(self, thread_id, thread, added):
-        return await repository.save(thread_id, thread, added)
-```
-
-Return a `Thread` from `load`, or `None` when absent. A key/value store can replace the whole thread. A database can [append just the new messages](../../examples/storage/README.md#your-own-repository). Both use the same fields.
-
-| Field | Meaning |
-| --- | --- |
-| `state` | Opaque execution state. Preserve the string exactly. |
-| `messages` | Active originals in order. Each has `message_id`, `role` and `content`. IDs increase within the thread and can have gaps. |
-| `compression` | Optional notes with the last covered assistant `message_id`, `summary` and `goals`. Each goal has `goal` and `constraints`. Clear previous notes when absent. |
-| `version` | Previously committed save count, initially zero. A save can advance the version without adding messages. |
-
-The third argument to `save`, `added`, contains only new messages in order. A key/value store can ignore it. A database can append these rows directly. Even when `added` is empty, commit the thread because approval state may have changed.
-
-Insert only if the version is zero and the thread is absent. Otherwise match the stored version. Commit the data and increment the version atomically. Return `True` after commit, `False` on conflict and raise an error on storage failure.
-
-The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
-
-The storage version counts saves. The agent's `version` identifies the tool contract and changes only when its meaning changes.
+Reuse the same store for the decision and recovery. For production, [choose a durable store and scope it to the caller](storage.md#built-in-storage).
 
 ## Call an action as a function
 

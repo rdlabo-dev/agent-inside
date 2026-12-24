@@ -54,7 +54,7 @@ Pass a question and use keyword arguments for the options. See [context and hist
 | --- | --- | --- | --- | --- |
 | `question` | string | Question turn | — | User’s message. |
 | `context` | App-defined | If tools need it | None | Supply current permissions and services. |
-| `storage` | [Thread storage](approval.md#thread-storage) | Actions or saved threads | None | Save turns under the current caller. |
+| `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
 | `thread_id` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
 | `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
@@ -106,7 +106,7 @@ Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Ap
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```python
 first = await agent.run("Which times are available for four tonight?", storage=storage)

@@ -49,7 +49,7 @@ Pass a question and an options object when needed. See [context and history](../
 | --- | --- | --- | --- | --- |
 | `question` | string | Question turn | — | User’s message. |
 | `context` | App-defined | If tools need it | None | Supply current permissions and services. |
-| `storage` | [Thread storage](approval.md#thread-storage) | Actions or saved threads | None | Save turns under the current caller. |
+| `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
 | `threadId` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
 | `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
@@ -102,7 +102,7 @@ Catch `AgentError` from `@agent-inside/core` and check `reason` and `limitReason
 
 ## Follow-up questions
 
-Pass `storage` to save the conversation, including read-only turns. Omit `threadId` to start a conversation. For follow-ups, pass the UUID returned in `threadId`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
+Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `threadId` to start a conversation. For follow-ups, pass the UUID returned in `threadId`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
 
 ```ts
 const first = await agent.run('Which times are available for four tonight?', { storage })

@@ -88,7 +88,7 @@ For a real booking, include every condition that affects the offer in the revisi
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `update_booking`. With `preview` enabled, the SDK saves the offer until the guest decides. For this example, create one [in-memory store](approval.md#thread-storage) for this guest and reuse it for the decision.
+A form can pass the guest count straight to `update_booking`. With `preview` enabled, the SDK saves the offer until the guest decides. For this example, create one [in-memory store](storage.md) for this guest and reuse it for the decision.
 
 ```python
 from agent_inside import memory_storage
@@ -138,4 +138,4 @@ server = create_mcp_server(
 
 Your app supplies the callbacks. `authenticated_guest` identifies the caller, `storage_for` selects their storage and `confirm_booking_change` asks the guest to approve or decline.
 
-[Tool options](tools.md) · [Approval and storage](approval.md) · [Runtime support](../README.md#runtime-support)
+[Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Runtime support](../README.md#runtime-support)

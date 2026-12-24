@@ -1,6 +1,6 @@
 # Store a conversation in your app
 
-For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.md#thread-storage) or [`memory_storage()`](../../docs/python/approval.md#thread-storage). Choose a built-in adapter below or copy a SQL example into your app. You supply the connected client and manage its lifetime.
+For a local test, start with [`memoryStorage()`](../../docs/typescript/storage.md) or [`memory_storage()`](../../docs/python/storage.md). Choose a built-in adapter below or copy a SQL example into your app. You supply the connected client and manage its lifetime.
 
 | Where the same thread can run | TypeScript | Python |
 | --- | --- | --- |
@@ -15,7 +15,7 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 ## Your own repository
 
-The SDK passes a raw thread ID and uses the same `Thread` for key/value and SQL storage. Your app chooses the schema and scopes every query. See the [TypeScript](../../docs/typescript/approval.md#thread-storage) and [Python](../../docs/python/approval.md#thread-storage) field lists.
+The SDK passes a raw thread ID and uses the same `Thread` for key/value and SQL storage. Your app chooses the schema and scopes every query. See the [TypeScript](../../docs/typescript/storage.md#thread-fields) and [Python](../../docs/python/storage.md#thread-fields) field lists.
 
 The SDK calls `save(id, thread, added)`. Key/value adapters replace the snapshot with the next version of `thread`. The SQL examples append `added` to the archive in the same transaction. Each message is identified by scope, thread and message ID. The SDK computes the difference before calling the adapter.
 

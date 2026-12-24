@@ -83,7 +83,7 @@ For a real booking, include every condition that affects the offer in the revisi
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `updateBooking`. With `preview` enabled, the SDK saves the offer until the guest decides. For this example, create one [in-memory store](approval.md#thread-storage) for this guest and reuse it for the decision.
+A form can pass the guest count straight to `updateBooking`. With `preview` enabled, the SDK saves the offer until the guest decides. For this example, create one [in-memory store](storage.md) for this guest and reuse it for the decision.
 
 ```ts
 import { memoryStorage } from '@agent-inside/core'
@@ -138,4 +138,4 @@ const server = createMcpServer({
 
 Pass the caller’s `context` to `server.handle`. Your app’s `storageFor` selects that caller’s storage and `confirmBookingChange` asks the guest to approve or decline.
 
-[Tool options](tools.md) · [Approval and storage](approval.md) · [Runtime support](../README.md#runtime-support)
+[Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Runtime support](../README.md#runtime-support)
