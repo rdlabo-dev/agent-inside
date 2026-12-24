@@ -110,7 +110,7 @@ When you register multiple tools, both constructors infer a context that satisfi
 
 ### What is an action?
 
-Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an action. See the [booking change in Quick Start](README.md#3-preview-the-change). For a price estimate alone, use a read.
+Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an action. The [price estimate in Quick Start](README.md) only reads data.
 
 ### Distinguish the registered name, `id` and `actionId`
 

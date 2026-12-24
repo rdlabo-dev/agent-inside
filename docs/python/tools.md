@@ -104,7 +104,7 @@ The client calls `get_booking` with `{"booking_id":"B42"}`. Only your host suppl
 
 ### What is an action?
 
-To change the booking, define a separate function with an `id` and a `preview` callback. The SDK calls this kind of tool an action and requests approval by default. See the [booking change in Quick Start](README.md#3-preview-the-change). For an estimate alone, use a read.
+To change the booking, define a separate function with an `id` and a `preview` callback. The SDK calls this kind of tool an action and requests approval by default. The [price estimate in Quick Start](README.md) only reads data.
 
 ### Distinguish the function name, `id` and `action_id`
 

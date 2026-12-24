@@ -2,19 +2,18 @@
 
 `ThreadStorage` keeps the messages and execution state needed to resume a conversation or resolve a pending change. The SDK calls `save` to record a thread and `load` to reopen it by ID. The built-in adapters store snapshots. To keep separate message records, implement the same two methods using your app’s data model.
 
-## Save and reopen an offer
+## Save and reopen a conversation
 
-Use the booking tool with `preview` and the guest’s `context` from Quick Start. This example shows the whole storage lifecycle for one guest. Create the store once, request an offer and reopen it with the returned thread ID. Restoring the offer leaves the booking unchanged.
+In the [Quick Start chat example](README.md#2-use-the-tool-in-chat), `agent` calls the pricing tool with the guest’s `context`. Create one store for that guest and pass it to both calls. The first call uses the model. Restoring the conversation reads the saved question and reply without calling the model again.
 
 ```python
 from agent_inside import memory_storage
 
 storage = memory_storage()
-offer = await update_booking(4, context=context, storage=storage)
-if offer.status == "pending" and offer.thread_id:
-    saved = await update_booking.restore(offer.thread_id, context=context, storage=storage)
-    if saved is not None:
-        print(saved.status)  # pending
+reply = await agent.run("How much for four guests?", context=context, storage=storage)
+if reply.thread_id:
+    saved = await agent.restore(reply.thread_id, context=context, storage=storage)
+    print(saved.history)
 ```
 
 ## When to use storage
@@ -44,7 +43,7 @@ Each successful save replaces the previous snapshot. Older messages can leave th
 
 ### Sharing and persistence
 
-[Quick Start](README.md#1-create-a-tool) uses `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
+The example uses `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
 
 - A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
 - A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.

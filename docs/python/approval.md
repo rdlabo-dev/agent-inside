@@ -1,6 +1,6 @@
 # Implementing approval · Python
 
-A guest asks to change a booking from two people to four. Your app shows the new total before changing the booking. If the price changes while the guest is deciding, the SDK returns a new offer and waits for another decision.
+The price estimate in Quick Start answers “How much for four?” Now the guest asks to change a booking from two people to four. Your app shows the new total before changing the booking. If the price changes while the guest is deciding, the SDK returns a new offer and waits for another decision.
 
 <a id="thread-storage"></a>
 
@@ -166,11 +166,11 @@ agent = Agent(model, tools=[update_booking], version="booking-v1")
 chat_result = await agent.run("Change my booking to four.", context=context, storage=storage)
 ```
 
-For “What would four cost?”, register a [price lookup](../../test/booking.py) alongside the action. The model can request the price without creating an offer. Show the approval preview only to the person deciding.
+Show the offer only to the person deciding. To answer price questions as well, register a separate read that uses the same pricing rules as the action.
 
 #### Confirm or decline
 
-Continue with `chat_result` from Quick Start or the example above. Submit the decision to the same agent. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `True` to approve or `False` to reject. Any other value, including `None` when the guest closes the dialog, leaves the offer pending.
+Submit the decision for `chat_result` to the same agent. Your UI supplies `confirm_booking_change`. It saves the thread ID and displayed `action_id` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `True` to approve or `False` to reject. Any other value, including `None` when the guest closes the dialog, leaves the offer pending.
 
 This example runs in one authenticated session. Across requests, rebuild the guest’s context and scoped storage for each decision.
 
@@ -189,6 +189,8 @@ while decision_result.status == "pending":
 ```
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `decision_result.status == "executed"` confirms a saved change.
+
+[Try a price change in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Approving the $200 offer triggers a simulated price change to $220. The booking stays at two guests until the guest accepts the new total.
 
 ### Request approval over MCP
 

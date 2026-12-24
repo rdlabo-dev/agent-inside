@@ -11,7 +11,7 @@
 
 | Goal | What your app supplies | TypeScript | Python |
 | --- | --- | --- | --- |
-| Change a booking and add approval | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
+| Quote a booking directly, in chat or over MCP | No API key for the direct call | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
 | Choose where to store conversations | An in-memory, shared or durable store | [Storage](typescript/storage.md) | [Storage](python/storage.md) |
 | Define and call a tool | Your function, schemas and access check | [Tool](typescript/tools.md) | [Tool](python/tools.md) |
 | Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |

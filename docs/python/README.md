@@ -1,12 +1,10 @@
 # Quick Start · Python
 
-Define a tool once, then call it directly, from a chat agent or through an MCP server. All three use the same permission check and approval rules.
+A guest with a booking for two asks “How much for four?” At $50 per guest, the answer is `$200`. Define the calculation once and use it directly in your app, in chat or through MCP. None of these calls changes the booking.
 
-## 1. Create a tool
+## 1. Call a tool directly
 
-`@tool()` makes a Python function available to agents and MCP clients. The SDK turns parameter and return annotations into schemas. They validate the arguments and result and help the model understand when to call the tool and what to send.
-
-Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. The SDK uses it to keep the offer once you add `preview`.
+`@tool()` makes your Python function available to chat and MCP. The caller supplies the number of guests. Your app supplies the price and the guest’s permissions in `context`. This direct call needs no model or API key.
 
 <!-- quickstart python -->
 
@@ -14,120 +12,57 @@ Here, a restaurant charges `$50` per guest. The example changes a booking from t
 from types import SimpleNamespace
 from agent_inside import memory_storage, tool
 
+context = SimpleNamespace(can_view_prices=True, price_per_guest=50)
 storage = memory_storage()
-context = SimpleNamespace(guests=2, can_change=True)
 
-@tool(
-    id="booking.update",
-)
-def update_booking(guests: int, *, context: SimpleNamespace) -> str:
-    """Change the number of guests on my booking."""
-    context.guests = guests
-    return f"${guests * 50}"
+@tool(id="booking.quote", enabled=lambda guest: guest.can_view_prices)
+def quote_booking(guests: int, *, context: SimpleNamespace) -> str:
+    """Estimate the booking total in dollars for a given number of guests."""
+    if guests < 1:
+        raise ValueError("Expected a positive guest count")
+    return f"${guests * context.price_per_guest}"
 
-result = update_booking(4, context=context, storage=storage)
+result = quote_booking(4, context=context, storage=storage)
 print(result)  # $200
 ```
 
-Calling `update_booking` updates the booking immediately and returns `$200`. The next two steps add a permission check and a chance to review the price.
+Before calculating the total, the SDK checks `enabled` against the current `context`. If `can_view_prices` is false, the call stops before the guest sees a price.
 
-## 2. Control access with `enabled`
+The parameter and return annotations tell the SDK what to validate. They also help a model see that this tool takes a guest count and returns a price as text.
 
-Use `enabled` to control who can run the tool. The SDK passes your app’s `context` to this check before running the tool. Derive permissions from the signed-in guest.
+## 2. Use the tool in chat
 
-```diff
-  @tool(
-      id="booking.update",
-+     enabled=lambda guest: guest.can_change,
-  )
-```
-
-Return `True` to allow the call. If `can_change` is `False`, the direct call raises `PermissionError: Access denied` before the booking changes.
-
-## 3. Preview the change
-
-A guest may have permission to change a booking and still want to check the price. Add `preview` to pause for approval before the update runs.
-
-```diff
-+ def preview(guests, *, context):
-+     return {
-+         "revision": str(context.guests),
-+         "summary": "Change my booking?",
-+         "changes": {"guests": guests, "total": guests * 50},
-+     }
-
-  @tool(
-      id="booking.update",
-      enabled=lambda guest: guest.can_change,
-+     preview=preview,
-  )
-```
-
-Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change.
-
-Reset `context.guests` to `2`. The same call now requires `storage` to keep the offer until the guest decides.
-
-With `preview`, the function becomes asynchronous, so the call now uses `await`.
-
-```diff
-- result = update_booking(4, context=context, storage=storage)
-- print(result)  # $200
-+ result = await update_booking(4, context=context, storage=storage)
-+ print(result.status)  # pending
-```
-
-| | Current | Proposed |
-| --- | ---: | ---: |
-| Guests | 2 | 4 |
-| Total | $100 | $200 |
-
-For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
-
-## 4. Approve a direct tool call
-
-When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses Approve, pass the displayed offer’s `action_id` back to the same function.
-
-```python
-result = await update_booking(
-    action_id=result.action_id, action="approve", context=context, storage=storage
-)
-```
-
-Use `reject` if the guest declines. If `result.status` is `pending` again, show the new offer and wait for a fresh decision using its new `action_id`. Only `executed` confirms the update.
-
-If the next request can reach another instance or the app can restart, [choose a shared or persistent store](storage.md#sharing-and-persistence).
-
-## 5. Use the tool in chat
-
-Start again with a booking for two. Register `update_booking` in `tools` so your [configured model](models.md#connect-a-model) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
+With a [configured model](models.md#connect-a-model), the guest can ask in their own words. The model turns “four” into `guests=4`. `quote_booking` still calculates the price.
 
 ```python
 from agent_inside import Agent
 
-agent = Agent(model, tools=[update_booking], version="booking-v1")
-chat_result = await agent.run("Change my booking to four.", context=context, storage=storage)
+agent = Agent(model, tools=[quote_booking])
+reply = await agent.run("How much for four guests?", context=context, storage=storage)
+if reply.status == "completed":
+    print(reply.output)
 ```
 
-If `chat_result.status` is `pending`, [send the guest’s decision to `agent.run`](approval.md#confirm-or-decline) with that offer’s ID.
+The reply should say that four guests cost $200. Chat uses `storage` to save the conversation. The direct calculation leaves it untouched.
 
-[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
+## 3. Expose the tool over MCP
 
-The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. The booking stays unchanged until the guest approves `$220`.
-
-## 6. Expose the tool over MCP
-
-With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. Your app’s `storage_for` selects the store for the authenticated guest and booking on every request.
+An MCP client can call `quote_booking` with `{"guests": 4}`. Your app’s `authenticated_guest` resolves the caller’s context on each request. `storage_for` selects storage for that guest.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
-server = create_mcp_server(
-    "restaurant", version="booking-v1", tools=[update_booking],
-    storage=storage_for, approve=confirm_booking_change,
-    context=authenticated_guest, allowed_hosts=["example.org"],
+app = create_mcp_server(
+    "restaurant", version="1", tools=[quote_booking],
+    context=authenticated_guest, storage=storage_for,
+    allowed_hosts=["booking.example.com"],
 )
 ```
 
-Your app supplies the callbacks. `authenticated_guest` identifies the caller and the MCP host calls `confirm_booking_change(*, offer, context)` to ask the guest for a decision. Return a boolean after an explicit choice.
+The server checks access and returns the same `$200` quote without calling a model or opening the store.
 
-[Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Runtime support](../README.md#runtime-support)
+## What if the guest wants to change the booking?
+
+“Change my booking to four” would raise the bill from $100 to $200. [Approval](approval.md) shows how to present that change and wait for the guest’s decision before saving it.
+
+[Tool options](tools.md) · [Storage](storage.md) · [Chat](agent.md) · [MCP](mcp.md)

@@ -1,132 +1,75 @@
 # Quick Start · TypeScript
 
-Define a tool once, then call it directly, from a chat agent or through an MCP server. All three use the same permission check and approval rules.
+A guest with a booking for two asks “How much for four?” At $50 per guest, the answer is `$200`. Define the calculation once and use it directly in your app, in chat or through MCP. None of these calls changes the booking.
 
-## 1. Create a tool
+## 1. Call a tool directly
 
-`tool()` turns an app operation into a callable function. The SDK checks arguments against `inputSchema` and results against `outputSchema`. Both schemas help the model understand when to use the tool and which arguments to send.
-
-Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. The SDK uses it to keep the offer once you add `preview`.
+`tool()` wraps your calculation in a callable function. The caller supplies the number of guests. Your app supplies the price and the guest’s permissions in `context`. This direct call needs no model or API key.
 
 <!-- quickstart ts -->
 
 ```ts
-import { memoryStorage, tool, type ToolContext } from '@agent-inside/core'
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
 
+const context = { canViewPrices: true, pricePerGuest: 50 }
 const storage = memoryStorage()
-const context = { guests: 2, canChange: true }
 
-const updateBooking = tool({
-  id: 'booking.update',
-  description: 'Change the number of guests on my booking',
+const quoteBooking = tool({
+  id: 'booking.quote',
+  description: 'Estimate the booking total in dollars for a given number of guests',
+  enabled: (guest: typeof context) => guest.canViewPrices,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.string(),
-  execute({ guests }, { context: booking }: ToolContext<typeof context>) {
-    booking.guests = guests
-    return '$' + guests * 50
-  },
+  execute: ({ guests }, { context }) => '$' + guests * context.pricePerGuest,
 })
 
-const result = await updateBooking({ guests: 4 }, { context, storage })
+const result = await quoteBooking({ guests: 4 }, { context, storage })
 console.log(result) // $200
 ```
 
-Calling `updateBooking` updates the booking immediately and returns `$200`. The next two steps add a permission check and a chance to review the price.
+Before calculating the total, the SDK checks `enabled` against the current `context`. If `canViewPrices` is false, the call stops before the guest sees a price.
 
-## 2. Control access with `enabled`
+`inputSchema` and `outputSchema` tell the SDK what to validate. They also help a model see that this tool takes a guest count and returns a price as text.
 
-Use `enabled` to control who can run the tool. The SDK passes your app’s `context` to this check before running the tool. Derive permissions from the signed-in guest.
+## 2. Use the tool in chat
 
-```diff
-    description: 'Change the number of guests on my booking',
-+   enabled: (guest: typeof context) => guest.canChange,
-    inputSchema: z.object({ guests: z.int().positive() }),
-```
-
-Return `true` to allow the call. If `canChange` is `false`, the direct call raises `Error: Access denied` before the booking changes.
-
-## 3. Preview the change
-
-A guest may have permission to change a booking and still want to check the price. Add `preview` to pause for approval before the update runs.
-
-```diff
-    outputSchema: z.string(),
-+   preview: ({ guests }, { context }) => ({
-+     revision: String(context.guests),
-+     summary: 'Change my booking?',
-+     changes: { guests, total: guests * 50 },
-+   }),
-    execute({ guests }, { context: booking }: ToolContext<typeof context>) {
-```
-
-Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change.
-
-Reset `context.guests` to `2`. The same call now requires `storage` to keep the offer until the guest decides.
-
-```diff
-  const result = await updateBooking({ guests: 4 }, { context, storage })
-- console.log(result) // $200
-+ console.log(result.status) // pending
-```
-
-| | Current | Proposed |
-| --- | ---: | ---: |
-| Guests | 2 | 4 |
-| Total | $100 | $200 |
-
-For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
-
-## 4. Approve a direct tool call
-
-When `result.status` is `pending`, the booking still has two guests. Show `result.summary`, `result.changes`, any warnings and the expiry. If the guest chooses Approve, pass the displayed offer’s `actionId` back to the same function.
-
-```ts
-if (result.status === 'pending') {
-  const next = await updateBooking({
-    actionId: result.actionId, action: 'approve', context, storage,
-  })
-}
-```
-
-Use `reject` if the guest declines. If `next.status` is `pending` again, show the new offer and wait for a fresh decision using its new `actionId`. Only `executed` confirms the update.
-
-If the next request can reach another instance or the app can restart, [choose a shared or persistent store](storage.md#sharing-and-persistence).
-
-## 5. Use the tool in chat
-
-Start again with a booking for two. Register `updateBooking` in `tools` so your [configured model](models.md#connect-a-model) can propose a guest count from a message. Reuse the same `context` and `storage`. Use the same `version` when reopening saved offers.
+With a [configured model](models.md#connect-a-model), the guest can ask in their own words. The model turns “four” into `{ guests: 4 }`. `quoteBooking` still calculates the price.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
 
-const agent = createAgent({ model, tools: { updateBooking }, version: 'booking-v1' })
-const chatResult = await agent.run('Change my booking to four.', { context, storage })
+const agent = createAgent({ model, tools: { quoteBooking } })
+const reply = await agent.run('How much for four guests?', { context, storage })
+if (reply.status === 'completed') console.log(reply.output)
 ```
 
-If `chatResult.status` is `pending`, [send the guest’s decision to `agent.run`](approval.md#confirm-or-decline) with that offer’s ID.
+The reply should say that four guests cost $200. Chat uses `storage` to save the conversation. The direct calculation leaves it untouched.
 
-[Try it in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval). Choose Approve on the `$200` offer. The demo raises the price to `$220` just before the SDK checks the offer again.
+## 3. Expose the tool over MCP
 
-The tool and its arguments are unchanged. The new price still needs approval because the guest agreed to `$200`. The booking stays unchanged until the guest approves `$220`.
-
-## 6. Expose the tool over MCP
-
-With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. Your app’s `storageFor` selects the store for the authenticated guest and booking on every request.
+An MCP client can call `quoteBooking` with `{"guests": 4}`. Your app’s `authenticatedGuest` supplies permissions and pricing for each request. `storageFor` selects the guest’s store.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
 
 const server = createMcpServer({
-  name: 'restaurant', version: 'booking-v1',
-  tools: { updateBooking },
+  name: 'restaurant',
+  version: '1',
+  tools: { quoteBooking },
   storage: storageFor,
-  async approve({ context, ...offer }) {
-    return confirmBookingChange(offer, context)
-  },
 })
+
+export async function handleMcp(request: Request) {
+  const context = await authenticatedGuest(request)
+  return server.handle(request, { context })
+}
 ```
 
-Pass the caller’s `context` to `server.handle`. Your app’s `confirmBookingChange` asks the guest to approve or decline.
+The server checks access and returns the same `$200` quote without calling a model or opening the store.
 
-[Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Runtime support](../README.md#runtime-support)
+## What if the guest wants to change the booking?
+
+“Change my booking to four” would raise the bill from $100 to $200. [Approval](approval.md) shows how to present that change and wait for the guest’s decision before saving it.
+
+[Tool options](tools.md) · [Storage](storage.md) · [Chat](agent.md) · [MCP](mcp.md)
