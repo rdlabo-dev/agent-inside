@@ -45,21 +45,9 @@ The built-in adapters keep the current `Thread` together under one key. The SDK 
 
 Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID.
 
-For an existing key/value repository, implement the [same storage interface](#connect-your-repository). Match the stored version and replace the whole thread atomically with `version + 1`. You can ignore the third argument, `added`.
+If you implement your own key/value store, replace the whole thread on each successful save. You can ignore the third argument, `added`.
 
-## Normalized SQL storage
-
-Use this approach when you want to keep each original message as a separate row. Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
-
-| Database | Repository example | Example schema |
-| --- | --- | --- |
-| PostgreSQL | [asyncpg](../../examples/storage/postgres_store.py) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
-| MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
-| SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
-
-Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
-
-### Connect your repository
+## Connect your repository
 
 Implement `ThreadStorage` in your app. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Here `repository` is your app’s repository, already scoped to the guest and booking.
 
@@ -73,6 +61,26 @@ class BookingStorage:
 
 storage = BookingStorage()
 ```
+
+The same rules apply to key/value stores and SQL databases.
+
+- `load` returns one committed [thread](#thread-fields) or `None` if the thread does not exist.
+- `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
+- On a version conflict, write nothing and return `False`. Raise an exception on storage failure.
+
+## Normalized SQL storage
+
+Use this approach when you want to keep each original message as a separate row. Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
+
+See the [setup and connection examples](../../examples/storage/README.md#your-own-repository) for each database.
+
+| Database | Repository example | Example schema |
+| --- | --- | --- |
+| PostgreSQL | [asyncpg](../../examples/storage/postgres_store.py) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
+| MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
+| SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
+
+Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
 
 ### What save receives
 
@@ -99,14 +107,14 @@ A revised offer updates the execution state even when `added` is empty. A standa
 
 Commit each save in its own transaction. The [SQL examples](#normalized-sql-storage) use two tables. You can map the same values to your existing tables.
 
-1. Match the scope, thread ID and incoming `version`. At version zero, insert only if the thread is absent. On conflict, write nothing and return `False`.
+1. Match the scope, thread ID and incoming `version`. Follow the [version check](#connect-your-repository) above.
 2. In the thread row, store `state` unchanged, the IDs of all active messages in order as `active_ids`, the optional `compression` object and `version + 1`. Clear old notes when the field is absent.
 3. Insert only `added` into the message table. Key each row by scope, thread ID and `message_id`. Preserve `role` and `content` exactly.
-4. Commit both changes together, then return `True`. Roll back and raise an error on storage failure.
+4. Commit both changes together or roll back both.
 
 ### What load returns
 
-Read one committed snapshot. Return `None` if the scoped thread is absent. Otherwise, read its active message rows in ID order and rebuild a `Thread`. In the example below, `row` is the thread row and `rows` contains exactly the messages listed in `active_ids`. Decode JSON columns and map field names to the SDK format first.
+For an existing thread, read its active message rows in ID order and rebuild a `Thread`. In the example below, `row` is the thread row and `rows` contains exactly the messages listed in `active_ids`. Decode JSON columns and map field names to the SDK format first.
 
 ```python
 thread = {

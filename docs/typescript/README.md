@@ -79,11 +79,13 @@ Return a short `summary` and the proposed `changes` for the guest to review. The
 | Guests | 2 | 4 |
 | Total | $100 | $200 |
 
+The SDK uses [thread storage](storage.md) to remember the offer until the guest decides. Your app checks access to the booking and selects the guest’s store on each request.
+
 For a real booking, include every condition that affects the offer in the revision. [Check it again when saving](approval.md#define-an-action) and write at most once per action ID.
 
 ## 4. Call the tool directly
 
-A form can pass the guest count straight to `updateBooking`. With `preview` enabled, the SDK saves the offer until the guest decides. For this example, create one [in-memory store](storage.md) for this guest and reuse it for the decision.
+A form can pass the guest count straight to `updateBooking`. Create one in-memory store for this guest and reuse it for the decision.
 
 ```ts
 import { memoryStorage } from '@agent-inside/core'

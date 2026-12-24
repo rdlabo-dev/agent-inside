@@ -12,11 +12,11 @@
 | Goal | What your app supplies | TypeScript | Python |
 | --- | --- | --- | --- |
 | Change a booking and add approval | No API key or database | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
+| Save and restore a conversation | Storage scoped to the caller | [Storage](typescript/storage.md) | [Storage](python/storage.md) |
 | Define and call a tool | Your function, schemas and access check | [Tool](typescript/tools.md) | [Tool](python/tools.md) |
 | Ask a question | A model and the tools it can use | [Agent](typescript/agent.md) | [Agent](python/agent.md) |
 | Connect a provider | A model ID and server-side credentials | [Models](typescript/models.md) | [Models](python/models.md) |
 | Attach files or request a typed reply | Files or an output schema for this turn | [Inputs and outputs](typescript/inputs.md) | [Inputs and outputs](python/inputs.md) |
-| Save and restore a conversation | Storage scoped to the caller | [Storage](typescript/storage.md) | [Storage](python/storage.md) |
 | Continue a conversation | Storage scoped to the caller and the returned thread ID | [Thread](typescript/agent.md#thread) | [Thread](python/agent.md#thread) |
 | Confirm a change | A preview, a write, scoped storage and the guest’s choice | [Approval](typescript/approval.md) | [Approval](python/approval.md) |
 | Expose tools over MCP | The authenticated caller and permitted tools | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
