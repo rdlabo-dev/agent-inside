@@ -215,6 +215,8 @@ def tool(*, id=None, enabled=None, preview=None):
 
         @wraps(fn)
         def call(*args, **kwargs):
+            if "storage" not in params:
+                kwargs.pop("storage", None)
             context = direct_context(kwargs)
             bound = sig.bind_partial(*args, **kwargs)
             return execute(arguments(bound.arguments, by_name=True), context)

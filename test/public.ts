@@ -268,7 +268,7 @@ const reads = { mine: bookingTools.booking, booking };
 createAgent({ model, tools: reads }).run('When?', { context: caller });
 // @ts-expect-error questions need permissions for both reads
 createAgent({ model, tools: reads }).run('When?', { context: guest });
-booking({}, { context: { allowed: true } });
+booking({}, { context: { allowed: true }, storage });
 const combinedServer = createMcpServer({
   name: 'venue',
   version,

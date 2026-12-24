@@ -185,7 +185,10 @@ class _Read[R, **P](Protocol):
     inputs: type[BaseModel]
 
     async def _invoke(self, args: Any, context: Any) -> Any: ...
+    @overload
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
+    @overload
+    def __call__(self, *args: Any, storage: ThreadStorage, **kwargs: Any) -> R: ...
 
 
 class _ReadDecorator(Protocol):
