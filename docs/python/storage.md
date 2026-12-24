@@ -50,7 +50,7 @@ For example, your app can assign a stable scope to each combination of tenant, u
 - A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
 - A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.
 
-If both apply, choose a shared store configured for durability.
+If both apply, choose a shared store configured for durability. If your app already manages conversations, you can [connect your existing repository](#connect-your-repository).
 
 ### Built-in key/value adapters
 
