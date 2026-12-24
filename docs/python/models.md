@@ -1,6 +1,6 @@
 # Models · Python
 
-The model reads a question, proposes tool calls and writes a reply. The reviewer checks proposals before your app runs them. Start with one model for both roles. Choose a model that supports function calling when you use tools.
+The model reads a question, proposes tool calls and writes a reply. The reviewer checks proposals before your app runs them. A single language model can do both jobs. Choose a model that supports function calling when you use tools.
 
 ## Connect a model
 
@@ -24,7 +24,16 @@ await check_connection(storage)
 
 ### Verify the connection
 
-Expect `4` in the reply. `create_openai` adapts the open client. Keep it open through generation and review. When tools are available, the same model reviews proposed calls by default.
+Expect `4` in the reply. `create_openai` adapts the open client. Keep it open through generation and review.
+
+### What `model` accepts
+
+Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selects a model at the provider. The agent calls methods on the resulting object.
+
+| Option | Python annotation | Required behavior |
+| --- | --- | --- |
+| `model` | `object` | Provide `generate` for proposals and replies, plus `review` when the same object handles review. |
+| `reviewer` | `Any` | Provide `review`. A chat adapter, a decision adapter or a [custom implementation](#custom-connections) can supply it. |
 
 <a id="send-an-image"></a>
 <a id="send-multiple-files"></a>
@@ -32,6 +41,8 @@ Expect `4` in the reply. `create_openai` adapts the open client. Keep it open th
 <a id="supply-app-facts-for-one-turn"></a>
 
 [Files and typed replies](inputs.md) · [Request context](../guides/context.md)
+
+The SDK uses the configured `model` for proposals and replies. It does not classify the first message to choose a model. If your app routes requests by difficulty, select the model in your app before creating the agent. `reviewer` only controls review.
 
 ## Swap the connection
 
@@ -68,11 +79,32 @@ Verify function calls and review responses with the target endpoint. Typed repli
 
 [Transport tests](../../test/providers.py) use the official SDKs with local responses.
 
-## Choose a separate reviewer
+<a id="choose-a-separate-reviewer"></a>
+<a id="decision-models"></a>
 
-Set `reviewer` when you want a second model to check proposed calls. Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. A successful review cannot supply a guest’s [approval](approval.md).
+## Choose a reviewer
 
-### Use a second language model
+For “Which times are available for four tonight?”, `model` proposes a `tables` lookup. The reviewer checks that the proposed guest count matches the request. After the lookup, `model` writes the reply. The same `model` also compresses history when needed.
+
+### How the SDK selects the reviewer
+
+1. If you pass `reviewer` to `Agent`, the SDK calls its `review` method.
+2. Otherwise the SDK calls `model.review`.
+
+The SDK selects the reviewer when creating the agent. If the reviewer cannot return a valid verdict, the turn stops without switching reviewers.
+
+### When to set `reviewer`
+
+Omit `reviewer` to use the default. To override it, choose one of these alternatives.
+
+| Review option | Value of `reviewer` | How it evaluates a proposal |
+| --- | --- | --- |
+| Another language model | `google("gemini-2.5-flash")` | The model reads the review instructions and returns a verdict. |
+| Decision model | `google.decision_model("gemini-decision-2")` | The Decisions endpoint selects one of the choices supplied by the SDK. |
+
+For requests with attachments and visible tools, choose a language model that supports the file formats. A text-only decision reviewer causes the SDK to reject those requests before generation.
+
+### Example with a separate reviewer
 
 The app supplies a `tables` lookup that returns 19:00 and 20:00 for four guests. The Google reviewer uses `google-genai` and `GEMINI_API_KEY`.
 
@@ -95,17 +127,18 @@ if result.status == "completed":
     print(result.output)
 ```
 
-The model proposes a lookup for four. If the reviewer accepts it, the tool supplies both times for the reply.
+Here the OpenAI model proposes the lookup and Google reviews it. If accepted, `tables` supplies both times and the OpenAI model writes the reply. To use a decision model for the same lookup, only the value of `reviewer` changes.
 
-## Decision models
+### What the reviewer checks
 
-A decision model chooses among supplied answers to a review question. Pass it as `reviewer` and keep the language model for generating replies.
+- Tool calls. If the guest asks for four seats and the model proposes six, the reviewer can reject the arguments. The SDK skips that call and lets the model correct it or ask for clarification.
+- Generated replies. When an action is available, the reviewer also checks whether a reply claims a change that never happened. The SDK can ask the model to correct a false claim within the remaining turn budget. Read-only turns skip this check.
 
-For text reviews, use `reviewer = google.decision_model("gemini-decision-2")`. The agent supplies the questions and checks the answers.
+Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. A successful review cannot supply a guest’s [approval](approval.md).
 
-Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation. An incomplete or refused review stops the turn without switching models.
+### Decision endpoint support
 
-A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools.
+Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation.
 
 ## Custom connections
 

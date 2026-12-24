@@ -152,7 +152,7 @@ if (draft.status === 'completed') form.fill(draft.output)
 
 ### Request approval from chat
 
-Use your configured model and the authorized booking context. The example registers only the change action. Running it with a hosted model may incur charges.
+Use your configured model and the authorized booking context. Set `version` when creating an agent with actions and pass scoped `storage` on every call. Keep the same version and registered names when reopening a conversation. Running it with a hosted model may incur charges.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -201,15 +201,9 @@ If the price changes, the next preview has a new action ID. Never reuse the prev
 
 When the status is `executed`, show a confirmation separately from the chat transcript and reload the booking from your service. If refreshing fails, retry only the read. For `rejected` or `not_executed`, leave the booking unchanged. A new `pending` result needs a fresh decision.
 
-### Recover an uncertain write
+### If the reply is lost
 
-After a disconnect, verify the guest and booking again and use fresh context. Use `updateBooking.restore` for a form or `agent.restore` for chat. Restore the saved thread before considering a retry.
-
-```ts
-const pending = await agent.restore(savedThreadId, { context, storage })
-```
-
-If a preview is still pending, use the same decision loop with the restored result. For `outcome_unknown`, [check the original receipt](../guides/recovery.md#verify-the-receipt) before offering another change.
+[Check the original operation](../guides/recovery.md#restore-the-operation) before asking the guest to try again. If the saved result is `pending`, show that offer and collect a fresh decision. For `outcome_unknown`, verify the service’s receipt before retrying.
 
 ## Approval reference
 

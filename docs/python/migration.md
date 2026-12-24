@@ -143,6 +143,10 @@ Decorate typed lookups with `@tool()`. Keep the docstring and return annotation.
 
 Set `enabled` explicitly for MCP. Recheck permissions in the business service. Retire old token endpoints and revoke obsolete grants and tokens before switching issuers. Require fresh authorization for the new resource.
 
+### Migrate model routing
+
+The SDK removed automatic routing by question difficulty in 0.3. Custom `generate` methods no longer receive a `tier` argument for `routine`, `reasoning` or `advanced`. If you still need routing, have your app select a model before creating the agent. A separate [reviewer](models.md#choose-a-reviewer) evaluates proposals and cannot select the generation model.
+
 ### Keep a Chat Completions endpoint
 
 Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
@@ -161,7 +165,6 @@ Replace `actions` and `contract_version` with `tools` and `version`. Replace the
 
 | Previous experience | 0.3 experience |
 | --- | --- |
-| Model selection and separate review services | One model by default. Override review with `reviewer`. For dedicated text review, use `provider.decision_model(id)`. See [models](models.md#choose-a-separate-reviewer). |
 | Chat and resume HTTP handlers | [One authenticated endpoint](../guides/http.md) for questions, decisions and recovery. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
 | Typed replies and attachments | Pass [files and an output schema](inputs.md#send-an-image) per turn. Set upload limits in your app. |

@@ -95,4 +95,4 @@ The current SDK cannot restore the string snapshots saved by v0.6.1, earlier cha
 3. Give the new deployment a separate storage namespace and contract version. Start fresh conversations with SDK-generated UUIDs scoped to the authenticated user and resource. HTTP rejects non-UUID thread IDs and old decision bodies with 400.
 4. Test access, approval, rejection and recovery on a test booking before switching traffic. To roll back, pause writes and verify uncertain operations on the new deployment first. Reopen the old namespace only with the old code.
 
-[Approval](approval.md) · [TypeScript](../typescript/agent.md#approval-and-recovery) · [Python](../python/agent.md#approval-and-recovery)
+[Approval](approval.md) · [TypeScript](../typescript/approval.md#request-approval-from-chat) · [Python](../python/approval.md#request-approval-from-chat)

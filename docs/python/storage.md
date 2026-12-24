@@ -4,7 +4,7 @@
 
 ## Save and reopen a conversation
 
-In the [Quick Start chat example](README.md#2-use-the-tool-in-chat), `agent` calls the pricing tool with the guest’s `context`. Create one store for that guest and pass it to both calls. The first call uses the model. Restoring the conversation reads the saved question and reply without calling the model again.
+In the [Quick Start chat example](README.md#2-use-the-tool-in-chat), `agent` calls the pricing tool with the guest’s `context`. Create one store for that guest and pass it to both calls.
 
 ```python
 from agent_inside import memory_storage
@@ -16,11 +16,19 @@ if reply.thread_id:
     print(saved.history)
 ```
 
+### What `restore` returns
+
+Pass the saved `thread_id` with the same scoped `storage` and fresh authenticated `context`. Keep the same registered tool names and contract version. `agent.restore` reads the saved thread without calling the model or executing a tool.
+
+- `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`. In this example the guest’s question is followed by the $200 reply.
+- `status` and the other [result fields](agent.md#result) describe the latest saved turn. A pending offer is separate from the messages. The guest’s question is the last message until the offer is resolved.
+- If the offer expired or the reply was too large to retain, `status` is `None`. You can still display the retained messages.
+
 ## When to use storage
 
 - For a single question, a read-only agent can run without storage.
-- To [continue or reopen a conversation](agent.md#continue-a-conversation), pass the same store and keep the returned `thread_id`. Creating a new in-memory store starts with no history.
-- An agent with actions needs storage on every call, even for an availability check. A pending offer lives in the saved result. The last history entry is the guest’s question.
+- To [ask a follow-up](agent.md#continue-a-conversation), pass the saved `thread_id` and its store to `agent.run`.
+- An agent with actions needs storage on every call, even for an availability check.
 
 ### Access control
 

@@ -34,46 +34,21 @@ async def main(storage):
 
 The first reply should include 19:00 and 20:00. The second should offer only 20:00.
 
-### Check the result before displaying it
+### How the agent answers
 
-Use `result.status` to decide what to show. For a `completed` turn, `result.output` contains the reply. A `pending` result asks the guest to review a change. See [all result fields](#result) for the other outcomes.
+`Agent(model, tools=[tables])` gives the model access to one lookup. For the first question, the model proposes calling `tables` with four guests. After review, the SDK runs the lookup and the model uses the returned times to write the reply.
 
-## Continue a conversation
+When `result.status` is `completed`, `result.output` contains that reply.
 
 <a id="thread"></a>
 
-### Follow-up questions
+## Continue a conversation
 
-Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
-
-### Reopen a conversation
-
-Inside `main`, use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Reuse the same scoped storage. For private tools, also supply fresh authenticated context. The public lookup above needs only the store.
-
-```python
-if result.thread_id:
-    saved = await agent.restore(result.thread_id, storage=storage)
-    for message in saved.history:
-        print(message["role"], message["content"])
-```
-
-`history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
+The first call starts a conversation. The SDK saves the exchange in `storage` and returns `thread_id`. The second call passes that ID and the same store, so “What about six?” refers to tonight’s table search. There is no need to load history before asking a follow-up.
 
 ### Start with history your app already has
 
 If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
-
-## Approval and recovery
-
-Registering an action such as a booking change requires a contract `version` and scoped `storage` on every call. To reopen the thread, use the same version and authorized tool names. An agent without actions cannot accept a decision.
-
-For `pending`, show the guest the terms, warnings and expiry. Keep the thread ID for recovery and the action ID for the decision. The [chat approval example](approval.md#request-approval-from-chat) shows how to register the action, submit the request once and handle a changed price.
-
-After a disconnect, use `agent.restore()` with fresh authenticated context. If the offer expired or the latest reply was too large to retain, `status` is `None` and the retained history is still available. For `outcome_unknown`, [verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying.
-
-## Serve the agent over HTTP
-
-Use one [HTTP endpoint](../guides/http.md) for questions, decisions and recovery. Authenticate each request and pass the caller’s context and storage to [`agent.handle()`](#async-handle). Decisions and recovery make no model calls.
 
 ## API reference
 
@@ -81,9 +56,9 @@ Use one [HTTP endpoint](../guides/http.md) for questions, decisions and recovery
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | [Chat model](models.md) | Yes | — | Generate a response or propose calls. |
+| `model` | [Object with `generate`](models.md#what-model-accepts) | Yes | — | Generate a response or propose calls. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Reviewer](models.md#choose-a-separate-reviewer) | No | Chat model | Review proposed calls. |
+| `reviewer` | [Object with `review`](models.md#choose-a-reviewer) | No | `model` | Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
 
@@ -111,7 +86,7 @@ Pass a question and use keyword arguments for the options. See [context and hist
 
 #### Decisions
 
-Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. See [approval and recovery](#approval-and-recovery).
+Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. An agent needs a registered action to [accept a decision](approval.md#request-approval-from-chat).
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -125,7 +100,7 @@ Check `result.status` to decide what the app should do next.
 | Status | What to do |
 | --- | --- |
 | `completed` | Read `result.output` for the reply or the typed answer. |
-| `pending` | Display the offer and ask for a decision, including when terms change. |
+| `pending` | [Show the offer and ask for a decision](approval.md#confirm-or-decline). |
 | `executed` | Show the public confirmation in `output` and reload the record. |
 | `rejected` | The person declined. Leave the record unchanged. |
 | `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
@@ -149,11 +124,13 @@ Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Ap
 
 ### async agent.restore()
 
-Pass the thread ID first, then `storage` and `context` as keyword arguments. Supply `context` when the tools require it. Restore returns `history` and the latest result. If only history is available, `status` is `None`. See [Reopen a conversation](#reopen-a-conversation).
+`await agent.restore(thread_id, context=context, storage=storage)` returns the [saved conversation and latest result](storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
 
 <a id="async-handle"></a>
 
 ### async agent.handle()
+
+Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
 
 `await agent.handle(scope, receive, send, context=context, storage=storage)` sends the response and returns `None`.
 
