@@ -14,15 +14,13 @@ Use the caller’s authorized service as `context`. The [TypeScript](../typescri
 ## TypeScript
 
 ```ts
-await agent.run('How many seats?', { context, ephemeral: { venue: 'West' } })
+await agent.run('How many seats?', { context, storage, ephemeral: { venue: 'West' } })
 ```
 
 ## Python
 
-In the Python chat example, put this call inside `main()`, in the `async with` block after creating `agent`.
-
 ```python
-await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
+await agent.run("How many seats?", context=context, storage=storage, ephemeral={"venue": "West"})
 ```
 
 ## Conversation history

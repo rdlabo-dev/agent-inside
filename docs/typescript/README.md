@@ -4,13 +4,9 @@ Define a tool once, then call it directly, from a chat agent or through an MCP s
 
 ## 1. Create a tool
 
-`tool()` turns an app operation into a callable function. The SDK checks the arguments against `inputSchema`, calls `execute` and checks the result against `outputSchema`.
+`tool()` turns an app operation into a callable function. The SDK checks arguments against `inputSchema` and results against `outputSchema`. Both schemas help the model understand when to use the tool and which arguments to send.
 
-Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. Without `preview`, a direct call accepts `storage` but never uses it, so you can also omit it.
-
-```sh
-npm install @agent-inside/core zod
-```
+Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. The SDK uses it to keep the offer once you add `preview`.
 
 <!-- quickstart ts -->
 
@@ -116,7 +112,7 @@ The tool and its arguments are unchanged. The new price still needs approval bec
 
 ## 6. Expose the tool over MCP
 
-With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests or bookings, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
+With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. Your app’s `storageFor` selects the store for the authenticated guest and booking on every request.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -124,7 +120,7 @@ import { createMcpServer } from '@agent-inside/mcp'
 const server = createMcpServer({
   name: 'restaurant', version: 'booking-v1',
   tools: { updateBooking },
-  storage: () => storage,
+  storage: storageFor,
   async approve({ context, ...offer }) {
     return confirmBookingChange(offer, context)
   },

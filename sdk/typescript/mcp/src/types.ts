@@ -14,7 +14,12 @@ export type ServerOptions<C extends object, S extends object = object, Required 
   version: string;
   logger?: Logger;
 } & (
-  | { tools: Record<string, Read<Required>>; storage?: never; approve?: never; preview?: boolean }
+  | {
+      tools: Record<string, Read<Required>>;
+      storage?: (context: C & S) => ThreadStorage;
+      approve?: never;
+      preview?: boolean;
+    }
   | {
       tools: Catalog<Required>;
       storage: (context: C & S) => ThreadStorage;

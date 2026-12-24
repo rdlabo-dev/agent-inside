@@ -156,16 +156,16 @@ Use the [setup instructions](../../examples/storage/README.md#your-own-repositor
 | MySQL | [mysql2](../../examples/storage/mysql.ts) | [mysql.sql](../../examples/storage/mysql.sql) |
 | SQLite | [node:sqlite](../../examples/storage/sqlite.ts) | Created by the example |
 
-#### Try the SQLite example
+#### Store a thread in SQLite
 
-Copy [sqlite.ts](../../examples/storage/sqlite.ts) next to the [table search example](agent.md). The first question makes a paid model request. Use the table lookup agent to start a new conversation with SQLite. The example uses one test guest.
+The [SQLite adapter](../../examples/storage/sqlite.ts) associates each thread with an authenticated user. Here `agent` is a table lookup agent and `guest` comes from your app’s authentication layer. The first question may incur model charges.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
-import { sqliteStorage } from './sqlite.ts'
+import { sqliteStorage } from './sqlite'
 
 const db = new DatabaseSync(':memory:')
-const userId = 'demo-guest'
+const userId = guest.id
 const storage = sqliteStorage(db, userId)
 const first = await agent.run('Which times are available for four tonight?', { storage })
 ```

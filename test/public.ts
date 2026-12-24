@@ -18,7 +18,12 @@ booking({});
 // @ts-expect-error guest count must be numeric
 tables({ guests: '4' });
 import { createMcpServer } from '@agent-inside/mcp';
-const server = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking } });
+const server = createMcpServer({
+  name: 'venue',
+  version: '1',
+  tools: { tables, booking },
+  storage: () => storage,
+});
 declare const request: Request;
 server.handle(request, { context: { allowed: true } });
 // @ts-expect-error private reads require host context

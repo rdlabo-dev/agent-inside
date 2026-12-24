@@ -6,9 +6,10 @@ Decorate an app function with `@tool()` to check its arguments and result. You c
 
 ## Define a tool to look up a booking
 
-A guest wants to check their booking. The app supplies their permissions and selected booking in `context`. Here `id` gives the lookup a stable name across requests. This example uses local data and needs `agent-inside` only.
+A guest asks “How many people are on booking B42?” The caller supplies the booking ID. Your app supplies `context` with the guest’s permissions and authorized bookings, plus `storage` scoped to that guest. Here booking B42 has two guests and costs $100.
 
 ```python
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TypedDict
 from agent_inside import tool
@@ -20,16 +21,14 @@ class Booking(TypedDict):
 @dataclass
 class Guest:
     can_view: bool
-    booking: Booking
-
-context = Guest(can_view=True, booking={"guests": 2, "total": 100})
+    find_booking: Callable[[str], Booking]
 
 @tool(id="booking.get", enabled=lambda guest: guest.can_view)
-def get_booking(*, context: Guest) -> Booking:
-    """Get the guest count and total in dollars for my current booking."""
-    return context.booking
+def get_booking(booking_id: str, *, context: Guest) -> Booking:
+    """Get the guest count and total in dollars for a booking by ID."""
+    return context.find_booking(booking_id)
 
-print(get_booking(context=context))  # {'guests': 2, 'total': 100}
+print(get_booking("B42", context=context, storage=storage))  # {'guests': 2, 'total': 100}
 ```
 
 ### Identify the tool with `id`
@@ -38,7 +37,7 @@ print(get_booking(context=context))  # {'guests': 2, 'total': 100}
 
 ### Describe when to call the tool in its docstring
 
-“My current booking” tells a model or MCP client when to choose this lookup over a search for available tables. Include units so callers can interpret the price.
+“by ID” tells a model or MCP client when to choose this lookup over a search for available tables. Include units so callers can interpret the price.
 
 ### Check access with `enabled` and `context`
 
@@ -46,15 +45,15 @@ The SDK passes your app’s `context` to `enabled` before running the lookup. Wi
 
 ### Define the arguments with parameter annotations
 
-The SDK checks arguments against the annotated types before running your function. Here the guest already selected a booking in your app, so the caller supplies no arguments.
+The SDK checks arguments against the annotated types before running your function. The model sees `booking_id` as a required string. That helps it put “B42” in the right field when proposing a call.
 
 ### Define the public result with a return annotation
 
-The SDK validates the result against `Booking`. Return only the fields the caller may see. Keep staff notes and other private data out of the result.
+The built-in chat adapters include the return schema in the tool description. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. The SDK validates the result against `Booking`. Return only the fields the caller may see. Keep staff notes and other private data out of the result.
 
 ### Run your operation in the function body
 
-The function returns the booking selected by the app. A synchronous read returns a value directly. Use `await` for an asynchronous read.
+Your app’s `find_booking` must look up the ID within the guest’s authorized bookings. A synchronous read returns a value directly. Use `await` for an asynchronous read.
 
 ## How access differs by caller
 
@@ -71,7 +70,7 @@ Use `enabled=True` for public data. For private data, keep the permission check 
 
 ### Call the function directly
 
-`get_booking(context=context)` takes only the keyword argument supplied by your app. The example returns two guests and a total of $100.
+`get_booking("B42", context=context, storage=storage)` separates the booking ID from the app’s trusted options. The example returns two guests and a total of $100.
 
 ### Let a chat agent call the tool
 
@@ -81,25 +80,25 @@ Use a [configured model](models.md#connect-a-model) and keep its client open whi
 from agent_inside import Agent
 
 agent = Agent(model, tools=[get_booking])
-result = await agent.run("How many guests are on my booking?", context=context)
+result = await agent.run("How many guests are on booking B42?", context=context, storage=storage)
 if result.status == "completed":
     print(result.output)
 ```
 
 ### Expose the tool to an MCP client
 
-Install `agent-inside[mcp]`. In your ASGI app, have authentication middleware set `request.state.guest` for each request. Replace the example host with your own.
+Your authentication middleware sets `request.state.guest` on each request. Your app’s `storage_for` selects the guest’s store.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
 app = create_mcp_server(
-    "restaurant", version="1", tools=[get_booking],
+    "restaurant", version="1", tools=[get_booking], storage=storage_for,
     allowed_hosts=["example.org"], context=lambda request: request.state.guest,
 )
 ```
 
-Follow the [client example](mcp.md#what-the-client-sees) against your authenticated endpoint with the name `get_booking` and arguments `{}`. For the test guest, expect two guests and a total of $100.
+The client calls `get_booking` with `{"booking_id":"B42"}`. Only your host supplies `context` and the storage factory.
 
 ## Request approval for a change
 
@@ -168,7 +167,7 @@ Always await actions. Use the current authenticated `context` and the same scope
 
 #### Read
 
-`get_booking(context=context)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. With `storage=`, static type checkers may miss invalid arguments or a missing `context`. Runtime validation still applies.
+`get_booking("B42", context=context, storage=storage)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. With `storage=`, static type checkers may miss invalid arguments or a missing `context`. Runtime validation still applies.
 
 #### Request approval
 

@@ -4,13 +4,9 @@ An agent connects a model to the [tools](tools.md) your app makes available. A g
 
 ## Ask about available tables
 
-The guest first asks about four seats, then changes the party size to six. Your app supplies `storage` scoped to this guest so the agent can interpret the follow-up. Call `await checkAvailability(storage)` in your app. A one-off lookup can omit storage.
+The guest first asks about four seats, then changes the party size to six. Your app supplies `storage` scoped to this guest so the agent can interpret the follow-up. Call `await checkAvailability(storage)` in your app.
 
-Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
-
-```sh
-npm install @agent-inside/core @ai-sdk/openai zod
-```
+The model uses the server’s `OPENAI_API_KEY`. Hosted requests may incur charges.
 
 ```ts
 import { openai } from '@ai-sdk/openai'

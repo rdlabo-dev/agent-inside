@@ -4,13 +4,9 @@ Define a tool once, then call it directly, from a chat agent or through an MCP s
 
 ## 1. Create a tool
 
-`@tool()` makes a Python function available to agents and MCP clients. The SDK uses the parameter and return annotations to check the arguments and result.
+`@tool()` makes a Python function available to agents and MCP clients. The SDK turns parameter and return annotations into schemas. They validate the arguments and result and help the model understand when to call the tool and what to send.
 
-Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. Without `preview`, a direct call accepts `storage` but never uses it, so you can also omit it.
-
-```sh
-python -m pip install agent-inside
-```
+Here, a restaurant charges `$50` per guest. The example changes a booking from two guests to four without a model or API key. Pass the booking and the guest’s permissions in `context`. Create `storage` once and reuse it across calls. The SDK uses it to keep the offer once you add `preview`.
 
 <!-- quickstart python -->
 
@@ -71,7 +67,7 @@ Return a short `summary` and the proposed `changes` for the guest to review. The
 
 Reset `context.guests` to `2`. The same call now requires `storage` to keep the offer until the guest decides.
 
-With `preview`, the call becomes asynchronous. Run the updated call and later `await` examples inside an `async def` function.
+With `preview`, the function becomes asynchronous, so the call now uses `await`.
 
 ```diff
 - result = update_booking(4, context=context, storage=storage)
@@ -120,14 +116,14 @@ The tool and its arguments are unchanged. The new price still needs approval bec
 
 ## 6. Expose the tool over MCP
 
-With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. This demo serves just one guest. For multiple guests or bookings, [select the store from the authenticated caller’s context](storage.md#access-control) on every request.
+With the booking back at two guests, register the same tool on an [MCP server](mcp.md#approve-a-change-in-the-host) so a client can request a booking change. The client supplies the guest count. MCP takes a function that returns the store. Your app’s `storage_for` selects the store for the authenticated guest and booking on every request.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
 server = create_mcp_server(
     "restaurant", version="booking-v1", tools=[update_booking],
-    storage=lambda context: storage, approve=confirm_booking_change,
+    storage=storage_for, approve=confirm_booking_change,
     context=authenticated_guest, allowed_hosts=["example.org"],
 )
 ```

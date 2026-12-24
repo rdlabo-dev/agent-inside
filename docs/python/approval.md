@@ -6,7 +6,7 @@ A guest asks to change a booking from two people to four. Your app shows the new
 
 ## Define an action
 
-In your app’s `booking.py`, define `update_booking` and call it from a form handler. Your app provides the booking service in `context`, the `confirm_booking_change` dialog and the guest’s scoped `storage`.
+Define `update_booking` and call it from a form handler. Your app provides the booking service in `context`, the `confirm_booking_change` dialog and the guest’s scoped `storage`.
 
 ```python
 from typing import Annotated, Literal, TypedDict
@@ -41,7 +41,7 @@ async def change_party_size(context, storage):
     return result
 ```
 
-[Run the complete example](../../examples/python/booking.py) to see the write count after approval or rejection.
+With an unchanged offer, approval writes once. Rejection leaves the booking unchanged.
 
 ## How approval works
 
@@ -142,14 +142,14 @@ Reuse the input schema only if validation preserves the editable values. Otherwi
 from agent_inside import Agent
 from booking import update_booking
 
-async def fill_draft(model, form):
+async def fill_draft(model, form, storage):
     draft = await Agent(model).run(
-        "Add two guests", ephemeral={"guests": 2}, output=update_booking.inputs
+        "Add two guests", storage=storage, ephemeral={"guests": 2}, output=update_booking.inputs
     )
     if isinstance(draft.output, update_booking.inputs):
         form.fill(draft.output.model_dump())
 
-await fill_draft(model, form)
+await fill_draft(model, form, storage)
 ```
 
 <a id="from-a-question-to-a-confirmed-change"></a>

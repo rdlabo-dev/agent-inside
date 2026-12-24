@@ -4,23 +4,22 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-Install `openai` and set `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. This connection check needs no tools. Hosted calls may incur charges.
+The `openai` client uses `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. The app passes the guest’s scoped `storage` to keep the conversation. This check needs no tools. Hosted calls may incur charges.
 
 ```python
-import asyncio
 from openai import AsyncOpenAI
 from agent_inside import Agent
 from agent_inside.providers import create_openai
 
-async def check_connection():
+async def check_connection(storage):
     async with AsyncOpenAI() as client:
         model = create_openai(client)("gpt-4.1")
         agent = Agent(model)
-        result = await agent.run("A guest asks for a table for four. Reply with the number of guests in digits.")
+        result = await agent.run("A guest asks for a table for four. Reply with the number of guests in digits.", storage=storage)
         if result.status == "completed":
             print(result.output)
 
-asyncio.run(check_connection())
+await check_connection(storage)
 ```
 
 ### Verify the connection
@@ -75,7 +74,7 @@ Set `reviewer` when you want a second model to check proposed calls. Review shar
 
 ### Use a second language model
 
-To review proposed calls with Google, install `google-genai` and set `GEMINI_API_KEY` alongside `OPENAI_API_KEY`. Calling `ask` makes paid requests.
+The app supplies a `tables` lookup that returns 19:00 and 20:00 for four guests. The Google reviewer uses `google-genai` and `GEMINI_API_KEY`.
 
 ```python
 from openai import AsyncOpenAI
@@ -83,14 +82,20 @@ from google import genai
 from agent_inside import Agent
 from agent_inside.providers import create_google, create_openai
 
-async def ask(question):
+async def ask(tables, storage):
     async with AsyncOpenAI() as client, genai.Client().aio as gemini:
         model = create_openai(client)("gpt-4.1")
         google = create_google(gemini)
         reviewer = google("gemini-2.5-flash")
-        agent = Agent(model, reviewer=reviewer)
-        return await agent.run(question)
+        agent = Agent(model, reviewer=reviewer, tools=[tables])
+        return await agent.run("Which times are available for four tonight?", storage=storage)
+
+result = await ask(tables, storage)
+if result.status == "completed":
+    print(result.output)
 ```
+
+The model proposes a lookup for four. If the reviewer accepts it, the tool supplies both times for the reply.
 
 ## Decision models
 
@@ -109,7 +114,6 @@ A text-only choice service cannot review attachments. With visible tools the SDK
 This offline example exercises the SDK without a provider account. It answers one fixed question and declines to review any proposal.
 
 ```python
-import asyncio
 from agent_inside import Agent
 
 class Hours:
@@ -121,7 +125,7 @@ class Hours:
     async def review(self, question, proposal, *, system, history, description, files=()):
         return None, 0
 
-answer = asyncio.run(Agent(Hours()).run("When do you close?"))
+answer = await Agent(Hours()).run("When do you close?", storage=storage)
 assert answer.status == "completed" and answer.output == "We close at 8 pm."
 ```
 

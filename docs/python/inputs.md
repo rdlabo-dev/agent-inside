@@ -1,6 +1,6 @@
 # Inputs and outputs · Python
 
-A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges. Run this example inside your async function with the model client open.
+A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the guest’s scoped `storage`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges. The model client stays open for the entire call.
 
 ```python
 from pydantic import BaseModel, ConfigDict
@@ -12,7 +12,7 @@ class MenuMatch(BaseModel):
 dish = await agent.run("Which dish on the menu is in this photo? Return null for the name if there is no match.", files=[
     {"media_type": "image/jpeg", "data": photo_bytes},
     {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
-], output=MenuMatch)
+], output=MenuMatch, storage=storage)
 if dish.status == "completed" and isinstance(dish.output, MenuMatch):
     print(dish.output.dish_name or "No match")
 ```

@@ -6,7 +6,7 @@ A guest asks to change a booking from two people to four. Your app shows the new
 
 ## Define an action
 
-In your app’s `booking.ts`, define `updateBooking` and call it from a form handler. Your app provides the `Booking` service, the `confirmBookingChange` dialog and the guest’s scoped `storage`.
+Define `updateBooking` and call it from a form handler. Your app provides the `Booking` service, the `confirmBookingChange` dialog and the guest’s scoped `storage`.
 
 ```ts
 import { tool, type ThreadStorage, type ToolContext } from '@agent-inside/core'
@@ -44,7 +44,7 @@ export async function changePartySize(context: Booking, storage: ThreadStorage) 
 }
 ```
 
-[Run the complete example](../../examples/typescript/booking.mts) to see the write count after approval or rejection.
+With an unchanged offer, approval writes once. Rejection leaves the booking unchanged.
 
 ## How approval works
 
@@ -143,7 +143,7 @@ import { createAgent } from '@agent-inside/core'
 import { updateBooking } from './booking'
 
 const draft = await createAgent({ model }).run('Add two guests', {
-  ephemeral: { guests: 2 }, output: updateBooking.inputSchema,
+  storage, ephemeral: { guests: 2 }, output: updateBooking.inputSchema,
 })
 if (draft.status === 'completed') form.fill(draft.output)
 ```

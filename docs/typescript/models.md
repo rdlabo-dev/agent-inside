@@ -4,7 +4,7 @@ The model reads a question, proposes tool calls and writes a reply. The reviewer
 
 ## Connect a model
 
-Install `@ai-sdk/openai` and set `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. This connection check needs no tools. Hosted calls may incur charges.
+The `@ai-sdk/openai` provider uses `OPENAI_API_KEY` on the server. Ask the model to extract a party size from a sentence. The app passes the guest’s scoped `storage` to keep the conversation. This check needs no tools. Hosted calls may incur charges.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -12,7 +12,7 @@ import { openai } from '@ai-sdk/openai'
 
 const model = openai('gpt-4.1')
 const agent = createAgent({ model })
-const result = await agent.run('A guest asks for a table for four. Reply with the number of guests in digits.')
+const result = await agent.run('A guest asks for a table for four. Reply with the number of guests in digits.', { storage })
 if (result.status === 'completed') console.log(result.output)
 ```
 
@@ -55,7 +55,7 @@ Set `reviewer` when you want a second model to check proposed calls. Review shar
 
 ### Use a second language model
 
-To review proposed calls with Google, install `@ai-sdk/google` and set `GOOGLE_GENERATIVE_AI_API_KEY` alongside `OPENAI_API_KEY`.
+The app supplies a `tables` lookup that returns 19:00 and 20:00 for four guests. The Google reviewer uses `@ai-sdk/google` and `GOOGLE_GENERATIVE_AI_API_KEY`.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -64,8 +64,12 @@ import { google } from '@ai-sdk/google'
 
 const model = openai('gpt-4.1')
 const reviewer = google('gemini-2.5-flash')
-const agent = createAgent({ model, reviewer })
+const agent = createAgent({ model, reviewer, tools: { tables } })
+const result = await agent.run('Which times are available for four tonight?', { storage })
+if (result.status === 'completed') console.log(result.output)
 ```
+
+The model proposes a lookup for four. If the reviewer accepts it, the tool supplies both times for the reply.
 
 ## Decision models
 
@@ -85,7 +89,7 @@ For an existing TypeScript connection you can also use these adapters.
 | `@agent-inside/core/vercel` | `vercelDecisions(gatewayKey)` |
 | `@agent-inside/core/cloudflare` | `workersJev(env.AI, gatewayId)` |
 
-With a Workers AI binding and a configured gateway, install `@ai-sdk/openai` for the Responses adapter. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `reviewer` overrides that choice.
+The Workers AI Responses adapter uses a Workers AI binding, a configured gateway and `@ai-sdk/openai`. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review. An explicit `reviewer` overrides that choice.
 
 A text-only choice service cannot review attachments. With visible tools the SDK rejects files before generation. Either choose a reviewer that supports the formats or ask a question without tools.
 

@@ -29,7 +29,7 @@ Pass the options below to `protectMcp` followed by an async handler. The handler
 | `verifier` | OAuthTokenVerifier | Yes | — | Verify the bearer token. |
 | `scopes` | string[] | No | `[]` | Scopes required for access. |
 
-For this verifier, run `npm install @agent-inside/auth`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier. Supply your MCP `server` and a `resolveGuest` function that maps verified identities to app permissions.
+The verifier uses `@agent-inside/auth`. Route both the resource and its metadata path to this Fetch handler. Use the official OAuthTokenVerifier contract. For invalid credentials return the SDK's invalid-token error from the verifier. Supply your MCP `server` and a `resolveGuest` function that maps verified identities to app permissions.
 
 ```ts
 import { protectMcp } from '@agent-inside/auth'
@@ -48,15 +48,16 @@ const fetch = protectMcp({
 
 ## Python
 
-Use the wheel's MCP extra. The official Python SDK provides middleware and resource metadata. Supply its TokenVerifier and AuthSettings together. The host supplies `tools`, `verifier` and `resolve_guest`.
+Use the wheel's MCP extra. The official Python SDK provides middleware and resource metadata. Supply its TokenVerifier and AuthSettings together. The host supplies `tools`, `verifier`, `resolve_guest` and `storage_for`.
 
 ```python
 from mcp.server.auth.settings import AuthSettings
 from agent_inside.mcp import create_mcp_server
 from auth import resolve_guest, verifier
 from tools import tools
+from database import storage_for
 
-app = create_mcp_server("venue", version="1", tools=tools,
+app = create_mcp_server("venue", version="1", tools=tools, storage=storage_for,
     context=lambda req: resolve_guest(req.user.access_token.subject),
     auth=AuthSettings(issuer_url="https://login.example.org/oauth",
         resource_server_url="https://example.org/mcp", validate_token_resource=True,

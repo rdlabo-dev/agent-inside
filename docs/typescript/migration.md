@@ -141,7 +141,7 @@ Set `enabled` explicitly for MCP. Recheck permissions in the business service. R
 
 Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
 
-Replace `openAICompatible` from `@agent-inside/core/provider`. Install `@ai-sdk/openai`, import `createOpenAI` from `@ai-sdk/openai` and pass `createOpenAI({ baseURL, apiKey }).chat(id)` as the [model](models.md).
+Replace `openAICompatible` from `@agent-inside/core/provider`. Import `createOpenAI` from `@ai-sdk/openai` and pass `createOpenAI({ baseURL, apiKey }).chat(id)` as the [model](models.md).
 
 ### Move an approved write
 

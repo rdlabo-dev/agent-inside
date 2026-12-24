@@ -2,77 +2,38 @@
 
 An MCP server makes your [tools](tools.md) available to external clients. The app still controls access and executes each operation. The MCP client runs its own loop, so you need no model or API key.
 
-```sh
-python -m pip install "agent-inside[mcp]" uvicorn
-```
+<a id="serve-a-public-lookup"></a>
 
-## Serve a public lookup
+## Expose a booking lookup
 
-Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
-
-Save this as `restaurant.py`. MCP requires an explicit `enabled` setting.
+A guest asks an MCP client about booking B42. Your app supplies the `get_booking` tool, a function that authenticates each request and a storage factory for the authenticated guest. The `agent-inside[mcp]` package creates an ASGI app. `allowed_hosts` lists the hostnames your app serves.
 
 ```python
-from agent_inside import tool
 from agent_inside.mcp import create_mcp_server
+from booking import get_booking
+from auth import authenticated_guest
+from database import storage_for
 
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
-
-app = create_mcp_server("restaurant", version="1", tools=[tables],
-                        allowed_hosts=["127.0.0.1:8000"])
-```
-
-```sh
-python -m uvicorn restaurant:app --host 127.0.0.1 --port 8000
+app = create_mcp_server(
+    "restaurant", version="1", tools=[get_booking],
+    context=authenticated_guest, storage=storage_for,
+    allowed_hosts=["booking.example.com"],
+)
 ```
 
 ### What the client sees
 
-In another terminal, call `tables` for six guests. Expect only `20:00`.
-
-```sh
-curl -sS http://127.0.0.1:8000/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tables","arguments":{"guests":6}}}'
-```
-
-In a Streamable HTTP client, connect to `http://127.0.0.1:8000/mcp` and list tools. MCP 2026-07-28 returns `["20:00"]` as structured content for this call. Legacy clients and the request above receive `{"result":["20:00"]}`.
-
-### ASGI
-
-Use the actual host in production. Supply a `context` callback for private tools.
+The client calls `get_booking` with `{"booking_id":"B42"}`. For a booking for two guests at $50 each, the structured result is `{"guests":2,"total":100}`. For a tool returning an array, MCP 2026-07-28 supports the array directly. Legacy clients receive it under `result`.
 
 ## Share permissions across callers
 
 ### Resolve the guest on every request
 
-This local server uses a fixed test guest. In your app, have the `context` callback resolve the authenticated guest on every request and recheck access in your booking service.
+`authenticated_guest` verifies the caller and returns trusted context for the request. The booking service must restrict its lookup to bookings the caller may see. The storage factory selects a store for that same scope. A read never calls the factory. An action uses it to save the offer and outcome.
 
-```python
-from types import SimpleNamespace
-from agent_inside import tool
-from agent_inside.mcp import create_mcp_server
+### Check access with `enabled`
 
-@tool(enabled=lambda guest: guest.can_view)
-def booking(*, context) -> str:
-    """Read my booking time"""
-    return context.time
-
-guest = SimpleNamespace(can_view=True, time="19:00")
-app = create_mcp_server(
-    "restaurant", version="1", tools=[booking],
-    allowed_hosts=["127.0.0.1:8000"], context=lambda request: guest,
-)
-```
-
-### Verify denied access
-
-Restart the local server. List the tools and call `booking` with `{}`. The reply should include `19:00`. Set `can_view=False` on the test guest and restart. The tool should disappear from `tools/list` and a direct `tools/call` for `booking` should fail. For production, follow the [MCP authorization guide](../guides/authorization.md).
+MCP requires an explicit `enabled` setting on every tool. When it returns false, the server omits the tool from `tools/list` and refuses a direct `tools/call`. Use `enabled=True` for public data. The host handles [authorization](../guides/authorization.md) on every request.
 
 ## Add tools to an existing server
 
@@ -81,10 +42,10 @@ Pass the existing `server` to `register_tools` followed by the keyword options `
 ```python
 from agent_inside.mcp import register_tools
 
-register_tools(server, tools=[tables])
+register_tools(server, tools=[get_booking], context=authenticated_guest, storage=storage_for)
 ```
 
-Pass a low-level SDK `Server`. For private tools, supply `context=resolve_guest`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply a caller-scoped storage factory and `approve` and use the contract version as the server version.
+Pass a low-level SDK `Server`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply a caller-scoped storage factory and `approve` and use the contract version as the server version.
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 

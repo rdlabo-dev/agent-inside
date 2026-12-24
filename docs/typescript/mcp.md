@@ -2,101 +2,54 @@
 
 An MCP server makes your [tools](tools.md) available to external clients. The app still controls access and executes each operation. The MCP client runs its own loop, so you need no model or API key.
 
-```sh
-npm install @agent-inside/core @agent-inside/mcp zod @hono/node-server
-```
+<a id="serve-a-public-lookup"></a>
 
-## Serve a public lookup
+## Expose a booking lookup
 
-Register only the tools this client may use. A guest count of four returns two times. Six guests can only book at 20:00.
-
-Save this as `server.mts`. MCP requires an explicit `enabled` setting.
+A guest asks an MCP client about booking B42. Your app supplies the `getBooking` tool, a function that authenticates each request and a storage factory for the authenticated guest. The `@agent-inside/mcp` package handles the protocol in your existing Fetch route.
 
 ```ts
-import { tool } from '@agent-inside/core'
 import { createMcpServer } from '@agent-inside/mcp'
-import { serve } from '@hono/node-server'
-import { z } from 'zod'
+import { getBooking } from './booking'
+import { authenticatedGuest } from './auth'
+import { storageFor } from './database'
 
-const tables = tool({
-  description: 'Find tables tonight',
-  enabled: true,
-  inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.array(z.string()),
-  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+const server = createMcpServer({
+  name: 'restaurant',
+  version: '1',
+  tools: { getBooking },
+  storage: storageFor,
 })
 
-const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
-serve({
-  hostname: '127.0.0.1', port: 8000,
-  fetch: request => new URL(request.url).pathname === '/mcp'
-    ? server.handle(request) : new Response(null, { status: 404 }),
-})
-```
-
-```sh
-node server.mts
+export async function handleMcp(request: Request) {
+  const context = await authenticatedGuest(request)
+  return server.handle(request, { context })
+}
 ```
 
 ### What the client sees
 
-In another terminal, call `tables` for six guests. Expect only `20:00`.
-
-```sh
-curl -sS http://127.0.0.1:8000/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tables","arguments":{"guests":6}}}'
-```
-
-In a Streamable HTTP client, connect to `http://127.0.0.1:8000/mcp` and list tools. MCP 2026-07-28 returns `["20:00"]` as structured content for this call. Legacy clients and the request above receive `{"result":["20:00"]}`.
-
-### async server.handle()
-
-In an existing Hono app, replace `serve(...)` with `app.all('/mcp', c => server.handle(c.req.raw))`.
+The client calls `getBooking` with `{"bookingId":"B42"}`. For a booking for two guests at $50 each, the structured result is `{"guests":2,"total":100}`. For a tool returning an array, MCP 2026-07-28 supports the array directly. Legacy clients receive it under `result`.
 
 ## Share permissions across callers
 
 ### Resolve the guest on every request
 
-The test guest is fixed for this local server only. In your app, resolve the authenticated guest on every request and recheck access in your booking service.
+`authenticatedGuest` verifies the caller before `server.handle` receives the request and trusted context. The booking service must restrict its lookup to bookings the caller may see. The storage factory selects a store for that same scope. A read never calls the factory. An action uses it to save the offer and outcome.
 
-```ts
-import { tool } from '@agent-inside/core'
-import { createMcpServer } from '@agent-inside/mcp'
-import { serve } from '@hono/node-server'
-import { z } from 'zod'
+### Check access with `enabled`
 
-type Guest = { canView: boolean; time: string }
-const booking = tool({
-  description: 'Read my booking time',
-  enabled: (guest: Guest) => guest.canView,
-  inputSchema: z.object({}),
-  outputSchema: z.string(),
-  execute: (_, { context }) => context.time,
-})
-
-const server = createMcpServer({ name: 'restaurant', version: '1', tools: { booking } })
-const guest = { canView: true, time: '19:00' }
-serve({
-  hostname: '127.0.0.1', port: 8000,
-  fetch: request => new URL(request.url).pathname === '/mcp'
-    ? server.handle(request, { context: guest }) : new Response(null, { status: 404 }),
-})
-```
-
-### Verify denied access
-
-Restart the local server. List the tools and call `booking` with `{}`. The reply should include `19:00`. Set `canView: false` on the test guest and restart. The tool should disappear from `tools/list` and a direct `tools/call` for `booking` should fail. For production, follow the [MCP authorization guide](../guides/authorization.md).
+MCP requires an explicit `enabled` setting on every tool. When it returns false, the server omits the tool from `tools/list` and refuses a direct `tools/call`. Use `enabled: true` for public data. The host handles [authorization](../guides/authorization.md) on every request.
 
 ## Add tools to an existing server
 
 Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
 ```ts
-server.register(existingMcpServer)
+server.register(existingMcpServer, { context })
 ```
 
-For private tools, pass `{ context }` as the second argument and use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.
+Use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.
 
 ## Approve a change in the host
 

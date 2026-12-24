@@ -6,26 +6,27 @@
 
 ## Define a tool to look up a booking
 
-A guest wants to check their booking. The app supplies their permissions and selected booking in `context`. Here `id` gives the lookup a stable name across requests. This example uses local data and needs `@agent-inside/core` and `zod` only.
+A guest asks “How many people are on booking B42?” The caller supplies the booking ID. Your app supplies `context` with the guest’s permissions and authorized bookings, plus `storage` scoped to that guest. Here booking B42 has two guests and costs $100.
 
 ```ts
 import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
-type Guest = { canView: boolean; booking: { guests: number; total: number } }
-
-const context: Guest = { canView: true, booking: { guests: 2, total: 100 } }
+type Guest = {
+  canView: boolean
+  findBooking: (bookingId: string) => { guests: number; total: number }
+}
 
 const getBooking = tool({
   id: 'booking.get',
-  description: 'Get the guest count and total in dollars for my current booking',
+  description: 'Get the guest count and total in dollars for a booking by ID',
   enabled: (guest: Guest) => guest.canView,
-  inputSchema: z.object({}),
+  inputSchema: z.object({ bookingId: z.string() }),
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
-  execute: (_, { context }) => context.booking,
+  execute: ({ bookingId }, { context }) => context.findBooking(bookingId),
 })
 
-const booking = await getBooking({}, { context })
+const booking = await getBooking({ bookingId: 'B42' }, { context, storage })
 console.log(booking) // { guests: 2, total: 100 }
 ```
 
@@ -35,7 +36,7 @@ console.log(booking) // { guests: 2, total: 100 }
 
 ### Describe when to call the tool with `description`
 
-Tell the model and MCP clients what the tool does and when to use it. “My current booking” distinguishes this lookup from a search for available tables. Naming the currency makes the total easier to interpret.
+Tell the model and MCP clients what the tool does and when to use it. “by ID” distinguishes this lookup from a search for available tables. Naming the currency makes the total easier to interpret.
 
 ### Check access with `enabled` and `context`
 
@@ -43,15 +44,15 @@ The SDK passes your app’s `context` to `enabled` before running the lookup. Wi
 
 ### Define the arguments with `inputSchema`
 
-The SDK validates the caller’s arguments before running your code. Here the guest has already selected a booking in your app, so the caller supplies an empty object.
+The SDK validates the caller’s arguments before running your code. The model sees that `bookingId` is a required string. That helps it put “B42” in the right field when proposing a call.
 
 ### Define the public result with `outputSchema`
 
-Return only the fields the caller may see. The SDK validates the result before passing it on. Here the guest count and total are public to the caller. Keep private details such as staff notes out of the result.
+The built-in chat adapter includes the output schema in the tool description. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. Return only the fields the caller may see. The SDK validates the result before passing it on. Here the guest count and total are public to the caller. Keep private details such as staff notes out of the result.
 
 ### Run your operation with `execute`
 
-`execute` receives the validated arguments. The handler reads the selected booking from `context.booking`. The handler can return a value or a promise.
+`execute` receives the validated arguments. Your app’s `findBooking` must look up the ID within the guest’s authorized bookings. A handler can return a value or a promise.
 
 ## How access differs by caller
 
@@ -68,7 +69,7 @@ Use `enabled: true` for public data. For private data, keep the permission check
 
 ### Call the function directly
 
-`getBooking({}, { context })` takes an empty object because the caller supplies no arguments. The example returns two guests and a total of $100.
+`getBooking({ bookingId: 'B42' }, { context, storage })` separates the booking ID from the app’s trusted options. The example returns two guests and a total of $100.
 
 ### Let a chat agent call the tool
 
@@ -78,7 +79,7 @@ Use the same `getBooking` with a [configured model](models.md#connect-a-model). 
 import { createAgent } from '@agent-inside/core'
 
 const agent = createAgent({ model, tools: { getBooking } })
-const result = await agent.run('How many guests are on my booking?', { context })
+const result = await agent.run('How many guests are on booking B42?', { context, storage })
 if (result.status === 'completed') console.log(result.output)
 ```
 
@@ -86,7 +87,7 @@ The reply should say that the booking is for two guests.
 
 ### Expose the tool to an MCP client
 
-Install `@agent-inside/mcp`. Register the tool once, then pass the incoming Fetch `request` and its authenticated context to `server.handle` in your route.
+Your app’s `storageFor` selects the store for a guest. Pass the authenticated context to `server.handle` on every request.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -95,14 +96,15 @@ const server = createMcpServer({
   name: 'restaurant',
   version: '1',
   tools: { getBooking },
+  storage: storageFor,
 })
 
 const response = await server.handle(request, { context })
 ```
 
-Return `response` from your route. Follow the [MCP client example](mcp.md#what-the-client-sees) with the name `getBooking` and arguments `{}`. The result should include `guests: 2` and `total: 100`.
+The client calls `getBooking` with `{"bookingId":"B42"}`. Only your host supplies `context` and the storage factory.
 
-When you register multiple tools, both constructors infer a context that satisfies all of them. If another tool needs `venueId`, supply it alongside `canView` and `booking`. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) to name the combined type.
+When you register multiple tools, both constructors infer a context that satisfies all of them. If another tool needs `venueId`, supply it alongside `canView` and `findBooking`. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) to name the combined type.
 
 ## Request approval for a change
 
@@ -181,7 +183,7 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 #### Read
 
-`getBooking({}, { context })` returns the validated output. You can pass `logger`, `signal` and `storage`. A direct read never accesses the store.
+`getBooking({ bookingId: 'B42' }, { context, storage })` returns the validated output. You can pass `logger`, `signal` and `storage`. A direct read never accesses the store.
 
 #### Request approval
 
@@ -199,7 +201,7 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 The `preview` function in a tool definition computes an offer. The `preview: false` call option skips that step. Only trusted host code may set it when the app authorizes immediate execution.
 
-For example, `updateBooking({ guests: 4 }, { context, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](approval.md#define-an-action) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output or `{ status: 'not_executed' }`. Use [approval with storage](approval.md) when you need durable recovery.
+For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](approval.md#define-an-action) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output or `{ status: 'not_executed' }`. Use [approval with storage](approval.md) when you need durable recovery.
 
 ### Schemas
 

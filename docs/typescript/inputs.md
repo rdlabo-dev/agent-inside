@@ -1,11 +1,12 @@
 # Inputs and outputs · TypeScript
 
-A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges. This example uses Zod (`npm install zod`).
+A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the guest’s scoped `storage`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges.
 
 ```ts
 import { z } from 'zod'
 
 const dish = await agent.run('Which dish on the menu is in this photo? Return null for the name if there is no match.', {
+  storage,
   files: [{ mediaType: 'image/jpeg', data: photoBytes }, menuPdf],
   output: z.strictObject({ dishName: z.string().nullable() }),
 })

@@ -154,18 +154,18 @@ Use the [setup instructions](../../examples/storage/README.md#your-own-repositor
 | MySQL | [aiomysql](../../examples/storage/mysql_store.py) | [mysql.sql](../../examples/storage/mysql.sql) |
 | SQLite | [sqlite3](../../examples/storage/sqlite_store.py) | Created by the example |
 
-Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
+The [message mapper](../../examples/storage/messages.py) maps the shared SQL format to Python fields, including `messageId` in stored notes to `message_id`.
 
-#### Try the SQLite example
+#### Store a thread in SQLite
 
-Copy [sqlite_store.py](../../examples/storage/sqlite_store.py) and [messages.py](../../examples/storage/messages.py) next to the [table search example](agent.md). The first question makes a paid model request. Use the table lookup agent with its model client open inside `main`. The example uses one test guest.
+The [SQLite adapter](../../examples/storage/sqlite_store.py) associates each thread with an authenticated user. Here `agent` is a table lookup agent and `guest` comes from your app’s authentication layer. The first question may incur model charges.
 
 ```python
 import sqlite3
 from sqlite_store import SQLiteStorage
 
 db = sqlite3.connect(":memory:", autocommit=True)
-user_id = "demo-guest"
+user_id = guest.id
 storage = SQLiteStorage(db, user_id)
 first = await agent.run("Which times are available for four tonight?", storage=storage)
 ```
