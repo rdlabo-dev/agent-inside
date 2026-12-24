@@ -1,8 +1,10 @@
-# Use an existing function · Python
+# Tools · Python
 
 <a id="what-is-a-tool"></a>
 
-## Wrap a lookup
+## Create a tool
+
+### Wrap a lookup
 
 Suppose your restaurant already has this availability check.
 
@@ -15,22 +17,33 @@ def find_tables(guests: int) -> list[str]:
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 ```
 
-Keep the booking rules there. Give the function a description and a typed wrapper with a docstring so chat and MCP can call it.
+Use the description to tell chat and MCP when to call the function. The SDK reads the input and output types from the function annotations.
 
 ```python
-from agent_inside import tool
+from agent_inside import memory_storage, tool
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     return find_tables(guests)
-
-print(tables(4))  # ['19:00', '20:00']
 ```
 
-## Check access with `enabled` and `context`
+### Test the lookup without a model
 
-Availability is public. A booking belongs to a guest. Supply the guest’s permissions and lookup service from your app, so the caller only needs the booking ID.
+On SDK 0.6.1, omit `storage` from direct lookups.
+
+```python
+storage = memory_storage()
+print(tables(4, storage=storage))  # ['19:00', '20:00']
+```
+
+<a id="check-access-with-enabled-and-context"></a>
+
+## Context and access control
+
+### Pass a service to a tool
+
+Only the booking ID comes from the caller. Your app supplies permissions and a service scoped to the signed-in guest through `context`.
 
 ```python
 from collections.abc import Callable
@@ -52,17 +65,29 @@ def get_booking(booking_id: str, *, context: Guest) -> Booking:
     return context.find_booking(booking_id)
 
 context = Guest(can_view=True, find_booking=lambda _: Booking(guests=2, total=100))
-print(get_booking("B42", context=context))  # {'guests': 2, 'total': 100}
+print(get_booking("B42", context=context, storage=storage))  # {'guests': 2, 'total': 100}
 ```
 
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
+### Share one access rule
 
-The same rule hides the tool from chat and MCP when access is denied. Use an authenticated service in place of the sample data.
+Set `can_view` to `False`. Direct calls fail and the tool disappears from chat and MCP. MCP requires an explicit `enabled` rule, even for a public lookup.
+
+In your app, derive permissions from the authenticated request. Check ownership in the booking service on every lookup.
+
+## Use multiple tools
+
+Register the public lookup and the private booking lookup together. Supply the same guest context when running the agent or serving an MCP request.
+
+```python
+tools = [tables, get_booking]
+```
+
+Pass `tools` to both the agent and MCP server. The caller can ask about availability without permission to read a private booking.
 
 <a id="what-is-an-action"></a>
 
-## Ask before making a change
+### Separate lookups from changes
 
-To change the booking, define a separate function with an `id` and a `preview` callback. The SDK calls this kind of tool an [action](approval.md#define-an-action) and requests approval by default. The [availability check in Quick Start](README.md) only reads data.
+“How many people are on my booking?” calls the lookup. “Change it to four” calls a separate [action with a preview](approval.md#define-an-action).
 
 [Tool options and direct calls](../reference/python-tools.md)

@@ -2,8 +2,6 @@
 
 ## Tool definition
 
-## Tool definition
-
 ### Identify the tool with `id`
 
 For example, `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The key in `tools` gives the model and MCP client the name to call.
@@ -106,11 +104,11 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 #### Request approval
 
-`updateBooking({ guests: 4 }, { context, storage })` returns a [Result](../typescript/agent.md#result). When its status is `pending`, display the offer. Submit JSON arguments. The SDK saves the original input and validates it again on approval.
+`updateBooking({ guests: 4 }, { context, storage })` returns a [Result](typescript-agent.md#result). When its status is `pending`, display the offer. Submit JSON arguments. The SDK saves the original input and validates it again on approval.
 
 #### Approve or reject
 
-`updateBooking({ actionId, action: 'approve', context, storage })` returns a [Result](../typescript/agent.md#result). Pass a single object and omit the original arguments. Use `'reject'` if the guest declines. A new `pending` result requires another decision. Only `executed` confirms a write.
+`updateBooking({ actionId, action: 'approve', context, storage })` returns a [Result](typescript-agent.md#result). Pass a single object and omit the original arguments. Use `'reject'` if the guest declines. A new `pending` result requires another decision. Only `executed` confirms a write.
 
 #### Restore
 

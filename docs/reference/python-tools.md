@@ -2,8 +2,6 @@
 
 ## Tool definition
 
-## Tool definition
-
 ### Identify the tool with `id`
 
 For example, `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The function name gives the model and MCP client the name to call.
@@ -94,11 +92,11 @@ Always await actions. Use the current authenticated `context` and the same scope
 
 #### Request approval
 
-`await update_booking(4, context=context, storage=storage)` returns a [Result](../python/agent.md#result). Display a `pending` offer. Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals.
+`await update_booking(4, context=context, storage=storage)` returns a [Result](python-agent.md#result). Display a `pending` offer. Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals.
 
 #### Approve or reject
 
-`await update_booking(action_id=action_id, action="approve", context=context, storage=storage)` returns a [Result](../python/agent.md#result). Omit the original arguments. Use `"reject"` to decline. A new `pending` result requires another decision. Only `executed` confirms a write.
+`await update_booking(action_id=action_id, action="approve", context=context, storage=storage)` returns a [Result](python-agent.md#result). Omit the original arguments. Use `"reject"` to decline. A new `pending` result requires another decision. Only `executed` confirms a write.
 
 #### Restore
 

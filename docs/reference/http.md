@@ -40,7 +40,7 @@ Send `restore: true` with the same UUID to reopen a saved conversation, includin
 }
 ```
 
-Only restore includes `history`. See [what is retained](recovery.md#restore-the-operation) before rendering messages. A restored output can already appear as the last assistant message.
+Only restore includes `history`. See [what is retained](../guides/recovery.md#restore-the-operation) before rendering messages. A restored output can already appear as the last assistant message.
 
 ### Waiting for approval
 
@@ -88,7 +88,7 @@ Check `status` on HTTP 200 to distinguish replies, offers and receipts. Request 
 
 For 422, adjust the request or budget before retrying. The turn reached a processing limit. Waiting for a rate limit to reset will not resolve it. A request body over 64 KiB still returns 413 before the turn starts.
 
-A [stopped turn](recovery.md#stopped-turns) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
+A [stopped turn](../guides/recovery.md#stopped-turns) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
 
 ## Streaming
 
@@ -102,14 +102,14 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-An optional `compress` progress event precedes `generate` when the SDK [summarizes earlier turns](context.md#long-conversations).
+An optional `compress` progress event precedes `generate` when the SDK [summarizes earlier turns](../guides/context.md#long-conversations).
 
 Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
 
-A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](recovery.md) before offering another change.
+A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](../guides/recovery.md) before offering another change.
 
 ## Limits
 
-The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. Check the [turn log](context.md#limits) for limit details and token counts.
+The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. Check the [turn log](../guides/context.md#limits) for limit details and token counts.
 
 A host may set `tokenBudget` or `token_budget` per request. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.

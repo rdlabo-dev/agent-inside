@@ -75,7 +75,7 @@ Use this checklist wherever your app still uses the earlier APIs.
 
 ### Handle results and failures
 
-Replace `finishReason` and `actionStatus` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`.
+Replace `finishReason` and `actionStatus` with [`result.status`](../reference/typescript-agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`.
 
 Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
 
@@ -83,7 +83,7 @@ Use the [turn log](../guides/context.md#observing-calls) for token counts. Handl
 
 Agents now require a model. Replace named form proposals with [calls to the action](approval.md#call-an-action-as-a-function). MCP approval callbacks receive the pending result directly with the trusted context. Supply a storage factory scoped to that caller.
 
-Functions, forms and MCP now store a single action under its stable tool ID. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
+Functions, forms and MCP now store a single action under its stable tool ID. For new MCP offers, [restore through the action](../examples/typescript-mcp.md#recover-a-lost-reply) with the server version.
 
 ### Separate estimates from approval
 
@@ -131,7 +131,7 @@ Check schema transforms on agent and MCP actions. Return plain JSON data, includ
 
 ### Update your app
 
-Upgrade the [core SDK](README.md) and any [MCP or auth packages](mcp.md) together. The published SDKs include the Rust runtime.
+Upgrade the [core SDK](README.md) and any [MCP or auth packages](../examples/typescript-mcp.md) together. The published SDKs include the Rust runtime.
 
 Remove `kind: ToolKind.Read` from reads. Supply `outputSchema` for the public result. Let TypeScript infer the tool map so it can check action arguments and required storage. For NestJS, mount the [HTTP handler](../guides/http.md) in your existing authenticated route.
 
@@ -139,13 +139,13 @@ Set `enabled` explicitly for MCP. Recheck permissions in the business service. R
 
 ### Migrate model routing
 
-Automatic routing was removed in 0.3 and is available again. Pass [three models](models.md#route-questions-by-difficulty) as `model` to route each question. Use `reviewer` to check proposals independently of routing.
+Automatic routing was removed in 0.3 and is available again. Pass [three models](agent.md#route-questions-by-difficulty) as `model` to route each question. Use `reviewer` to check proposals independently of routing.
 
 ### Keep a Chat Completions endpoint
 
 Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
 
-Replace `openAICompatible` from `@agent-inside/core/provider`. Import `createOpenAI` from `@ai-sdk/openai` and pass `createOpenAI({ baseURL, apiKey }).chat(id)` as the [model](models.md).
+Replace `openAICompatible` from `@agent-inside/core/provider`. Import `createOpenAI` from `@ai-sdk/openai` and pass `createOpenAI({ baseURL, apiKey }).chat(id)` as the [model](agent.md#choose-models).
 
 ### Move an approved write
 
@@ -161,7 +161,7 @@ Remove `kind: ToolKind.Action` and `approval`. When `result.status === 'pending'
 | --- | --- |
 | Chat and resume HTTP handlers | [One authenticated endpoint](../guides/http.md) for questions, decisions and recovery. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
-| Typed replies and attachments | Pass [files and an output schema](inputs.md#send-an-image) per turn. Set upload limits in your app. |
+| Typed replies and attachments | Pass [files and an output schema](agent.md#send-an-image) per turn. Set upload limits in your app. |
 | Long-running conversations | [Threads](storage.md#save-and-reopen-a-conversation) retain bounded recent dialogue without automatic summaries. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Dedicated tracing package | Progress callback and reported token usage. No bundled exporter. |

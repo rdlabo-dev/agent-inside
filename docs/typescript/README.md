@@ -4,11 +4,15 @@ A table for four tonight? Define `tables` once and use it in your app, in chat a
 
 [Try it in the Playground without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant)
 
-## 1. Call a tool directly
+## Install
 
 ```sh
 npm install @agent-inside/core zod
 ```
+
+## 1. Call a tool directly
+
+The first lookup runs without an API key.
 
 <!-- quickstart ts -->
 
@@ -36,7 +40,7 @@ For six guests, only `20:00` is available.
 
 ## 2. Use the tool in chat
 
-Give the agent the same `tables` function. This example uses `OPENAI_API_KEY` on the server and makes paid calls.
+Set `OPENAI_API_KEY` on the server. Hosted calls may incur charges.
 
 ```sh
 npm install @ai-sdk/openai
@@ -53,7 +57,7 @@ if (reply.status === 'completed') console.log(reply.output)
 
 > We have tables at 7 PM and 8 PM.
 
-`tables` supplies the times. The same `storage` keeps the conversation so you can [ask “What about six?”](storage.md).
+[Ask “What about six?”](storage.md) with the same `storage`.
 
 ## 3. Expose the tool over MCP
 
@@ -73,10 +77,10 @@ const server = createMcpServer({
 })
 ```
 
-[Connect an MCP client](mcp.md) and call it with `{"guests": 4}` to get the same two times.
+Mount `request => server.handle(request)` at `/mcp`. [Call `tables` from an MCP client](../examples/typescript-mcp.md).
 
-## What if the guest wants to change a booking?
+## Change a booking
 
-The guest approves $200, but the total has gone up to $220. Agent Inside asks again before saving the change.
+If the total changes from $200 to $220 before approval, Agent Inside asks again.
 
 [Try it without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) · [Add approval](approval.md)

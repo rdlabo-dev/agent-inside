@@ -6,6 +6,10 @@
 
 The harness decides how to handle a model’s proposal. Both SDKs share the same [Rust runtime](../../runtime/BOUNDARIES.md) for turn decisions and handle model calls, tools and storage in the host language. MCP clients run their own loops.
 
+## Model proposals
+
+For a price question, the model can propose a lookup. For a change request, it can propose an action. The app supplies the available tools and verifies the caller’s permissions. Only the booking service can confirm that a change was saved.
+
 ## Tool review
 
 Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. For a lookup with no supplied arguments, the reviewer checks the source and scope. When space permits, it can compare descriptions of other authorized reads. After a rejection, the model can correct the arguments or gather more evidence while the turn has budget left. The reviewer can reconsider an identical read once. If the model repeats a rejected change without a new read, the harness asks it to clarify the request or explain what it cannot verify.

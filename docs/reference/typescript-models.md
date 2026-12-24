@@ -14,7 +14,7 @@ Pass the object returned by `openai('gpt-4.1')`. The string selects a model at t
 <a id="request-a-typed-reply"></a>
 <a id="supply-app-facts-for-one-turn"></a>
 
-[Files and typed replies](../typescript/inputs.md) · [Request context](../guides/context.md)
+[Files and typed replies](../typescript/agent.md#files) · [Request context](../guides/context.md)
 
 ## Route questions by difficulty
 

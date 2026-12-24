@@ -38,7 +38,7 @@ Keep the same contract version for the initial call, the decision and restore. D
 
 ## Decision and recovery options
 
-Use the [direct call options](../reference/typescript-tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](../typescript/agent.md#decisions) and [result fields](../typescript/agent.md#result). For MCP, see [host approval](../typescript/mcp.md#approve-a-change-in-the-host).
+Use the [direct call options](../reference/typescript-tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](typescript-agent.md#decisions) and [result fields](typescript-agent.md#result). For MCP, see [host approval](../examples/typescript-mcp.md#approve-a-change-in-the-host).
 
 For [diagnostics](../guides/context.md#observing-calls), pass `logger` on each direct action call, including approval, rejection and `restore`. The SDK does not store it with the offer.
 
@@ -54,20 +54,7 @@ the same duration and requires a new decision. The next run uses the default unl
 
 Use the [form handler](../typescript/approval.md#request-approval-from-a-form) as the starting point.
 
-### Edit an offer
-
-When the guest edits the count, read `editedGuests` from your form. Decline the displayed action ID before proposing the new count. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts.
-
-```ts
-if (offer.status === 'pending') {
-  const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
-  if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
-  offer = await updateBooking({ guests: editedGuests }, { context, storage })
-  if (!offer.threadId) throw new Error('Missing thread')
-}
-```
-
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
+[Replace a pending offer](../typescript/approval.md#let-the-guest-edit-the-offer)
 
 ### Draft a change in an existing form
 

@@ -54,7 +54,7 @@ Record the thread ID before asking for a decision. Show the complete offer in a 
 
 No model runs during confirmation. A decline returns a declined receipt. MCP receives only the status and public receipt text for the decision.
 
-[TypeScript server](../typescript/mcp.md#approve-a-change-in-the-host) · [Python server](../python/mcp.md#approve-a-change-in-the-host)
+[TypeScript server](../examples/typescript-mcp.md#approve-a-change-in-the-host) · [Python server](../examples/python-mcp.md#approve-a-change-in-the-host)
 
 <a id="what-the-host-guarantees"></a>
 

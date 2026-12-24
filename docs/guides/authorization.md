@@ -2,7 +2,7 @@
 
 An access token can let someone call the booking server. Your app still needs to decide **which booking** they can read or change.
 
-If the host already verifies requests, map the verified identity to fresh permissions and pass that context to the [TypeScript](../typescript/mcp.md) or [Python](../python/mcp.md) server. Keep bearer tokens out of tool arguments, thread data and model inputs.
+If the host already verifies requests, map the verified identity to fresh permissions and pass that context to the [TypeScript](../examples/typescript-mcp.md) or [Python](../examples/python-mcp.md) server. Keep bearer tokens out of tool arguments, thread data and model inputs.
 
 ## Host responsibilities
 

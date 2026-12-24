@@ -1,6 +1,4 @@
-# Ask for approval · TypeScript
-
-A guest wants to change a booking. Show the offer before saving it.
+# Approval · TypeScript
 
 > **Change tonight’s booking?**
 >
@@ -10,7 +8,7 @@ A guest wants to change a booking. Show the offer before saving it.
 >
 > **Approve** or **Reject**
 
-If the price goes up to $220 before the guest approves, Agent Inside returns a new offer. The booking stays unchanged until the guest accepts the new price.
+If the total rises to $220 before approval, Agent Inside asks again. The booking stays at two until the guest accepts the new price.
 
 [Try the price change without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
 
@@ -18,7 +16,24 @@ If the price goes up to $220 before the guest approves, Agent Inside returns a n
 
 ## Define an action
 
-Define `updateBooking` and call it from a form handler. Your app provides the `Booking` service, the `confirmBookingChange` dialog and the guest’s scoped `storage`.
+### Preview the change
+
+Add `preview` to a tool. Your booking service calculates the new total without writing. Its quote includes a private revision and the changes the guest will see.
+
+```json
+{
+  "revision": "1",
+  "summary": "Change tonight's booking?",
+  "changes": {
+    "guests": { "before": 2, "after": 4 },
+    "total": { "before": 100, "after": 200 }
+  }
+}
+```
+
+### Apply the approved change
+
+Your app supplies the booking service as `context`. Define `updateBooking` in your booking module. Your UI supplies the confirmation dialog.
 
 ```ts
 import { tool, type ThreadStorage, type ToolContext } from '@agent-inside/core'
@@ -46,7 +61,13 @@ export const updateBooking = tool({
 
 ## Show the offer and collect a decision
 
-Call the action with four guests. If a new offer comes back, show it and wait for a fresh decision.
+### Build the confirmation dialog
+
+Show the booking, changes, warnings and expiry to the authorized guest. Before opening the dialog, save the thread ID and displayed action ID in the guest’s session.
+
+Have `confirmBookingChange` return `true` for Approve, `false` for Reject and `undefined` if the guest closes it. Closing leaves the offer pending.
+
+### Approve or reject
 
 ```ts
 export async function changePartySize(context: Booking, storage: ThreadStorage) {
@@ -64,24 +85,55 @@ export async function changePartySize(context: Booking, storage: ThreadStorage) 
 }
 ```
 
-With an unchanged offer, approval writes once. Rejection leaves the booking unchanged.
+### Restore a pending offer
 
-Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+After a page reload, use the saved thread ID and fresh permissions. Scope `storage` to the same guest and booking.
 
-Your `booking-ui` module displays the offer and waits for the guest. Return `true` for Approve, `false` for Reject, or `undefined` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
+```ts
+const saved = await updateBooking.restore(threadId, { context, storage })
+```
 
-When saving, check permissions, party size and the approved revision together. Save at most once per action ID. See [commit and recovery rules](../reference/typescript-approval.md#check-the-approved-terms-when-saving).
+If the result is `pending`, reopen the dialog with the saved offer. If there is no offer, check the booking before proposing another change.
 
-## Request approval from a form
+### Set the approval window
 
-Use the [booking action](#define-an-action) with the guest count from your own form (`guests`). On Review, pass only the edited business fields. Build decision options in the authenticated host after an explicit choice. Never forward a request body or model output as options. The action ID identifies an offer and grants no authority.
+Offers expire after 15 minutes by default. For five minutes, pass `approvalTimeoutMs: 5 * 60 * 1000` on the initial proposal. Restoring an offer keeps its deadline.
+
+## Handle changed conditions
+
+### Ask again when the price changes
+
+The SDK previews the change again on approval. A different price or unavailable seat can invalidate the old offer. Include every material term in the revision. A new offer has a new action ID and requires a fresh decision.
+
+### Let the guest edit the offer
+
+Use the pending `offer` returned by the form below. Read `editedGuests` from the form. Reject the old offer before proposing the new count. A chat message alone leaves the offer pending.
+
+```ts
+if (offer.status === 'pending') {
+  const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
+  if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
+  offer = await updateBooking({ guests: editedGuests }, { context, storage })
+  if (!offer.threadId) throw new Error('Missing thread')
+}
+```
+
+If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
+
+## Use the action in your app
+
+Rebuild the authenticated context and select the guest’s storage on each request.
+
+### Request approval from a form
+
+On Review, pass only the edited guest count. Build decision options on the server. Never pass model output or a request body directly as options.
 
 ```ts
 let offer = await updateBooking({ guests }, { context, storage })
 if (!offer.threadId) throw new Error('Missing thread')
 ```
 
-Save the thread ID and displayed action ID in the authorized session. Run the decision handler only after the guest chooses Approve or Reject. Here `approved` is the boolean from that choice. A new pending offer requires a fresh choice.
+After the guest chooses Approve or Reject, use that choice as `approved`. If the result is pending again, show the new offer.
 
 ```ts
 if (offer.status === 'pending') {
@@ -92,13 +144,13 @@ if (offer.status === 'pending') {
 }
 ```
 
-[Edit an offer or draft a change in an existing form](../reference/typescript-approval.md#editing-a-form)
+[Draft a change in an existing form](../reference/typescript-approval.md#draft-a-change-in-an-existing-form)
 
 <a id="from-a-question-to-a-confirmed-change"></a>
 
-## Request approval from chat
+### Request approval from chat
 
-Use your configured model and the authorized booking context. Set `version` when creating an agent with actions and pass scoped `storage` on every call. Keep the same version and registered names when reopening a conversation. Running it with a hosted model may incur charges.
+Use the model from [Agent](agent.md#create-a-chat). Keep the version and tool names stable across requests.
 
 ```ts
 import { createAgent } from '@agent-inside/core'
@@ -110,11 +162,9 @@ const chatResult = await agent.run('Change my booking to four.', { context, stor
 
 Show the offer only to the person deciding. To answer price questions as well, register a separate read that uses the same pricing rules as the action.
 
-### Confirm or decline
+#### Confirm or decline
 
-Submit the decision for `chatResult` to the same agent. Your UI supplies `confirmBookingChange`. It saves the thread ID and displayed `actionId` for [recovery](../guides/recovery.md), shows the target, changes, warnings and expiry, and waits for an explicit yes or no. Return `true` to approve or `false` to reject. Any other value, including `undefined` when the guest closes the dialog, leaves the offer pending.
-
-This example runs in one authenticated session. Across requests, rebuild the guest’s context and scoped storage for each decision.
+Use the same dialog. Return the displayed action ID and the explicit decision to the agent.
 
 ```ts
 import { confirmBookingChange } from './booking-ui'
@@ -133,22 +183,60 @@ while (decisionResult.status === 'pending') {
 
 If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `decisionResult.status === 'executed'` confirms a saved change.
 
-[Try a price change in Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval). Approving the $200 offer triggers a simulated price change to $220. The booking stays at two guests until the guest accepts the new total.
+### Request approval over MCP
 
-## Request approval over MCP
+The host displays the offer. Register the same action with a storage factory and an approval callback.
 
-[Collect the decision in the authenticated host](mcp.md#approve-a-change-in-the-host). Reuse the tools, storage and contract version. Save the thread and action IDs before asking the guest so the app can restore a changed offer or a lost reply.
+```ts
+import { createMcpServer } from '@agent-inside/mcp'
+import { updateBooking } from './booking'
+import { storageFor } from './database'
+import { confirmBookingChange } from './mcp-ui'
 
-## Handle the outcome
+const version = 'booking-v1'
+const server = createMcpServer({
+  name: 'venue', tools: { updateBooking }, version,
+  storage: storageFor,
+  async approve({ context, ...offer }) {
+    return confirmBookingChange(offer, context)
+  },
+})
+```
+
+Pass the guest’s booking service to `server.handle` as `context`. Record the tool ID, version, thread ID and action ID. Return a boolean only after the guest decides.
+
+MCP asks once per request. If the total changes, the client receives a tool error. [Reopen the new offer in the host](../examples/typescript-mcp.md#recover-a-lost-reply).
+
+## Save a change safely
+
+### Check permissions and terms
+
+Inside the write transaction, recheck the guest’s access, party size, availability and approved revision. If the revision changed and no write occurred, return `{ status: "version_conflict" }`. The SDK reports `not_executed`.
+
+### Prevent duplicate writes
+
+The SDK claims an approved action in storage before dispatch. Your service must also enforce a unique action ID within the authorized scope. Keep this check in the same transaction as the booking update.
+
+### Save the receipt
+
+Store the result alongside the booking change. A retry of the same action must return the original receipt. Keep the SDK’s [thread saves](storage.md#what-changes-on-each-save) separate from the business transaction.
+
+<a id="handle-the-outcome"></a>
+
+## Recover after a disconnect
+
+### If the reply is lost
+
+Restore the original thread before retrying. Use `agent.restore` for chat and `updateBooking.restore` for a form or MCP. For MCP, pass the server version. Show a pending offer again only to the authorized guest.
 
 <a id="keep-the-operation-notice-separate-from-chat"></a>
 
 ### Show a confirmed change
 
-When the status is `executed`, show a confirmation separately from the chat transcript and reload the booking from your service. If refreshing fails, retry only the read. For `rejected` or `not_executed`, leave the booking unchanged. A new `pending` result needs a fresh decision.
+Only `executed` confirms the write. Display its receipt separately from chat and reload the booking. If refreshing fails, retry only the read.
 
-### If the reply is lost
+### Verify an uncertain outcome
 
-[Check the original operation](../guides/recovery.md#restore-the-operation) before asking the guest to try again. If the saved result is `pending`, show that offer and collect a fresh decision. For `outcome_unknown`, verify the service’s receipt before retrying.
+For `outcome_unknown`, look up the saved action ID in your service. A missing receipt alone cannot rule out a write. Keep the change on hold until you can [verify the outcome](../guides/recovery.md#verify-the-receipt).
 
-[Preview fields, timeouts and decision options](../reference/typescript-approval.md)
+[Preview fields and decision options](../reference/typescript-approval.md)

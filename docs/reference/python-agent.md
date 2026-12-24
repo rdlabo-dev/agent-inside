@@ -1,0 +1,93 @@
+# Agent API reference · Python
+
+## Agent()
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `model` | [Object with `generate`](python-models.md#what-model-accepts) or [three models](../python/agent.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
+| `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
+| `reviewer` | [Object with `review`](../python/agent.md#choose-a-reviewer) | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
+| `version` | string | With actions | None | Identify the stored contract. |
+| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
+
+<a id="async-run"></a>
+
+## async agent.run()
+
+Pass a question and use keyword arguments for the options. See [context and history](../guides/context.md) for what the model sees.
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `question` | string | Question turn | — | User’s message. |
+| `context` | App-defined | If tools need it | None | Supply current permissions and services. |
+| `storage` | [Thread storage](../python/storage.md) | Actions or saved threads | None | Save turns under the current caller. |
+| `thread_id` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](../python/storage.md#save-and-reopen-a-conversation). |
+| `prior` | `Sequence[tuple[str, str]]` | No | Empty | [App history](../python/storage.md#start-with-history-your-app-already-has) for the first turn only. Omit `thread_id`. |
+| `instructions` | string | No | None | Trusted app guidance for this turn. |
+| `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
+| `files` | [Attachments](../python/agent.md#files) | No | Empty | Send files in order. |
+| `output` | Python type | No | Text | Request a [typed reply](../python/agent.md#output). |
+| `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
+| `token_budget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
+| `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
+| `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
+
+### Decisions
+
+Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. An agent needs a registered action to [accept a decision](../python/approval.md#request-approval-from-chat).
+
+| Property | Type | Required | Default | Description |
+| --- | --- | --- | --- | --- |
+| `action_id` | string | Yes | — | Use the ID of the displayed offer. |
+| `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+
+## Result
+
+Check `result.status` to decide what the app should do next.
+
+| Status | What to do |
+| --- | --- |
+| `completed` | Read `result.output` for the reply or the typed answer. |
+| `pending` | [Show the offer and ask for a decision](../python/approval.md#confirm-or-decline). |
+| `executed` | Show the public confirmation in `output` and reload the record. |
+| `rejected` | The person declined. Leave the record unchanged. |
+| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
+| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
+
+| Property | Type | Available when |
+| --- | --- | --- |
+| `status` | string | Always. See the six statuses above. |
+| `thread_id` | string | When a thread ID is returned for storage. |
+| `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
+| `action_id` | string | Pending offer or receipt. |
+| `tool_id` | string | Pending offer only. Identifies the action definition. |
+| `summary` | string | Pending offer only. |
+| `changes` | Object | Pending offer only. |
+| `warnings` | List of strings | Optional on a pending offer. |
+| `expires_at` | Integer | Pending offer only. Unix time in milliseconds. |
+
+## Handle a stopped turn
+
+Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
+
+## async agent.restore()
+
+`await agent.restore(thread_id, context=context, storage=storage)` returns the [saved conversation and latest result](../python/storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
+
+<a id="async-handle"></a>
+
+## async agent.handle()
+
+Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
+
+`await agent.handle(scope, receive, send, context=context, storage=storage)` sends the response and returns `None`.
+
+| Required ASGI argument | Type | Purpose |
+| --- | --- | --- |
+| `scope` | Dictionary | HTTP request metadata. |
+| `receive` | Async callable | Read request events. |
+| `send` | Async callable | Send response events. |
+
+The host options are `context`, `storage`, `instructions`, `ephemeral`, `token_budget`, `preview` and `approval_timeout_ms` with the [same defaults as a question](#async-run).
+
+[Python reference](python.md#agent)

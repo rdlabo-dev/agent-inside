@@ -1,93 +1,183 @@
-# Agent API reference · Python
+# Agent · Python
 
-## Agent()
+## Create a chat
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | [Object with `generate`](../reference/python-models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
-| `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Object with `review`](models.md#choose-a-reviewer) | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
-| `version` | string | With actions | None | Identify the stored contract. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
+Use `tables` and `storage` from [Quick Start](README.md#1-call-a-tool-directly). Install `openai` and set `OPENAI_API_KEY` on the server. Hosted requests may incur charges.
 
-<a id="async-run"></a>
+```python
+from openai import AsyncOpenAI
+from agent_inside import Agent
+from agent_inside.providers import create_openai
 
-## async agent.run()
+# Inside your app’s async handler
+async with AsyncOpenAI() as client:
+    model = create_openai(client)("gpt-4.1")
+    agent = Agent(model, tools=[tables])
+    reply = await agent.run("A table for four tonight?", storage=storage)
+    if reply.status == "completed":
+        print(reply.output)
+```
 
-Pass a question and use keyword arguments for the options. See [context and history](../guides/context.md) for what the model sees.
+> We have tables at 7 PM and 8 PM.
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `question` | string | Question turn | — | User’s message. |
-| `context` | App-defined | If tools need it | None | Supply current permissions and services. |
-| `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
-| `thread_id` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](storage.md#save-and-reopen-a-conversation). |
-| `prior` | `Sequence[tuple[str, str]]` | No | Empty | [App history](storage.md#start-with-history-your-app-already-has) for the first turn only. Omit `thread_id`. |
-| `instructions` | string | No | None | Trusted app guidance for this turn. |
-| `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
-| `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
-| `output` | Python type | No | Text | Request a [typed reply](inputs.md#output). |
-| `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
-| `token_budget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
-| `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
-| `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
+Run the following calls inside the open client block in your async handler.
 
-### Decisions
+## Connect your app
 
-Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. An agent needs a registered action to [accept a decision](approval.md#request-approval-from-chat).
+### Give instructions and pass screen data
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `action_id` | string | Yes | — | Use the ID of the displayed offer. |
-| `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+The guest has selected four seats at the West venue. Pass those selections for this turn with `ephemeral`. Use `instructions` for your app’s rules.
 
-## Result
+```python
+answer = await agent.run(
+    "What times are available here?",
+    storage=storage,
+    instructions="Use the 24-hour clock.",
+    ephemeral={"venue": "West", "guests": 4},
+)
+```
 
-Check `result.status` to decide what the app should do next.
+Both fields are visible to the model. Keep permissions and database access in [tool context](tools.md#check-access-with-enabled-and-context). Scope the lookup to the authorized venue in your service.
 
-| Status | What to do |
-| --- | --- |
-| `completed` | Read `result.output` for the reply or the typed answer. |
-| `pending` | [Show the offer and ask for a decision](approval.md#confirm-or-decline). |
-| `executed` | Show the public confirmation in `output` and reload the record. |
-| `rejected` | The person declined. Leave the record unchanged. |
-| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
-| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
+<a id="files"></a>
+<a id="send-an-image"></a>
+<a id="send-multiple-files"></a>
 
-| Property | Type | Available when |
-| --- | --- | --- |
-| `status` | string | Always. See the six statuses above. |
-| `thread_id` | string | When a thread ID is returned for storage. |
-| `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
-| `action_id` | string | Pending offer or receipt. |
-| `tool_id` | string | Pending offer only. Identifies the action definition. |
-| `summary` | string | Pending offer only. |
-| `changes` | Object | Pending offer only. |
-| `warnings` | List of strings | Optional on a pending offer. |
-| `expires_at` | Integer | Pending offer only. Unix time in milliseconds. |
+### Attach a photo and a menu
 
-## Handle a stopped turn
+Use a model and reviewer that accept JPEG and PDF. Check file type and size before sending the two byte strings (`photo_bytes` and `menu_pdf`). Attach them again if a later turn needs them.
 
-Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
+<a id="output"></a>
+<a id="request-a-typed-reply"></a>
 
-## async agent.restore()
+### Get a typed reply
 
-`await agent.restore(thread_id, context=context, storage=storage)` returns the [saved conversation and latest result](storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
+Ask which dish matches the photo. Set `output` to get a dish name your app can display.
 
-<a id="async-handle"></a>
+```python
+from pydantic import BaseModel, ConfigDict
 
-## async agent.handle()
+class MenuMatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dish_name: str | None
 
-Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
+dish = await agent.run(
+    "Which dish is in this photo? Return null for the name if there is no match.",
+    files=[
+        {"media_type": "image/jpeg", "data": photo_bytes},
+        {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
+    ],
+    output=MenuMatch,
+    storage=storage,
+)
+if dish.status == "completed" and isinstance(dish.output, MenuMatch):
+    print(dish.output.dish_name or "No match")
+```
 
-`await agent.handle(scope, receive, send, context=context, storage=storage)` sends the response and returns `None`.
+A match prints `Margherita`, for example. Omit `output` for plain text or `files` for a typed reply to a text question.
 
-| Required ASGI argument | Type | Purpose |
-| --- | --- | --- |
-| `scope` | Dictionary | HTTP request metadata. |
-| `receive` | Async callable | Read request events. |
-| `send` | Async callable | Send response events. |
+## Serve chat over HTTP
 
-The host options are `context`, `storage`, `instructions`, `ephemeral`, `token_budget`, `preview` and `approval_timeout_ms` with the [same defaults as a question](#async-run).
+### Add an authenticated route
 
-[Python reference](../reference/python.md#agent)
+Authenticate the caller, enforce CSRF protection and check access to the requested thread. In an ASGI POST route, supply the caller’s context and scoped storage.
+
+```python
+await agent.handle(scope, receive, send, context=context, storage=storage)
+```
+
+### Send a question
+
+Send `Content-Type: application/json` to the same POST route for the first question and each follow-up. Use the `threadId` returned by the first request.
+
+```json
+{"question":"A table for four tonight?"}
+```
+
+```json
+{"threadId":"<returned UUID>","question":"What about six?"}
+```
+
+### Display progress
+
+Send `Accept: text/event-stream`. Display each `progress` event, then handle the final `result` or `error`. The answer arrives in the result.
+
+```text
+event: progress
+data: "generate"
+
+event: result
+data: {"status":"completed","output":"We have a table at 8 PM."}
+```
+
+[HTTP requests, events and limits](../reference/http.md)
+
+## Choose models
+
+<a id="connect-a-model"></a>
+
+### Switch providers
+
+Keep `tables` and change the connection. For Google, install `google-genai` and set `GEMINI_API_KEY`.
+
+```python
+from google import genai
+from agent_inside.providers import create_google
+
+async with genai.Client().aio as google_client:
+    gemini = create_google(google_client)("gemini-2.5-flash")
+    alternate = Agent(gemini, tools=[tables])
+    answer = await alternate.run("A table for four tonight?", storage=storage)
+```
+
+### Route questions by difficulty
+
+Use a small model for routine lookups and a more capable one for complex requests. Provide all three tiers to enable routing.
+
+```python
+openai = create_openai(client)
+routed = Agent({
+    "routine": openai("gpt-4.1-nano"),
+    "reasoning": openai("gpt-4.1-mini"),
+    "advanced": openai("gpt-4.1"),
+}, tools=[tables])
+```
+
+### Choose a reviewer
+
+If the guest asks for four seats and the model proposes six, the reviewer can reject the call before it runs. To have Google check the OpenAI model’s proposals, create and run this agent while both clients are open.
+
+```python
+reviewed = Agent(model, reviewer=gemini, tools=[tables])
+```
+
+[Providers, routing and review](../reference/python-models.md)
+
+## Manage a run
+
+### Log calls and track token usage
+
+A logger records tool calls, review decisions and reported token usage. Look for `tokens` per model call and `totalTokens` on the turn. This example sets a 4,000-token budget and a 15-second timeout.
+
+```python
+import asyncio
+import logging
+
+traced = Agent(model, tools=[tables], logger=logging.getLogger("agent"))
+async with asyncio.timeout(15):
+    reply_with_budget = await traced.run(
+        "A table for four tonight?", storage=storage, token_budget=4000,
+    )
+```
+
+A single response can exceed the remaining budget. The SDK checks usage before the next call.
+
+### Cancel a request
+
+For a user cancellation, cancel the task running `agent.run` and let `asyncio.CancelledError` propagate. If a write has started, [check the original operation](approval.md#if-the-reply-is-lost) before retrying.
+
+### Handle a stopped turn
+
+Catch `AgentError` and inspect `reason`. For `limit`, check `limit_reason` to distinguish a large request from an exhausted token budget. For `thread_conflict`, restore the thread before continuing. Handle exceptions from your own service separately.
+
+[Agent API](../reference/python-agent.md) · [Stop reasons](../guides/recovery.md#stopped-turns) · [Log fields](../guides/context.md#observing-calls)

@@ -1,8 +1,10 @@
-# Use an existing function · TypeScript
+# Tools · TypeScript
 
 <a id="what-is-a-tool"></a>
 
-## Wrap a lookup
+## Create a tool
+
+### Wrap a lookup
 
 Suppose your restaurant already has this availability check.
 
@@ -13,10 +15,10 @@ function findTables(guests: number) {
 }
 ```
 
-Keep the booking rules there. Give the function a description and schemas for its input and result so chat and MCP can call it.
+Use the description to tell chat and MCP when to call the function. The schemas validate the guest count and the available times.
 
 ```ts
-import { tool } from '@agent-inside/core'
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
 
 const tables = tool({
@@ -26,14 +28,25 @@ const tables = tool({
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => findTables(guests),
 })
+```
 
-const times = await tables({ guests: 4 })
+### Test the lookup without a model
+
+On SDK 0.6.1, omit `storage` from direct lookups.
+
+```ts
+const storage = memoryStorage()
+const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-## Check access with `enabled` and `context`
+<a id="check-access-with-enabled-and-context"></a>
 
-Availability is public. A booking belongs to a guest. Supply the guest’s permissions and lookup service from your app, so the caller only needs the booking ID.
+## Context and access control
+
+### Pass a service to a tool
+
+Only the booking ID comes from the caller. Your app supplies permissions and a service scoped to the signed-in guest through `context`.
 
 ```ts
 type Guest = {
@@ -54,18 +67,30 @@ const context: Guest = {
   findBooking: () => ({ guests: 2, total: 100 }),
 }
 
-const booking = await getBooking({ bookingId: 'B42' }, { context })
+const booking = await getBooking({ bookingId: 'B42' }, { context, storage })
 console.log(booking) // { guests: 2, total: 100 }
 ```
 
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
+### Share one access rule
 
-The same rule hides the tool from chat and MCP when access is denied. Use an authenticated service in place of the sample data.
+Set `canView` to `false`. Direct calls fail and the tool disappears from chat and MCP. MCP requires an explicit `enabled` rule, even for a public lookup.
+
+In your app, derive permissions from the authenticated request. Check ownership in the booking service on every lookup.
+
+## Use multiple tools
+
+Register the public lookup and the private booking lookup together. Supply the same guest context when running the agent or serving an MCP request.
+
+```ts
+const tools = { tables, getBooking }
+```
+
+Pass `tools` to both the agent and MCP server. The caller can ask about availability without permission to read a private booking.
 
 <a id="what-is-an-action"></a>
 
-## Ask before making a change
+### Separate lookups from changes
 
-Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an [action](approval.md#define-an-action). The [availability check in Quick Start](README.md) only reads data.
+“How many people are on my booking?” calls the lookup. “Change it to four” calls a separate [action with a preview](approval.md#define-an-action).
 
 [Tool options and direct calls](../reference/typescript-tools.md)

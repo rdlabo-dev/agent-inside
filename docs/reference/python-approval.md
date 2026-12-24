@@ -41,7 +41,7 @@ Keep the same contract version for the initial call, the decision and restore. D
 
 Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `action`, `action_id`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `approve`, `reject`, `hash` and `expected_version`. Use a field alias for a matching wire name.
 
-Use the [direct call options](../reference/python-tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](../python/agent.md#decisions) and [result fields](../python/agent.md#result). For MCP, see [host approval](../python/mcp.md#approve-a-change-in-the-host).
+Use the [direct call options](../reference/python-tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](python-agent.md#decisions) and [result fields](python-agent.md#result). For MCP, see [host approval](../examples/python-mcp.md#approve-a-change-in-the-host).
 
 ## Set the approval window
 
@@ -55,21 +55,7 @@ the same duration and requires a new decision. The next run uses the default unl
 
 Use the [form handler](../python/approval.md#request-approval-from-a-form) as the starting point.
 
-### Edit an offer
-
-When the guest edits the count, read `edited_guests` from your form. Decline the displayed action ID before proposing the new count. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
-
-```python
-if offer.status == "pending":
-    discarded = await update_booking(action_id=offer.action_id, action="reject", context=context, storage=storage)
-    if discarded.status != "rejected":
-        raise RuntimeError("Restore the original thread")
-    offer = await update_booking(edited_guests, context=context, storage=storage)
-    if not offer.thread_id:
-        raise ValueError("Missing thread")
-```
-
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
+[Replace a pending offer](../python/approval.md#let-the-guest-edit-the-offer)
 
 ### Draft a change in an existing form
 

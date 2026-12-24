@@ -39,7 +39,7 @@ Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. U
 
 ### Update attachments and tool annotations
 
-Replace file tuples with [attachment dictionaries](inputs.md#files) in calls and custom providers. Use `result.status` to narrow the `Result` union before reading offer fields. Remove direct construction and `isinstance(value, Result)` checks. Give each tool registered with an agent or MCP a nonblank docstring. If you use validation aliases, supply a unique string per input.
+Replace file tuples with [attachment dictionaries](agent.md#files) in calls and custom providers. Use `result.status` to narrow the `Result` union before reading offer fields. Remove direct construction and `isinstance(value, Result)` checks. Give each tool registered with an agent or MCP a nonblank docstring. If you use validation aliases, supply a unique string per input.
 
 ### Submit a decision with its action ID
 
@@ -79,7 +79,7 @@ Use this checklist wherever your app still uses the earlier APIs.
 
 ### Handle results and failures
 
-Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`.
+Replace `finish_reason` and `action_status` with [`result.status`](../reference/python-agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`.
 
 Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
 
@@ -87,7 +87,7 @@ Use the [turn log](../guides/context.md#observing-calls) for token counts. Handl
 
 Agents now require a model. Replace named form proposals with [calls to the action](approval.md#call-an-action-as-a-function). MCP approval callbacks receive the pending result directly with the trusted context. Supply a storage factory scoped to that caller.
 
-Functions, forms and MCP now store a single action under its stable tool ID. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
+Functions, forms and MCP now store a single action under its stable tool ID. For new MCP offers, [restore through the action](../examples/python-mcp.md#recover-a-lost-reply) with the server version.
 
 ### Separate estimates from approval
 
@@ -137,7 +137,7 @@ Review Pydantic `Annotated` constraints, validators and serializers. Direct call
 
 ### Update your app
 
-Upgrade [agent-inside](README.md) with the [MCP extra](mcp.md) if needed. The wheel includes the Rust runtime.
+Upgrade [agent-inside](README.md) with the [MCP extra](../examples/python-mcp.md) if needed. The wheel includes the Rust runtime.
 
 Decorate typed lookups with `@tool()`. Keep the docstring and return annotation. Pass the decorated functions to `Agent(model, tools=[...])`.
 
@@ -145,13 +145,13 @@ Set `enabled` explicitly for MCP. Recheck permissions in the business service. R
 
 ### Migrate model routing
 
-Automatic routing was removed in 0.3 and is available again. Pass [three models](models.md#route-questions-by-difficulty) as `model` to route each question. The SDK calls `routine.generate` for classification, then uses the selected model to propose a call or write a reply. Remove the old `tier` parameter from custom adapters.
+Automatic routing was removed in 0.3 and is available again. Pass [three models](agent.md#route-questions-by-difficulty) as `model` to route each question. The SDK calls `routine.generate` for classification, then uses the selected model to propose a call or write a reply. Remove the old `tier` parameter from custom adapters.
 
 ### Keep a Chat Completions endpoint
 
 Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
 
-Replace the `agent-inside[chat]` extra with `agent-inside` and `openai`. Replace `openai_compatible` with `create_openai` from `agent_inside.providers`. Configure an `AsyncOpenAI` client with `base_url` and `api_key`, then pass `create_openai(client)(model_id)` as the [model](models.md).
+Replace the `agent-inside[chat]` extra with `agent-inside` and `openai`. Replace `openai_compatible` with `create_openai` from `agent_inside.providers`. Configure an `AsyncOpenAI` client with `base_url` and `api_key`, then pass `create_openai(client)(model_id)` as the [model](agent.md#choose-models).
 
 ### Move an approved write
 
@@ -167,7 +167,7 @@ Replace `actions` and `contract_version` with `tools` and `version`. Replace the
 | --- | --- |
 | Chat and resume HTTP handlers | [One authenticated endpoint](../guides/http.md) for questions, decisions and recovery. |
 | Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
-| Typed replies and attachments | Pass [files and an output schema](inputs.md#send-an-image) per turn. Set upload limits in your app. |
+| Typed replies and attachments | Pass [files and an output schema](agent.md#send-an-image) per turn. Set upload limits in your app. |
 | Long-running conversations | [Threads](storage.md#save-and-reopen-a-conversation) retain bounded recent dialogue without automatic summaries. |
 | Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
 | Tracing | Use `on_progress` and reported token usage. No bundled exporter. |

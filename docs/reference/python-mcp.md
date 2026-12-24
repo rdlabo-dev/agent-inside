@@ -26,7 +26,7 @@ The [booking action](../python/approval.md#define-an-action) requires an approve
 | `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
 | `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
 
-The factory returns an ASGI app. To reuse a running host, [register tools on its server](../python/mcp.md#add-tools-to-an-existing-server).
+The factory returns an ASGI app. To reuse a running host, [register tools on its server](../examples/python-mcp.md#add-tools-to-an-existing-server).
 
 ## register_tools
 

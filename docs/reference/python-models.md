@@ -14,7 +14,7 @@ Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selec
 <a id="request-a-typed-reply"></a>
 <a id="supply-app-facts-for-one-turn"></a>
 
-[Files and typed replies](../python/inputs.md) · [Request context](../guides/context.md)
+[Files and typed replies](../python/agent.md#files) · [Request context](../guides/context.md)
 
 ## Route questions by difficulty
 
@@ -132,14 +132,14 @@ assert answer.status == "completed" and answer.output == "We close at 8 pm."
 | `question` | Both | Current user message. |
 | `system` | Both | Instructions for this call. |
 | `history` | Both | Ordered conversation and tool results. |
-| `files` | Both, optional | [Attachments](../python/inputs.md#files), empty by default. |
+| `files` | Both, optional | [Attachments](../python/agent.md#files), empty by default. |
 | `tools` | `generate` | Available tool definitions. |
 | `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
 | `proposal` | `review` | Candidate to evaluate. |
 | `description` | `review` | Description supplied for review. |
 | `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
 
-For a real connection, forward the supplied system instructions, question, history and [files](../python/inputs.md#files) on each applicable call. Keep private application context out of model requests.
+For a real connection, forward the supplied system instructions, question, history and [files](../python/agent.md#files) on each applicable call. Keep private application context out of model requests.
 
 | Method | What to return |
 | --- | --- |

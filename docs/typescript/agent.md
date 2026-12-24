@@ -1,88 +1,162 @@
-# Agent API reference · TypeScript
+# Agent · TypeScript
 
-## createAgent()
+## Create a chat
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | [Language model](../reference/typescript-models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
-| `tools` | Named tool map | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Language model, decision model or `DecisionProvider`](models.md#choose-a-reviewer) | No | `model.reviewer` or `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
-| `version` | string | With actions | None | Identify the stored contract. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
+Use `tables` and `storage` from [Quick Start](README.md#1-call-a-tool-directly). Install `@ai-sdk/openai` and set `OPENAI_API_KEY` on the server. Hosted requests may incur charges.
 
-<a id="async-run"></a>
+```ts
+import { createAgent } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
 
-## async agent.run()
+const model = openai('gpt-4.1')
+const agent = createAgent({ model, tools: { tables } })
+const reply = await agent.run('A table for four tonight?', { storage })
+if (reply.status === 'completed') console.log(reply.output)
+```
 
-Pass a question and an options object when needed. See [context and history](../guides/context.md) for what the model sees.
+> We have tables at 7 PM and 8 PM.
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `question` | string | Question turn | — | User’s message. |
-| `context` | App-defined | If tools need it | None | Supply current permissions and services. |
-| `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
-| `threadId` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](storage.md#save-and-reopen-a-conversation). |
-| `prior` | `readonly (readonly [string, string])[]` | No | Empty | [App history](storage.md#start-with-history-your-app-already-has) for the first turn only. Omit `threadId`. |
-| `instructions` | string | No | None | Trusted app guidance for this turn. |
-| `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
-| `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
-| `output` | Object schema | No | Text | Request a [typed reply](inputs.md#output). |
-| `onProgress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
-| `tokenBudget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
-| `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
-| `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
-| `signal` | AbortSignal | No | None | Request cancellation. |
+## Connect your app
 
-### Decisions
+### Give instructions and pass screen data
 
-Omit the question. Supply only these fields and the same scoped `storage` and fresh `context` (and optionally `signal`). An agent needs a registered action to [accept a decision](approval.md#request-approval-from-chat).
+The guest has selected four seats at the West venue. Pass those selections for this turn with `ephemeral`. Use `instructions` for your app’s rules.
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `actionId` | string | Yes | — | Use the ID of the displayed offer. |
-| `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+```ts
+const answer = await agent.run('What times are available here?', {
+  storage,
+  instructions: 'Use the 24-hour clock.',
+  ephemeral: { venue: 'West', guests: 4 },
+})
+```
 
-## Result
+Both fields are visible to the model. Keep permissions and database access in [tool context](tools.md#check-access-with-enabled-and-context). Scope the lookup to the authorized venue in your service.
 
-Check `result.status` to decide what the app should do next.
+<a id="files"></a>
+<a id="send-an-image"></a>
+<a id="send-multiple-files"></a>
 
-| Status | What to do |
-| --- | --- |
-| `completed` | Read `result.output` for the reply or the typed answer. |
-| `pending` | [Show the offer and ask for a decision](approval.md#confirm-or-decline). |
-| `executed` | Show the public confirmation in `output` and reload the record. |
-| `rejected` | The person declined. Leave the record unchanged. |
-| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
-| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
+### Attach a photo and a menu
 
-| Property | Type | Available when |
-| --- | --- | --- |
-| `status` | string | Always. See the six statuses above. |
-| `threadId` | string | When a thread ID is returned for storage. |
-| `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
-| `actionId` | string | Pending offer or receipt. |
-| `toolId` | string | Pending offer only. Identifies the action definition. |
-| `summary` | string | Pending offer only. |
-| `changes` | Object | Pending offer only. |
-| `warnings` | List of strings | Optional on a pending offer. |
-| `expiresAt` | Integer | Pending offer only. Unix time in milliseconds. |
+Use a model and reviewer that accept JPEG and PDF. Check file type and size before sending JPEG bytes (`photoBytes`) and a PDF `File` (`menuPdf`). Attach them again if a later turn needs them.
 
-## Handle a stopped turn
+<a id="output"></a>
+<a id="request-a-typed-reply"></a>
 
-Catch `AgentError` from `@agent-inside/core` and check `reason` and `limitReason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
+### Get a typed reply
 
-## async agent.restore()
+Ask which dish matches the photo. Set `output` to get a dish name your app can display.
 
-`await agent.restore(threadId, { context, storage })` returns the [saved conversation and latest result](storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
+```ts
+const dish = await agent.run('Which dish on the menu is in this photo? Return null for the name if there is no match.', {
+  storage,
+  files: [{ mediaType: 'image/jpeg', data: photoBytes }, menuPdf],
+  output: z.strictObject({ dishName: z.string().nullable() }),
+})
+if (dish.status === 'completed') {
+  console.log(dish.output.dishName ?? 'No match')
+}
+```
 
-<a id="async-handle"></a>
+A match prints `Margherita`, for example. Omit `output` for plain text or `files` for a typed reply to a text question.
 
-## async agent.handle()
+## Serve chat over HTTP
 
-Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
+### Add an authenticated route
 
-`return agent.handle(request, { context, storage })` takes a Fetch `request` and returns a `Promise<Response>`.
+Authenticate the caller, enforce CSRF protection and check access to the requested thread. In Hono, have middleware provide the caller’s context and scoped storage.
 
-The host options are `context`, `storage`, `instructions`, `ephemeral`, `tokenBudget`, `preview` and `approvalTimeoutMs` with the [same defaults as a question](#async-run).
+```ts
+app.post('/chat', c => agent.handle(c.req.raw, { context: c.get('context'), storage: c.get('storage') }))
+```
 
-[TypeScript reference](../reference/@agent-inside.core.md#createagent)
+### Send a question
+
+Send `Content-Type: application/json` to the same POST route for the first question and each follow-up. Use the `threadId` returned by the first request.
+
+```json
+{"question":"A table for four tonight?"}
+```
+
+```json
+{"threadId":"<returned UUID>","question":"What about six?"}
+```
+
+### Display progress
+
+Send `Accept: text/event-stream`. Display each `progress` event, then handle the final `result` or `error`. The answer arrives in the result.
+
+```text
+event: progress
+data: "generate"
+
+event: result
+data: {"status":"completed","output":"We have a table at 8 PM."}
+```
+
+[HTTP requests, events and limits](../reference/http.md)
+
+## Choose models
+
+<a id="connect-a-model"></a>
+
+### Switch providers
+
+Keep `tables` and change the connection. For Google, install `@ai-sdk/google` and set `GOOGLE_GENERATIVE_AI_API_KEY`.
+
+```ts
+import { google } from '@ai-sdk/google'
+
+const gemini = google('gemini-2.5-flash')
+const alternate = createAgent({ model: gemini, tools: { tables } })
+```
+
+### Route questions by difficulty
+
+Use a small model for routine lookups and a more capable one for complex requests. Provide all three tiers to enable routing.
+
+```ts
+const routed = createAgent({
+  model: {
+    routine: openai('gpt-4.1-nano'),
+    reasoning: openai('gpt-4.1-mini'),
+    advanced: openai('gpt-4.1'),
+  },
+  tools: { tables },
+})
+```
+
+### Choose a reviewer
+
+If the guest asks for four seats and the model proposes six, the reviewer can reject the call before it runs. To have Google check the OpenAI model’s proposals, reuse `gemini` from above.
+
+```ts
+const reviewed = createAgent({ model, reviewer: gemini, tools: { tables } })
+```
+
+[Providers, routing and review](../reference/typescript-models.md)
+
+## Manage a run
+
+### Log calls and track token usage
+
+A logger records tool calls, review decisions and reported token usage. Look for `tokens` per model call and `totalTokens` on the turn. This example sets a 4,000-token budget and a 15-second timeout.
+
+```ts
+const traced = createAgent({ model, tools: { tables }, logger: console })
+const replyWithBudget = await traced.run('A table for four tonight?', {
+  storage, tokenBudget: 4000, signal: AbortSignal.timeout(15000),
+})
+```
+
+A single response can exceed the remaining budget. The SDK checks usage before the next call.
+
+### Cancel a request
+
+To cancel from the UI, pass an `AbortController` signal and call `abort()` on the controller. If a write has started, [check the original operation](approval.md#if-the-reply-is-lost) before retrying.
+
+### Handle a stopped turn
+
+Catch `AgentError` and inspect `reason`. For `limit`, check `limitReason` to distinguish a large request from an exhausted token budget. For `thread_conflict`, restore the thread before continuing. Handle exceptions from your own service separately.
+
+[Agent API](../reference/typescript-agent.md) · [Stop reasons](../guides/recovery.md#stopped-turns) · [Log fields](../guides/context.md#observing-calls)
