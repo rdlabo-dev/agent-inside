@@ -15,7 +15,7 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 ## Your own repository
 
-Read the [TypeScript](../../docs/typescript/storage.md#normalized-sql-storage) or [Python](../../docs/python/storage.md#normalized-sql-storage) guide for the values passed to `save` and the thread to rebuild in `load`.
+Read the [TypeScript](../../docs/typescript/storage.md#connect-your-repository) or [Python](../../docs/python/storage.md#connect-your-repository) guide for the values passed to `save` and the thread to rebuild in `load`.
 
 These examples use an uncached primary. The thread row stores the active message IDs and optional notes alongside the state and version. PostgreSQL and MySQL store notes as JSON. SQLite uses text. Keep archived message rows immutable and never reuse a deleted thread ID.
 

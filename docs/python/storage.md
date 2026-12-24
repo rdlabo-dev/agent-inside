@@ -2,13 +2,15 @@
 
 A thread keeps track of a conversation and any pending change. Pass `storage` when the next request needs to pick up where the last one left off. You can omit it for a single read-only question.
 
+For a direct tool call, reuse the same store from preview to decision. [Quick Start step 4](README.md#4-call-the-tool-directly) shows this without a model or database.
+
 ## Save and restore a conversation
 
 A guest asks about a table for four, then asks “What about six?” To answer the second question, the agent needs the first one.
 
 ### Save the first question and reply
 
-Create one in-memory store for this guest and booking. Pass it to your [agent](agent.md) along with the authenticated guest’s `context`.
+Use the [table search agent](agent.md) and your app’s authenticated `context`. Inside `main()`, replace the first call and its output with the following examples. Running the chat example makes paid model requests.
 
 ```python
 from agent_inside import memory_storage
@@ -53,13 +55,13 @@ The built-in adapters keep the current `Thread` together under one key. The SDK 
 
 Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID.
 
-If you already have a key/value repository, [connect it directly](#connect-your-repository).
+To use a built-in adapter, replace the in-memory store in the example above and keep the same calls. If you have your own key/value repository, [connect it directly](#connect-your-repository).
 
 ### Normalized SQL storage
 
 Use this approach when you want to keep each original message as a separate row. Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects the active messages and creates [compression notes](../guides/context.md#long-conversations).
 
-See [how to save and restore rows](#map-a-thread-to-sql-rows) and the [setup and connection examples](../../examples/storage/README.md#your-own-repository) for each database.
+For an existing schema, start with [what your repository receives and returns](#connect-your-repository). To try the examples below, follow the [database setup instructions](../../examples/storage/README.md#your-own-repository).
 
 | Database | Repository example | Example schema |
 | --- | --- | --- |
@@ -71,7 +73,7 @@ Copy [messages.py](../../examples/storage/messages.py) alongside the adapter. It
 
 ## Connect your repository
 
-If you use a built-in adapter, you can stop here. To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Here your app has already scoped `repository` to the guest and booking.
+To use your own repository, implement `ThreadStorage`. The SDK calls `load(thread_id)` and `save(thread_id, thread, added)` with the raw thread ID. Here your app has already scoped `repository` to the guest and booking.
 
 ```python
 class BookingStorage:
@@ -156,7 +158,7 @@ if row["compression"] is not None:
     thread["compression"] = row["compression"]
 ```
 
-After the booking change above, return version 4 with messages 1 and 2 and the saved receipt state. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
+After the [booking change](#what-save-receives), return version 4 with messages 1 and 2 and the saved receipt state. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
 
 For a longer chat, the archive might hold IDs 1–6 while `active_ids` contains only 3–6. Return messages 3–6 together with the saved notes. The compression boundary alone cannot select this list because some active originals can already be summarized. IDs can also have gaps. If an active row is missing, report a storage error instead of silently shortening the conversation.
 
