@@ -59,25 +59,20 @@ readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
 
 Store opaque thread snapshots under IDs scoped to the authorized caller.
 
-#### Properties
-
-##### prefix?
-
-```ts
-prefix?: string;
-```
-
-Key prefix without the separator. Defaults to agent-inside. Use an empty string for raw IDs.
-
 #### Methods
 
 ##### load()
 
 ```ts
-load(id: string): Promise<string | undefined>;
+load(id: string): Promise<
+  | {
+  state: string;
+  version: number;
+}
+| undefined>;
 ```
 
-Return the saved snapshot, or undefined for a new thread.
+Return the opaque state and positive version together, or undefined if absent.
 
 ###### Parameters
 
@@ -87,51 +82,36 @@ Return the saved snapshot, or undefined for a new thread.
 
 ###### Returns
 
-`Promise`\<`string` \| `undefined`\>
+`Promise`\<
+  \| \{
+  `state`: `string`;
+  `version`: `number`;
+\}
+  \| `undefined`\>
 
 ##### save()
 
 ```ts
-save(id: string, data: string): Promise<void>;
+save(
+   id: string,
+   state: string,
+   version: number
+): Promise<boolean>;
 ```
 
-Replace the snapshot atomically before resolving.
+Atomically insert for version 0 or match the stored version, then commit version + 1. Return false only on conflict.
 
 ###### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
 | `id` | `string` |
-| `data` | `string` |
+| `state` | `string` |
+| `version` | `number` |
 
 ###### Returns
 
-`Promise`\<`void`\>
-
-##### withLock()
-
-```ts
-withLock<T>(id: string, work: () => Promise<T>): Promise<T>;
-```
-
-Run work exclusively for this thread until it settles, across all callers sharing the store.
-
-###### Type Parameters
-
-| Type Parameter |
-| ------ |
-| <a id="type-parameter-t"></a> `T` |
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `id` | `string` |
-| `work` | () => `Promise`\<`T`\> |
-
-###### Returns
-
-`Promise`\<`T`\>
+`Promise`\<`boolean`\>
 
 ## Type Aliases
 
@@ -466,7 +446,7 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-t-1"></a> `T` | `string` |
+| <a id="type-parameter-t"></a> `T` | `string` |
 
 #### Type Declaration
 
@@ -521,7 +501,7 @@ to type a host function that supplies the context for chat or MCP.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`never`\> |
+| <a id="type-parameter-t-1"></a> `T` *extends* `Tools`\<`never`\> |
 
 ## Functions
 
@@ -542,7 +522,7 @@ Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`never`\> |
+| <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`never`\> |
 
 ##### Parameters
 
@@ -566,7 +546,7 @@ Infer the caller context from all registered reads.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-4"></a> `T` *extends* `Tools`\<`never`\> |
+| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`never`\> |
 
 ##### Parameters
 
@@ -591,7 +571,7 @@ Use an explicit host context for a versioned agent.
 | Type Parameter | Default type |
 | ------ | ------ |
 | <a id="type-parameter-c-4"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-5"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| <a id="type-parameter-t-4"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -618,7 +598,7 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 | Type Parameter | Default type |
 | ------ | ------ |
 | <a id="type-parameter-c-5"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-6"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| <a id="type-parameter-t-5"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -635,58 +615,24 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 ### durableStorage()
 
 ```ts
-function durableStorage(store: object, options?: Pick<ThreadStorage, "prefix">): ThreadStorage;
+function durableStorage(store: object, __namedParameters?: object): ThreadStorage;
 ```
 
-Store threads inside a Cloudflare Durable Object. Create once per object and route all calls for a scope to that same object.
+Use a Durable Object's storage. Route every request for a scope to the same object.
 
 #### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `store` | \{ `get`\<`T`\>(`key`: `string`): `Promise`\<`T` \| `undefined`\>; `put`(`key`: `string`, `value`: `string`): `Promise`\<`void`\>; \} |
+| `store` | \{ `get`\<`T`\>(`key`: `string`): `Promise`\<`T` \| `undefined`\>; `transaction`\<`T`\>(`work`: (`tx`: `object`) => `Promise`\<`T`\>): `Promise`\<`T`\>; \} |
 | `store.get` | \<`T`\>(`key`: `string`) => `Promise`\<`T` \| `undefined`\> |
-| `store.put` | (`key`: `string`, `value`: `string`) => `Promise`\<`void`\> |
-| `options?` | `Pick`\<[`ThreadStorage`](#threadstorage), `"prefix"`\> |
+| `store.transaction` | \<`T`\>(`work`: (`tx`: `object`) => `Promise`\<`T`\>) => `Promise`\<`T`\> |
+| `__namedParameters?` | \{ `prefix?`: `string`; \} |
+| `__namedParameters.prefix?` | `string` |
 
 #### Returns
 
 [`ThreadStorage`](#threadstorage)
-
-***
-
-### memoryLock()
-
-```ts
-function memoryLock(): <T>(id: string, work: () => Promise<T>) => Promise<T>;
-```
-
-Serialize work per key in one JavaScript isolate. Reuse the returned function across callers sharing a store.
-
-#### Returns
-
-```ts
-<T>(id: string, work: () => Promise<T>): Promise<T>;
-```
-
-Run work exclusively for this thread until it settles, across all callers sharing the store.
-
-##### Type Parameters
-
-| Type Parameter |
-| ------ |
-| `T` |
-
-##### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `id` | `string` |
-| `work` | () => `Promise`\<`T`\> |
-
-##### Returns
-
-`Promise`\<`T`\>
 
 ***
 
@@ -766,19 +712,17 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 ### webStorage()
 
 ```ts
-function webStorage(store: object, options?: Pick<ThreadStorage, "prefix">): ThreadStorage;
+function webStorage(options?: object): ThreadStorage;
 ```
 
-Store local demo threads in localStorage or sessionStorage using Web Locks. Browser users can edit or copy snapshots.
+Store local demo threads in IndexedDB. Browser users can edit or copy snapshots.
 
 #### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `store` | \{ `getItem`(`key`: `string`): `string` \| `null`; `setItem`(`key`: `string`, `data`: `string`): `void`; \} |
-| `store.getItem` | (`key`: `string`) => `string` \| `null` |
-| `store.setItem` | (`key`: `string`, `data`: `string`) => `void` |
-| `options?` | `Pick`\<[`ThreadStorage`](#threadstorage), `"prefix"`\> |
+| `options?` | \{ `prefix?`: `string`; \} |
+| `options.prefix?` | `string` |
 
 #### Returns
 

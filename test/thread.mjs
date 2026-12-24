@@ -1,11 +1,9 @@
 import assert from 'node:assert/strict';
-import { DatabaseSync } from 'node:sqlite';
-import { sqliteStorage } from '@agent-inside/core/sqlite';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent, durableStorage, memoryLock, memoryStorage, webStorage } from '@agent-inside/core';
+import { createAgent, durableStorage, memoryStorage, webStorage } from '@agent-inside/core';
 import { redisStorage } from '@agent-inside/core/redis';
 
-assert.throws(() => webStorage(new Map()), /Web Locks/);
+assert.throws(() => webStorage(), /IndexedDB/);
 const model = new MockLanguageModelV4({
   modelId: 'offline',
   async doGenerate({ prompt }) {
@@ -20,100 +18,42 @@ const model = new MockLanguageModelV4({
   },
 });
 const agent = createAgent({ model });
-// A transaction could roll back the claim after a tool has already executed.
-{
-  const db = new DatabaseSync(':memory:');
-  try {
-    db.exec('BEGIN');
-    await assert.rejects(agent.run('Table', { storage: sqliteStorage(db) }), /autocommit/);
-  } finally {
-    db.close();
-  }
+// A storage adapter must reject both duplicate creates and stale updates.
+const rows = new Map();
+const store = {
+  get: async key => rows.get(key),
+  put: async (key, row) => rows.set(key, row),
+  transaction: work => work(store),
+};
+for (const storage of [memoryStorage(), durableStorage(store, { prefix: 'guest' })]) {
+  assert.equal(await storage.save('one', 'first', 0), true);
+  assert.equal(await storage.save('one', 'duplicate', 0), false);
+  assert.equal(await storage.save('one', 'second', 1), true);
+  assert.equal(await storage.save('one', 'stale', 1), false);
+  assert.deepEqual(await storage.load('one'), { state: 'second', version: 2 });
 }
-
-// A rejected save must still release the lease held by this turn.
-{
-  const operations = [];
-  const storage = redisStorage({
-    async eval(script, { keys: [key, lock], arguments: [operation, owner, data] }) {
-      assert.ok(script && owner);
-      if (operation === 'save') assert.equal(key, 'agent-inside:' + JSON.parse(data).id);
-      assert.equal(lock, 'lock:' + key);
-      operations.push(operation);
-      return operation === 'save' || operation === 'load' ? null : 'OK';
+assert.equal(await durableStorage(store, { prefix: 'other' }).load('one'), undefined);
+const redis = redisStorage(
+  {
+    async eval(script, { keys, arguments: args }) {
+      assert.ok(script);
+      assert.deepEqual(keys, ['guest:one']);
+      if (!args.length) return ['first', '1'];
+      assert.deepEqual(args, ['1', 'second']);
+      return 0;
     },
-  });
-  await assert.rejects(agent.run('Table', { storage }), /Thread save failed/);
-  assert.deepEqual(operations, ['acquire', 'load', 'save', 'release']);
-}
-
-// Recreating a wrapper for the same Durable Object must not lose a concurrent turn.
-{
-  const rows = new Map();
-  const store = {
-    get: async key => rows.get(key),
-    async put(key, data) {
-      rows.set(key, data);
-    },
-  };
-  const open = () => ({ storage: durableStorage(store, { prefix: 'guest' }) });
-  const { threadId } = await agent.run('Table', open());
-  assert.ok(rows.has('guest:' + threadId));
-  await Promise.all(['Four', 'Tonight'].map(text => agent.run(text, { ...open(), threadId })));
-  const { history } = await agent.restore(threadId, open());
-  assert.deepEqual(
-    history.filter(m => m.role === 'user').map(m => m.content),
-    ['Table', 'Four', 'Tonight'],
-  );
-}
+  },
+  { prefix: 'guest' },
+);
+assert.deepEqual(await redis.load('one'), { state: 'first', version: 1 });
+assert.equal(await redis.save('one', 'second', 1), false);
 
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
-
-// A failed turn releases its queue, without blocking unrelated threads.
-{
-  const { withLock } = a.storage;
-  const order = [];
-  const failed = withLock('one', async () => {
-    order.push('start');
-    await withLock('two', async () => order.push('other'));
-    throw new Error('failed');
-  });
-  const next = withLock('one', async () => order.push('next'));
-  await assert.rejects(failed, /failed/);
-  await next;
-  assert.deepEqual(order, ['start', 'other', 'next']);
-}
-
-const independent = memoryLock();
-assert.equal(await memoryLock()('one', () => independent('one', async () => 42)), 42);
-
 assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const { threadId } = first;
-assert.equal(typeof (await a.storage.load('agent-inside:' + threadId)), 'string');
-for (const prefix of ['restaurant', '']) {
-  const keys = [];
-  let snapshot;
-  const storage = {
-    prefix,
-    withLock(key, work) {
-      keys.push(key);
-      return work();
-    },
-    async load(key) {
-      keys.push(key);
-    },
-    async save(key, value) {
-      keys.push(key);
-      snapshot = value;
-    },
-  };
-  const saved = await agent.run('Table', { storage });
-  const key = prefix ? prefix + ':' + saved.threadId : saved.threadId;
-  assert.deepEqual(keys, [key, key, key]);
-  assert.equal(JSON.parse(snapshot).id, saved.threadId);
-}
+assert.equal((await a.storage.load(threadId)).version, 1);
 const calls = model.doGenerateCalls.length;
 await assert.rejects(agent.run({ threadId, question: 'Four' }, a), TypeError);
 await assert.rejects(agent.run('Four', Object.assign(Object.create({ threadId }), a)), TypeError);
@@ -170,8 +110,7 @@ assert.equal(lengths.at(-1), 8); // system + three complete pairs + current ques
 // A malformed stored row must never fall back to a new stateless model call.
 const corrupt = {
   storage: {
-    withLock: (_, work) => work(),
-    load: () => JSON.stringify({ history: [['question', '\ud800']] }),
+    load: () => ({ state: JSON.stringify({ history: [['question', '\ud800']] }), version: 1 }),
     save: () => assert.fail('Must not replace a corrupt row'),
   },
 };
@@ -271,9 +210,9 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   let saves = 0;
   const storage = {
     ...store,
-    async save(key, data) {
+    async save(key, data, version) {
       saves++;
-      await store.save(key, data);
+      return store.save(key, data, version);
     },
   };
   const first = await fallback.run('a'.repeat(9000), { storage });
@@ -286,7 +225,7 @@ for (const failure of ['budget', 'provider', 'invalid', 'unicode']) {
   assert.equal(attempts, failure === 'budget' ? 0 : 1);
   assert.equal(saves, 2);
   assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 2);
-  assert.equal(JSON.parse(await storage.load('agent-inside:' + first.threadId)).compression, undefined);
+  assert.equal(JSON.parse((await storage.load(first.threadId)).state).compression, undefined);
 }
 
 // Interrupt compression after the answer has already been generated.
@@ -317,10 +256,10 @@ for (const failAt of [0, 1, 2]) {
   const saves = [];
   const storage = {
     ...store,
-    async save(key, data) {
+    async save(key, data, version) {
       saves.push(JSON.parse(data));
       if (saves.length === failAt) throw new Error('Snapshot failed');
-      await store.save(key, data);
+      return store.save(key, data, version);
     },
   };
   const before = compressions.length;
@@ -336,4 +275,19 @@ for (const failAt of [0, 1, 2]) {
   }
   const restored = await longChat.restore(first.threadId, { storage });
   assert.equal(restored.history[0].content[0], failAt === 1 ? '旅' : '次');
+}
+
+// A later answer wins over stale compression without failing the earlier turn.
+{
+  const store = memoryStorage();
+  const { threadId } = await longChat.run('a'.repeat(9000), { storage: store });
+  const storage = {
+    ...store,
+    async save(id, state, version) {
+      if (version === 2) await longChat.run('newer', { storage: store, threadId });
+      return store.save(id, state, version);
+    },
+  };
+  assert.equal((await longChat.run('b'.repeat(9000), { threadId, storage })).output, 'OK');
+  assert.equal((await longChat.restore(threadId, { storage })).history.at(-2).content, 'newer');
 }

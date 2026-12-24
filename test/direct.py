@@ -8,7 +8,7 @@ from typing import Annotated
 from unittest import TestCase
 from unittest.mock import Mock
 
-from agent_inside import Agent, memory_storage, tool
+from agent_inside import Agent, AgentError, memory_storage, tool
 from booking import booking_tools, update
 from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
@@ -117,7 +117,7 @@ async def edit_draft():
         edited["guests"] = 4  # Another edit while the original submission waits for storage.
         return await memory.load(key)
 
-    storage = SimpleNamespace(with_lock=memory.with_lock, load=load, save=memory.save)
+    storage = SimpleNamespace(load=load, save=memory.save)
 
     def change(guests, revision, key):
         assert revision == "1" and key == offer.action_id
@@ -190,9 +190,10 @@ async def edit_draft():
         else:
             raise AssertionError("Invalid approval request")
     assert not writes
-    for result in await asyncio.gather(update(**decision, **access), update(**decision, **access)):
-        assert result.status == "executed"
-        assert result.action_id == offer.action_id
+    attempts = await asyncio.gather(update(**decision, **access), update(**decision, **access), return_exceptions=True)
+    assert sum(isinstance(r, AgentError) and r.reason == "thread_conflict" for r in attempts) == 1
+    assert sum(getattr(r, "status", None) == "executed" for r in attempts) == 1
+    assert (await update(**decision, **access)).action_id == offer.action_id
     assert (await update.restore(offer.thread_id, **access)).action_id == offer.action_id
 
     def replacement():
@@ -383,7 +384,7 @@ async def managed_input():
         return 1
 
     try:
-        guard = SimpleNamespace(with_lock=store.with_lock, load=store.load, save=Mock(side_effect=AssertionError))
+        guard = SimpleNamespace(load=store.load, save=Mock(side_effect=AssertionError))
         await invalid(3, context=ctx, storage=guard)
     except TypeError as error:
         assert "JSON input" in str(error)

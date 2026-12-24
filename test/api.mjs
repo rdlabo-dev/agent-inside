@@ -13,12 +13,12 @@ const model = {
 
 function account(rows) {
   return {
-    prefix: '',
-    withLock: (_, work) => work(),
     load: id => rows.get(id),
-    save(id, data) {
+    save(id, state, version) {
       effects.push('save');
-      rows.set(id, data);
+      if ((rows.get(id)?.version ?? 0) !== version) return false;
+      rows.set(id, { state, version: version + 1 });
+      return true;
     },
   };
 }
@@ -52,8 +52,8 @@ async function invoke(test) {
     Object.entries(test.options ?? {}).map(([key, value]) => [key, value === '$offer' ? offer.actionId : value]),
   );
   if (test.storage === 'saved') {
-    const row = JSON.parse(history.get(first.threadId));
-    rows.set(options.threadId, JSON.stringify({ ...row, id: options.threadId }));
+    const row = JSON.parse(history.get(first.threadId).state);
+    rows.set(options.threadId, { state: JSON.stringify({ ...row, id: options.threadId }), version: 1 });
   }
   const access = test.storage === false ? {} : { storage: account(rows) };
   const input = { ...options, ...access };

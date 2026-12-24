@@ -1,38 +1,27 @@
 import type { ThreadStorage } from '@agent-inside/core';
-import { AsyncLocalStorage } from 'node:async_hooks';
-import { Client } from 'pg';
+import type { Pool } from 'pg';
 
-const session = new AsyncLocalStorage<Client>();
-
-// One dedicated PostgreSQL session per turn. Closing it releases the lock.
-// Each save commits before returning, even if a later step fails.
-export function postgres(connectionString: string, owner: string): ThreadStorage {
+export function postgres(pool: Pool, owner: string): ThreadStorage {
   return {
-    prefix: '', // The dedicated table uses a UUID column.
-    async withLock(id, work) {
-      const client = new Client({ connectionString, connectionTimeoutMillis: 5000, lock_timeout: 10000 });
-      client.on('error', error => console.error('Thread connection lost', error.message));
-      try {
-        await client.connect();
-        await client.query('SELECT pg_advisory_lock(hashtextextended($1, 0))', [owner + ':' + id]);
-        return await session.run(client, work);
-      } finally {
-        await client.end();
-      }
-    },
     async load(id) {
-      const { rows } = await session
-        .getStore()!
-        .query('SELECT body FROM inventory_threads WHERE owner=$1 AND id=$2', [owner, id]);
-      return rows[0]?.body;
+      const { rows } = await pool.query(
+        'SELECT body AS state,version FROM inventory_threads WHERE owner=$1 AND id=$2',
+        [owner, id],
+      );
+      return rows[0];
     },
-    async save(id, body) {
-      await session
-        .getStore()!
-        .query(
-          'INSERT INTO inventory_threads (owner,id,body) VALUES ($1,$2,$3) ON CONFLICT (owner,id) DO UPDATE SET body=excluded.body',
-          [owner, id, body],
-        );
+    async save(id, state, version) {
+      const result =
+        version === 0
+          ? await pool.query(
+              'INSERT INTO inventory_threads (owner,id,body,version) VALUES ($1,$2,$3,1) ON CONFLICT DO NOTHING',
+              [owner, id, state],
+            )
+          : await pool.query(
+              'UPDATE inventory_threads SET body=$3,version=version+1 WHERE owner=$1 AND id=$2 AND version=$4',
+              [owner, id, state, version],
+            );
+      return result.rowCount === 1;
     },
   };
 }

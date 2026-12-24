@@ -109,7 +109,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     controls: Initial = {},
     session?: {
       open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number; preview?: boolean };
-      save: (row: unknown) => Promise<void>;
+      save: (row: unknown) => Promise<boolean>;
     },
   ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
@@ -142,6 +142,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
+      let compressing = false;
       let checked: CheckedInput | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral, prior } = controls;
@@ -156,7 +157,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           checkAccess();
           const cmd: Command & { save?: unknown } = JSON.parse(turn.step(JSON.stringify(input)));
           if (cmd.save) {
-            await session!.save(cmd.save);
+            // A newer turn can supersede optional notes after the answer was committed.
+            if (!(await session!.save(cmd.save)) && !compressing) return { stop: 'thread_conflict' };
+            compressing = 'compress' in cmd;
             if ('compress' in cmd) checkAccess();
           }
           if ('claim' in cmd) {
@@ -336,36 +339,31 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     }
   }
 
-  async function dispatch(
-    row: ReturnType<typeof conversation>,
-    operation: Operation,
-    context: C,
-    controls: Initial = {},
-  ) {
+  async function dispatch(id: string | undefined, operation: Operation, context: C, controls: Initial = {}) {
     const question = operation.op === 'run' ? operation.question : '';
-    return row.locked(controls.storage, async (saved, fresh, save) => {
-      const tools = names(context);
-      const open = {
-        id: row.id,
-        saved,
-        fresh,
-        ...operation,
-        tools,
-        version,
-        actions: Object.fromEntries(
-          tools
-            .filter(n => actions.has(n))
-            .map(n => {
-              const action = actions.get(n)!;
-              return [n, { id: action.id }];
-            }),
-        ),
-        now: Date.now(),
-        nextId: crypto.randomUUID(),
-      };
-      const result = await drive(question, context, controls, { open, save });
-      return row.saved && result && !('stop' in result) ? { ...result, threadId: row.id } : result;
-    });
+    const row = await conversation(id, controls.storage);
+    const { saved, fresh, save } = row;
+    const tools = names(context);
+    const open = {
+      id: row.id,
+      saved,
+      fresh,
+      ...operation,
+      tools,
+      version,
+      actions: Object.fromEntries(
+        tools
+          .filter(n => actions.has(n))
+          .map(n => {
+            const action = actions.get(n)!;
+            return [n, { id: action.id }];
+          }),
+      ),
+      now: Date.now(),
+      nextId: crypto.randomUUID(),
+    };
+    const result = await drive(question, context, controls, { open, save });
+    return row.persisted && result && !('stop' in result) ? { ...result, threadId: row.id } : result;
   }
 
   async function decide(input: DecisionInput & Cancellation & Partial<Store> & { context?: C }) {
@@ -386,7 +384,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const action = actionField.value as DecisionInput['action'];
     const id = loadTurn().action_thread(actionId, action);
     if (!id) throw new TypeError('Expected a displayed action ID and approve or reject');
-    return dispatch(conversation(id), { op: action, actionId }, input.context as C, {
+    return dispatch(id, { op: action, actionId }, input.context as C, {
       signal: input.signal,
       storage: input.storage,
     });
@@ -402,7 +400,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     ) {
       const { context, ...controls } = options;
       return dispatch(
-        conversation(),
+        undefined,
         { op: 'propose', proposal: { name: actions.keys().next().value!, args: structuredClone(args) } },
         context,
         controls,
@@ -412,14 +410,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
       checkOptions(options, restoreKeys);
       if (!threadId) throw new TypeError('Expected a thread ID');
-      const turn = await dispatch(
-        conversation(threadId),
-        { op: 'restore', conversation: !!model },
-        options?.context as C,
-        {
-          storage: options?.storage,
-        },
-      );
+      const turn = await dispatch(threadId, { op: 'restore', conversation: !!model }, options?.context as C, {
+        storage: options?.storage,
+      });
       if (turn && 'stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
       return turn;
     },
@@ -447,10 +440,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               onProgress,
             };
             if (!selected) return drive(input.question, context, controls);
-            return dispatch(conversation(input.threadId), { op: 'run', question: input.question }, context, controls);
+            return dispatch(input.threadId, { op: 'run', question: input.question }, context, controls);
           }
           if ('restore' in input)
-            return dispatch(conversation(input.threadId), { op: 'restore', conversation: !!model }, context, access);
+            return dispatch(input.threadId, { op: 'restore', conversation: !!model }, context, access);
           return decide({ ...input, context, ...access });
         },
       );
@@ -474,7 +467,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       if (threadId !== undefined && (typeof threadId !== 'string' || options?.prior !== undefined))
         throw new TypeError('Expected a thread ID without prior history');
       if (threadId !== undefined || actions.size || options?.storage)
-        return dispatch(conversation(threadId), { op: 'run', question: input }, context, options).then(result);
+        return dispatch(threadId, { op: 'run', question: input }, context, options).then(result);
       return drive(input, context, options).then(result);
     },
   };

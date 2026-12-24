@@ -13,15 +13,15 @@ the shared runtime can make it from facts the host already has.
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
 - A `compress` command supplies its own input for one tool-free generation.
-  Commit its answer snapshot before inference and recheck access. Keep the
-  lock until any second save of validated notes completes. A failed or skipped
+  Commit its answer snapshot before inference and recheck access. Discard stale
+  notes if another turn advances the saved version during compression. A failed or skipped
   compression needs no second save. Reviewers receive retained originals.
   Omit current files, output schema and app guidance. Return a text response or
   null on failure. Rust owns batching, notes validation and retention. Keep
   notes out of restored messages and action evidence.
 - For a decision, use `Turn.action_thread(actionId, action)` to validate the decision and locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
-  Rust checks the full offer ID under the lock. Restore by thread ID without dispatching a write.
+  Rust checks the full offer ID against the loaded snapshot. Restore by thread ID without dispatching a write.
 - For chat HTTP, cap incoming chunks at `Turn.body_limit()` in total. Pass
   the body bytes to `Turn.chat_request` before starting SSE or accessing a
   thread. Include model, storage and action availability. Rust validates the
@@ -47,8 +47,8 @@ the shared runtime can make it from facts the host already has.
 - The host may send `approvalTimeoutMs` on `run` or `propose`. Rust sets
   the deadline when it issues an offer. A replacement offer inherits the
   duration. Restoring the same offer preserves its absolute deadline.
-- Validate native values, check live permissions, perform I/O and hold the
-  thread lock through each transition. Commit a requested save before the
+- Validate native values, check live permissions, perform I/O and compare the
+  loaded storage version on each save. Require a committed claim before the
   subsequent operation. Restoring a claim without a receipt returns
   `outcome_unknown`. The host verifies the operation in its own service.
   Repeating a decision cannot dispatch another write.

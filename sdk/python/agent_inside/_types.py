@@ -1,5 +1,4 @@
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 
@@ -129,21 +128,20 @@ class _Approval:
     claiming: bool = False
 
 
+class _Snapshot(TypedDict):
+    state: str
+    version: int
+
+
 class ThreadStorage(Protocol):
-    """Store opaque thread snapshots scoped to the authorized caller.
-    An optional string attribute prefix defaults to agent-inside. Set it to "" for raw IDs.
-    """
+    """Store opaque thread snapshots scoped to the authorized caller."""
 
-    def with_lock(self, thread_id: str, /) -> AbstractAsyncContextManager[None]:
-        """Serialize work for this thread across all callers sharing the store."""
+    async def load(self, thread_id: str, /) -> _Snapshot | None:
+        """Return a dict with state (JSON text) and version (positive integer), or None if absent."""
         ...
 
-    async def load(self, thread_id: str, /) -> str | None:
-        """Return the saved snapshot, or None for a new thread."""
-        ...
-
-    async def save(self, thread_id: str, data: str, /) -> None:
-        """Replace the snapshot atomically before returning."""
+    async def save(self, thread_id: str, state: str, version: int, /) -> bool:
+        """Atomically insert for version 0 or match the stored version, then commit version + 1. Return False only on conflict."""
         ...
 
 
@@ -212,12 +210,3 @@ class _Provider(Protocol):
 
 class _RedisClient(Protocol):
     def eval(self, script: str, numkeys: int, *keys_and_args: str) -> Awaitable[object]: ...
-
-
-class _MySQLPool(Protocol):
-    def acquire(self) -> AbstractAsyncContextManager[Any]: ...
-
-
-class _PostgresPool(Protocol):
-    async def execute(self, query: str, *args: str) -> str: ...
-    async def fetchrow(self, query: str, *args: str) -> Any: ...

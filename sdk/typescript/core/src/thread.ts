@@ -1,63 +1,42 @@
 import type { ThreadStorage } from './types.js';
 
-export function conversation(id?: string) {
+export async function conversation(id: string | undefined, storage?: ThreadStorage) {
+  if (!storage) throw new TypeError('A saved thread needs storage');
   if (id !== undefined && !id.trim()) throw new Error('Cannot reopen thread');
   const threadId = id ?? crypto.randomUUID();
-  let fresh = id === undefined;
-  async function locked<T>(
-    storage: ThreadStorage | undefined,
-    work: (saved: unknown, fresh: boolean, save: (value: unknown) => Promise<void>) => Promise<T>,
-  ) {
-    if (!storage) throw new TypeError('A saved thread needs storage');
-    const { prefix = 'agent-inside' } = storage;
-    if (typeof prefix !== 'string') throw new TypeError('Expected a string storage prefix');
-    const key = prefix ? prefix + ':' + threadId : threadId;
-    return storage.withLock(key, async () => {
-      const data = await storage.load(key);
-      return work(data === undefined ? null : JSON.parse(data), fresh, async row => {
-        await storage.save(key, JSON.stringify(row));
-        fresh = false;
-      });
-    });
-  }
+  const row = await storage.load(threadId);
+  if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
+    throw new TypeError('Invalid thread snapshot');
+  let version = row?.version ?? 0;
   return {
     id: threadId,
-    locked,
-    get saved() {
-      return !fresh;
+    fresh: id === undefined,
+    saved: row === undefined ? null : JSON.parse(row.state),
+    async save(value: unknown) {
+      if (version === Number.MAX_SAFE_INTEGER) throw new RangeError('Thread version exhausted');
+      const saved = await storage.save(threadId, JSON.stringify(value), version);
+      if (typeof saved !== 'boolean') throw new TypeError('Expected a boolean from storage.save');
+      if (saved) version++;
+      return saved;
     },
-  };
-}
-
-/** Serialize work per key in one JavaScript isolate. Reuse the returned function across callers sharing a store. */
-export function memoryLock(): ThreadStorage['withLock'] {
-  const queues = new Map<string, Promise<void>>();
-  return async function withLock(id, work) {
-    const job = (queues.get(id) ?? Promise.resolve()).then(work);
-    // A failed turn must not reject the next turn.
-    const tail = job.then(
-      () => undefined,
-      () => undefined,
-    );
-    queues.set(id, tail);
-    try {
-      return await job;
-    } finally {
-      if (queues.get(id) === tail) queues.delete(id);
-    }
+    get persisted() {
+      return version !== 0;
+    },
   };
 }
 
 /** Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls. */
 export function memoryStorage(): ThreadStorage {
-  const rows = new Map<string, string>();
+  const rows = new Map<string, { state: string; version: number }>();
   return {
-    withLock: memoryLock(),
     async load(id) {
-      return rows.get(id);
+      const row = rows.get(id);
+      return row && { ...row };
     },
-    async save(id, data) {
-      rows.set(id, data);
+    async save(id, state, version) {
+      if ((rows.get(id)?.version ?? 0) !== version) return false;
+      rows.set(id, { state, version: version + 1 });
+      return true;
     },
   };
 }

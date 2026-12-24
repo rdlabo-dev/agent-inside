@@ -123,7 +123,7 @@ for (const { body, status, encoding, size, question, repeat } of cases.bodies) {
         },
       }),
     }),
-    invalid ? { storage: { withLock: unexpected, load: unexpected, save: unexpected } } : undefined,
+    invalid ? { storage: { load: unexpected, save: unexpected } } : undefined,
   );
   assert.equal(response.status, status, raw);
   assert.deepEqual(questions.slice(before), question === undefined ? [] : [question]);

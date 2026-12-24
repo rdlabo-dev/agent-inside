@@ -67,60 +67,25 @@ from agent_inside import memory_storage
 storage = memory_storage()
 ```
 
-Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one Python event loop. Restarting the process loses the data.
+Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. Restarting the process loses the data.
 
-Use [`redis_storage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey. For [MySQL, PostgreSQL or SQLite](../../examples/storage/README.md#sql-databases), pass your existing client to the corresponding SQL adapter. For other stores, implement `ThreadStorage`.
-
-Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
-
-| Method | Returns | Responsibility |
-| --- | --- | --- |
-| `with_lock(thread_id)` | Async context manager | Serialize work for this thread across workers. |
-| `await load(thread_id)` | `str` or `None` | Read the saved snapshot or indicate a new thread. |
-| `await save(thread_id, data)` | `None` | Commit the snapshot string before returning. |
-
-If all callers share one Python event loop, you can use [`memory_lock()`](../../examples/storage/README.md#share-a-local-lock) for `with_lock`. Create it once and share it across calls. Separate workers need a lock that coordinates across workers.
-
-The SDK passes the same storage key to all three methods. The default is `agent-inside:<threadId>`. Set the optional `prefix` on your storage object to `"restaurant"` for `restaurant:<threadId>` or use `prefix = ""` for raw IDs. The public thread and action IDs stay unchanged. A prefix does not authorize access.
-
-When upgrading a store keyed by raw IDs, use `prefix = ""` or migrate the keys before switching workers. There is no fallback lookup. Keep every worker on the same prefix so they lock the same row.
-
-Here `db` is your app's database adapter, scoped to the guest and booking. Its lock yields a connection. A `ContextVar` keeps the connection local to the task so concurrent threads can share the adapter safely.
+For durable storage, choose a [built-in adapter or SQL example](../../examples/storage/README.md). To use an existing repository, scope it to the authorized caller and resource on every request, including restore. The SDK passes the raw thread ID.
 
 ```python
-from contextlib import asynccontextmanager
-from contextvars import ContextVar
-from agent_inside import ThreadStorage
-from database import db
-
-connection = ContextVar("connection")
-
 class BookingStorage:
-    @asynccontextmanager
-    async def with_lock(self, thread_id):
-        async with db.thread_lock(thread_id) as conn:
-            token = connection.set(conn)
-            try:
-                yield
-            finally:
-                connection.reset(token)
-
     async def load(self, thread_id):
-        return await connection.get().read_snapshot(thread_id)
+        return await repository.find(thread_id)
 
-    async def save(self, thread_id, data):
-        await connection.get().commit_snapshot(thread_id, data)
-
-storage: ThreadStorage = BookingStorage()
+    async def save(self, thread_id, state, version):
+        return await repository.save(thread_id, state, version)
 ```
 
-Hold the lock from the initial read through the final save for each call. Release it while the guest decides. Commit each save independently so the claim is durable before the action runs. A single transaction around the whole lock would delay that commit.
+- `load` returns `{"state": state, "version": version}` or `None` for a missing thread. Keep the JSON string unchanged.
+- `save` creates a row only when the expected version is zero and the row is absent. Otherwise, update only if the stored version matches. Commit the state and version + 1 atomically, then return `True`. Return `False` only on conflict. Raise an error on storage failure.
 
-### Migrating a Python storage adapter
+The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
 
-Replace the old `storage(thread_id)` context manager with an object implementing the three methods above. Move locking to `with_lock`, yield without a row and pass the thread ID to `load` and `save`. Remove `json.loads` on read and `json.dumps` on write. Existing JSON text rows can stay in place. For MCP, keep the caller-scoped factory and return the new object from it.
-
-Set `version` to identify the stored contract. Change it when saved operations take on a different meaning.
+The storage version counts saves. The agent's `version` identifies the tool contract and changes only when its meaning changes.
 
 ## Call an action as a function
 

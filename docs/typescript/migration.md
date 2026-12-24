@@ -2,8 +2,6 @@
 
 ## Upgrading saved conversations
 
-[Thread storage](approval.md#thread-storage) now uses `agent-inside:<threadId>` by default. To keep existing raw keys, set `prefix: ''` on every worker. Otherwise migrate the keys before switching workers so they lock and update the same rows.
-
 Chat restore now returns `history` and the latest saved result, including for read-only agents. Check `status` for `null` when no current result is available. Standalone tool restore still returns `null` for a valid thread with no current operation. [HTTP restore](../guides/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
 
 [Long conversations](../guides/context.md#long-conversations) can trigger an additional model call. Upgrade readers together. Older SDKs may reject snapshots once they contain compressed notes.

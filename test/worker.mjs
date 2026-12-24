@@ -7,24 +7,19 @@ import { bookingTools } from './booking.ts';
 
 const [dir, mode, id, actionId] = process.argv.slice(2);
 const db = new DatabaseSync(dir + '/app.db');
-// Keep the exclusive lock separate so every snapshot commits before dispatch.
-const lock = new DatabaseSync(dir + '/lock.db', { timeout: 5000 });
+db.exec('PRAGMA busy_timeout=5000');
 const storage = {
-  async withLock(_, work) {
-    lock.exec('BEGIN IMMEDIATE');
-    try {
-      return await work();
-    } finally {
-      lock.exec('ROLLBACK');
-    }
-  },
   async load(key) {
-    return db.prepare('SELECT body FROM chats WHERE id=?').get(key)?.body;
+    return db.prepare('SELECT body AS state,version FROM chats WHERE id=?').get(key);
   },
-  async save(key, body) {
+  async save(key, body, version) {
     if (mode === 'before-save') process.exit(85);
-    db.prepare('INSERT OR REPLACE INTO chats VALUES (?,?)').run(key, body);
+    const write =
+      version === 0
+        ? db.prepare('INSERT INTO chats VALUES (?,?,1) ON CONFLICT(id) DO NOTHING').run(key, body)
+        : db.prepare('UPDATE chats SET body=?,version=version+1 WHERE id=? AND version=?').run(body, key, version);
     if (mode === 'after-save') process.exit(85);
+    return write.changes === 1;
   },
 };
 function confirmation(guests) {
@@ -177,7 +172,10 @@ async function request() {
     assert.equal(turn.finishReason, 'thread_conflict');
     return 'blocked';
   }
-  const result = await run;
+  const result = await run.catch(error => {
+    if (mode === 'approve' && error.reason === 'thread_conflict') return { status: 'conflict' };
+    throw error;
+  });
   if (result.status === 'pending') return [result.actionId, result.changes];
   return result.status;
 }

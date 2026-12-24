@@ -1,4 +1,4 @@
-import { createAgent, memoryLock, memoryStorage } from '@agent-inside/core';
+import { createAgent, memoryStorage } from '@agent-inside/core';
 import { openai } from '@ai-sdk/openai';
 import { google } from '@ai-sdk/google';
 import type { LanguageModelV4 } from '@ai-sdk/provider';
@@ -27,8 +27,7 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type { Read, ThreadStorage, ToolServices } from '@agent-inside/core';
 const storage: ThreadStorage = memoryStorage();
-const local: ThreadStorage = { ...storage, withLock: memoryLock() };
-const _locked: Promise<number> = local.withLock('thread', async () => 42);
+const _saved: Promise<boolean> = storage.save('thread', '{}', 0);
 const reader = createAgent({ model });
 const threadId = 'thread';
 reader.run('What about six?', { threadId, storage });

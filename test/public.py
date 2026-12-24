@@ -2,7 +2,7 @@
 
 from typing import Any, assert_type
 
-from agent_inside import Agent, Restored, Result, ThreadStorage, memory_lock, memory_storage, tool
+from agent_inside import Agent, Restored, Result, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from pydantic import BaseModel
@@ -22,13 +22,11 @@ storage = assert_type(memory_storage(), ThreadStorage)
 
 
 class LocalStorage:
-    with_lock = memory_lock()
-
-    async def load(self, key: str) -> str | None:
+    async def load(self, key: str) -> None:
         return None
 
-    async def save(self, key: str, data: str) -> None:
-        pass
+    async def save(self, key: str, data: str, version: int) -> bool:
+        return False
 
 
 local: ThreadStorage = LocalStorage()

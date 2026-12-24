@@ -95,14 +95,8 @@ function recordStop(entry) {
   if (entry.event === 'turn' && entry.finishReason) failure = entry.finishReason;
 }
 const thread = sdk?.createAgent({ model, tools, reviewer, logger: { warn: recordStop, error: recordStop } });
-let threadId, snapshot;
-const storage = {
-  withLock: (_, work) => work(),
-  load: () => snapshot,
-  save(_, data) {
-    snapshot = data;
-  },
-};
+let threadId;
+const storage = sdk?.memoryStorage();
 const agents =
   target === 'openai-agents'
     ? (await import('./openai.mjs')).openaiAgents({

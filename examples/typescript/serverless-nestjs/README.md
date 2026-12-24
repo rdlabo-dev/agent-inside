@@ -82,17 +82,14 @@ user messages and reads stock again. A west-shop token cannot reopen the
 east-shop thread. Each shop represents one demo account. Scope production
 storage to the authenticated tenant, user and resource.
 
-The [adapter](src/assistant/postgres.ts) opens a dedicated session for each
-turn. Use a direct connection to the primary or session pooling. Transaction
-pooling cannot preserve the session lock. Keep enough connections and request
-time for model calls and waiting turns. The example limits lock waits to
-10 seconds. A timeout fails the request. Plan retention for stored dialogue.
+The [adapter](src/assistant/postgres.ts) takes an existing pool on the primary.
+Each write compares the stored version and commits independently. Concurrent
+requests can both call the model. A stale save returns HTTP 409. Restore the
+thread before sending another message.
 
 The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
-decisions in separate Node processes. The booking fixture tests writes
-without exposing a booking route. Each save commits independently while the
-session holds the lock. A disconnected process may still finish a business
-call. The service must enforce [action IDs and receipt recovery](../../../docs/guides/approval.md#what-the-host-guarantees).
+decisions in separate Node processes. A disconnected process may still finish
+a business call. The service must enforce [action IDs and receipt recovery](../../../docs/guides/approval.md#what-the-host-guarantees).
 
 ## Run the basic app independently
 

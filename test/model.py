@@ -130,7 +130,7 @@ async def main():
     async def unexpected_save(*args):
         raise AssertionError("Invalid output saved")
 
-    guard = Item(with_lock=storage.with_lock, load=storage.load, save=unexpected_save)
+    guard = Item(load=storage.load, save=unexpected_save)
     with TestCase().assertRaises(RuntimeError):
         await bad.run("price", output=Price, storage=guard)
 

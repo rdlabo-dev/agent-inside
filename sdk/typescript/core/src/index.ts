@@ -1,5 +1,5 @@
 export { AgentError } from './runtime.js';
-export { memoryLock, memoryStorage } from './thread.js';
+export { memoryStorage } from './thread.js';
 export { durableStorage } from './durable-object.js';
 export { webStorage } from './web.js';
 export { tool } from './tool.js';

@@ -1,3 +1,4 @@
+import { Pool } from 'pg';
 import { Module, Injectable } from '@nestjs/common';
 import { createAgent, tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -17,6 +18,8 @@ class Inventory {
 class StockModule {}
 
 function register(inventory: Inventory) {
+  const url = process.env.DEMO_DATABASE_URL;
+  const pool = url ? new Pool({ connectionString: url, allowExitOnIdle: true }) : undefined;
   const tools = {
     stock: tool({
       enabled: true,
@@ -32,8 +35,7 @@ function register(inventory: Inventory) {
   return {
     agent: createAgent({ model, tools }),
     storage(shop: string) {
-      const url = process.env.DEMO_DATABASE_URL;
-      return url ? postgres(url, shop) : undefined;
+      return pool ? postgres(pool, shop) : undefined;
     },
     mcp: createMcpServer({ name: 'inventory', version: '1.0.0', tools }),
   };

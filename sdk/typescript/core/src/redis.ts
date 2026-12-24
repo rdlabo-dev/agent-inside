@@ -1,16 +1,23 @@
-import { leasedStorage } from './lease.js';
 import script from './thread-script.js';
 import type { ThreadStorage } from './types.js';
 
-/** Store threads on a single Redis or Valkey primary with a connected node-redis client. Use a trusted prefix for each authorized scope. */
+/** Store threads on a Redis or Valkey primary with node-redis. Scope the key prefix to the authorized caller. */
 export function redisStorage(
   client: { eval(script: string, options: { keys: string[]; arguments: string[] }): Promise<unknown> },
-  options: Pick<ThreadStorage, 'prefix'> = {},
+  { prefix = 'agent-inside' }: { prefix?: string } = {},
 ): ThreadStorage {
-  return leasedStorage(options.prefix, (key, token, operation, data) =>
-    client.eval(script, {
-      keys: [key, 'lock:' + key],
-      arguments: data === undefined ? [operation, token] : [operation, token, data],
-    }),
-  );
+  function run(id: string, ...args: string[]) {
+    return client.eval(script, { keys: [prefix ? prefix + ':' + id : id], arguments: args });
+  }
+  return {
+    async load(id) {
+      const row = await run(id);
+      if (row === null) return undefined;
+      if (!Array.isArray(row) || typeof row[0] !== 'string') throw new Error('Invalid thread snapshot');
+      return { state: row[0], version: Number(row[1]) };
+    },
+    async save(id, state, version) {
+      return (await run(id, String(version), state)) === 1;
+    },
+  };
 }

@@ -36,18 +36,6 @@
     "./redis": {
       "types": "./dist/redis.d.ts",
       "default": "./dist/redis.js"
-    },
-    "./mysql": {
-      "types": "./dist/mysql.d.ts",
-      "default": "./dist/mysql.js"
-    },
-    "./postgres": {
-      "types": "./dist/postgres.d.ts",
-      "default": "./dist/postgres.js"
-    },
-    "./sqlite": {
-      "types": "./dist/sqlite.d.ts",
-      "default": "./dist/sqlite.js"
     }
   },
   "files": [

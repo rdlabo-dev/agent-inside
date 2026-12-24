@@ -1,23 +1,32 @@
-import { memoryLock } from './thread.js';
 import type { ThreadStorage } from './types.js';
 
-// Multiple wrappers for the same object storage must share one per-key queue.
-const locks = new WeakMap<object, ThreadStorage['withLock']>();
-
-/** Store threads inside a Cloudflare Durable Object. Create once per object and route all calls for a scope to that same object. */
+/** Use a Durable Object's storage. Route every request for a scope to the same object. */
 export function durableStorage(
-  store: { get<T>(key: string): Promise<T | undefined>; put(key: string, value: string): Promise<void> },
-  options: Pick<ThreadStorage, 'prefix'> = {},
+  store: {
+    get<T>(key: string): Promise<T | undefined>;
+    transaction<T>(
+      work: (tx: {
+        get<T>(key: string): Promise<T | undefined>;
+        put(key: string, value: unknown): Promise<void>;
+      }) => Promise<T>,
+    ): Promise<T>;
+  },
+  { prefix = 'agent-inside' }: { prefix?: string } = {},
 ): ThreadStorage {
-  let withLock = locks.get(store);
-  if (!withLock) {
-    withLock = memoryLock();
-    locks.set(store, withLock);
+  function key(id: string) {
+    return prefix ? prefix + ':' + id : id;
   }
   return {
-    prefix: options.prefix,
-    withLock,
-    load: key => store.get<string>(key),
-    save: (key, data) => store.put(key, data),
+    load(id) {
+      return store.get<{ state: string; version: number }>(key(id));
+    },
+    save(id, state, version) {
+      return store.transaction(async tx => {
+        const row = await tx.get<{ version: number }>(key(id));
+        if ((row?.version ?? 0) !== version) return false;
+        await tx.put(key(id), { state, version: version + 1 });
+        return true;
+      });
+    },
   };
 }

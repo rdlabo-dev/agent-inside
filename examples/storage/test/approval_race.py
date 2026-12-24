@@ -9,8 +9,9 @@ from types import SimpleNamespace
 from unittest import TestCase
 from uuid import uuid4
 
-from agent_inside.sqlite import sqlite_storage
+from agent_inside import AgentError
 from booking import update
+from sqlite_store import SQLiteStorage
 
 
 async def exercise(storage, scope, file):
@@ -51,51 +52,13 @@ async def exercise(storage, scope, file):
         return row
 
     storage.load = race
-    result = await update(action_id=offer.action_id, action="approve", **options)
+    with TestCase().assertRaises(AgentError) as conflict:
+        await update(action_id=offer.action_id, action="approve", **options)
     storage.load = load
-    assert result.status == "executed"
-    assert writes == [offer.action_id]
-    assert contender == [b"busy"]
+    assert conflict.exception.reason == "thread_conflict"
+    assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
     assert (await update.restore(offer.thread_id, **options)).status == "executed"
-
-
-async def check_lost_lease(client, storage):
-    from redis.exceptions import ResponseError
-
-    key = storage.prefix + ":stale"
-    lock = "lock:" + key
-    with TestCase().assertRaisesRegex(ResponseError, "Thread lock lost"):
-        async with storage.with_lock(key):
-            await storage.save(key, "original")
-            # A new worker acquired the lock while this worker was paused.
-            await client.set(lock, "successor", ex=30)
-            with TestCase().assertRaises(ResponseError) as save:
-                await storage.save(key, "stale")
-    # A failed release can mask a failed assertion inside the lock.
-    assert "Thread lock lost" in str(save.exception)
-    assert await client.get(key) == b"original"
-    assert await client.get(lock) == b"successor"
-
-
-async def check_sql_lease(db, storage):
-    key = storage.prefix + ":stale"
-    with TestCase().assertRaisesRegex(RuntimeError, "Thread lock lost"):
-        async with storage.with_lock(key):
-            await storage.save(key, "original")
-            db.execute("UPDATE agent_inside_threads SET expires = 0 WHERE id = ?", (key,))
-            with TestCase().assertRaisesRegex(RuntimeError, "Thread lock lost") as expired:
-                await storage.load(key)
-            db.execute(
-                "UPDATE agent_inside_threads SET owner = 'successor', expires = unixepoch()+30 WHERE id = ?", (key,)
-            )
-            with TestCase().assertRaisesRegex(RuntimeError, "Thread lock lost") as stale:
-                await storage.save(key, "stale")
-    assert expired.exception and stale.exception
-    assert db.execute("SELECT body,owner FROM agent_inside_threads WHERE id = ?", (key,)).fetchone() == (
-        "original",
-        "successor",
-    )
 
 
 async def main():
@@ -109,7 +72,7 @@ async def main():
         from urllib.parse import urlparse
 
         import aiomysql
-        from agent_inside.mysql import mysql_storage
+        from mysql_store import MySQLStorage
 
         config = urlparse(url)
         async with aiomysql.create_pool(
@@ -123,14 +86,14 @@ async def main():
         ) as pool:
             async with pool.acquire() as db, db.cursor() as cursor:
                 await cursor.execute(schema("mysql"))
-            await exercise(mysql_storage(pool, prefix=prefix), scope, "-")
+            await exercise(MySQLStorage(pool, scope), scope, "-")
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
-        from agent_inside.postgres import postgres_storage
+        from postgres_store import PostgresStorage
 
         async with asyncpg.create_pool(url) as pool:
-            await pool.execute(schema("postgres"))
-            await exercise(postgres_storage(pool, prefix=prefix), scope, "-")
+            await pool.execute((Path(__file__).parents[2] / "typescript/serverless-nestjs/threads.sql").read_text())
+            await exercise(PostgresStorage(pool, scope), scope, "-")
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
@@ -138,16 +101,13 @@ async def main():
         async with Redis.from_url(url) as client:
             storage = redis_storage(client, prefix=prefix)
             await exercise(storage, scope, "-")
-            await check_lost_lease(client, storage)
     else:
         with TemporaryDirectory() as directory:
             file = str(Path(directory) / "threads.db")
             db = sqlite3.connect(file, autocommit=True)
             try:
-                db.execute(schema("sqlite"))
-                storage = sqlite_storage(db, prefix=prefix)
+                storage = SQLiteStorage(db, scope)
                 await exercise(storage, scope, file)
-                await check_sql_lease(db, storage)
             finally:
                 db.close()
 

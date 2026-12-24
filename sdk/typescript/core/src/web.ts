@@ -1,23 +1,50 @@
 import type { ThreadStorage } from './types.js';
 
-/** Store local demo threads in localStorage or sessionStorage using Web Locks. Browser users can edit or copy snapshots. */
-export function webStorage(
-  store: { getItem(key: string): string | null; setItem(key: string, data: string): void },
-  options: Pick<ThreadStorage, 'prefix'> = {},
-): ThreadStorage {
-  if (typeof window === 'undefined' || !window.navigator.locks || !(store instanceof window.Storage)) {
-    throw new Error('Use a browser with Web Locks');
+/** Store local demo threads in IndexedDB. Browser users can edit or copy snapshots. */
+export function webStorage(options: { prefix?: string } = {}): ThreadStorage {
+  if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
+  const { prefix = 'agent-inside' } = options;
+
+  async function access<T>(
+    id: string,
+    mode: IDBTransactionMode,
+    apply: (row: { state: string; version: number } | undefined, store: IDBObjectStore, key: string) => T,
+  ): Promise<T> {
+    const key = prefix ? prefix + ':' + id : id;
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('agent-inside:threads', 1);
+      open.onupgradeneeded = () => open.result.createObjectStore('threads');
+      open.onerror = () => reject(open.error);
+      open.onsuccess = () => resolve(open.result);
+    });
+    try {
+      return new Promise<T>((resolve, reject) => {
+        const tx = db.transaction('threads', mode);
+        const store = tx.objectStore('threads');
+        const read = store.get(key);
+        let result: T;
+        read.onsuccess = () => {
+          result = apply(read.result, store, key);
+        };
+        tx.oncomplete = () => resolve(result);
+        tx.onabort = () => reject(tx.error);
+      });
+    } finally {
+      // Closing waits for this transaction and releases the connection for upgrades.
+      db.close();
+    }
   }
+
   return {
-    prefix: options.prefix,
-    async withLock(key, work) {
-      return await window.navigator.locks.request('agent-inside:' + key, work);
+    load(id) {
+      return access(id, 'readonly', row => row);
     },
-    async load(key) {
-      return store.getItem(key) ?? undefined;
-    },
-    async save(key, data) {
-      store.setItem(key, data);
+    save(id, state, version) {
+      return access(id, 'readwrite', (row, store, key) => {
+        if ((row?.version ?? 0) !== version) return false;
+        store.put({ state, version: version + 1 }, key);
+        return true;
+      });
     },
   };
 }
