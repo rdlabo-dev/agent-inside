@@ -16,10 +16,10 @@ db = sqlite3.connect(Path(directory) / "app.db", autocommit=True)
 
 
 class Storage(SQLiteStorage):
-    async def save(self, key, snapshot, version):
+    async def save(self, key, snapshot):
         if mode == "before-save":
             os._exit(85)
-        committed = await super().save(key, snapshot, version)
+        committed = await super().save(key, snapshot)
         if mode == "after-save":
             os._exit(85)
         return committed

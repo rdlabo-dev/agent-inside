@@ -14,10 +14,15 @@ const model = {
 function account(rows) {
   return {
     load: id => rows.get(id),
-    save(id, state, version) {
+    save(id, thread) {
+      const { version, messages } = thread;
       effects.push('save');
       if ((rows.get(id)?.version ?? 0) !== version) return false;
-      rows.set(id, { state, version: version + 1 });
+      rows.set(id, {
+        ...thread,
+        version: version + 1,
+        lastSavedMessageId: messages.at(-1)?.messageId ?? thread.lastSavedMessageId,
+      });
       return true;
     },
   };
@@ -53,7 +58,11 @@ async function invoke(test) {
   );
   if (test.storage === 'saved') {
     const row = JSON.parse(history.get(first.threadId).state);
-    rows.set(options.threadId, { state: JSON.stringify({ ...row, id: options.threadId }), version: 1 });
+    rows.set(options.threadId, {
+      ...history.get(first.threadId),
+      state: JSON.stringify({ ...row, id: options.threadId }),
+      version: 1,
+    });
   }
   const access = test.storage === false ? {} : { storage: account(rows) };
   const input = { ...options, ...access };

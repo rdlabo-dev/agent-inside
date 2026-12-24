@@ -1,17 +1,27 @@
-import { matchesVersion, storageKey } from './thread.js';
-import type { ThreadStorage } from './types.js';
+import { matchesVersion, keyValueStorage } from './thread.js';
+import type { Thread, ThreadStorage } from './types.js';
 
 /** Store local demo threads in IndexedDB. Browser users can edit or copy snapshots. */
 export function webStorage(options: { prefix?: string } = {}): ThreadStorage {
-  const keyFor = storageKey(options.prefix);
+  const storage = keyValueStorage(
+    {
+      load: id => access(id, 'readonly', row => row),
+      save: (id, next, version) =>
+        access(id, 'readwrite', (row, store, key) => {
+          if (!matchesVersion(row, version)) return false;
+          store.put(next, key);
+          return true;
+        }),
+    },
+    options.prefix,
+  );
   if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
 
   async function access<T>(
-    id: string,
+    key: string,
     mode: IDBTransactionMode,
-    apply: (row: { state: string; version: number } | undefined, store: IDBObjectStore, key: string) => T,
+    apply: (row: Thread | undefined, store: IDBObjectStore, key: string) => T,
   ): Promise<T> {
-    const key = keyFor(id);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open('agent-inside:threads', 1);
       open.onupgradeneeded = () => open.result.createObjectStore('threads');
@@ -36,16 +46,5 @@ export function webStorage(options: { prefix?: string } = {}): ThreadStorage {
     }
   }
 
-  return {
-    load(id) {
-      return access(id, 'readonly', row => row);
-    },
-    save(id, state, version) {
-      return access(id, 'readwrite', (row, store, key) => {
-        if (!matchesVersion(row, version)) return false;
-        store.put({ state, version: version + 1 }, key);
-        return true;
-      });
-    },
-  };
+  return storage;
 }

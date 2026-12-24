@@ -1,9 +1,10 @@
+import { createAgent } from '@agent-inside/core';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { bookingTools } from '../../../test/booking.ts';
 import { sqliteStorage } from '../sqlite.ts';
 
-const [file, scope, actionId] = process.argv.slice(2);
+const [file, scope, actionId, threadId] = process.argv.slice(2);
 const options = { prefix: 'agent-inside:' + scope };
 async function open() {
   if (process.env.TEST_MYSQL_URL) {
@@ -32,6 +33,17 @@ async function open() {
 
 const { storage, close } = await open();
 try {
+  const chat = createAgent({
+    model: {
+      async doGenerate({ prompt }) {
+        const text = prompt.at(-1).content[0].text.startsWith('{')
+          ? JSON.stringify({ summary: 'Earlier', goals: [] })
+          : 'Updated chat';
+        return { content: [{ type: 'text', text }] };
+      },
+    },
+  });
+  if ((await storage.load(threadId)).version === 2) await chat.run('next', { storage, threadId });
   const context = {
     canChange: true,
     current: () => ({ version: 1, guests: 2 }),

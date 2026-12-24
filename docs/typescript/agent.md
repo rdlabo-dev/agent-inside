@@ -56,7 +56,7 @@ Pass a question and an options object when needed. See [context and history](../
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
 | `output` | Object schema | No | Text | Request a [typed reply](inputs.md#output). |
-| `onProgress` | Callback | No | None | Receive `generate`, `review` or `read`. |
+| `onProgress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
 | `tokenBudget` | Integer | No | No custom budget | Limit generation and review tokens. |
 | `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
 | `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |

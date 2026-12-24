@@ -71,7 +71,7 @@ if (mode === 'decision') {
   const east = postgres(pool, 'east');
   const snapshot = await east.load(chatId);
   assert.deepEqual(
-    JSON.parse(snapshot.state).history.map(([question]) => question),
+    snapshot.messages.filter(m => m.role === 'user').map(m => m.content),
     ['red', 'again', 'again'].slice(0, 3 - conflicts),
   );
 
@@ -114,8 +114,8 @@ if (mode === 'decision') {
   const db = open();
   const interrupted = {
     ...db,
-    async save(key, body, version) {
-      assert.ok(await db.save(key, body, version));
+    async save(key, body) {
+      assert.ok(await db.save(key, body));
       throw new Error('lost acknowledgement');
     },
   };

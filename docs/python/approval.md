@@ -76,12 +76,21 @@ class BookingStorage:
     async def load(self, thread_id):
         return await repository.find(thread_id)
 
-    async def save(self, thread_id, state, version):
-        return await repository.save(thread_id, state, version)
+    async def save(self, thread_id, thread):
+        return await repository.save(thread_id, thread)
 ```
 
-- `load` returns `{"state": state, "version": version}` or `None` for a missing thread. Keep the JSON string unchanged.
-- `save` creates a row only when the expected version is zero and the row is absent. Otherwise, update only if the stored version matches. Commit the state and version + 1 atomically, then return `True`. Return `False` only on conflict. Raise an error on storage failure.
+Return a `Thread` from `load`, or `None` when absent. A key/value store can replace the whole thread. A database can [append just the new messages](../../examples/storage/README.md#your-own-repository). Both use the same fields.
+
+| Field | Meaning |
+| --- | --- |
+| `state` | Opaque execution state. Preserve the string exactly. |
+| `messages` | Active originals in order. Each has `message_id`, `role` and `content`. IDs increase within the thread and can have gaps. |
+| `compression` | Optional notes with the last covered assistant `message_id` and structured `data` containing `summary` and `goals`. Each goal has `goal` and `constraints`. Clear previous notes when absent. |
+| `last_saved_message_id` | Highest previously committed message ID, initially zero. Only messages above it are new. |
+| `version` | Previously committed save count, initially zero. A save can advance the version without adding messages. |
+
+In `save`, insert only if the version is zero and the thread is absent. Otherwise match the stored version. Atomically commit the data, increment the version and advance `last_saved_message_id` to the latest message ID. Return `True` after commit, `False` on conflict and raise an error on storage failure.
 
 The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
 

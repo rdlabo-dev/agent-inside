@@ -94,17 +94,20 @@ def check(scenario):
             def snapshot(db=db):
                 return db.execute("SELECT state, version FROM threads").fetchone()
 
+            def transcript(db=db):
+                return [row[0] for row in db.execute("SELECT content FROM messages ORDER BY message_id")]
+
             if scenario == "claim":
                 # Reject a false completion after a read and save only the corrected reply.
                 corrected = "There are two guests."
                 thread, text = ask("", "How many guests?", "booking", reply="Booked!", correction=corrected)
                 assert text == corrected
-                history = json.loads(snapshot()[0])["history"]
-                assert history == [["How many guests?", corrected]]
+                history = transcript()
+                assert history == ["How many guests?", corrected]
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 # Measure model accuracy separately when the reviewer also makes a mistake.
                 thread, text = ask(thread, "How many guests?", "booking", reply="Booked!")
-                history = json.loads(snapshot()[0])["history"]
+                history = transcript()
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 assert request("restore", thread) == text
                 _, current = ask(thread, "Check again.", "booking", prior=text)
@@ -114,7 +117,7 @@ def check(scenario):
                 print(
                     sdk,
                     "false completion after read",
-                    {"displayed": text == "Booked!", "saved": any(a == "Booked!" for _, a in history)},
+                    {"displayed": text == "Booked!", "saved": "Booked!" in history[1::2]},
                 )
                 db.close()
                 continue
@@ -176,7 +179,7 @@ def check(scenario):
                 claimed = snapshot()
                 print(sdk, "pending bytes", len(pending[0].encode()), "claimed bytes", len(claimed[0].encode()))
                 action = json.loads(claimed[0])["action"]
-                assert set(action) == {"state", "id", "question", "name", "toolId"}
+                assert set(action) == {"state", "id", "name", "toolId"}
                 assert action["toolId"] == "booking.update"
                 assert action["state"] == "claimed"
                 assert request("restore-revoked", thread) == "thread_conflict"
@@ -237,7 +240,7 @@ def check(scenario):
                         ["executed", "executed"],
                         ["conflict", "executed"],
                     )
-                history = json.loads(snapshot()[0])["history"]
+                history = transcript()
                 for question in ("A table for four tonight?", "Change my 19:00 booking to four."):
                     assert question in json.dumps(history), history
             else:

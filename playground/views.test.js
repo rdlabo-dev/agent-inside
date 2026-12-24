@@ -301,7 +301,7 @@ test('two tabs cannot commit the same thread version in IndexedDB', async t => {
         tab.evaluate(
           async ({ i, version }) => {
             const { webStorage } = await import('/web.js');
-            return webStorage().save('thread', String(i), version);
+            return webStorage().save('thread', { state: String(i), version, messages: [], lastSavedMessageId: 0 });
           },
           { i, version },
         ),
@@ -311,6 +311,11 @@ test('two tabs cannot commit the same thread version in IndexedDB', async t => {
     const other = tabs[saved.indexOf(false)];
     await other.reload();
     const row = await other.evaluate(async () => (await import('/web.js')).webStorage().load('thread'));
-    assert.deepEqual(row, { state: String(saved.indexOf(true)), version: version + 1 });
+    assert.deepEqual(row, {
+      messages: [],
+      lastSavedMessageId: 0,
+      state: String(saved.indexOf(true)),
+      version: version + 1,
+    });
   }
 });

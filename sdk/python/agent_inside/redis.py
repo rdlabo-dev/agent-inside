@@ -1,6 +1,8 @@
+import json
 from importlib.resources import files
 
-from ._types import ThreadStorage, _RedisClient, _Snapshot
+from ._storage import committed, from_wire, to_wire
+from ._types import Thread, ThreadStorage, _RedisClient
 
 _script = files("agent_inside").joinpath("thread.lua").read_text(encoding="utf-8")
 
@@ -16,15 +18,22 @@ class _RedisStorage:
         key = f"{self.prefix}:{thread_id}" if self.prefix else thread_id
         return await self.client.eval(_script, 1, key, *args)
 
-    async def load(self, thread_id: str) -> _Snapshot | None:
+    async def load(self, thread_id: str) -> Thread | None:
         row = await self.command(thread_id)
         if row is None:
             return None
         state, version = row
-        return {"state": state.decode() if isinstance(state, bytes) else state, "version": int(version)}
+        thread = from_wire(json.loads(state))
+        if thread["version"] != int(version):
+            raise ValueError("Invalid thread version")
+        return thread
 
-    async def save(self, thread_id: str, state: str, version: int) -> bool:
-        result = await self.command(thread_id, str(version), state)
+    async def save(self, thread_id: str, thread: Thread) -> bool:
+        result = await self.command(
+            thread_id,
+            str(thread["version"]),
+            json.dumps(to_wire(committed(thread)), ensure_ascii=False, separators=(",", ":")),
+        )
         if type(result) is not int or result not in (0, 1):
             raise TypeError("Invalid Redis save result")
         return result == 1

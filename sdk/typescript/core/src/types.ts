@@ -188,12 +188,33 @@ type ActionStatus = Extract<Result, { actionId: string; output: string }>['statu
 
 type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
-/** Store opaque thread snapshots under IDs scoped to the authorized caller. */
+/** Original text with a stable, increasing ID within this thread. */
+export type Message = { messageId: number; role: 'user' | 'assistant'; content: string };
+
+/** An open goal and its constraints. */
+export type CompressionGoal = { goal: string; constraints: string[] };
+
+/** Unverified background and open goals. */
+export type CompressionData = { summary: string; goals: CompressionGoal[] };
+
+/** Notes through the indicated assistant message, inclusive. */
+export type Compression = { messageId: number; data: CompressionData };
+
+/** The active window and execution state. On save both counters describe the previous commit. */
+export type Thread = {
+  state: string;
+  messages: Message[];
+  compression?: Compression;
+  version: number;
+  lastSavedMessageId: number;
+};
+
+/** Store threads under IDs scoped to the authorized caller. */
 export interface ThreadStorage {
-  /** Return the opaque state and positive version together, or undefined if absent. */
-  load(id: string): Promise<{ state: string; version: number } | undefined>;
-  /** Atomically insert for version 0 or match the stored version, then commit version + 1. Return false only on conflict. */
-  save(id: string, state: string, version: number): Promise<boolean>;
+  /** Return the committed thread, or undefined if absent. */
+  load(id: string): Promise<Thread | undefined>;
+  /** Match version (zero creates), atomically commit the thread and advance both counters. Return false only on conflict. */
+  save(id: string, thread: Thread): Promise<boolean>;
 }
 
 export type Review = {
@@ -283,7 +304,7 @@ export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
   prior?: readonly (readonly [string, string])[];
 };
 
-export type Command = { dialogue?: History; save?: unknown; optionalSave?: true } & (
+export type Command = { dialogue?: History; save?: Omit<Thread, 'version' | 'state'> & { state: unknown } } & (
   | { preview: Call }
   | { prepare: Call }
   | { claim: true }

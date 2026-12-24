@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 from uuid import uuid4
 
-from agent_inside import AgentError
+from agent_inside import Agent, AgentError
 from booking import update
 from sqlite_store import SQLiteStorage
 
@@ -25,6 +25,14 @@ async def exercise(storage, scope, file):
     options = dict(context=context, storage=storage)
     offer = await update(4, **options)
 
+    # A different SDK can compress the previous turns and append without renumbering.
+    def answer(question, **kwargs):
+        return {"text": "OK"}
+
+    chat = Agent(SimpleNamespace(generate=answer))
+    first = await chat.run("a" * 9000, storage=storage)
+    await chat.run("b" * 9000, thread_id=first.thread_id, storage=storage)
+
     async def submit():
         child = await asyncio.create_subprocess_exec(
             "node",
@@ -32,6 +40,7 @@ async def exercise(storage, scope, file):
             file,
             scope,
             offer.action_id,
+            first.thread_id,
             stdout=asyncio.subprocess.PIPE,
         )
         try:
@@ -58,6 +67,11 @@ async def exercise(storage, scope, file):
     assert conflict.exception.reason == "thread_conflict"
     assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
+    row = await load(first.thread_id)
+    assert row["compression"]["message_id"] == 2 and row["compression"]["data"]["summary"] == "Earlier"
+    assert [m["message_id"] for m in row["messages"]] == [3, 4, 5, 6]
+    restored = await chat.restore(first.thread_id, storage=storage)
+    assert restored.output == "Updated chat"
     assert (await update.restore(offer.thread_id, **options)).status == "executed"
 
 
@@ -85,7 +99,9 @@ async def main():
             charset="utf8mb4",
         ) as pool:
             async with pool.acquire() as db, db.cursor() as cursor:
-                await cursor.execute(schema("mysql"))
+                for statement in schema("mysql").split(";"):
+                    if statement.strip():
+                        await cursor.execute(statement)
             await exercise(MySQLStorage(pool, scope), scope, "-")
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
@@ -105,7 +121,9 @@ async def main():
             key = prefix + ":partial"
             await client.hset(key, "state", "existing")
             with TestCase().assertRaises(ResponseError):
-                await storage.save("partial", "replacement", 0)
+                await storage.save(
+                    "partial", dict(state="replacement", version=0, messages=[], last_saved_message_id=0)
+                )
             assert await client.hget(key, "state") == b"existing"
             await exercise(storage, scope, "-")
     else:
@@ -115,6 +133,10 @@ async def main():
             try:
                 storage = SQLiteStorage(db, scope)
                 await exercise(storage, scope, file)
+                # Compression only changes the active IDs. The archive keeps every original.
+                assert db.execute("SELECT message_id FROM messages ORDER BY message_id").fetchall() == [
+                    (i,) for i in range(1, 7)
+                ]
             finally:
                 db.close()
 

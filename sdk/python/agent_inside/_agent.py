@@ -326,7 +326,7 @@ class Agent:
                 kwargs.update(options)
             check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
             if on_progress:
-                on_progress("generate" if "tools" in kwargs else "review")
+                on_progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
             method = self.model.generate if "tools" in kwargs else self.reviewer.review
@@ -394,7 +394,7 @@ class Agent:
             if "save" in cmd:
                 claiming = "claim" in cmd
                 committed, cancelled = await save(cmd["save"], claiming=claiming)
-                if not committed and not cmd.get("optionalSave"):
+                if not committed:
                     return _Stop("thread_conflict")
                 if claiming:
                     value = {"saved": True, "now": now(), "cancelled": cancelled}
@@ -459,7 +459,6 @@ class Agent:
                 if submitted != json.dumps(cmd["proposal"], sort_keys=True):
                     return _Stop("error")
             if "compress" in cmd:
-                check_access()
                 try:
                     value = await infer(cmd, cmd["compress"], tools={}, system=cmd["generate"], history=[])
                     value = (
@@ -586,6 +585,7 @@ class Agent:
             "nextId": str(uuid4()),
             "id": thread_id,
             "saved": saved,
+            "budgeted": controls.get("token_budget") is not None,
             "fresh": fresh,
             "tools": names,
         }

@@ -13,13 +13,15 @@ the shared runtime can make it from facts the host already has.
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
 - A `compress` command supplies its own input for one tool-free generation.
-  Commit its answer snapshot before inference and recheck access. Only Rust marks the
-  second save of validated notes with `optionalSave`. Ignore a version conflict
-  for this save because the answer has already committed. A failed or skipped
-  compression needs no second save. Reviewers receive retained originals.
+  Rust may request it before generation on the next unbudgeted chat turn.
+  Save valid notes with that turn. Reviewers receive retained originals.
   Omit current files, output schema and app guidance. Return a text response or
   null on failure. Rust owns batching, notes validation and retention. Keep
   notes out of restored messages and action evidence.
+- Rust assigns message IDs, validates the active originals against saved state
+  and records the last covered assistant ID with the notes. Bindings pass the
+  previous committed version and message cursor to storage. Advance them only
+  on success. Key/value snapshots and SQL archives use the same contract.
 - For a decision, use `Turn.action_thread(actionId, action)` to validate the decision and locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
   Rust checks the full offer ID against the loaded snapshot. Restore by thread ID without dispatching a write.

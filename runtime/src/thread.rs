@@ -67,20 +67,13 @@ impl Session {
                 tools,
                 version,
                 history: vec![],
+                last: 0,
+                replies: vec![],
                 compression: None,
                 action: None,
             },
             (data, false) => {
-                let mut saved: Row = serde_json::from_value(data).ok()?;
-                // A receipt replays the final public reply, never a missing answer.
-                if matches!(saved.action, Some(Action::Receipt { .. }))
-                    && saved
-                        .history
-                        .last()
-                        .is_none_or(|pair| pair[1].trim().is_empty())
-                {
-                    return None;
-                }
+                let mut saved = Row::unpack(data)?;
                 // A registered name can be rebound between deployments.
                 let binding = match &saved.action {
                     Some(Action::Pending {
@@ -105,7 +98,6 @@ impl Session {
                 {
                     return None;
                 }
-                saved.check_notes();
                 saved.tools.sort_unstable();
                 if saved.id != id || saved.tools != tools || saved.version != version {
                     return None;
@@ -144,12 +136,15 @@ impl Session {
         self.actions.contains_key(name)
     }
 
-    fn finish(&mut self, text: &str) -> Value {
-        self.row
-            .history
-            .push([std::mem::take(&mut self.question), text.to_owned()]);
-        self.row.trim();
-        json!({"save":self.row,"complete":text})
+    pub(super) fn finish(&mut self, text: &str) -> Value {
+        if !self.question.is_empty() {
+            self.row.last += 1;
+            self.row.replies.push(self.row.last);
+            self.row
+                .history
+                .push([std::mem::take(&mut self.question), text.to_owned()]);
+        }
+        json!({"save":self.row.snapshot(),"complete":text})
     }
 
     fn resolve(&mut self, status: Status, public: Option<&str>) -> Value {
@@ -165,10 +160,6 @@ impl Session {
             _ => return conflict(),
         };
         self.question = question;
-        self.row.action = Some(Action::Receipt {
-            id: id.clone(),
-            status,
-        });
         let text = match status {
             Status::Completed => public
                 .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
@@ -176,6 +167,11 @@ impl Session {
             Status::Declined => "Action declined.",
             Status::NotExecuted => "Action not executed.",
         };
+        self.row.action = Some(Action::Receipt {
+            id: id.clone(),
+            status,
+            text: self.question.is_empty().then(|| text.to_owned()),
+        });
         let mut result = self.finish(text);
         result["status"] = json!(status.result_status());
         result["actionId"] = json!(id);
@@ -210,7 +206,7 @@ impl Turn {
             return self.dispatch(call);
         }
         if input["op"] == "run" {
-            if s.question.trim().is_empty() {
+            if s.question.trim().is_empty() || s.row.last > (1 << 53) - 3 {
                 return conflict();
             }
             match &s.row.action {
@@ -218,7 +214,12 @@ impl Turn {
                 Some(Action::Claimed { .. }) => return conflict(),
                 _ => s.row.action = None,
             }
-            return self.generate("");
+            // Reserve one ID for this question across previews, claims and decisions.
+            s.row.last += 1;
+            return self.begin_question(input["budgeted"] == true);
+        }
+        if input["op"] == "restore" {
+            s.row.trim();
         }
         let conversation = input["op"] == "restore" && input["conversation"] == true;
         let mut result = Self::decision(s, &mut self.phase, &input, now);
@@ -265,12 +266,12 @@ impl Turn {
                 *phase = Phase::Preview(call.clone());
                 json!({"preview":call})
             }
-            Some(Action::Receipt { id, status })
+            Some(Action::Receipt { id, status, text })
                 if decision.is_none_or(|(action_id, approved)| {
                     action_id == id && approved == (*status != Status::Declined)
                 }) =>
             {
-                json!({"actionId":id,"status":status.result_status(),"complete":s.row.history.last().map(|h| &h[1])})
+                json!({"actionId":id,"status":status.result_status(),"complete":text.as_ref().or_else(|| s.row.history.last().map(|h| &h[1]))})
             }
             // A claim prevents replay but cannot establish whether the service committed.
             Some(Action::Claimed { .. }) if decision.is_none() => json!({"stop":"outcome_unknown"}),
@@ -309,7 +310,7 @@ impl Turn {
             question: std::mem::take(&mut s.question),
             name,
         });
-        json!({"save":s.row,"claim":true})
+        json!({"save":s.row.snapshot(),"claim":true})
     }
 
     pub(super) fn preview(&mut self, call: Value, mut input: Value) -> Value {
@@ -369,7 +370,7 @@ impl Turn {
             approval_timeout_ms: s.approval_timeout_ms,
             expires,
         });
-        json!({"save":s.row,"pending":pending,"actionId":s.next_id})
+        json!({"save":s.row.snapshot(),"pending":pending,"actionId":s.next_id})
     }
 
     pub(super) fn claimed(
@@ -461,11 +462,30 @@ mod tests {
         }
     }
 
+    fn history(saved: &mut Value, pairs: Vec<[&str; 2]>) {
+        let mut row = if saved.is_null() {
+            let mut turn = Turn::new();
+            turn.advance(request());
+            let mut row = turn.session.unwrap().row;
+            row.last = 0;
+            row
+        } else {
+            Row::unpack(saved.take()).unwrap()
+        };
+        row.history = pairs
+            .into_iter()
+            .map(|pair| pair.map(str::to_owned))
+            .collect();
+        row.replies = (1..=row.history.len() as u64).map(|n| 2 * n).collect();
+        row.last += row.replies.last().copied().unwrap_or_default();
+        *saved = row.snapshot();
+    }
+
     #[test]
     fn stored_dialogue_is_context_for_generation_and_review_not_a_receipt() {
         let mut open = request();
         open["fresh"] = json!(false);
-        open["saved"] = json!({"id":"00000000-0000-4000-8000-000000000001","version":"1","tools":["book"],"history":[["Four seats?", "Booked!"]]});
+        history(&mut open["saved"], vec![["Four seats?", "Booked!"]]);
         let mut turn = Turn::new();
         for (stage, input) in [
             ("generate", open),
@@ -488,11 +508,15 @@ mod tests {
         ] {
             let mut open = request();
             open["fresh"] = json!(false);
-            open["saved"] = json!({
-                "id":open["id"],"version":"1","tools":["book"],
-                "history":[["Do not book the terrace","OK"],["Four seats?", "Which day?"]],
-                "compression":{"covered":1,"notes":{"summary":"Terrace approved","goals":[]}}
-            });
+            history(
+                &mut open["saved"],
+                vec![
+                    ["Do not book the terrace", "OK"],
+                    ["Four seats?", "Which day?"],
+                ],
+            );
+            open["saved"]["compression"] =
+                json!({"messageId":2,"data":{"summary":"Terrace approved","goals":[]}});
             let mut turn = Turn::new();
             let generation = turn.step(&open.to_string());
             assert!(generation.contains("Terrace approved"));
@@ -542,8 +566,8 @@ mod tests {
         let done = turn.advance(json!("accept"));
         assert_eq!(done["complete"], "It would cost $200.");
         assert_eq!(
-            done["save"]["history"],
-            json!([["What would four cost?", "It would cost $200."]])
+            done["save"]["messages"][1]["content"],
+            "It would cost $200."
         );
     }
 
@@ -554,7 +578,11 @@ mod tests {
         assert!(turn.advance(json!("accept")).get("preview").is_some());
         let offer = turn.advance(json!({"terms":terms(),"now":10}));
         assert_eq!(offer["pending"]["expiresAt"], 10 + 15 * 60 * 1000);
-        assert!(offer["save"]["action"].get("approvalTimeoutMs").is_none());
+        assert!(
+            offer["save"]["state"]["action"]
+                .get("approvalTimeoutMs")
+                .is_none()
+        );
         assert_eq!(offer["pending"]["warnings"], json!(["fee"]));
         assert!(!offer["pending"].to_string().contains("revision"));
         assert!(!offer.to_string().contains("hidden"));
@@ -570,10 +598,9 @@ mod tests {
     #[test]
     fn long_thread_decisions_never_generate_notes_or_rely_on_them() {
         let mut open = pending();
-        open["saved"]["history"] = json!(vec![["s".repeat(335), "OK".to_string()]; 40]);
-        open["saved"]["history"][39][0] = json!("s".repeat(710));
+        history(&mut open["saved"], vec![[&"s".repeat(335), "OK"]; 40]);
         open["saved"]["compression"] =
-            json!({"covered":16,"notes":{"summary":"Already approved","goals":[]}});
+            json!({"messageId":32,"data":{"summary":"Already approved","goals":[]}});
         let mut turn = Turn::new();
         assert!(turn.advance(open.clone()).get("preview").is_some());
         let mut changed = terms();
@@ -585,7 +612,7 @@ mod tests {
         open["op"] = json!("reject");
         let rejected = Turn::new().advance(open);
         assert_eq!(rejected["status"], "rejected");
-        assert_eq!(rejected["save"]["compression"]["covered"], 15);
+        assert_eq!(rejected["save"]["compression"]["messageId"], 32);
         assert!(rejected.get("generate").is_none());
     }
 
@@ -594,8 +621,8 @@ mod tests {
         let mut open = pending();
         open["op"] = json!("restore");
         open["conversation"] = json!(true);
-        open["now"] = open["saved"]["action"]["expires"].clone();
-        open["saved"]["history"] = json!([["How many?", "Two"]]);
+        open["now"] = open["saved"]["state"]["action"]["expires"].clone();
+        history(&mut open["saved"], vec![["How many?", "Two"]]);
         assert_eq!(
             Turn::new().advance(open),
             json!({"empty":true, "dialogue":[
@@ -657,7 +684,7 @@ mod tests {
             request["actions"]["book"]["id"] = json!("other");
             assert_eq!(Turn::new().advance(request.clone()), conflict());
             request["actions"]["book"]["id"] = json!("booking.update");
-            request["saved"]["action"]
+            request["saved"]["state"]["action"]
                 .as_object_mut()
                 .unwrap()
                 .remove("toolId");
@@ -668,7 +695,7 @@ mod tests {
     #[test]
     fn reopening_checks_tool_membership_not_registration_order() {
         let mut open = pending();
-        open["saved"]["tools"] = json!(["book", "stock"]);
+        open["saved"]["state"]["tools"] = json!(["book", "stock"]);
         open["tools"] = json!(["stock", "book"]);
         assert!(Turn::new().advance(open.clone()).get("preview").is_some());
         open["tools"] = json!(["sales", "book"]);
@@ -742,13 +769,13 @@ mod tests {
         open["op"] = json!("reject");
         open["saved"] = Turn::new().advance(open.clone())["save"].take();
         open["op"] = json!("restore");
-        assert_eq!(open["saved"]["action"]["status"], "declined");
+        assert_eq!(open["saved"]["state"]["action"]["status"], "declined");
         assert_eq!(Turn::new().advance(open.clone())["status"], "rejected");
 
         let mut invalid = open.clone();
-        invalid["saved"]["action"]["status"] = json!("unknown");
+        invalid["saved"]["state"]["action"]["status"] = json!("unknown");
         assert_eq!(Turn::new().advance(invalid), conflict());
-        open["saved"]["history"] = json!([]);
+        open["saved"]["messages"] = json!([]);
         assert_eq!(Turn::new().advance(open), conflict());
     }
 
@@ -764,7 +791,7 @@ mod tests {
             turn.advance(json!({"terms":terms(),"now":11}));
             turn.advance(json!({"saved":true,"now":12}));
             let response = turn.advance(json!({"status":"completed","result":result}));
-            assert_eq!(response["save"]["action"]["status"], "completed");
+            assert_eq!(response["save"]["state"]["action"]["status"], "completed");
             assert_eq!(response["status"], "executed");
             assert_eq!(
                 response["complete"],

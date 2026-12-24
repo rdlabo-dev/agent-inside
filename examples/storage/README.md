@@ -15,19 +15,23 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 ## Your own repository
 
-The SDK passes the raw thread ID to `load` and `save`. Your app chooses the schema and scope. Read the opaque state string and its positive integer version together. Return `undefined` in TypeScript or `None` in Python if absent.
+The SDK passes a raw thread ID and uses the same `Thread` for key/value and SQL storage. Your app chooses the schema and scopes every query. See the [TypeScript](../../docs/typescript/approval.md#thread-storage) and [Python](../../docs/python/approval.md#thread-storage) field lists.
 
-The SQL examples store one current snapshot per thread. They use `TEXT` (MySQL `LONGTEXT`) so the driver returns the SDK's JSON string unchanged. Queries use the owner and thread ID, and updates check a separate integer version. Each save replaces the snapshot, including retained dialogue and any compression notes. If your app needs a full transcript, store it separately.
+Key/value adapters replace one snapshot. The SQL examples keep original messages by scope, thread and message ID. They append only the new rows.
 
-For version zero, insert a new row at version one. Reject duplicate keys. For an existing row, compare and update in one statement. For example, the MySQL adapter uses:
-
-```sql
-UPDATE threads
-SET state = ?, version = version + 1
-WHERE scope = ? AND id = ? AND version = ?
+```ts
+const added = thread.messages.filter(m => m.messageId > thread.lastSavedMessageId)
 ```
 
-Return true after committing one row, false on conflict and throw on errors. Never reuse an ID after deleting its thread. Each save must commit independently on an uncached primary before the SDK continues. A transaction around the whole run could roll back the claim after the business write.
+```python
+added = [m for m in thread["messages"] if m["message_id"] > thread["last_saved_message_id"]]
+```
+
+For example, a pending question adds message 1. A revised offer and a claim each advance the version without adding a message. The receipt adds message 2. A standalone function has no chat messages.
+
+The thread row holds opaque state, version, active message IDs and optional compression notes. The notes contain a structured `data` object with `summary` and `goals`. PostgreSQL and MySQL store it as nested JSON. SQLite serializes the compression object once as text. On load, fetch those IDs in order. The last ID gives the saved cursor, or zero for an empty list. The IDs select the exact original messages even after compression or expiry. Older rows stay in the archive. Keep message rows immutable and apply deletion to the entire thread, including its archive. Never reuse a deleted ID.
+
+In one transaction per save, insert at version one for a new thread or update where the version matches, then append new messages. Commit before returning success. Return false only on conflict. Use an uncached primary. A transaction around a whole run could roll back an execution claim after the business write.
 
 | Example | Setup | TypeScript | Python |
 | --- | --- | --- | --- |
@@ -35,7 +39,7 @@ Return true after committing one row, false on conflict and throw on errors. Nev
 | MySQL | [mysql.sql](mysql.sql) | `mysqlStorage(pool, scope)` | `MySQLStorage(pool, scope)` |
 | SQLite | Open a local file in autocommit mode | `sqliteStorage(db, scope)` | `SQLiteStorage(db, scope)` |
 
-Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
+Python SQL examples share [messages.py](messages.py). Copy it alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
 
 The Redis, IndexedDB and Durable Object adapters use `agent-inside:<threadId>` by default. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID. Use the same scope on every request.
 
@@ -93,7 +97,7 @@ const storage = webStorage({ prefix: 'demo:' + scope })
 
 Start a booking change and restore its thread with the same scope. The pending offer should have the same action ID. A different scope must fail to restore it. Submit the same approval twice concurrently and check that the booking service received only one write. Restore again to see the completed result. See the [PostgreSQL test](../typescript/serverless-nestjs/test/threads.mjs) for a multi-process example.
 
-The [cross-process test](test/approval_race.py) pauses a Python approval immediately after reading the offer and starts a Node process with the same action ID. It checks that only one write occurs and that a later retry returns the receipt. Run it from the repository root after SDK setup.
+The [cross-process test](test/approval_race.py) pauses a Python approval immediately after reading the offer and starts a Node process with the same action ID. It also resumes a Python chat in Node, compresses older turns and restores the result in Python. It checks that only one business write occurs and that a later retry returns the receipt. Run it from the repository root after SDK setup.
 
 ```sh
 PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py

@@ -61,7 +61,7 @@ Pass a question and use keyword arguments for the options. See [context and hist
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
 | `output` | Python type | No | Text | Request a [typed reply](inputs.md#output). |
-| `on_progress` | Callback | No | None | Receive `generate`, `review` or `read`. |
+| `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
 | `token_budget` | Integer | No | No custom budget | Limit generation and review tokens. |
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |

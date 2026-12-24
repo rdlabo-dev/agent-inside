@@ -1,28 +1,58 @@
 import sqlite3
 
+from messages import additions, metadata, restore
+
 
 class SQLiteStorage:
     def __init__(self, db: sqlite3.Connection, scope: str):
         self.db = db
         self.scope = scope
-        db.execute(
-            "CREATE TABLE IF NOT EXISTS threads (scope TEXT,id TEXT,state TEXT NOT NULL,version INTEGER NOT NULL,PRIMARY KEY(scope,id))"
-        )
+        db.executescript("""CREATE TABLE IF NOT EXISTS threads (
+      scope TEXT,id TEXT,state TEXT NOT NULL,active_ids TEXT NOT NULL,compression TEXT,
+      version INTEGER NOT NULL,PRIMARY KEY(scope,id)
+    );
+    CREATE TABLE IF NOT EXISTS messages (
+      scope TEXT,id TEXT,message_id INTEGER,role TEXT NOT NULL,content TEXT NOT NULL,
+      PRIMARY KEY(scope,id,message_id)
+    );""")
 
     async def load(self, key):
-        row = self.db.execute("SELECT state,version FROM threads WHERE scope=? AND id=?", (self.scope, key)).fetchone()
-        return dict(state=row[0], version=row[1]) if row else None
+        row = self.db.execute(
+            "SELECT state,version,active_ids,compression FROM threads WHERE scope=? AND id=?", (self.scope, key)
+        ).fetchone()
+        if row is None:
+            return None
+        messages = self.db.execute(
+            "SELECT message_id,role,content FROM messages WHERE scope=? AND id=? AND message_id IN (SELECT value FROM json_each(?)) ORDER BY message_id",
+            (self.scope, key, row[2]),
+        ).fetchall()
+        return restore(row, messages)
 
-    async def save(self, key, state, version):
+    async def save(self, key, thread):
         if self.db.autocommit is not True or self.db.in_transaction:
             raise RuntimeError("Thread saves require autocommit")
-        if version == 0:
-            result = self.db.execute(
-                "INSERT INTO threads VALUES (?,?,?,1) ON CONFLICT(scope,id) DO NOTHING", (self.scope, key, state)
-            )
-        else:
-            result = self.db.execute(
-                "UPDATE threads SET state=?,version=version+1 WHERE scope=? AND id=? AND version=?",
-                (state, self.scope, key, version),
-            )
-        return result.rowcount == 1
+        version = thread["version"]
+        values = metadata(thread)
+        self.db.execute("BEGIN IMMEDIATE")
+        try:
+            if version == 0:
+                result = self.db.execute(
+                    "INSERT INTO threads (scope,id,state,active_ids,compression,version) VALUES (?,?,?,?,?,1) ON CONFLICT(scope,id) DO NOTHING",
+                    (self.scope, key, *values),
+                )
+            else:
+                result = self.db.execute(
+                    "UPDATE threads SET state=?,active_ids=?,compression=?,version=version+1 WHERE scope=? AND id=? AND version=?",
+                    (*values, self.scope, key, version),
+                )
+            if result.rowcount == 1:
+                self.db.executemany(
+                    "INSERT INTO messages (scope,id,message_id,role,content) VALUES (?,?,?,?,?)",
+                    additions(self.scope, key, thread),
+                )
+            self.db.execute("COMMIT")
+            return result.rowcount == 1
+        except BaseException:
+            if self.db.in_transaction:
+                self.db.execute("ROLLBACK")
+            raise

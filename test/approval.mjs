@@ -8,10 +8,15 @@ let n = 4,
 const rows = new Map();
 const storage = {
   load: key => rows.get(key),
-  save(key, value, version) {
+  save(key, thread) {
+    const { version, messages } = thread;
     if ((rows.get(key)?.version ?? 0) !== version) return false;
-    rows.set(key, { state: value, version: version + 1 });
-    if (JSON.parse(value).action?.state === 'claimed') n = 5;
+    rows.set(key, {
+      ...thread,
+      version: version + 1,
+      lastSavedMessageId: messages.at(-1)?.messageId ?? thread.lastSavedMessageId,
+    });
+    if (JSON.parse(thread.state).action?.state === 'claimed') n = 5;
     return true;
   },
 };
@@ -317,9 +322,9 @@ for (const during of ['load', 'claim', 'execute']) {
       if (during === 'load') controller.abort();
       return storage.load(key);
     },
-    save(key, value, version) {
-      const saved = storage.save(key, value, version);
-      if (during === 'claim' && JSON.parse(value).action?.state === 'claimed') controller.abort();
+    save(key, value) {
+      const saved = storage.save(key, value);
+      if (during === 'claim' && JSON.parse(value.state).action?.state === 'claimed') controller.abort();
       return saved;
     },
   };
@@ -369,7 +374,7 @@ for (const during of ['load', 'claim', 'execute']) {
   const result = await recovery.restore(threadId, { storage });
   assert.equal(result.status, 'outcome_unknown');
   await assert.rejects(recovery.run({ actionId: lostId, action: 'approve', storage }), Error);
-  assert.ok(!rows.get(threadId).state.includes('Lost reply'));
+  assert.ok(!JSON.stringify(rows.get(threadId)).includes('Lost reply'));
   assert.equal(attempts, 1);
 }
 

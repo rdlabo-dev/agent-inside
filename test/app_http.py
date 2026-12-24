@@ -25,12 +25,18 @@ async def main():
         async def load(self, key):
             return rows.get(key)
 
-        async def save(self, key, value, version):
+        async def save(self, key, value):
             nonlocal n
-            if rows.get(key, {}).get("version", 0) != version:
+            if rows.get(key, {}).get("version", 0) != value["version"]:
                 return False
-            rows[key] = dict(state=value, version=version + 1)
-            if json.loads(value).get("action", {}).get("state") == "claimed":
+            rows[key] = dict(
+                value,
+                version=value["version"] + 1,
+                last_saved_message_id=value["messages"][-1]["message_id"]
+                if value["messages"]
+                else value["last_saved_message_id"],
+            )
+            if json.loads(value["state"]).get("action", {}).get("state") == "claimed":
                 n = 5
             return True
 
@@ -195,7 +201,7 @@ async def main():
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
     assert result["history"] == [{"role": "user", "content": "Reserve four"}]
-    assert "Lost reply" not in rows[key]["state"]
+    assert "Lost reply" not in str(rows[key])
     assert writes == [4, 4]
 
     offer = await reserve(3, context=None, storage=store)
@@ -258,9 +264,9 @@ async def cancel_approval(stage):
             reached.set()
             await release.wait()
 
-    async def save(key, value, version):
-        await pause(json.loads(value)["action"]["state"])
-        return await threads.save(key, value, version)
+    async def save(key, value):
+        await pause(json.loads(value["state"])["action"]["state"])
+        return await threads.save(key, value)
 
     store = SimpleNamespace(load=threads.load, save=save)
     cancel_preview = False

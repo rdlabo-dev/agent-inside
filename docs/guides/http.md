@@ -126,6 +126,8 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
+An optional `compress` progress event precedes `generate` when the SDK [summarizes earlier turns](context.md#long-conversations).
+
 Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
 
 A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](recovery.md) before offering another change.

@@ -76,12 +76,21 @@ For durable storage, choose a [built-in adapter or SQL example](../../examples/s
 ```ts
 const storage: ThreadStorage = {
   load: id => repository.find(id),
-  save: (id, state, version) => repository.save(id, state, version),
+  save: (id, thread) => repository.save(id, thread),
 }
 ```
 
-- `load` returns `{ state, version }` or `undefined` for a missing thread. Keep the JSON string unchanged.
-- `save` creates a row only when the expected version is zero and the row is absent. Otherwise, update only if the stored version matches. Commit the state and version + 1 atomically, then return `true`. Return `false` only on conflict. Raise an error on storage failure.
+Return a `Thread` from `load`, or `undefined` when absent. A key/value store can replace the whole thread. A database can [append just the new messages](../../examples/storage/README.md#your-own-repository). Both use the same fields.
+
+| Field | Meaning |
+| --- | --- |
+| `state` | Opaque execution state. Preserve the string exactly. |
+| `messages` | Active originals in order. Each has `messageId`, `role` and `content`. IDs increase within the thread and can have gaps. |
+| `compression` | Optional notes with the last covered assistant `messageId` and structured `data` containing `summary` and `goals`. Each goal has `goal` and `constraints`. Clear previous notes when absent. |
+| `lastSavedMessageId` | Highest previously committed message ID, initially zero. Only messages above it are new. |
+| `version` | Previously committed save count, initially zero. A save can advance the version without adding messages. |
+
+In `save`, insert only if the version is zero and the thread is absent. Otherwise match the stored version. Atomically commit the data, increment the version and advance `lastSavedMessageId` to the latest message ID. Return `true` after commit, `false` on conflict and raise an error on storage failure.
 
 The SDK saves an execution claim before calling an action. Commit each save independently. A conflicting turn stops with `thread_conflict`. Restore the thread before deciding what to do next. Concurrent requests can still generate replies or preview actions in parallel.
 
