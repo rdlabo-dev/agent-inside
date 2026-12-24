@@ -82,7 +82,9 @@ For a custom snapshot store, follow the same [load and save contract](#load-and-
 
 ## Normalized storage (common in relational databases)
 
-Suppose your app already links each conversation to a member and a booking. Keep those relationships and store each message under its conversation. Your implementation of `ThreadStorage` translates between those records and the SDK’s `Thread`.
+Design the tables around your app’s data model and access rules. The SDK requires no particular schema. If your app already links conversations to members and bookings, keep those relationships and reuse your existing tables.
+
+Your `ThreadStorage` implementation maps the SDK’s `Thread` to those records on save and reconstructs it on load. Your app manages connections, transactions and retention. The SDK assigns message IDs, selects active messages and creates [compression notes](../guides/context.md#long-conversations).
 
 ### Implement ThreadStorage in your app
 
@@ -149,7 +151,7 @@ If a turn stops with `thread_conflict`, restore the thread before deciding what 
 
 ### SQL examples
 
-Booking and inventory conversations can share one pair of tables. The SDK generates a globally unique `thread_id` for each conversation. Store the owner’s `user_id` once on the thread. A message belongs to that thread through `thread_id`, so two conversations can both start at `message_id` 1.
+The examples use two tables shared by booking and inventory conversations. They use the SDK’s globally unique `thread_id` as the thread’s primary key and store the owner’s `user_id` only on that row. Each message references its thread by `thread_id`, so two conversations can both start at `message_id` 1.
 
 A guest may have several bookings. Check that the thread belongs to the requested booking on every call, including approval and restore. If user IDs are unique only within a tenant, store `tenant_id` on the thread too and check both IDs on every read and update.
 
@@ -157,8 +159,6 @@ A guest may have several bookings. Check that the thread belongs to the requeste
 | --- | --- |
 | `agent_inside_threads` | Primary key `thread_id`. Each row holds `user_id`, `state`, `version` and optional compression notes. |
 | `agent_inside_messages` | Primary key `(thread_id, message_id)`. Each row holds the role, content and the versions when the message entered and left the active conversation. |
-
-Your app chooses the schema, manages connections and transactions, and decides how long to keep the archive. The SDK assigns message IDs, selects active messages and creates [compression notes](../guides/context.md#long-conversations).
 
 Use the [setup instructions](../../examples/storage/README.md#your-own-repository) with the example for your database.
 
@@ -212,13 +212,19 @@ if (first.threadId) {
 db.close()
 ```
 
-The history should contain the question and reply in order. To see how `load` reconstructs them, follow the two SQLite queries. Bind the authenticated user ID and thread ID in both. Use the version returned by the first query for both remaining parameters in the second query.
+The history should contain the question and reply in order. Here is how the SQLite example implements `load`.
+
+First, look up the thread by the authenticated user’s ID and the requested thread ID. If the query returns no row, return `undefined` and stop. Otherwise, keep the result as `row`.
 
 ```sql
 SELECT state, version, compression
 FROM agent_inside_threads
 WHERE user_id = ? AND thread_id = ?;
+```
 
+Next, fetch the messages that were active at the version you just read. Bind the same user ID and thread ID, then pass `row.version` for both version checks. This keeps the messages consistent with the thread even if another request saves a newer version between the two queries.
+
+```sql
 SELECT message_id, role, content
 FROM agent_inside_messages
 JOIN agent_inside_threads USING (thread_id)
@@ -228,7 +234,7 @@ WHERE user_id = ? AND thread_id = ?
 ORDER BY message_id;
 ```
 
-Inside `load`, return `undefined` if the first query finds no thread. Otherwise, let `row` be its result and `rows` the ordered messages from the second query. Here is the mapping for the raw column names above. [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and treats malformed notes as absent.
+Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. Here is the mapping for the raw column names above. [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and treats malformed notes as absent.
 
 ```ts
 const thread = {
