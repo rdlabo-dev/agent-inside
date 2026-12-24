@@ -69,13 +69,17 @@ storage = memory_storage()
 
 Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one Python event loop. Restarting the process loses the data.
 
-For approvals that must survive restarts or span workers, implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+Use [`redis_storage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey. For other databases, [copy a SQL example](../../examples/storage/README.md) or implement `ThreadStorage`.
+
+Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
 
 | Method | Returns | Responsibility |
 | --- | --- | --- |
 | `with_lock(thread_id)` | Async context manager | Serialize work for this thread across workers. |
 | `await load(thread_id)` | `str` or `None` | Read the saved snapshot or indicate a new thread. |
 | `await save(thread_id, data)` | `None` | Commit the snapshot string before returning. |
+
+If all callers share one Python event loop, you can use [`memory_lock()`](../../examples/storage/README.md#share-a-local-lock) for `with_lock`. Create it once and share it across calls. Separate workers need a lock that coordinates across workers.
 
 The SDK passes the same storage key to all three methods. The default is `agent-inside:<threadId>`. Set the optional `prefix` on your storage object to `"restaurant"` for `restaurant:<threadId>` or use `prefix = ""` for raw IDs. The public thread and action IDs stay unchanged. A prefix does not authorize access.
 

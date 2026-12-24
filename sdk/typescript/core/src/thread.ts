@@ -29,25 +29,30 @@ export function conversation(id?: string) {
   };
 }
 
+/** Serialize work per key in one JavaScript isolate. Reuse the returned function across callers sharing a store. */
+export function memoryLock(): ThreadStorage['withLock'] {
+  const queues = new Map<string, Promise<void>>();
+  return async function withLock(id, work) {
+    const job = (queues.get(id) ?? Promise.resolve()).then(work);
+    // A failed turn must not reject the next turn.
+    const tail = job.then(
+      () => undefined,
+      () => undefined,
+    );
+    queues.set(id, tail);
+    try {
+      return await job;
+    } finally {
+      if (queues.get(id) === tail) queues.delete(id);
+    }
+  };
+}
+
 /** Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls. */
 export function memoryStorage(): ThreadStorage {
   const rows = new Map<string, string>();
-  const queues = new Map<string, Promise<void>>();
   return {
-    async withLock(id, work) {
-      const job = (queues.get(id) ?? Promise.resolve()).then(work);
-      // A failed turn must not reject the next turn.
-      const tail = job.then(
-        () => undefined,
-        () => undefined,
-      );
-      queues.set(id, tail);
-      try {
-        return await job;
-      } finally {
-        if (queues.get(id) === tail) queues.delete(id);
-      }
-    },
+    withLock: memoryLock(),
     async load(id) {
       return rows.get(id);
     },

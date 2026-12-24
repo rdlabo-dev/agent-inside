@@ -632,6 +632,64 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 
 ***
 
+### durableStorage()
+
+```ts
+function durableStorage(store: object, options?: Pick<ThreadStorage, "prefix">): ThreadStorage;
+```
+
+Store threads inside a Cloudflare Durable Object. Create once per object and route all calls for a scope to that same object.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `store` | \{ `get`\<`T`\>(`key`: `string`): `Promise`\<`T` \| `undefined`\>; `put`(`key`: `string`, `value`: `string`): `Promise`\<`void`\>; \} |
+| `store.get` | \<`T`\>(`key`: `string`) => `Promise`\<`T` \| `undefined`\> |
+| `store.put` | (`key`: `string`, `value`: `string`) => `Promise`\<`void`\> |
+| `options?` | `Pick`\<[`ThreadStorage`](#threadstorage), `"prefix"`\> |
+
+#### Returns
+
+[`ThreadStorage`](#threadstorage)
+
+***
+
+### memoryLock()
+
+```ts
+function memoryLock(): <T>(id: string, work: () => Promise<T>) => Promise<T>;
+```
+
+Serialize work per key in one JavaScript isolate. Reuse the returned function across callers sharing a store.
+
+#### Returns
+
+```ts
+<T>(id: string, work: () => Promise<T>): Promise<T>;
+```
+
+Run work exclusively for this thread until it settles, across all callers sharing the store.
+
+##### Type Parameters
+
+| Type Parameter |
+| ------ |
+| `T` |
+
+##### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `id` | `string` |
+| `work` | () => `Promise`\<`T`\> |
+
+##### Returns
+
+`Promise`\<`T`\>
+
+***
+
 ### memoryStorage()
 
 ```ts
@@ -702,3 +760,26 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 ##### Returns
 
 `Omit`\<[`Read`](#read)\<`C`\>, `"inputSchema"` \| `"outputSchema"`\> & `object` & ((`input`: `Input`\<`I`\>, ...`access`: [`Access`](#access)\<`C`\>) => `Promise`\<`Output`\<`O`\>\>)
+
+***
+
+### webStorage()
+
+```ts
+function webStorage(store: object, options?: Pick<ThreadStorage, "prefix">): ThreadStorage;
+```
+
+Store local demo threads in localStorage or sessionStorage using Web Locks. Browser users can edit or copy snapshots.
+
+#### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `store` | \{ `getItem`(`key`: `string`): `string` \| `null`; `setItem`(`key`: `string`, `data`: `string`): `void`; \} |
+| `store.getItem` | (`key`: `string`) => `string` \| `null` |
+| `store.setItem` | (`key`: `string`, `data`: `string`) => `void` |
+| `options?` | `Pick`\<[`ThreadStorage`](#threadstorage), `"prefix"`\> |
+
+#### Returns
+
+[`ThreadStorage`](#threadstorage)

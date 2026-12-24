@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent, memoryStorage } from '@agent-inside/core';
+import { createAgent, durableStorage, memoryLock, memoryStorage, webStorage } from '@agent-inside/core';
+import { redisStorage } from '@agent-inside/core/redis';
 
+assert.throws(() => webStorage(new Map()), /Web Locks/);
 const model = new MockLanguageModelV4({
   modelId: 'offline',
   async doGenerate({ prompt }) {
@@ -16,20 +18,62 @@ const model = new MockLanguageModelV4({
   },
 });
 const agent = createAgent({ model });
+// A rejected save must still release the lease held by this turn.
+{
+  const operations = [];
+  const storage = redisStorage({
+    async eval(script, { keys: [key, lock], arguments: [operation, owner, data] }) {
+      assert.ok(script && owner);
+      if (operation === 'save') assert.equal(key, 'agent-inside:' + JSON.parse(data).id);
+      assert.equal(lock, 'lock:' + key);
+      operations.push(operation);
+      return operation === 'save' || operation === 'load' ? null : 'OK';
+    },
+  });
+  await assert.rejects(agent.run('Table', { storage }), /Thread save failed/);
+  assert.deepEqual(operations, ['acquire', 'load', 'save', 'release']);
+}
+
+// Recreating a wrapper for the same Durable Object must not lose a concurrent turn.
+{
+  const rows = new Map();
+  const store = {
+    get: async key => rows.get(key),
+    async put(key, data) {
+      rows.set(key, data);
+    },
+  };
+  const open = () => ({ storage: durableStorage(store, { prefix: 'guest' }) });
+  const { threadId } = await agent.run('Table', open());
+  assert.ok(rows.has('guest:' + threadId));
+  await Promise.all(['Four', 'Tonight'].map(text => agent.run(text, { ...open(), threadId })));
+  const { history } = await agent.restore(threadId, open());
+  assert.deepEqual(
+    history.filter(m => m.role === 'user').map(m => m.content),
+    ['Table', 'Four', 'Tonight'],
+  );
+}
+
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
 
 // A failed turn releases its queue, without blocking unrelated threads.
-const order = [];
-const failed = a.storage.withLock('one', async () => {
-  order.push('start');
-  await a.storage.withLock('two', async () => order.push('other'));
-  throw new Error('failed');
-});
-const next = a.storage.withLock('one', async () => order.push('next'));
-await assert.rejects(failed, /failed/);
-await next;
-assert.deepEqual(order, ['start', 'other', 'next']);
+{
+  const { withLock } = a.storage;
+  const order = [];
+  const failed = withLock('one', async () => {
+    order.push('start');
+    await withLock('two', async () => order.push('other'));
+    throw new Error('failed');
+  });
+  const next = withLock('one', async () => order.push('next'));
+  await assert.rejects(failed, /failed/);
+  await next;
+  assert.deepEqual(order, ['start', 'other', 'next']);
+}
+
+const independent = memoryLock();
+assert.equal(await memoryLock()('one', () => independent('one', async () => 42)), 42);
 
 assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);

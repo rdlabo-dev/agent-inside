@@ -71,13 +71,17 @@ const storage = memoryStorage()
 
 Reuse the same instance for follow-ups, decisions and recovery. Each call to `memoryStorage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one JavaScript instance. Restarting the process loses the data.
 
-For approvals that must survive restarts or span workers, implement `ThreadStorage`. Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
+Use [`redisStorage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey, [`durableStorage`](../../examples/storage/README.md#cloudflare-durable-objects) inside a Durable Object, or [`webStorage`](../../examples/storage/README.md#browser-demos) for browser demos. For other databases, [copy a SQL example](../../examples/storage/README.md) or implement `ThreadStorage`.
+
+Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
 
 | Method | Returns | Responsibility |
 | --- | --- | --- |
 | `withLock(id, work)` | Promise of the work result | Serialize work for this thread across workers. |
 | `load(id)` | Promise of a string or `undefined` | Read the saved snapshot or indicate a new thread. |
 | `save(id, data)` | `Promise<void>` | Commit the snapshot string before returning. |
+
+If all callers share one JavaScript isolate, you can use [`memoryLock()`](../../examples/storage/README.md#share-a-local-lock) for `withLock`. Create it once and share it across calls. Separate workers need a lock that coordinates across workers.
 
 The SDK passes the same storage key to all three methods. The default is `agent-inside:<threadId>`. Set the optional `prefix` on your storage object to `"restaurant"` for `restaurant:<threadId>` or use `prefix: ''` for raw IDs. The public thread and action IDs stay unchanged. A prefix does not authorize access.
 

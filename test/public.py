@@ -2,7 +2,7 @@
 
 from typing import Any, assert_type
 
-from agent_inside import Agent, Restored, Result, ThreadStorage, memory_storage, tool
+from agent_inside import Agent, Restored, Result, ThreadStorage, memory_lock, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from pydantic import BaseModel
@@ -19,6 +19,19 @@ def lookup(count: int, *, context: str) -> int:
 
 
 storage = assert_type(memory_storage(), ThreadStorage)
+
+
+class LocalStorage:
+    with_lock = memory_lock()
+
+    async def load(self, key: str) -> str | None:
+        return None
+
+    async def save(self, key: str, data: str) -> None:
+        pass
+
+
+local: ThreadStorage = LocalStorage()
 
 
 def approve(*, offer: Result[None], context: object) -> bool:

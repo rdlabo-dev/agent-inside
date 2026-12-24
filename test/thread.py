@@ -3,8 +3,9 @@ import json
 from types import SimpleNamespace
 from unittest import TestCase
 
-from agent_inside import Agent, AgentError, memory_storage
+from agent_inside import Agent, AgentError, memory_lock, memory_storage
 from agent_inside.providers import chat
+from agent_inside.redis import redis_storage
 
 
 async def create(*, model, messages):
@@ -123,13 +124,38 @@ async def check_compression():
     assert saved.output == "OK"
 
 
+async def check_redis(agent):
+    operations = []
+
+    class Client:
+        async def eval(self, script, count, key, lock, operation, owner, *data):
+            assert script and owner and count == 2 and lock == "lock:" + key
+            if operation == "save":
+                assert key == "agent-inside:" + json.loads(data[0])["id"]
+            operations.append(operation)
+            return None if operation in ("load", "save") else b"OK"
+
+    with TestCase().assertRaisesRegex(RuntimeError, "Thread save failed"):
+        await agent.run("Table", storage=redis_storage(Client()))
+    assert operations == ["acquire", "load", "save", "release"]
+
+
 async def main():
     await check_compression()
     agent = Agent(chat(create, model="offline"))
+    await check_redis(agent)
     await check_prefix(agent, "restaurant")
     await check_prefix(agent, "")
     a, b = memory_storage(), memory_storage()
+
+    class Store:
+        with_lock = memory_lock()
+
     await asyncio.wait_for(check_lock(a), timeout=3)
+    async with Store().with_lock("one"):
+        async with asyncio.timeout(3):
+            async with memory_lock()("one"):
+                pass
     reply = await agent.run("Private question")
     assert reply.status == "completed" and reply.output == "How many guests?" and reply.thread_id is None
     assert not {"text", "action_status", "finish_reason", "total_tokens", "limit_reason"}.intersection(vars(reply))

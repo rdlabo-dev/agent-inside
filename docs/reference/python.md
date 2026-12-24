@@ -99,6 +99,14 @@ Replace the snapshot atomically before returning.
 storage.save(thread_id: str, data: str, /)
 ```
 
+### `memory_lock`
+
+Serialize work per key on one event loop. Reuse the returned callable across callers sharing a store.
+
+```text
+memory_lock()
+```
+
 ### `memory_storage`
 
 Create an independent in-memory store for one authorized scope on one event loop. Reuse it across calls.
@@ -184,4 +192,14 @@ Call the returned factory with a model ID for chat or use `factory.decision_mode
 
 ```text
 create_google(client: Any)
+```
+
+## `agent_inside.redis`
+
+### `redis_storage`
+
+Store threads on a single Redis or Valkey primary with a redis.asyncio client. Use a trusted prefix for each authorized scope.
+
+```text
+redis_storage(client, *, prefix: str | None = None) -> ThreadStorage
 ```
