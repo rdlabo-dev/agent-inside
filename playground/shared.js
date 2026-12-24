@@ -15,15 +15,15 @@ export const context = { canReadInventory: true };
 
 export const tools = {
   stock: tool({
-    enabled: canRead,
     description: 'Read the current bottle count for a SKU',
+    enabled: canRead,
     inputSchema,
     outputSchema: z.object({ sku: z.string(), count: z.int() }),
     execute: ({ sku }) => ({ sku, count: inventory.get(sku) ?? 0 }),
   }),
   shortage: tool({
-    enabled: canRead,
     description: 'How many more bottles are needed to reach 20?',
+    enabled: canRead,
     inputSchema,
     outputSchema: z.object({ sku: z.string(), missing: z.int() }),
     execute: ({ sku }) => ({ sku, missing: Math.max(0, 20 - (inventory.get(sku) ?? 0)) }),

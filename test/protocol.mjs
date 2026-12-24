@@ -9,8 +9,8 @@ const url = new URL('https://demo.test/mcp');
 let reads = 0;
 function lookup(outputSchema, value) {
   return tool({
-    enabled: true,
     description: 'Lookup',
+    enabled: true,
     inputSchema: z.object({}),
     outputSchema,
     execute: () => value,
@@ -25,8 +25,8 @@ const app = createMcpServer({
     listing: lookup(z.array(z.object({ name: z.string() }).meta({ id: 'Item' })), [{ name: 'tea' }]),
     optional: lookup(z.string().nullable(), null),
     region: tool({
-      enabled: true,
       description: 'Read region',
+      enabled: true,
       inputSchema: z.object({ name: z.string().meta({ 'x-mcp-header': 'Region' }) }),
       outputSchema: z.string(),
       execute({ name }) {
@@ -95,8 +95,8 @@ const guarded = createAgent({
   model: { doGenerate: unexpected },
   tools: {
     lookup: tool({
-      enabled: true,
       description: 'Lookup',
+      enabled: true,
       inputSchema: z.object({}),
       outputSchema: z.number(),
       execute: unexpected,

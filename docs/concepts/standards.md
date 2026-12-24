@@ -6,11 +6,11 @@ Agent Inside uses the contracts your app already implements. You can keep your v
 
 A validator checks a value. A model or MCP client also needs a description of the values it can send. In TypeScript, a schema can provide both.
 
-Direct reads use [Standard Schema V1](https://standardschema.dev/). Models, structured answers and MCP also need Standard JSON Schema V1. See [schema choices](../typescript/tools.md#schemas). The [ArkType example](../../test/standard.mjs) exercises HTTP without installing Zod.
+Direct reads use [Standard Schema V1](https://standardschema.dev/). Models, structured answers and MCP also need Standard JSON Schema V1. See [schema choices](../reference/typescript-tools.md#schemas). The [ArkType example](../../test/standard.mjs) exercises HTTP without installing Zod.
 
 ## Python type hints
 
-The SDK derives the input and output from your [function annotations](../python/tools.md#schemas). The docstring tells the model what the function does. For a record, use a [TypedDict](../../test/tools.py) to describe its public fields.
+The SDK derives the input and output from your [function annotations](../reference/python-tools.md#schemas). The docstring tells the model what the function does. For a record, use a [TypedDict](../../test/tools.py) to describe its public fields.
 
 ## Web Standards
 

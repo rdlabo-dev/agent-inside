@@ -1,97 +1,25 @@
-# MCP Server · Python
+# Connect an MCP client · Python
 
-Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
+## Start a local server
 
-```sh
-python -m pip install "agent-inside[mcp]" uvicorn
-```
+Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
 
-## create_mcp_server
-
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | Yes | — | Server name. |
-| `version` | string | Yes | — | Server version. |
-| `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
-| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
-| `preview` | Boolean | No | `True` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive `offer` and `context` as keywords. Return a boolean directly or asynchronously. Omit for immediate writes. |
-| `allowed_hosts` | List of strings | Without OAuth | OAuth resource host and port | Allow trusted Host headers. |
-| `context` | Function | For private tools | None | Resolve a request to caller context, optionally asynchronously. |
-| `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
-| `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
-
-The factory returns an ASGI app. To reuse a running host, [register tools on its server](#add-tools-to-an-existing-server).
-
-Save this as `restaurant.py`. MCP requires an explicit `enabled` setting.
-
-```python
-from agent_inside import tool
-from agent_inside.mcp import create_mcp_server
-
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
-
-app = create_mcp_server("restaurant", version="1", tools=[tables],
-                        allowed_hosts=["127.0.0.1:8000"])
-```
+Run the ASGI app from the directory containing `restaurant.py`.
 
 ```sh
+python -m pip install uvicorn
 python -m uvicorn restaurant:app --host 127.0.0.1 --port 8000
 ```
 
-### What the client sees
+## Call the tool
 
-In another terminal, call `tables` for six guests. Expect only `20:00`.
+Connect a Streamable HTTP client to `http://127.0.0.1:8000/mcp`. List tools and call `tables` with `{"guests": 4}`. Expect `19:00` and `20:00`. Try six guests and only `20:00` remains.
 
-```sh
-curl -sS http://127.0.0.1:8000/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tables","arguments":{"guests":6}}}'
-```
-
-In a Streamable HTTP client, connect to `http://127.0.0.1:8000/mcp` and list tools. MCP 2026-07-28 returns `["20:00"]` as structured content for this call. Legacy clients and the request above receive `{"result":["20:00"]}`.
-
-### ASGI
-
-Use the actual host in production. Supply a `context` callback for private tools.
-
-## Share permissions across callers
-
-Reuse `tool` and `create_mcp_server` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
-
-```python
-from types import SimpleNamespace
-from agent_inside import Agent
-
-@tool(enabled=lambda guest: guest.can_view)
-def booking(*, context) -> str:
-    """Read my booking time"""
-    return context.time
-
-tools = [booking]
-guest = SimpleNamespace(can_view=True, time="19:00")
-time = booking(context=guest)
-
-async def ask(model, guest):
-    return await Agent(model, tools=tools).run("When is my booking?", context=guest)
-
-private_app = create_mcp_server("venue", version="1", tools=tools,
-    allowed_hosts=["example.org"], context=lambda request: request.state.guest)
-```
-
-Call `await ask(model, guest)` while the model client is open. For MCP, authentication middleware must set `request.state.guest` on every request.
-
-With permission denied, the direct call fails and the tool is hidden from chat and MCP.
+The lookup is public. For private tools, [authenticate the caller](../guides/authorization.md) and [check access](tools.md#check-access-with-enabled-and-context) on every request.
 
 ## Add tools to an existing server
 
-Pass the existing `server` to `register_tools` followed by the keyword options `tools`, `context`, `storage`, `preview`, `approve` and `logger` from the [factory table](#create_mcp_server). It returns the same server. Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
+Register the public lookup on your existing SDK `Server` before connecting the transport.
 
 ```python
 from agent_inside.mcp import register_tools
@@ -99,13 +27,13 @@ from agent_inside.mcp import register_tools
 register_tools(server, tools=[tables])
 ```
 
-Pass a low-level SDK `Server`. For private tools, supply `context=resolve_guest`. The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools. For actions, supply a caller-scoped storage factory and `approve` and use the contract version as the server version.
+Registration installs the list and call handlers and rejects a server that already handles tools.
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 
 ## Approve a change in the host
 
-Import the [action you defined](approval.md#define-an-action) and the adapters from your own project. Your storage factory scopes each request to the authenticated guest and booking. Your confirmation UI records the tool ID, version, thread ID and displayed action ID before asking the guest. It returns a boolean only after an explicit decision.
+Register the [booking action](approval.md#define-an-action) with your app’s storage factory and confirmation dialog.
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -128,16 +56,17 @@ app = create_mcp_server(
 
 Your `authenticated_guest(request)` supplies the guest’s booking service. The SDK calls your UI callback with keyword arguments `offer` and `context`.
 
-For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+### Collect a decision for the displayed offer
 
-If the terms change during approval, MCP asks the user to review the updated terms in the app.
-The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
-Reopen the saved thread as shown below, display the latest offer, and [ask for a new decision](approval.md)
-using its new action ID. Do not repeat `tools/call`.
+Authenticate each request and select storage for that guest and booking. Record the tool ID, version, thread ID and displayed action ID before opening the dialog. Return a boolean from `approve` only after the guest accepts or declines.
+
+### Request a new decision when the price changes
+
+If the total changes from $200 to $220, the SDK leaves the booking unchanged and returns a tool error directing the client to the app. It calls `approve` only once per request. Reopen the saved thread and show the guest the new offer with its new action ID.
 
 ### Recover a lost reply
 
-Use the action and storage factory [imported above](#approve-a-change-in-the-host). Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Reuse the server’s action, version and storage scope for the authenticated guest and booking. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```python
 access = dict(context=context, storage=storage_for(context), version=version)
@@ -146,4 +75,4 @@ result = await update_booking.restore(thread_id, **access)
 
 If the offer is pending, show it again. On explicit approval, use `await update_booking(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
-[Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)
+[MCP server options and access rules](../reference/python-mcp.md)

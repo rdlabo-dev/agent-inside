@@ -8,8 +8,8 @@ const inventory = new Map([
 
 export const tools = {
   stock: tool({
-    enabled: true,
     description: 'Check wine inventory by SKU',
+    enabled: true,
     inputSchema: z.object({ sku: z.string() }),
     outputSchema: z.object({ count: z.int().min(0) }),
     execute: ({ sku }) => ({ count: inventory.get(sku) ?? 0 }),

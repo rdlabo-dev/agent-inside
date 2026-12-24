@@ -1,89 +1,71 @@
-# Tool · TypeScript
+# Use an existing function · TypeScript
 
-## tool()
+<a id="what-is-a-tool"></a>
 
-The key in `tools: { tables }` names the tool for chat and MCP.
+## Wrap a lookup
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `id` | string | Actions | None | Stable identifier, unique within a registry. |
-| `enabled` | Boolean or predicate | MCP | [By caller](#context-and-permissions) | Check the current caller’s context. |
-| `preview` | Function | Actions | Read only | Compute the [offer](approval.md#define-an-action) without writing. |
-| `description` | string | Yes | — | Explain when to call the tool. |
-| `inputSchema` | Object schema | Yes | — | Validate arguments. |
-| `outputSchema` | Schema | Yes | — | Validate the public result. |
-| `execute` | Function | Yes | — | Run the operation with validated arguments. |
-
-Both handlers accept validated input and `{ context, signal }` and may return a promise. Approved writes also receive `actionId` and `revision`. The callable exposes `id`, `description`, `enabled`, `inputSchema` and `outputSchema`.
-
-## Schemas
-
-Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schema-and-json-schema), including async validators. For chat, structured output and MCP, choose a schema that also implements Standard JSON Schema V1. `agent.handle` uses the same tool schemas as `agent.run`.
-
-- Model inputs use draft-07. Tool results and MCP use draft-2020-12.
-- Zod objects retain strict key checking. Configure other validators to reject extra fields when required.
-- Keep transforms deterministic and their output representable as a schema. Approval validates the original input again.
-
-## Context and permissions
-
-| `enabled` | Direct read | Chat | MCP |
-| --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `true` | Allowed | Available | Available |
-| `false` | Denied | Hidden | Hidden |
-| Predicate | Allowed if true | Visible if true | Visible if true |
-
-Use `true` for public data. For private bookings, derive [`context`](../guides/context.md) from the signed-in guest and recheck access in your service.
+Suppose your restaurant already has this availability check.
 
 ```ts
-const booking = tool({
-  description: 'Read my booking time',
-  enabled: (ctx: { allowed: boolean; time: string }) => ctx.allowed,
-  inputSchema: z.object({}),
-  outputSchema: z.string(),
-  execute: (_, { context }) => context.time,
-})
-
-await booking({}, { context })
+function findTables(guests: number) {
+  if (guests > 6) return []
+  return guests <= 4 ? ['19:00', '20:00'] : ['20:00']
+}
 ```
 
-A direct call needs only that tool's context. When you register several tools, `createAgent` and [`createMcpServer`](mcp.md#share-permissions-across-callers) infer one context that satisfies all of them. For example, if `booking` needs `allowed` and `time` and a second tool needs `venueId`, supply all three fields for the signed-in guest. TypeScript checks for missing fields. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) if you need to name the combined type.
+Keep the booking rules there. Give the function a description and schemas for its input and result so chat and MCP can call it.
 
-## Direct calls
+```ts
+import { tool } from '@agent-inside/core'
+import { z } from 'zod'
 
-Reads accept `context`, `logger` and `signal`. The remaining options apply to actions.
+const tables = tool({
+  description: 'Find tables tonight',
+  enabled: true,
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => findTables(guests),
+})
 
-Pass the input first and options second. Reads return a promise of validated output. For a decision, omit the original arguments. For recovery, pass the thread ID to the action’s `restore` method. Calls that request approval return a [Result](agent.md#result). Restore can also return `null`.
+const times = await tables({ guests: 4 })
+console.log(times.join(', ')) // 19:00, 20:00
+```
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `context` | App-defined | If needed | None | Current permissions and services. |
-| `storage` | [Thread storage](storage.md) | Proposal, decision and restore | None | Scope to the caller and resource. |
-| `version` | string | No | Tool’s `id` | Contract version for stored actions. |
-| `preview` | Boolean | No | `true` | Request approval on a new proposal. |
-| `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
-| `actionId` | string | Decision | — | Identify the pending offer. |
-| `action` | string | Decision | — | `approve` or `reject`. |
-| `threadId` | string | Restore | — | Thread to reopen. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Observe direct calls. |
-| `signal` | AbortSignal | No | None | Cancel a call before commit. Omit on restore. |
+## Check access with `enabled` and `context`
 
-## Actions
+Availability is public. A booking belongs to a guest. Supply the guest’s permissions and lookup service from your app, so the caller only needs the booking ID.
 
-Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview: false` in trusted host code when the app authorizes immediate execution.
+```ts
+type Guest = {
+  canView: boolean
+  findBooking: (bookingId: string) => { guests: number; total: number }
+}
 
-For estimates, register a read that returns the price. Each agent or MCP server rejects duplicate IDs, including IDs on reads. See the [action definition](approval.md#define-an-action) and [TypeScript reference](../reference/@agent-inside.core.md#tool).
+const getBooking = tool({
+  description: 'Get the guest count and total in dollars for a booking by ID',
+  enabled: (guest: Guest) => guest.canView,
+  inputSchema: z.object({ bookingId: z.string() }),
+  outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  execute: ({ bookingId }, { context }) => context.findBooking(bookingId),
+})
 
-## Request approval
+const context: Guest = {
+  canView: true,
+  findBooking: () => ({ guests: 2, total: 100 }),
+}
 
-[Submit a form without a model](approval.md#request-approval-from-a-form) or [use chat](approval.md#request-approval-from-chat). Both use the same [confirmation and recovery flow](approval.md#confirm-or-decline).
+const booking = await getBooking({ bookingId: 'B42' }, { context })
+console.log(booking) // { guests: 2, total: 100 }
+```
 
-Submit JSON arguments. A schema transform can return a valid `Date` or plain JSON values. The SDK saves the original input and validates it again on approval. Keep transforms deterministic and bind all material terms to the revision.
+The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
 
-Reads and previews receive the caller’s signal when available. Once an approved write starts, the SDK finishes recording its outcome even if the caller disconnects.
+The same rule hides the tool from chat and MCP when access is denied. Use an authenticated service in place of the sample data.
 
-### Version conflicts
+<a id="what-is-an-action"></a>
 
-If the revision changed and nothing was written, return `{"status":"version_conflict"}`. The caller receives `{"status":"not_executed"}`. Get a fresh preview and ask again.
+## Ask before making a change
 
-Immediate calls return validated output or `{"status":"not_executed"}`. Omit the version and timeout. They supply no approved revision or action ID. Use [thread approval](approval.md) for durable recovery.
+Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an [action](approval.md#define-an-action). The [availability check in Quick Start](README.md) only reads data.
+
+[Tool options and direct calls](../reference/typescript-tools.md)

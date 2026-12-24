@@ -10,7 +10,7 @@ await assert.rejects(tables({ guests: '4' }), error => {
 await assert.rejects(tables({ guests: 4, context: {} }));
 assert.deepEqual(calls, [4]);
 const context = { allowed: true };
-assert.deepEqual(await booking({}, { context }), ['19:00']);
+assert.deepEqual(await booking({}, { context, storage: { load: assert.fail, save: assert.fail } }), ['19:00']);
 context.allowed = false;
 await assert.rejects(booking({}, { context }));
 import { createAgent, memoryStorage, tool } from '@agent-inside/core';

@@ -9,20 +9,18 @@ A guest asks “How many seats?” while viewing the West venue. The model needs
 | `instructions` | Trusted rules such as “Quote in JPY” | Yes |
 | `prior` | Previous question and answer pairs for `agent.run` | Yes |
 
-Use the caller’s authorized service as `context`. The [TypeScript](../typescript/mcp.md#share-permissions-across-callers) and [Python](../python/mcp.md#share-permissions-across-callers) examples reuse one permission check across direct calls, chat and MCP.
+Use the caller’s authorized service as `context`. The [TypeScript](../typescript/tools.md#check-access-with-enabled-and-context) and [Python](../python/tools.md#check-access-with-enabled-and-context) examples reuse one permission check across direct calls, chat and MCP.
 
 ## TypeScript
 
 ```ts
-await agent.run('How many seats?', { context, ephemeral: { venue: 'West' } })
+await agent.run('How many seats?', { context, storage, ephemeral: { venue: 'West' } })
 ```
 
 ## Python
 
-In the Python chat example, put this call inside `main()`, in the `async with` block after creating `agent`.
-
 ```python
-await agent.run("How many seats?", context=context, ephemeral={"venue": "West"})
+await agent.run("How many seats?", context=context, storage=storage, ephemeral={"venue": "West"})
 ```
 
 ## Conversation history

@@ -10,8 +10,8 @@ import { tables, booking, calls } from './tools.ts';
 let received;
 const converted = tool({
   id: 'seats',
-  enabled: true,
   description: 'Include the host in the party size',
+  enabled: true,
   inputSchema: z.object({ guests: z.int().transform(n => n + 1) }),
   outputSchema: z.object({ seats: z.number().transform(String).pipe(z.string()) }),
   execute({ guests }, { signal }) {
@@ -27,8 +27,8 @@ const direct = await converted({ guests: 2 });
 assert.deepEqual(direct, { seats: '3' });
 
 const invalid = tool({
-  enabled: true,
   description: 'Invalid service response',
+  enabled: true,
   inputSchema: z.object({}),
   outputSchema: ark({ count: 'number' }),
   execute: () => ({ count: 'private' }),

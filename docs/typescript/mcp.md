@@ -1,120 +1,41 @@
-# MCP Server · TypeScript
+# Connect an MCP client · TypeScript
 
-Run a local server with a public lookup. The MCP client runs its own loop, so you need no model or API key.
+## Start a local server
 
-```sh
-npm install @agent-inside/core @agent-inside/mcp zod @hono/node-server
-```
+Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
 
-## createMcpServer
-
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | Yes | — | Server name. |
-| `version` | string | Yes | — | Server version. |
-| `tools` | Named tool map | Yes | — | Set `enabled` on every tool. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
-| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
-| `preview` | Boolean | No | `true` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive a pending offer including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
-
-Supply `context` when required by the tools.
-
-| Method | Required argument | Returns |
-| --- | --- | --- |
-| `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
-| `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
-
-Save this as `server.mts`. MCP requires an explicit `enabled` setting.
+Append this to `restaurant.mts`.
 
 ```ts
-import { tool } from '@agent-inside/core'
-import { createMcpServer } from '@agent-inside/mcp'
 import { serve } from '@hono/node-server'
-import { z } from 'zod'
 
-const tables = tool({
-  enabled: true,
-  description: 'Find tables tonight',
-  inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.array(z.string()),
-  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
-})
-
-const server = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
-serve({
-  hostname: '127.0.0.1', port: 8000,
-  fetch: request => new URL(request.url).pathname === '/mcp'
-    ? server.handle(request) : new Response(null, { status: 404 }),
-})
+serve({ hostname: '127.0.0.1', port: 8000, fetch: request => server.handle(request) })
 ```
 
 ```sh
-node server.mts
+npm install @hono/node-server
+node restaurant.mts
 ```
 
-### What the client sees
+## Call the tool
 
-In another terminal, call `tables` for six guests. Expect only `20:00`.
+Connect a Streamable HTTP client to `http://127.0.0.1:8000/mcp`. List tools and call `tables` with `{"guests": 4}`. Expect `19:00` and `20:00`. Try six guests and only `20:00` remains.
 
-```sh
-curl -sS http://127.0.0.1:8000/mcp \
-  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"tables","arguments":{"guests":6}}}'
-```
-
-In a Streamable HTTP client, connect to `http://127.0.0.1:8000/mcp` and list tools. MCP 2026-07-28 returns `["20:00"]` as structured content for this call. Legacy clients and the request above receive `{"result":["20:00"]}`.
-
-### async server.handle()
-
-In an existing Hono app, replace `serve(...)` with `app.all('/mcp', c => server.handle(c.req.raw))`.
-
-## Share permissions across callers
-
-In your TypeScript app, reuse `tool`, `z` and `createMcpServer` from above. The chat call uses your configured model and may incur charges. The sample guest can read the 19:00 booking. In your app, derive the guest from the [authenticated request](../guides/authorization.md) and check access again in the service.
-
-```ts
-import { createAgent } from '@agent-inside/core'
-
-type Guest = { canView: boolean; time: string }
-const booking = tool({
-  enabled: (guest: Guest) => guest.canView,
-  description: 'Read my booking time',
-  inputSchema: z.object({}),
-  outputSchema: z.string(),
-  execute: (_, { context }) => context.time,
-})
-
-const tools = { booking }
-const guest = { canView: true, time: '19:00' }
-const time = await booking({}, { context: guest })
-
-const agent = createAgent({ model, tools })
-const reply = await agent.run('When is my booking?', { context: guest })
-
-const privateServer = createMcpServer({ name: 'venue', version: '1', tools })
-function handle(request: Request, guest: Guest) {
-  return privateServer.handle(request, { context: guest })
-}
-```
-
-Pass the current guest to `handle` on every MCP request.
-
-With permission denied, the direct call fails and the tool is hidden from chat and MCP.
+The lookup is public. For private tools, [authenticate the caller](../guides/authorization.md) and [check access](tools.md#check-access-with-enabled-and-context) on every request.
 
 ## Add tools to an existing server
 
-Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
+Register the public lookup on your existing `McpServer` before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
 ```ts
 server.register(existingMcpServer)
 ```
 
-For private tools, pass `{ context }` as the second argument and use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.
+Use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.
 
 ## Approve a change in the host
 
-Import the [action you defined](approval.md#define-an-action) and the adapters from your own project. Your storage factory scopes each request to the authenticated guest and booking. Your confirmation UI records the tool ID, version, thread ID and displayed action ID before asking the guest. It returns a boolean only after an explicit decision.
+Register the [booking action](approval.md#define-an-action) with your app’s storage factory and confirmation dialog.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -134,16 +55,17 @@ const server = createMcpServer({
 
 Pass the guest’s booking service as `context` to `server.handle` on every request.
 
-For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+### Collect a decision for the displayed offer
 
-If the terms change during approval, MCP asks the user to review the updated terms in the app.
-The original decision cannot authorize the new offer. The SDK calls the approval callback only once per request.
-Reopen the saved thread as shown below, display the latest offer, and [ask for a new decision](approval.md)
-using its new action ID. Do not repeat `tools/call`.
+Authenticate each request and select storage for that guest and booking. Record the tool ID, version, thread ID and displayed action ID before opening the dialog. Return a boolean from `approve` only after the guest accepts or declines.
+
+### Request a new decision when the price changes
+
+If the total changes from $200 to $220, the SDK leaves the booking unchanged and returns a tool error directing the client to the app. It calls `approve` only once per request. Reopen the saved thread and show the guest the new offer with its new action ID.
 
 ### Recover a lost reply
 
-Use the action and storage factory [imported above](#approve-a-change-in-the-host). Scope the MCP server’s storage to the authenticated owner and resource. Use the same scope for recovery. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+Reuse the server’s action, version and storage scope for the authenticated guest and booking. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
 
 ```ts
 const access = { context, storage: storageFor(context), version }
@@ -152,4 +74,4 @@ const result = await updateBooking.restore(threadId, access)
 
 If the offer is pending, show it again. On explicit approval, use `await updateBooking({ actionId: result.actionId, action: 'approve', ...access })`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
-[TypeScript reference](../reference/@agent-inside.mcp.md#createmcpserver) · [Registration tests](../../test/mcp-read.mjs)
+[MCP server options and access rules](../reference/typescript-mcp.md)

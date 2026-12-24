@@ -44,8 +44,9 @@ def change(count: int, *, context: str, revision: str, action_id: str) -> int:
 
 async def check() -> None:
     assert_type(lookup(2, context="host"), int)
-    lookup(2)  # type: ignore[call-arg]
-    lookup("2", context="host")  # type: ignore[arg-type]
+    assert_type(lookup(2, context="host", storage=storage), int)
+    lookup(2)  # type: ignore[call-overload]
+    lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
     await model.generate("Hello", tools={}, system="", history=[])
     agent = Agent(model, tools=[lookup])

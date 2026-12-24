@@ -22,7 +22,17 @@ else:
     raise AssertionError("Invalid count")
 assert calls == [4]
 ctx = SimpleNamespace(allowed=True)
-assert booking(context=ctx) == ["19:00"]
+unused_store = Mock()
+assert booking(context=ctx, storage=unused_store) == ["19:00"]
+assert not unused_store.mock_calls
+
+
+@tool()
+def capacity(storage: int) -> int:
+    return storage
+
+
+assert capacity(storage=4) == 4
 ctx.allowed = False
 try:
     booking(context=ctx)

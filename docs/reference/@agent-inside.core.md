@@ -111,10 +111,11 @@ Match version (zero creates) and commit the next version atomically. added conta
 type Access<C, Controls = {
   logger?: Logger;
   signal?: AbortSignal;
+  storage?: ThreadStorage;
 }> = RunAccess<C, Controls>;
 ```
 
-Direct calls accept a logger, cancellation signal and application context.
+Direct reads accept storage for convenience without accessing it.
 
 #### Type Parameters
 

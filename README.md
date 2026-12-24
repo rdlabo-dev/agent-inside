@@ -15,7 +15,7 @@ and permissions across in-app chat and MCP servers.
 
 ## Define once. Use it three ways.
 
-The same `tables` function works in your **app**, in **chat** and over **MCP**. Only the chat example needs a configured `model`.
+The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
 
 ### TypeScript
 
@@ -32,7 +32,7 @@ const tables = tool({
   enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
-  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+  execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
 const times = await tables({ guests: 4 })
@@ -42,10 +42,11 @@ console.log(times.join(', ')) // 19:00, 20:00
 **2. Let your chat agent call `tables`**
 
 ```js
-import { createAgent } from '@agent-inside/core'
+import { createAgent, memoryStorage } from '@agent-inside/core'
 
+const storage = memoryStorage()
 const agent = createAgent({ model, tools: { tables } })
-const reply = await agent.run('A table for four tonight?')
+const reply = await agent.run('A table for four tonight?', { storage })
 ```
 
 **3. Expose `tables` through your MCP server**
@@ -72,6 +73,8 @@ def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
         raise ValueError("Expected a positive guest count")
+    if guests > 6:
+        return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
 print(", ".join(tables(4)))  # 19:00, 20:00
@@ -80,11 +83,12 @@ print(", ".join(tables(4)))  # 19:00, 20:00
 **2. Let your chat agent call `tables`**
 
 ```python
-from agent_inside import Agent
+from agent_inside import Agent, memory_storage
 
 # Inside your app's async request handler
+storage = memory_storage()
 agent = Agent(model, tools=[tables])
-reply = await agent.run("A table for four tonight?")
+reply = await agent.run("A table for four tonight?", storage=storage)
 ```
 
 **3. Expose `tables` through your MCP server**

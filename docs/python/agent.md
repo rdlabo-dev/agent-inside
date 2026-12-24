@@ -1,46 +1,12 @@
-# Agent · Python
-
-An agent lets a model call your tools. Here the model gets the party size from the question and `tables` supplies the available times.
+# Agent API reference · Python
 
 ## Agent()
 
-Set `OPENAI_API_KEY` on the server. Running this example makes paid requests.
-
-```sh
-python -m pip install agent-inside openai
-```
-
-```python
-import asyncio
-from openai import AsyncOpenAI
-from agent_inside.providers import create_openai
-from agent_inside import Agent, tool
-
-@tool(enabled=True)
-def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
-    if guests < 1:
-        raise ValueError("Expected a positive guest count")
-    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
-
-async def main():
-    async with AsyncOpenAI() as client:
-        model = create_openai(client)("gpt-4.1")
-        agent = Agent(model, tools=[tables])
-        result = await agent.run("Which times are available for four tonight?")
-        if result.status == "completed":
-            print(result.output)
-
-asyncio.run(main())
-```
-
-The answer should include 19:00 and 20:00.
-
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | [Chat model](models.md) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
+| `model` | [Object with `generate`](../reference/python-models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Reviewer](models.md#choose-a-separate-reviewer) | No | Chat model | Review proposed calls. With routing, `routine` supplies the default reviewer. |
+| `reviewer` | [Object with `review`](models.md#choose-a-reviewer) | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
 
@@ -55,34 +21,34 @@ Pass a question and use keyword arguments for the options. See [context and hist
 | `question` | string | Question turn | — | User’s message. |
 | `context` | App-defined | If tools need it | None | Supply current permissions and services. |
 | `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
-| `thread_id` | UUID string | Follow-up | New thread with storage | Continue a saved conversation. |
-| `prior` | Pairs of strings | No | Empty | Seed a first turn with questions and replies. |
+| `thread_id` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](storage.md#save-and-reopen-a-conversation). |
+| `prior` | `Sequence[tuple[str, str]]` | No | Empty | [App history](storage.md#start-with-history-your-app-already-has) for the first turn only. Omit `thread_id`. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
 | `output` | Python type | No | Text | Request a [typed reply](inputs.md#output). |
 | `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
-| `token_budget` | Integer | No | No custom budget | Limit generation and review tokens. |
+| `token_budget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
 
 ### Decisions
 
-Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. See [approval and recovery](#approval-and-recovery).
+Omit the question. Supply only these fields and the same scoped `storage` and fresh `context`. An agent needs a registered action to [accept a decision](approval.md#request-approval-from-chat).
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `action_id` | string | Yes | — | Use the ID of the displayed offer. |
 | `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
 
-### Result
+## Result
 
 Check `result.status` to decide what the app should do next.
 
 | Status | What to do |
 | --- | --- |
 | `completed` | Read `result.output` for the reply or the typed answer. |
-| `pending` | Display the offer and ask for a decision, including when terms change. |
+| `pending` | [Show the offer and ask for a decision](approval.md#confirm-or-decline). |
 | `executed` | Show the public confirmation in `output` and reload the record. |
 | `rejected` | The person declined. Leave the record unchanged. |
 | `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
@@ -100,58 +66,19 @@ Check `result.status` to decide what the app should do next.
 | `warnings` | List of strings | Optional on a pending offer. |
 | `expires_at` | Integer | Pending offer only. Unix time in milliseconds. |
 
+## Handle a stopped turn
+
 Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
 
-<a id="thread"></a>
+## async agent.restore()
 
-## Follow-up questions
-
-Pass [`storage`](storage.md) to save the conversation, including read-only turns. Omit `thread_id` to start a conversation. For follow-ups, pass the UUID returned in `thread_id`. Scope storage to the authenticated user and resource on every call. Sharing an agent is safe only when its tools and context also respect that scope.
-
-```python
-first = await agent.run("Which times are available for four tonight?", storage=storage)
-if first.thread_id:
-    next_turn = await agent.run("What about six?", thread_id=first.thread_id, storage=storage)
-    print(next_turn.output)
-```
-
-You can omit `storage` for a one-off question only if the agent has no registered actions. If the app already manages history, pass question and answer pairs as `prior`. These pairs inform only the initial turn. With storage, the SDK saves the new question and answer without copying the supplied pairs into the thread. A follow-up with `thread_id` reads its own history and cannot accept `prior`.
-
-## Reopen a conversation
-
-Use `agent.restore()` to display the saved conversation and its latest result, even on a read-only agent. Supply fresh authenticated context and the same scoped storage.
-
-```python
-saved = await agent.restore(thread_id, context=context, storage=storage)
-for message in saved.history:
-    print(message["role"], message["content"])
-```
-
-`history` contains the [retained messages](../guides/context.md) in order. Each has a `role` (`user` or `assistant`) and text `content`. A pending request ends with the user's question. Display the offer using the result fields. Restore calls neither the model nor the tool.
-
-## Approval and recovery
-
-Use the [agent configured with your booking action](approval.md#request-approval-from-chat). Your app supplies the authenticated guest’s `context` and scoped `storage`.
-
-```python
-initial = await agent.run("Change my booking to four.", context=context, storage=storage)
-```
-
-When `initial.status` is `pending`, your app needs a decision. Show the target, changes, warnings and expiry, and save the thread and action IDs for recovery. Wait for the guest to choose **Approve** or **Reject**. Closing the dialog leaves the offer pending.
-
-After the guest chooses, [submit the decision](approval.md#confirm-or-decline) with fresh access to the same booking. Use `agent.run(action_id=action_id, action=action, context=context, storage=storage)`. If the terms change, display the new offer and wait for a new decision. Only `executed` confirms the write.
-
-Use `agent.run(question, thread_id=thread_id, context=context, storage=storage)` for a follow-up and `await agent.restore(thread_id, context=context, storage=storage)` for recovery.
-
-Check the [restored status](../guides/recovery.md#restore-the-operation). If the offer expired or the latest reply was too large to retain, `status` is `None` and the available history is still returned.
-
-If the outcome is uncertain, [verify the original receipt](../guides/recovery.md#verify-the-receipt).
+`await agent.restore(thread_id, context=context, storage=storage)` returns the [saved conversation and latest result](storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
 
 <a id="async-handle"></a>
 
 ## async agent.handle()
 
-Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Decisions and recovery make no model calls.
+Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
 
 `await agent.handle(scope, receive, send, context=context, storage=storage)` sends the response and returns `None`.
 
@@ -163,4 +90,4 @@ Use one [HTTP endpoint](../guides/http.md) for chat, approval and recovery. Deci
 
 The host options are `context`, `storage`, `instructions`, `ephemeral`, `token_budget`, `preview` and `approval_timeout_ms` with the [same defaults as a question](#async-run).
 
-[Python reference](../reference/python.md#agent) · [Context and history](../guides/context.md) · [Files and typed replies](inputs.md)
+[Python reference](../reference/python.md#agent)

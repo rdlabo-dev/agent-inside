@@ -38,7 +38,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
   options: Reader<I, O, C> | Writer<I, O, C>,
 ): Read<C> | Action<C> {
-  const { id, description, outputSchema, enabled, execute } = options;
+  const { id, description, enabled, outputSchema, execute } = options;
   // A class method or non-enumerable preview hook also identifies a former action.
   if ('previewInChat' in options) throw new TypeError('Replace previewInChat with preview and a separate read');
   const writing = 'preview' in options;
@@ -46,7 +46,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     throw new TypeError('Expected a tool id');
   if ('reconcile' in options) throw new TypeError('Remove reconcile and verify uncertain writes in the app');
   if ('direct' in options) throw new TypeError('Unsupported tool option');
-  checkOptions(options, ['id', 'description', 'outputSchema', 'inputSchema', 'enabled', 'execute', 'preview']);
+  checkOptions(options, ['id', 'description', 'enabled', 'inputSchema', 'outputSchema', 'preview', 'execute']);
   const allowed = (context: C) =>
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const schema = options.inputSchema;
@@ -57,7 +57,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       ? schema.strict()
       : schema;
   if (typeof outputSchema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an outputSchema');
-  const fields = { id, description, inputSchema, outputSchema, enabled };
+  const fields = { id, description, enabled, inputSchema, outputSchema };
   function parse(input: unknown) {
     return input instanceof CheckedInput && input.schema === inputSchema
       ? (input.value as Output<I>)

@@ -22,8 +22,8 @@ function register(inventory: Inventory) {
   const pool = url ? new Pool({ connectionString: url, allowExitOnIdle: true }) : undefined;
   const tools = {
     stock: tool({
-      enabled: true,
       description: 'Look up stock by SKU',
+      enabled: true,
       inputSchema: z.strictObject({ sku: z.string().min(1).max(40) }),
       outputSchema: stock,
       execute: ({ sku }, { context }: { context: { shop: string } }) => ({
