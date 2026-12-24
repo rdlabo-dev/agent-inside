@@ -4,7 +4,7 @@ import { prepareDecision } from './decisions.js';
 import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
-import type { ModelTool, Attachment, Entry, Inference, Catalog, Model, Reviewer } from './types.js';
+import type { ModelTool, Attachment, Entry, Inference, Catalog, ModelOptions, Reviewer } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -65,8 +65,19 @@ function reviewDescription(
   return tool.description + loadTurn().review_context(JSON.stringify(facts));
 }
 
-export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? model) {
-  return function prepare(
+export function connect(model: ModelOptions['model'], override?: Reviewer) {
+  const single = 'doGenerate' in model;
+  const tiers = single ? undefined : model;
+  const base = single ? model : model.routine;
+  const keys = ['routine', 'reasoning', 'advanced'] as const;
+  if (tiers && keys.some(key => key in tiers) && keys.some(key => typeof tiers[key]?.doGenerate !== 'function'))
+    throw new TypeError('Expected routine, reasoning and advanced models');
+  if (tiers && keys.some(key => tiers[key] && 'decide' in tiers[key]))
+    throw new TypeError('Use reviewer instead of decide');
+  const reviewer = override ?? base?.reviewer ?? base;
+  return { tiered: !!tiers, prepare };
+
+  function prepare(
     cmd: Inference,
     question: string,
     visible: Catalog,
@@ -104,7 +115,8 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
       }));
     }
     // Measure only the selected provider's payload. The host owns binary upload limits.
-    const provider = 'review' in cmd ? reviewer : model;
+    const provider = 'review' in cmd ? reviewer : cmd.tier && tiers ? tiers[cmd.tier] : base;
+    if (!provider) return null;
     if (!('doGenerate' in provider)) {
       if (!('review' in cmd)) return null;
       const request = prepareDecision(provider, {
@@ -135,7 +147,7 @@ export function connect(model: Model, reviewer: Reviewer = model.reviewer ?? mod
         return { tokens, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
       },
     };
-  };
+  }
 }
 
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {

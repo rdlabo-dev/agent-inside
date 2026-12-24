@@ -49,10 +49,15 @@ async def check(case):
 
     def create(*, model, messages, tools=None):
         step = case["steps"].pop(0)
+        if "tiers" in case:
+            assert model == case["tiers"].pop(0)
         if events[-1] == "generate":
             assert messages[1]["content"] == case["question"]
         assert "privateNote" not in json.dumps(messages)
-        if step == "$answerOnly":
+        if isinstance(step, dict):
+            assert len(messages) == 2 and not tools
+            step = json.dumps(step)
+        elif step == "$answerOnly":
             assert not tools
             step = case["text"]
         elif events[-1] == "generate" and events.count("generate") == 5:
@@ -110,7 +115,10 @@ async def check(case):
 
     logger = logging.Logger("test", logging.DEBUG)
     logger.addHandler(Capture())
-    agent = Agent(chat(create, model="offline"), logger=logger, tools=[tables, booking, page, party, warehouse])
+    model = chat(create, model="offline")
+    if "tiers" in case:
+        model = {tier: chat(create, model=tier) for tier in ("routine", "reasoning", "advanced")}
+    agent = Agent(model, logger=logger, tools=[tables, booking, page, party, warehouse])
     try:
         result = await agent.run(
             case["question"],
@@ -140,7 +148,7 @@ async def check(case):
         assert not any(secret in str(logs) for secret in ("guests", "20000", "private", "four"))
     if "events" in case:
         assert events == case["events"]
-    assert calls == case["calls"] and not case["steps"]
+    assert calls == case["calls"] and not case["steps"] and not case.get("tiers")
 
 
 cases = json.loads(Path(__file__).with_name("cases.json").read_text())

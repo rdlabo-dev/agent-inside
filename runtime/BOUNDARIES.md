@@ -12,6 +12,13 @@ the shared runtime can make it from facts the host already has.
   files only via provider fields. Check supplied filenames with
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
+- With three models, classify each new question once before proposing a
+  tool or answering. A simple lookup should stay on the routine model,
+  while a complex planning question can use advanced on the same thread.
+  Only the question text reaches classification. Its result can select a
+  tier but never dispatch a tool. Rust owns selection and escalation.
+  Count the extra request against usage. Single-model runs and human
+  decisions must incur no routing request.
 - A `compress` command supplies its own input for one tool-free generation.
   Rust may request it before generation on the next unbudgeted chat turn.
   Reviewers receive retained originals for that turn. Exclude covered

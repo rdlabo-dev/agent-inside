@@ -38,9 +38,9 @@ The answer should include 19:00 and 20:00.
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | [Chat model](models.md) | Yes | — | Generate a response or propose calls. |
+| `model` | [Chat model](models.md) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Reviewer](models.md#choose-a-separate-reviewer) | No | Chat model | Review proposed calls. |
+| `reviewer` | [Reviewer](models.md#choose-a-separate-reviewer) | No | Chat model | Review proposed calls. With routing, `routine` supplies the default reviewer. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
 

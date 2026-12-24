@@ -1,5 +1,32 @@
 [
   {
+    "question": "When do you open?",
+    "steps": ["At noon."],
+    "text": "At noon.",
+    "calls": []
+  },
+  {
+    "question": "What would dinner for twice my party of two cost?",
+    "tiers": ["routine", "reasoning", "routine", "reasoning"],
+    "steps": [{ "tier": "reasoning", "confidence": 1 }, ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Tables for four?",
+    "tiers": ["routine", "routine", "routine", "reasoning", "routine", "reasoning"],
+    "steps": [{ "tier": "routine", "confidence": 1 }, ["tables", { "guests": 4 }], "intent", ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Plan a week of dinners",
+    "tiers": ["routine", "advanced"],
+    "steps": [{ "tier": "advanced", "confidence": 1 }, "Plan"],
+    "text": "Plan",
+    "calls": []
+  },
+  {
     "question": "Check availability",
     "tokenBudget": 0,
     "stop": "limit",
