@@ -1,4 +1,16 @@
-# Approval
+# Approval in production
+
+<a id="thread-approval"></a>
+
+## Separate a question from a change
+
+A guest has a booking for two. A price lookup answers the first question. The action uses the same pricing rules to prepare the offer.
+
+| What happens | What the guest sees | Saved party size |
+| --- | --- | --- |
+| “What would four cost?” | A $200 estimate | 2 |
+| “Change my booking to four.” | An offer to review | 2 |
+| The guest confirms and the service commits | A receipt for the change | 4 |
 
 ## Who asks for confirmation?
 
@@ -10,16 +22,6 @@
 Set this option only in trusted app code. Never copy it from a request body or model output. It applies to every action available in that run or MCP registration. Keep checks on identity, permissions and mutable business conditions in the write transaction.
 
 Use [TypeScript](../typescript/approval.md#request-approval-from-a-form) or [Python](../python/approval.md#request-approval-from-a-form) to request approval from an existing form without a model.
-
-## Thread approval
-
-A guest has a booking for two. A price lookup answers the first question. The action uses the same pricing rules to prepare the offer.
-
-| What happens | What the guest sees | Saved party size |
-| --- | --- | --- |
-| “What would four cost?” | A $200 estimate | 2 |
-| “Change my booking to four.” | An offer to review | 2 |
-| The guest confirms and the service commits | A receipt for the change | 4 |
 
 ## What the user approves
 

@@ -56,4 +56,4 @@ On the last step, the model can reply or propose a change, but cannot request an
 
 ## Trade-offs
 
-A second opinion costs time and tokens. It can also reject a useful call. A turn allows up to five generation requests, and generation and review share a [token budget](../guides/http.md#limits). The [benchmarks](benchmarks.md) compare the outcome of the whole task with the cost of getting there.
+A second opinion costs time and tokens. It can also reject a useful call. A turn allows up to five generation requests, and generation and review share a [token budget](../reference/http.md#limits). The [benchmarks](benchmarks.md) compare the outcome of the whole task with the cost of getting there.

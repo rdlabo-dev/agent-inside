@@ -1,4 +1,4 @@
-# Thread storage · Python
+# Storage API reference · Python
 
 ## What `restore` returns
 
@@ -34,7 +34,7 @@ Each successful save replaces the previous snapshot. Older messages can leave th
 
 ### Sharing and persistence
 
-The example uses `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
+The [Quick Start](../python/README.md) uses `memory_storage()` for one guest in one process. To deploy the same code, consider where the next request will run.
 
 - A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
 - A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.

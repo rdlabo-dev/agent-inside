@@ -1,8 +1,8 @@
-# Tool · Python
+# Use an existing function · Python
 
 <a id="what-is-a-tool"></a>
 
-## Use an existing function
+## Wrap a lookup
 
 Suppose your restaurant already has this availability check.
 
@@ -59,7 +59,9 @@ The SDK passes your app’s `context` to `enabled` before running the lookup. Wi
 
 The same rule hides the tool from chat and MCP when access is denied. Use an authenticated service in place of the sample data.
 
-## What is an action?
+<a id="what-is-an-action"></a>
+
+## Ask before making a change
 
 To change the booking, define a separate function with an `id` and a `preview` callback. The SDK calls this kind of tool an [action](approval.md#define-an-action) and requests approval by default. The [availability check in Quick Start](README.md) only reads data.
 

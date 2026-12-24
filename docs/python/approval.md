@@ -1,4 +1,4 @@
-# Implementing approval · Python
+# Ask for approval · Python
 
 A guest wants to change a booking. Show the offer before saving it.
 
@@ -41,6 +41,8 @@ def update_booking(guests: Guests, *, context, revision, action_id) -> Receipt:
     return context.change(guests, revision, action_id)
 ```
 
+<a id="call-an-action-as-a-function"></a>
+
 ## Show the offer and collect a decision
 
 Call the action with four guests. If a new offer comes back, show it and wait for a fresh decision.
@@ -61,37 +63,11 @@ async def change_party_size(context, storage):
 
 With an unchanged offer, approval writes once. Rejection leaves the booking unchanged.
 
-## Show the guest what will change
-
-`context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. Here `total` is in dollars. See [all preview fields](../reference/python-approval.md#preview-fields).
-
-```json
-{
-  "revision": "1",
-  "summary": "Change tonight's booking?",
-  "changes": {
-    "guests": { "before": 2, "after": 4 },
-    "total": { "before": 100, "after": 200 }
-  }
-}
-```
-
-### Check the approved terms when saving
-
-In this example you define `update_booking`. The SDK adds `update_booking.restore()` to read a saved offer or receipt. The tool ID `booking.update` stays fixed. Keep existing registration names when reopening saved threads. Each thread offer gets its own `action_id` and carries the approved `revision`.
-
-If `revision` or `action_id` has no default, `preview=False` raises `TypeError` before execution.
-For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
-
-At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can return `{"status": "version_conflict"}`. The SDK reports `not_executed` to the caller.
-
-## Call an action as a function
-
-Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `action`, `action_id`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `approve`, `reject`, `hash` and `expected_version`. Use a field alias for a matching wire name. Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
+Pass the decision back to the same function with fresh authenticated context and storage scoped to the same guest.
 
 Your `booking_ui` module displays the offer and waits for the guest. Return `True` for Approve, `False` for Reject, or `None` if the guest closes the dialog. Keep the [thread and action IDs](../guides/recovery.md) in the authorized session. This example stays in one session. Across requests, rebuild `context` and `storage` for each decision.
 
-If the price changes, show the new terms and collect a new decision. The function uses its tool ID as the default contract version. If you set `version`, pass the same value on review, decision and `update_booking.restore`.
+When saving, check permissions, party size and the approved revision together. Save at most once per action ID. See [commit and recovery rules](../reference/python-approval.md#check-the-approved-terms-when-saving).
 
 ## Request approval from a form
 

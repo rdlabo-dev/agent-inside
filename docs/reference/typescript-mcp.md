@@ -8,9 +8,9 @@ For lookups that return an array, MCP 2026-07-28 clients receive the array direc
 
 ### Allow immediate execution
 
-The booking action above requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+The [booking action](../typescript/approval.md#define-an-action) requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview: false` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
-### createMcpServer
+## createMcpServer
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -22,7 +22,7 @@ The booking action above requires an approved revision. Use this option only wit
 | `preview` | Boolean | No | `true` | Host policy for approval. |
 | `approve` | Function | Actions with preview | None | Receive a pending offer including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
 
-### Handle requests and register tools
+## Handle requests and register tools
 
 Supply `context` when required by the tools.
 

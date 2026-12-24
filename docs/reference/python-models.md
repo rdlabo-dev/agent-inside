@@ -1,6 +1,6 @@
-# Model reference · Python
+# Model API reference · Python
 
-### What `model` accepts
+## What `model` accepts
 
 Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selects a model at the provider. The agent calls methods on the resulting object.
 

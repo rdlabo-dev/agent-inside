@@ -1,6 +1,6 @@
-# MCP Server · Python
+# Connect an MCP client · Python
 
-## Connect an MCP client
+## Start a local server
 
 Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
 
@@ -11,24 +11,23 @@ python -m pip install uvicorn
 python -m uvicorn restaurant:app --host 127.0.0.1 --port 8000
 ```
 
+## Call the tool
+
 Connect a Streamable HTTP client to `http://127.0.0.1:8000/mcp`. List tools and call `tables` with `{"guests": 4}`. Expect `19:00` and `20:00`. Try six guests and only `20:00` remains.
 
 The lookup is public. For private tools, [authenticate the caller](../guides/authorization.md) and [check access](tools.md#check-access-with-enabled-and-context) on every request.
 
 ## Add tools to an existing server
 
-Register the same booking action on your low-level SDK `Server` before connecting the transport. Use the contract version as the server version.
+Register the public lookup on your existing SDK `Server` before connecting the transport.
 
 ```python
 from agent_inside.mcp import register_tools
 
-register_tools(
-    server, tools=[update_booking], context=authenticated_guest,
-    storage=storage_for, approve=confirm_booking_change,
-)
+register_tools(server, tools=[tables])
 ```
 
-The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools.
+Registration installs the list and call handlers and rejects a server that already handles tools.
 
 For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 

@@ -1,6 +1,6 @@
-# MCP Server · TypeScript
+# Connect an MCP client · TypeScript
 
-## Connect an MCP client
+## Start a local server
 
 Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
 
@@ -17,16 +17,18 @@ npm install @hono/node-server
 node restaurant.mts
 ```
 
+## Call the tool
+
 Connect a Streamable HTTP client to `http://127.0.0.1:8000/mcp`. List tools and call `tables` with `{"guests": 4}`. Expect `19:00` and `20:00`. Try six guests and only `20:00` remains.
 
 The lookup is public. For private tools, [authenticate the caller](../guides/authorization.md) and [check access](tools.md#check-access-with-enabled-and-context) on every request.
 
 ## Add tools to an existing server
 
-Register before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
+Register the public lookup on your existing `McpServer` before connecting the transport. The host handles authentication, rate limits, origin checks, resources and prompts.
 
 ```ts
-server.register(existingMcpServer, { context })
+server.register(existingMcpServer)
 ```
 
 Use one registration per authorized scope. Registration selects visible tools and each call rechecks access. Rebuild on scope changes. Choose names distinct from the host's native tools. For actions, the storage factory receives that same trusted context.

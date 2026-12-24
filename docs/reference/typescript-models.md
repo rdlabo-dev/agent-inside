@@ -1,6 +1,6 @@
-# Model reference · TypeScript
+# Model API reference · TypeScript
 
-### What `model` accepts
+## What `model` accepts
 
 Pass the object returned by `openai('gpt-4.1')`. The string selects a model at the provider. The agent calls `doGenerate` on the resulting object.
 

@@ -1,5 +1,9 @@
 # Tool API reference · Python
 
+## Tool definition
+
+## Tool definition
+
 ### Identify the tool with `id`
 
 For example, `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The function name gives the model and MCP client the name to call.

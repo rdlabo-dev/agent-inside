@@ -1,6 +1,8 @@
-# Models · Python
+# Switch models · Python
 
-## Connect a model
+<a id="connect-a-model"></a>
+
+## Try a smaller model
 
 Try a smaller model with the same `tables` lookup. Replace the agent setup in [Quick Start](README.md#2-use-the-tool-in-chat) inside the open client block.
 

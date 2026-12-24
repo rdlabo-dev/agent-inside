@@ -1,8 +1,8 @@
-# Tool · TypeScript
+# Use an existing function · TypeScript
 
 <a id="what-is-a-tool"></a>
 
-## Use an existing function
+## Wrap a lookup
 
 Suppose your restaurant already has this availability check.
 
@@ -62,7 +62,9 @@ The SDK passes your app’s `context` to `enabled` before running the lookup. Wi
 
 The same rule hides the tool from chat and MCP when access is denied. Use an authenticated service in place of the sample data.
 
-## What is an action?
+<a id="what-is-an-action"></a>
+
+## Ask before making a change
 
 Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an [action](approval.md#define-an-action). The [availability check in Quick Start](README.md) only reads data.
 

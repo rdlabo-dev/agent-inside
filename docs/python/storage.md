@@ -1,14 +1,16 @@
 # Continue a conversation · Python
 
 > **Guest:** A table for four tonight?
-
+>
 > **Agent:** We have tables at 7 PM and 8 PM.
-
+>
 > **Guest:** What about six?
-
+>
 > **Agent:** We have a table at 8 PM.
 
-## Save and reopen a conversation
+<a id="save-and-reopen-a-conversation"></a>
+
+## Ask a follow-up question
 
 Use the same `storage` and the thread ID from the [first reply](README.md#2-use-the-tool-in-chat). Add this after the first call inside the `async with` block, while the client is open.
 
@@ -31,7 +33,7 @@ if reply.thread_id:
     print(saved.history)
 ```
 
-### Start with history your app already has
+## Start with history your app already has
 
 If the guest asked about four people in your app before you started an SDK thread, pass those earlier question and answer pairs as `prior` on the first run. Leave out `thread_id`.
 

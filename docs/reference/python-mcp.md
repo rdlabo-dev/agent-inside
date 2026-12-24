@@ -8,9 +8,9 @@ For lookups that return an array, MCP 2026-07-28 clients receive the array direc
 
 ### Allow immediate execution
 
-The booking action above requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+The [booking action](../python/approval.md#define-an-action) requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
-### create_mcp_server
+## create_mcp_server
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
@@ -28,7 +28,7 @@ The booking action above requires an approved revision. Use this option only wit
 
 The factory returns an ASGI app. To reuse a running host, [register tools on its server](../python/mcp.md#add-tools-to-an-existing-server).
 
-### register_tools
+## register_tools
 
 Pass an existing `Server` as the first argument. The keyword arguments `tools`, `context`, `storage`, `approve`, `preview` and `logger` have the same roles as above. The function returns the server with the handlers installed. The host manages the transport and authentication.
 
