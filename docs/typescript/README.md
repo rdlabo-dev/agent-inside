@@ -68,8 +68,4 @@ export async function handleMcp(request: Request) {
 
 The server checks access and returns the same `$200` quote without calling a model or opening the store.
 
-## What if the guest wants to change the booking?
-
-“Change my booking to four” would raise the bill from $100 to $200. [Approval](approval.md) shows how to present that change and wait for the guest’s decision before saving it.
-
-[Tool options](tools.md) · [Storage](storage.md) · [Chat](agent.md) · [MCP](mcp.md)
+[Tool options](tools.md) · [Storage](storage.md) · [Approval](approval.md) · [Chat](agent.md) · [MCP](mcp.md)
