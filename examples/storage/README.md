@@ -1,12 +1,12 @@
 # Store a conversation in your app
 
-For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.md#thread-storage) or [`memory_storage()`](../../docs/python/approval.md#thread-storage). Choose a built-in adapter below or copy a SQL example into your app. You supply the connected client and manage its lifetime.
+For a local test, start with [`memoryStorage()`](../../docs/typescript/approval.md#thread-storage) or [`memory_storage()`](../../docs/python/approval.md#thread-storage). For shared storage, choose an adapter below. You supply the connected client and manage its lifetime.
 
 | Where the same thread can run | TypeScript | Python |
 | --- | --- | --- |
-| Multiple workers on one PostgreSQL primary | [pg](../typescript/serverless-nestjs/src/assistant/postgres.ts) | [asyncpg](postgres_store.py) |
-| Multiple workers on one MySQL server | [mysql2](mysql.ts) | [aiomysql](mysql_store.py) |
-| Multiple processes sharing a local SQLite file | [node:sqlite](sqlite.ts) | [sqlite3](sqlite_store.py) |
+| One MySQL primary | [mysqlStorage](#mysql) | [mysql_storage](#mysql) |
+| One PostgreSQL primary | [postgresStorage](#postgresql) | [postgres_storage](#postgresql) |
+| One local SQLite file | [sqliteStorage](#sqlite) | [sqlite_storage](#sqlite) |
 | Multiple workers on one Redis or Valkey primary | [redisStorage](#redis-and-valkey) | [redis_storage](#redis-and-valkey) |
 | One Cloudflare Durable Object per scope | [durableStorage](#cloudflare-durable-objects) | — |
 | Local browser demo | [webStorage](#browser-demos) | — |
@@ -15,60 +15,71 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 The built-in adapters use `agent-inside:<threadId>` by default. Use a dedicated store per scope or pass a trusted `prefix` when sharing a store. A custom prefix replaces `agent-inside`. An empty string uses raw thread IDs. Use the same prefix for every call, including approvals and restore. To keep keys from the earlier examples, pass `agent-inside:<scope>` as the prefix.
 
-## PostgreSQL
+## SQL databases
 
-Run [threads.sql](../typescript/serverless-nestjs/threads.sql) once. Install `pg` and its TypeScript declarations or `asyncpg`. Pass the connection URL and the authorized scope. Both examples use the same table, raw thread UUID and advisory lock.
+Apply the migration for your database once. Both SDKs use one row per thread in `agent_inside_threads`. The snapshot contains recent dialogue, compression notes and action state. Keep your own message table if you need a permanent transcript. Only use this storage where the app permits server-side persistence of that content.
+
+Use an uncached primary with autocommit. Each save must be durable before an approved tool runs. Keep the agent outside business transactions and retry callbacks. The adapter uses short statements and renews a 30-second lease every 10 seconds. A competing turn fails with `Thread busy`. Use a prefix and thread ID totaling at most 512 UTF-8 bytes including the separator.
+
+### MySQL
+
+Apply [mysql.sql](mysql.sql). Pass a `mysql2/promise` pool or connection. With Drizzle created from a promise client, pass `db.$client`. Use `utf8mb4` and the default row format.
 
 ```ts
-import { postgres } from './postgres.js'
+import { mysqlStorage } from '@agent-inside/core/mysql'
 
-const storage = postgres(url, scope)
+const storage = mysqlStorage(pool, { prefix: 'booking:' + scope })
 const result = await agent.run(message, { context, storage })
-if (result.threadId) {
-  const saved = await agent.restore(result.threadId, { context, storage })
-  console.log(saved.status)
-}
+```
+
+Pass an `aiomysql` pool created with `autocommit=True, charset="utf8mb4"`.
+
+```python
+from agent_inside.mysql import mysql_storage
+
+storage = mysql_storage(pool, prefix="booking:" + scope)
+result = await agent.run(message, context=context, storage=storage)
+```
+
+### PostgreSQL
+
+Apply [postgres.sql](postgres.sql). Use a `pg` pool or client in TypeScript and an `asyncpg` pool in Python.
+
+```ts
+import { postgresStorage } from '@agent-inside/core/postgres'
+
+const storage = postgresStorage(pool, { prefix: 'booking:' + scope })
 ```
 
 ```python
-from postgres_store import PostgresStorage
+from agent_inside.postgres import postgres_storage
 
-storage = PostgresStorage(url, scope)
-result = await agent.run(message, context=context, storage=storage)
-if result.thread_id is not None:
-    saved = await agent.restore(result.thread_id, context=context, storage=storage)
-    print(saved.status)
+storage = postgres_storage(pool, prefix="booking:" + scope)
 ```
 
-## MySQL
+### SQLite
 
-Run [mysql.sql](mysql.sql) once. Use `mysqlStorage({ host, user, password, database }, scope)` with `mysql2` or `MySQLStorage(config, scope)` with `aiomysql`. In Python, use the keys `host`, `user`, `password` and `db`. Both examples use the same named lock and table.
-
-If your app uses Drizzle with `mysql2`, keep using Drizzle for the business transaction. Pass the underlying connection settings to `mysqlStorage`. The example opens its own session and does not accept a Drizzle instance or a pool. Keep the business write and receipt together in the app transaction.
-
-Both SQL server examples open a dedicated connection per call and close it to release the lock. Connect directly or use session pooling that preserves the connection and releases locks on disconnect. Each save commits independently so the execution claim is visible before the business write. A lock timeout fails the call. Keep the [business receipt and revision check](../../docs/guides/approval.md#production-checklist) in your app.
-
-## SQLite
-
-Use a dedicated connection to a local file in autocommit mode. Close it when your app shuts down. Both SDKs use a separate SQLite file ending in `.threads-lock` next to the database. This lets each snapshot commit before execution while the turn holds a write lock on the separate file.
-
-All threads in that file share one lock. A competing call fails immediately with `Thread busy`. Use the same file path on one host, with a filesystem that supports SQLite locking. Leave the lock file in place.
+Apply [sqlite.sql](sqlite.sql). Use a local file on one host for multiple processes. Keep the connection in autocommit mode.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
-import { sqliteStorage } from './sqlite.js'
+import { sqliteStorage } from '@agent-inside/core/sqlite'
 
 const db = new DatabaseSync('conversations.db')
-const storage = sqliteStorage(db, scope)
+const storage = sqliteStorage(db, { prefix: 'booking:' + scope })
 ```
 
 ```python
 import sqlite3
-from sqlite_store import SQLiteStorage
+from agent_inside.sqlite import sqlite_storage
 
 db = sqlite3.connect("conversations.db", autocommit=True)
-storage = SQLiteStorage(db, scope)
+storage = sqlite_storage(db, prefix="booking:" + scope)
 ```
+
+### Moving from the SQL examples
+
+Drain all old workers before switching. The old locks do not coordinate with the new leases. Back up the database and copy the old `id` and `body` from `threads` into the empty new table for MySQL or SQLite. Keep the old `agent-inside:<scope>` prefix. For the [NestJS example](../typescript/serverless-nestjs/src/assistant/postgres.ts), combine the old owner and UUID as `agent-inside:<owner>:<id>` and set the prefix to `agent-inside:<owner>`. Verify a pending offer with `restore` before resuming traffic.
 
 ## Redis and Valkey
 
@@ -133,7 +144,7 @@ Start a booking change and restore its thread with the same scope. The pending o
 The [cross-process test](test/approval_race.py) pauses a Python approval immediately after reading the offer and starts a Node process with the same action ID. It checks that only one write occurs and that a later retry returns the receipt. Run it from the repository root after SDK setup.
 
 ```sh
-PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py
+PYTHONPATH=test .venv/bin/python examples/storage/test/approval_race.py
 ```
 
-The default test uses a temporary SQLite database. To test Redis or Valkey, install `redis` for both languages and set `TEST_REDIS_URL` to a disposable test instance. This also tests stale writes and releases after lock ownership changes. The test leaves synthetic snapshots in the test database.
+The default test uses a temporary SQLite database. For MySQL or PostgreSQL, install both drivers listed above and set either `TEST_MYSQL_URL` or `TEST_POSTGRES_URL` to a disposable database. To test Redis or Valkey, install `redis` for both languages and set `TEST_REDIS_URL` to a disposable test instance. This also tests stale writes and releases after lock ownership changes. The test leaves synthetic snapshots in the test database.

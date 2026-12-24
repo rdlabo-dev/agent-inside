@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { DatabaseSync } from 'node:sqlite';
+import { sqliteStorage } from '@agent-inside/core/sqlite';
 import { MockLanguageModelV4 } from 'ai/test';
 import { createAgent, durableStorage, memoryLock, memoryStorage, webStorage } from '@agent-inside/core';
 import { redisStorage } from '@agent-inside/core/redis';
@@ -18,6 +20,17 @@ const model = new MockLanguageModelV4({
   },
 });
 const agent = createAgent({ model });
+// A transaction could roll back the claim after a tool has already executed.
+{
+  const db = new DatabaseSync(':memory:');
+  try {
+    db.exec('BEGIN');
+    await assert.rejects(agent.run('Table', { storage: sqliteStorage(db) }), /autocommit/);
+  } finally {
+    db.close();
+  }
+}
+
 // A rejected save must still release the lease held by this turn.
 {
   const operations = [];

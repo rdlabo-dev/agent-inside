@@ -69,7 +69,7 @@ storage = memory_storage()
 
 Reuse the same instance for follow-ups, decisions and recovery. Each call to `memory_storage()` starts empty. The store keeps snapshots in memory for its lifetime and serializes calls per thread within one Python event loop. Restarting the process loses the data.
 
-Use [`redis_storage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey. For other databases, [copy a SQL example](../../examples/storage/README.md) or implement `ThreadStorage`.
+Use [`redis_storage`](../../examples/storage/README.md#redis-and-valkey) for Redis or Valkey. For [MySQL, PostgreSQL or SQLite](../../examples/storage/README.md#sql-databases), pass your existing client to the corresponding SQL adapter. For other stores, implement `ThreadStorage`.
 
 Your app selects the authenticated owner and resource before any lookup, including in the MCP storage factory. A thread ID alone grants no access. The SDK handles JSON conversion. Store the string unchanged.
 

@@ -11,6 +11,7 @@ wasm-bindgen --target web --out-name turn --out-dir "$out" runtime/target/wasm32
 node scripts/package-turn.mjs "$out"
 # Embed the same lease script shipped in the Python wheel for Node bundlers.
 node -e 'const fs = require("node:fs"); console.log("export default " + JSON.stringify(fs.readFileSync(process.argv[1], "utf8")))' sdk/python/agent_inside/thread.lua > "$out/thread-script.js"
+python sdk/python/agent_inside/_queries.py > "$out/thread-sql.js"
 tsc -p sdk/typescript/core
 tsc -p sdk/typescript/mcp
 tsc -p sdk/typescript/auth

@@ -9,8 +9,8 @@ from types import SimpleNamespace
 from unittest import TestCase
 from uuid import uuid4
 
+from agent_inside.sqlite import sqlite_storage
 from booking import update
-from sqlite_store import SQLiteStorage
 
 
 async def exercise(storage, scope, file):
@@ -78,14 +78,65 @@ async def check_lost_lease(client, storage):
     assert await client.get(lock) == b"successor"
 
 
+async def check_sql_lease(db, storage):
+    key = storage.prefix + ":stale"
+    with TestCase().assertRaisesRegex(RuntimeError, "Thread lock lost"):
+        async with storage.with_lock(key):
+            await storage.save(key, "original")
+            db.execute("UPDATE agent_inside_threads SET expires = 0 WHERE id = ?", (key,))
+            with TestCase().assertRaisesRegex(RuntimeError, "Thread lock lost") as expired:
+                await storage.load(key)
+            db.execute(
+                "UPDATE agent_inside_threads SET owner = 'successor', expires = unixepoch()+30 WHERE id = ?", (key,)
+            )
+            with TestCase().assertRaisesRegex(RuntimeError, "Thread lock lost") as stale:
+                await storage.save(key, "stale")
+    assert expired.exception and stale.exception
+    assert db.execute("SELECT body,owner FROM agent_inside_threads WHERE id = ?", (key,)).fetchone() == (
+        "original",
+        "successor",
+    )
+
+
 async def main():
     scope = str(uuid4())
-    if url := os.getenv("TEST_REDIS_URL"):
+    prefix = "agent-inside:" + scope
+
+    def schema(name):
+        return (Path(__file__).parents[1] / (name + ".sql")).read_text()
+
+    if url := os.getenv("TEST_MYSQL_URL"):
+        from urllib.parse import urlparse
+
+        import aiomysql
+        from agent_inside.mysql import mysql_storage
+
+        config = urlparse(url)
+        async with aiomysql.create_pool(
+            host=config.hostname,
+            port=config.port or 3306,
+            user=config.username,
+            password=config.password,
+            db=config.path[1:],
+            autocommit=True,
+            charset="utf8mb4",
+        ) as pool:
+            async with pool.acquire() as db, db.cursor() as cursor:
+                await cursor.execute(schema("mysql"))
+            await exercise(mysql_storage(pool, prefix=prefix), scope, "-")
+    elif url := os.getenv("TEST_POSTGRES_URL"):
+        import asyncpg
+        from agent_inside.postgres import postgres_storage
+
+        async with asyncpg.create_pool(url) as pool:
+            await pool.execute(schema("postgres"))
+            await exercise(postgres_storage(pool, prefix=prefix), scope, "-")
+    elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
 
         async with Redis.from_url(url) as client:
-            storage = redis_storage(client, prefix="agent-inside:" + scope)
+            storage = redis_storage(client, prefix=prefix)
             await exercise(storage, scope, "-")
             await check_lost_lease(client, storage)
     else:
@@ -93,7 +144,10 @@ async def main():
             file = str(Path(directory) / "threads.db")
             db = sqlite3.connect(file, autocommit=True)
             try:
-                await exercise(SQLiteStorage(db, scope), scope, file)
+                db.execute(schema("sqlite"))
+                storage = sqlite_storage(db, prefix=prefix)
+                await exercise(storage, scope, file)
+                await check_sql_lease(db, storage)
             finally:
                 db.close()
 

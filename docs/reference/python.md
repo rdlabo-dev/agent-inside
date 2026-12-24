@@ -156,6 +156,26 @@ Install the tool handlers on a host's server before connecting a transport. For 
 register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server
 ```
 
+## `agent_inside.mysql`
+
+### `mysql_storage`
+
+Use an aiomysql pool on an uncached, autocommit primary with utf8mb4.
+
+```text
+mysql_storage(pool, *, prefix: str | None = None) -> ThreadStorage
+```
+
+## `agent_inside.postgres`
+
+### `postgres_storage`
+
+Use an asyncpg pool on a PostgreSQL primary.
+
+```text
+postgres_storage(pool, *, prefix: str | None = None) -> ThreadStorage
+```
+
 ## `agent_inside.providers`
 
 ### `chat`
@@ -202,4 +222,14 @@ Store threads on a single Redis or Valkey primary with a redis.asyncio client. U
 
 ```text
 redis_storage(client, *, prefix: str | None = None) -> ThreadStorage
+```
+
+## `agent_inside.sqlite`
+
+### `sqlite_storage`
+
+Use a sqlite3 connection with autocommit=True. Share a local file across processes.
+
+```text
+sqlite_storage(db: sqlite3.Connection, *, prefix: str | None = None) -> ThreadStorage
 ```
