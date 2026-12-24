@@ -49,7 +49,11 @@ Use `enabled` to control who can run a tool. When calling the tool, your app can
     description: 'Change the number of guests on my booking',
 ```
 
-Return `true` to allow the call or `false` to deny it. Here, the app has already checked the guest’s permission and stored it in `context.canChange`.
+Return `true` to allow the call or `false` to deny it. For this local example, define `context` before the call. In your app, derive permissions from the authenticated guest.
+
+```ts
+const context = { canChange: true }
+```
 
 ```diff
 - const result = await updateBooking({ guests: 4 })
@@ -72,7 +76,7 @@ A guest may have permission to change a booking and still want to check the pric
     description: 'Change the number of guests on my booking',
 ```
 
-Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Each example below starts with the original booking for two.
+Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Reset the booking to two guests before trying each example below.
 
 | | Current | Proposed |
 | --- | ---: | ---: |

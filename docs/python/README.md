@@ -49,7 +49,13 @@ Use `enabled` to control who can run a tool. When calling the tool, your app can
 + def update_booking(guests: int, *, context) -> str:
 ```
 
-Return `True` to allow the call or `False` to deny it. Here, the app has already checked the guest’s permission and stored it in `context.can_change`.
+Return `True` to allow the call or `False` to deny it. For this local example, define `context` before the call. In your app, derive permissions from the authenticated guest.
+
+```python
+from types import SimpleNamespace
+
+context = SimpleNamespace(can_change=True)
+```
 
 ```diff
 - result = update_booking(4)
@@ -77,7 +83,7 @@ A guest may have permission to change a booking and still want to check the pric
   )
 ```
 
-Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Each example below starts with the original booking for two.
+Return a short `summary` and the proposed `changes` for the guest to review. The SDK uses the private `revision` to detect changes to the booking. Here, only the guest count can change. Reset the booking to two guests before trying each example below.
 
 | | Current | Proposed |
 | --- | ---: | ---: |
