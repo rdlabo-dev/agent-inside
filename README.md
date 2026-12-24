@@ -17,6 +17,8 @@ and permissions across in-app chat and MCP servers.
 
 The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
 
+> On 0.6.1, omit `storage` from the direct lookup. Keep it for chat.
+
 ### TypeScript
 
 **1. Call `tables` directly in your app**
@@ -24,8 +26,10 @@ The same `tables` function works in your **app**, in **chat** and over **MCP**. 
 <!-- quickstart js -->
 
 ```js
-import { tool } from '@agent-inside/core'
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
+
+const storage = memoryStorage()
 
 const tables = tool({
   description: 'Find tables tonight',
@@ -35,16 +39,15 @@ const tables = tool({
   execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
-const times = await tables({ guests: 4 })
+const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
 **2. Let your chat agent call `tables`**
 
 ```js
-import { createAgent, memoryStorage } from '@agent-inside/core'
+import { createAgent } from '@agent-inside/core'
 
-const storage = memoryStorage()
 const agent = createAgent({ model, tools: { tables } })
 const reply = await agent.run('A table for four tonight?', { storage })
 ```
@@ -66,7 +69,9 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables 
 <!-- quickstart python -->
 
 ```python
-from agent_inside import tool
+from agent_inside import memory_storage, tool
+
+storage = memory_storage()
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
@@ -77,16 +82,15 @@ def tables(guests: int) -> list[str]:
         return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-print(", ".join(tables(4)))  # 19:00, 20:00
+print(", ".join(tables(4, storage=storage)))  # 19:00, 20:00
 ```
 
 **2. Let your chat agent call `tables`**
 
 ```python
-from agent_inside import Agent, memory_storage
+from agent_inside import Agent
 
 # Inside your app's async request handler
-storage = memory_storage()
 agent = Agent(model, tools=[tables])
 reply = await agent.run("A table for four tonight?", storage=storage)
 ```

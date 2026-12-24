@@ -1,22 +1,22 @@
 # Quick Start · TypeScript
 
-Find a table for four. Then give chat and an MCP client the same lookup.
+A table for four tonight? Define `tables` once and use it in your app, in chat and over MCP.
+
+[Try it in the Playground without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant)
 
 ## 1. Call a tool directly
-
-Use Node.js 24. You can run this step without an API key.
 
 ```sh
 npm install @agent-inside/core zod
 ```
 
-Save this as `restaurant.mts`.
-
 <!-- quickstart ts -->
 
 ```ts
-import { tool } from '@agent-inside/core'
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
+
+const storage = memoryStorage()
 
 const tables = tool({
   description: 'Find tables tonight',
@@ -26,31 +26,26 @@ const tables = tool({
   execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
-const times = await tables({ guests: 4 })
+const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-```sh
-node restaurant.mts
-```
+For six guests, only `20:00` is available.
 
-You should see `19:00, 20:00`. Try six guests and only `20:00` remains.
+> On 0.6.1, use `tables({ guests: 4 })` for the direct call.
 
 ## 2. Use the tool in chat
 
-Set `OPENAI_API_KEY` in your server environment. This example makes paid model calls.
+Give the agent the same `tables` function. This example uses `OPENAI_API_KEY` on the server and makes paid calls.
 
 ```sh
 npm install @ai-sdk/openai
 ```
 
-Append this to `restaurant.mts` and run `node restaurant.mts` again.
-
 ```ts
-import { createAgent, memoryStorage } from '@agent-inside/core'
+import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
-const storage = memoryStorage()
 const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
 const reply = await agent.run('A table for four tonight?', { storage })
 if (reply.status === 'completed') console.log(reply.output)
@@ -58,17 +53,15 @@ if (reply.status === 'completed') console.log(reply.output)
 
 > We have tables at 7 PM and 8 PM.
 
-The wording can vary. `tables` supplies the times. `memoryStorage()` keeps the conversation in memory so you can [ask a follow-up](storage.md).
+`tables` supplies the times. The same `storage` keeps the conversation so you can [ask “What about six?”](storage.md).
 
 ## 3. Expose the tool over MCP
 
-For MCP alone, skip step 2. The server needs no model or API key.
+Register `tables` directly. The MCP server needs no model or API key.
 
 ```sh
 npm install @agent-inside/mcp
 ```
-
-Append this to `restaurant.mts`.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -80,7 +73,7 @@ const server = createMcpServer({
 })
 ```
 
-The server now has a public `tables` tool. [Connect an MCP client](mcp.md) and call it with `{"guests": 4}` to get the same two times.
+[Connect an MCP client](mcp.md) and call it with `{"guests": 4}` to get the same two times.
 
 ## What if the guest wants to change a booking?
 

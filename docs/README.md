@@ -12,25 +12,18 @@ Find a table for four, then use the same lookup in chat and over MCP. The first 
 <a id="typescript"></a>
 <a id="python"></a>
 
+<a id="models-and-structured-output"></a>
+
 ## Guides
 
 | What you want to do | TypeScript | Python |
 | --- | --- | --- |
-| Use an existing function | [TypeScript](typescript/tools.md) | [Python](python/tools.md) |
-| Check who can use it | [TypeScript](typescript/tools.md#check-access-with-enabled-and-context) | [Python](python/tools.md#check-access-with-enabled-and-context) |
+| Use an existing function and control access | [TypeScript](typescript/tools.md) | [Python](python/tools.md) |
 | Continue a conversation | [TypeScript](typescript/storage.md) | [Python](python/storage.md) |
 | Ask for approval before saving a change | [TypeScript](typescript/approval.md) | [Python](python/approval.md) |
 | Connect an MCP client | [TypeScript](typescript/mcp.md) | [Python](python/mcp.md) |
-| Add chat to an HTTP route | [TypeScript](guides/http.md#typescript) | [Python](guides/http.md#python) |
-
-### Models and structured output
-
-| What you want to do | TypeScript | Python |
-| --- | --- | --- |
-| Switch models | [TypeScript](typescript/models.md) | [Python](python/models.md) |
-| Review calls with a second model | [TypeScript](typescript/models.md#choose-a-reviewer) | [Python](python/models.md#choose-a-reviewer) |
-| Attach a photo and a menu | [TypeScript](typescript/inputs.md) | [Python](python/inputs.md) |
-| Get a typed reply | [TypeScript](typescript/inputs.md#output) | [Python](python/inputs.md#output) |
+| Choose a model and reviewer | [TypeScript](typescript/models.md) | [Python](python/models.md) |
+| Attach files and get a typed reply | [TypeScript](typescript/inputs.md) | [Python](python/inputs.md) |
 
 <a id="shared-guides"></a>
 <a id="http"></a>
@@ -40,6 +33,7 @@ Find a table for four, then use the same lookup in chat and over MCP. The first 
 
 ### In production
 
+- [Add chat to an HTTP route](guides/http.md)
 - [Pass trusted context and manage history](guides/context.md)
 - [Protect an MCP server](guides/authorization.md)
 - [Check permissions and approved terms](guides/approval.md)

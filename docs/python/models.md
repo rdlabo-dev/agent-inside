@@ -20,6 +20,8 @@ Ask for four seats again. The reply can sound different, but the available times
 Pass a single model to skip difficulty classification. If you want to reserve a more capable model for harder questions, pass all three tiers together. The same agent can answer a simple lookup and then handle a complex follow-up.
 
 ```python
+import asyncio
+
 async def plan(storage):
     async with AsyncOpenAI() as client:
         openai = create_openai(client)
@@ -30,7 +32,7 @@ async def plan(storage):
         }, tools=[tables])
         return await agent.run("Plan three dinners for six guests on a $300 budget.", storage=storage)
 
-result = asyncio.run(plan(memory_storage()))
+result = asyncio.run(plan(storage))
 if result.status == "completed":
     print(result.output)
 ```
@@ -42,6 +44,7 @@ For “Which times are available for four tonight?”, `model` proposes a `table
 The app supplies a `tables` lookup that returns 19:00 and 20:00 for four guests. The Google reviewer uses `google-genai` and `GEMINI_API_KEY`.
 
 ```python
+import asyncio
 from openai import AsyncOpenAI
 from google import genai
 from agent_inside import Agent
@@ -55,7 +58,7 @@ async def ask(tables, storage):
         agent = Agent(model, reviewer=reviewer, tools=[tables])
         return await agent.run("Which times are available for four tonight?", storage=storage)
 
-result = asyncio.run(ask(tables, memory_storage()))
+result = asyncio.run(ask(tables, storage))
 if result.status == "completed":
     print(result.output)
 ```

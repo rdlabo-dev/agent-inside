@@ -2,13 +2,16 @@
 
 ## Start a local server
 
-Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
-
-Run the ASGI app from the directory containing `restaurant.py`.
+Use the [MCP server from Quick Start](README.md#3-expose-the-tool-over-mcp) with the public `tables` lookup.
 
 ```sh
 python -m pip install uvicorn
-python -m uvicorn restaurant:app --host 127.0.0.1 --port 8000
+```
+
+```python
+import uvicorn
+
+uvicorn.run(app, host="127.0.0.1", port=8000)
 ```
 
 ## Call the tool

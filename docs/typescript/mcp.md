@@ -2,19 +2,16 @@
 
 ## Start a local server
 
-Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
+Use the [MCP server from Quick Start](README.md#3-expose-the-tool-over-mcp) with the public `tables` lookup.
 
-Append this to `restaurant.mts`.
+```sh
+npm install @hono/node-server
+```
 
 ```ts
 import { serve } from '@hono/node-server'
 
 serve({ hostname: '127.0.0.1', port: 8000, fetch: request => server.handle(request) })
-```
-
-```sh
-npm install @hono/node-server
-node restaurant.mts
 ```
 
 ## Call the tool
