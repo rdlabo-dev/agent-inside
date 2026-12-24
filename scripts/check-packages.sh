@@ -53,8 +53,8 @@ test ! -d node_modules/@modelcontextprotocol
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
 test "$(node readme.mjs)" = '19:00, 20:00'
 test "$(python readme.py)" = '19:00, 20:00'
-test "$(node lookup.mts)" = '$200'
-test "$(python lookup.py)" = '$200'
+test "$(node lookup.mts)" = '19:00, 20:00'
+test "$(python lookup.py)" = '19:00, 20:00'
 python -B test/quickstart.py
 node test/direct.mjs
 node test/app-journeys.mjs

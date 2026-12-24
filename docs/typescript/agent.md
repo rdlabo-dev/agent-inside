@@ -4,7 +4,7 @@
 
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `model` | [Language model](models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
+| `model` | [Language model](../reference/typescript-models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `tools` | Named tool map | No | Empty | Register only the operations this agent needs. |
 | `reviewer` | [Language model, decision model or `DecisionProvider`](models.md#choose-a-reviewer) | No | `model.reviewer` or `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
 | `version` | string | With actions | None | Identify the stored contract. |

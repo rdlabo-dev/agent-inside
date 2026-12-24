@@ -1,6 +1,8 @@
 # Inputs and outputs · Python
 
-A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the guest’s scoped `storage`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges. The model client stays open for the entire call.
+A guest sends a photo and a PDF menu. Ask for the name of the dish and display it in your app.
+
+Use the agent and storage from [Quick Start](README.md#2-use-the-tool-in-chat) with a model that supports both files. Pass the JPEG and PDF bytes as `photo_bytes` and `menu_pdf` inside the open client block.
 
 ```python
 from pydantic import BaseModel, ConfigDict
@@ -22,9 +24,9 @@ if dish.status == "completed" and isinstance(dish.output, MenuMatch):
 
 <a id="files"></a>
 
-## Attach a photo and a menu with `files`
+## Attach files
 
-Supply an ordered list of [attachment dictionaries](#attachment-fields). Here `photo_bytes` contains a JPEG and `menu_pdf` contains PDF bytes. Custom providers receive the same fields. Chat Completions uses filenames for PDFs. Google receives them as display names.
+For a photo alone, remove the PDF from `files` and ask “What dish is this?”
 
 ### Check file support before sending
 
@@ -44,16 +46,4 @@ Generation and review receive the files on every inference in this turn. The thr
 
 You can use either option on its own. Omit `output` for a text reply or omit `files` when the question needs no attachments.
 
-### Handle an invalid or pending reply
-
-Check for [pending approval](agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
-
-## Attachment fields
-
-Each [`Attachment`](../reference/python.md#attachment) dictionary accepts these fields.
-
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `media_type` | string | Yes | — | MIME type. |
-| `data` | bytes | Yes | — | File contents. |
-| `filename` | string | No | None | Nonblank when present. |
+[Attachment fields and invalid replies](../reference/python-inputs.md)

@@ -12,7 +12,7 @@ Use the old SDK and its original storage to finish pending offers and verify unc
 
 ### Update a custom storage implementation
 
-[`ThreadStorage`](storage.md#load-and-save) now has two asynchronous methods, `load` and `save`. If you use a built-in adapter, it implements both for you.
+[`ThreadStorage`](../reference/python-storage.md#load-and-save) now has two asynchronous methods, `load` and `save`. If you use a built-in adapter, it implements both for you.
 
 | In 0.6.1 | What to change |
 | --- | --- |
@@ -27,7 +27,7 @@ When the incoming version is zero, create the thread only if absent. Otherwise r
 
 ### Check what restore returns
 
-Chat restore returns `history` and the latest saved result, including for read-only agents. Check `status` for `None` when no current result is available. Standalone tool restore still returns `None` for a valid thread with no current operation. [HTTP restore](../guides/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
+Chat restore returns `history` and the latest saved result, including for read-only agents. Check `status` for `None` when no current result is available. Standalone tool restore still returns `None` for a valid thread with no current operation. [HTTP restore](../reference/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
 
 [Long conversations](../guides/context.md#long-conversations) can trigger an additional model call for compression.
 
@@ -35,7 +35,7 @@ Chat restore returns `history` and the latest saved result, including for read-o
 
 ### Handle stopped turns
 
-Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response. [JSON responses](../guides/http.md#http-status-codes) for `limit` and `max_steps` now use 422 instead of 429. Remove automatic backoff for these stops. Streaming clients still receive an error event.
+Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response. [JSON responses](../reference/http.md#http-status-codes) for `limit` and `max_steps` now use 422 instead of 429. Remove automatic backoff for these stops. Streaming clients still receive an error event.
 
 ### Update attachments and tool annotations
 
@@ -101,7 +101,7 @@ Saved threads check the authorized tool names. To retain the same catalog, regis
 
 Check `result.status == "pending"` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `tool_id`, `summary`, `changes`, `warnings` and `expires_at` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
 
-Update [JSON and SSE clients](../guides/http.md#waiting-for-approval) and log filters for `pending`. HTTP uses top-level camelCase fields.
+Update [JSON and SSE clients](../reference/http.md#waiting-for-approval) and log filters for `pending`. HTTP uses top-level camelCase fields.
 
 ### Move error handling into the app
 

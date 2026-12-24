@@ -1,6 +1,36 @@
 # MCP Server · Python
 
-The [Quick Start](README.md#3-expose-the-tool-over-mcp) exposes a price quote. To let an MCP client request a booking change, your app must also identify the guest, keep the offer in scoped storage and collect the guest’s decision. The client supplies the tool arguments. The host controls approval.
+## Connect an MCP client
+
+Use the [local server from Quick Start](README.md#3-expose-the-tool-over-mcp) with steps 1 and 3 only.
+
+Run the ASGI app from the directory containing `restaurant.py`.
+
+```sh
+python -m pip install uvicorn
+python -m uvicorn restaurant:app --host 127.0.0.1 --port 8000
+```
+
+Connect a Streamable HTTP client to `http://127.0.0.1:8000/mcp`. List tools and call `tables` with `{"guests": 4}`. Expect `19:00` and `20:00`. Try six guests and only `20:00` remains.
+
+The lookup is public. For private tools, [authenticate the caller](../guides/authorization.md) and [check access](tools.md#check-access-with-enabled-and-context) on every request.
+
+## Add tools to an existing server
+
+Register the same booking action on your low-level SDK `Server` before connecting the transport. Use the contract version as the server version.
+
+```python
+from agent_inside.mcp import register_tools
+
+register_tools(
+    server, tools=[update_booking], context=authenticated_guest,
+    storage=storage_for, approve=confirm_booking_change,
+)
+```
+
+The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools.
+
+For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
 
 ## Approve a change in the host
 
@@ -46,55 +76,4 @@ result = await update_booking.restore(thread_id, **access)
 
 If the offer is pending, show it again. On explicit approval, use `await update_booking(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
 
-### Allow immediate execution
-
-The booking action above requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
-
-## Add tools to an existing server
-
-Register the same booking action on your low-level SDK `Server` before connecting the transport. Use the contract version as the server version.
-
-```python
-from agent_inside.mcp import register_tools
-
-register_tools(
-    server, tools=[update_booking], context=authenticated_guest,
-    storage=storage_for, approve=confirm_booking_change,
-)
-```
-
-The context callback may receive no request on a local transport. Registration installs the list and call handlers and rejects a server that already handles tools.
-
-For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
-
-## What MCP clients can access
-
-The SDK checks [`enabled`](tools.md#how-access-differs-by-caller) when listing tools and again before execution. Hidden tools cannot be called by name. The host handles [authorization](../guides/authorization.md) on every request. A read never calls the storage factory.
-
-For lookups that return an array, MCP 2026-07-28 clients receive the array directly. Legacy clients receive it under `result`.
-
-## API reference
-
-### create_mcp_server
-
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `name` | string | Yes | — | Server name. |
-| `version` | string | Yes | — | Server version. |
-| `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
-| `storage` | Function | Actions | None | Map current context to [thread storage](storage.md). |
-| `preview` | Boolean | No | `True` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive `offer` and `context` as keywords. Return a boolean directly or asynchronously. Omit for immediate writes. |
-| `allowed_hosts` | List of strings | Without OAuth | OAuth resource host and port | Allow trusted Host headers. |
-| `context` | Function | For private tools | None | Resolve a request to caller context, optionally asynchronously. |
-| `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
-| `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
-
-The factory returns an ASGI app. To reuse a running host, [register tools on its server](#add-tools-to-an-existing-server).
-
-### register_tools
-
-Pass an existing `Server` as the first argument. The keyword arguments `tools`, `context`, `storage`, `approve`, `preview` and `logger` have the same roles as above. The function returns the server with the handlers installed. The host manages the transport and authentication.
-
-[Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)
+[MCP server options and access rules](../reference/python-mcp.md)

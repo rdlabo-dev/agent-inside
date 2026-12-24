@@ -1,64 +1,96 @@
 # Quick Start · Python
 
-A guest with a booking for two asks “How much for four?” At $50 per guest, the answer is `$200`. Define the calculation once and use it directly in your app, in chat or through MCP. None of these calls changes the booking.
+Find a table for four. Then give chat and an MCP client the same lookup.
 
 ## 1. Call a tool directly
 
-`@tool()` makes your Python function available to chat and MCP. The caller supplies the number of guests. Your app supplies the price and the guest’s permissions in `context`. This direct call needs no model or API key.
+Use Python 3.12+. You can run this step without an API key.
+
+```sh
+python -m pip install agent-inside
+```
+
+Save this as `restaurant.py`.
 
 <!-- quickstart python -->
 
 ```python
-from types import SimpleNamespace
-from agent_inside import memory_storage, tool
+from agent_inside import tool
 
-context = SimpleNamespace(can_view_prices=True, price_per_guest=50)
-storage = memory_storage()
-
-@tool(id="booking.quote", enabled=lambda guest: guest.can_view_prices)
-def quote_booking(guests: int, *, context: SimpleNamespace) -> str:
-    """Estimate the booking total in dollars for a given number of guests."""
+@tool(enabled=True)
+def tables(guests: int) -> list[str]:
+    """Find tables tonight"""
     if guests < 1:
         raise ValueError("Expected a positive guest count")
-    return f"${guests * context.price_per_guest}"
+    if guests > 6:
+        return []
+    return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-result = quote_booking(4, context=context, storage=storage)
-print(result)  # $200
+print(", ".join(tables(4)))  # 19:00, 20:00
 ```
 
-Before calculating the total, the SDK checks `enabled` against the current `context`. If `can_view_prices` is false, the call stops before the guest sees a price.
+```sh
+python restaurant.py
+```
 
-The parameter and return annotations tell the SDK what to validate. They also help a model see that this tool takes a guest count and returns a price as text.
+You should see `19:00, 20:00`. Try six guests and only `20:00` remains.
 
 ## 2. Use the tool in chat
 
-With a [configured model](models.md#connect-a-model), the guest can ask in their own words. The model turns “four” into `guests=4`. `quote_booking` still calculates the price.
+Set `OPENAI_API_KEY` in your server environment. This example makes paid model calls.
 
-```python
-from agent_inside import Agent
-
-agent = Agent(model, tools=[quote_booking])
-reply = await agent.run("How much for four guests?", context=context, storage=storage)
-if reply.status == "completed":
-    print(reply.output)
+```sh
+python -m pip install openai
 ```
 
-The reply should say that four guests cost $200. Chat uses `storage` to save the conversation. The direct calculation leaves it untouched.
+Append this to `restaurant.py` and run `python restaurant.py` again.
+
+```python
+import asyncio
+from openai import AsyncOpenAI
+from agent_inside import Agent, memory_storage
+from agent_inside.providers import create_openai
+
+async def main():
+    async with AsyncOpenAI() as client:
+        storage = memory_storage()
+        model = create_openai(client)("gpt-4.1")
+        agent = Agent(model, tools=[tables])
+        reply = await agent.run("A table for four tonight?", storage=storage)
+        if reply.status == "completed":
+            print(reply.output)
+
+if __name__ == "__main__":
+    asyncio.run(main())
+```
+
+> We have tables at 7 PM and 8 PM.
+
+The wording can vary. `tables` supplies the times. `memory_storage()` keeps the conversation in memory so you can [ask a follow-up](storage.md).
 
 ## 3. Expose the tool over MCP
 
-An MCP client can call `quote_booking` with `{"guests": 4}`. Your app’s `authenticated_guest` resolves the caller’s context on each request. `storage_for` selects storage for that guest.
+For MCP alone, skip step 2. The server needs no model or API key.
+
+```sh
+python -m pip install "agent-inside[mcp]"
+```
+
+Append this to `restaurant.py`.
 
 ```python
 from agent_inside.mcp import create_mcp_server
 
 app = create_mcp_server(
-    "restaurant", version="1", tools=[quote_booking],
-    context=authenticated_guest, storage=storage_for,
-    allowed_hosts=["booking.example.com"],
+    "restaurant", version="1", tools=[tables],
+    allowed_hosts=["127.0.0.1:8000"],
 )
 ```
 
-The server checks access and returns the same `$200` quote without calling a model or opening the store.
+The server now has a public `tables` tool. [Connect an MCP client](mcp.md) and call it with `{"guests": 4}` to get the same two times.
 
-[Tool options](tools.md) · [`enabled`](tools.md#check-access-with-enabled-and-context) · [`storage`](storage.md) · [`preview`](approval.md) · [`files`](inputs.md#files) · [Agent API](agent.md)
+## What if the guest wants to change a booking?
+
+The guest approves $200, but the total has gone up to $220. Agent Inside asks again before saving the change.
+
+[Try it without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) · [Add approval](approval.md)

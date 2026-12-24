@@ -23,7 +23,7 @@ A guest has a booking for two. A price lookup answers the first question. The ac
 
 ## What the user approves
 
-Show the target, changes, warnings and expiry for every thread offer. Offers expire after 15 minutes by default. The host can set a different duration per run in [TypeScript](../typescript/approval.md#set-the-approval-window) or [Python](../python/approval.md#set-the-approval-window). Declining closes the offer without dispatching a write.
+Show the target, changes, warnings and expiry for every thread offer. Offers expire after 15 minutes by default. The host can set a different duration per run in [TypeScript](../reference/typescript-approval.md#set-the-approval-window) or [Python](../reference/python-approval.md#set-the-approval-window). Declining closes the offer without dispatching a write.
 
 Use the thread ID to reopen the conversation. Submit the decision with the action ID of **the offer on screen**.
 

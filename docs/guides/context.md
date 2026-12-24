@@ -9,7 +9,7 @@ A guest asks “How many seats?” while viewing the West venue. The model needs
 | `instructions` | Trusted rules such as “Quote in JPY” | Yes |
 | `prior` | Previous question and answer pairs for `agent.run` | Yes |
 
-Use the caller’s authorized service as `context`. The [TypeScript](../typescript/README.md) and [Python](../python/README.md) examples reuse one permission check across direct calls, chat and MCP.
+Use the caller’s authorized service as `context`. The [TypeScript](../typescript/tools.md#check-access-with-enabled-and-context) and [Python](../python/tools.md#check-access-with-enabled-and-context) examples reuse one permission check across direct calls, chat and MCP.
 
 ## TypeScript
 

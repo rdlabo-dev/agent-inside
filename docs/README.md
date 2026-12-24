@@ -9,25 +9,24 @@
 
 ## Quick Start
 
-| Start here | TypeScript | Python |
-| --- | --- | --- |
-| Define one price quote and use it directly, in chat and over MCP | [Quick Start](typescript/README.md) | [Quick Start](python/README.md) |
+[TypeScript](typescript/README.md) · [Python](python/README.md)
 
-A guest asks “How much for four?” At $50 per guest, all three paths return $200. The direct call needs no API key.
+Find a table for four, then use the same lookup in chat and over MCP. The first call needs no API key.
 
 ## Go deeper
 
 | What you want to do | TypeScript | Python |
 | --- | --- | --- |
-| Describe an existing function and validate its inputs and outputs | [`tool`](typescript/tools.md) | [`@tool`](python/tools.md) |
-| Control who can see and call a tool | [`enabled`](typescript/tools.md#check-access-with-enabled-and-context) | [`enabled`](python/tools.md#check-access-with-enabled-and-context) |
-| Keep a conversation across requests or use your own database | [`storage`](typescript/storage.md) | [`storage`](python/storage.md) |
-| Show the effect of a change and ask for approval | [`preview`](typescript/approval.md) | [`preview`](python/approval.md) |
-| Attach photos and documents | [`files`](typescript/inputs.md#files) | [`files`](python/inputs.md#files) |
-| Get a typed reply | [`output`](typescript/inputs.md#output) | [`output`](python/inputs.md#output) |
-| Choose a model or route questions by difficulty | [`model`](typescript/models.md) | [`model`](python/models.md) |
-| Review proposed calls with a separate model | [`reviewer`](typescript/models.md#choose-a-reviewer) | [`reviewer`](python/models.md#choose-a-reviewer) |
-| Handle approvals over MCP or add tools to an existing server | [MCP](typescript/mcp.md) | [MCP](python/mcp.md) |
+| Wrap an existing function | [TypeScript](typescript/tools.md) | [Python](python/tools.md) |
+| Restrict access to a booking | [TypeScript](typescript/tools.md#check-access-with-enabled-and-context) | [Python](python/tools.md#check-access-with-enabled-and-context) |
+| Ask “What about six?” in the same conversation | [TypeScript](typescript/storage.md) | [Python](python/storage.md) |
+| Change a booking with approval | [TypeScript](typescript/approval.md) | [Python](python/approval.md) |
+| Attach a photo and a menu | [TypeScript](typescript/inputs.md#files) | [Python](python/inputs.md#files) |
+| Get a typed reply | [TypeScript](typescript/inputs.md#output) | [Python](python/inputs.md#output) |
+| Switch models | [TypeScript](typescript/models.md) | [Python](python/models.md) |
+| Review tool calls with a second model | [TypeScript](typescript/models.md#choose-a-reviewer) | [Python](python/models.md#choose-a-reviewer) |
+| Connect an MCP client | [TypeScript](typescript/mcp.md) | [Python](python/mcp.md) |
+| Add chat to an HTTP route | [TypeScript](guides/http.md#typescript) | [Python](guides/http.md#python) |
 
 ## Concepts
 
@@ -65,9 +64,17 @@ A guest asks “How much for four?” At $50 per guest, all three paths return $
 
 ## API Reference
 
-- [Agent · TypeScript](typescript/agent.md) · [Agent · Python](python/agent.md)
-- [TypeScript](reference/typescript.md)
-- [Python](reference/python.md)
+| Topic | TypeScript | Python |
+| --- | --- | --- |
+| Agent | [TypeScript](typescript/agent.md) | [Python](python/agent.md) |
+| Tools | [TypeScript](reference/typescript-tools.md) | [Python](reference/python-tools.md) |
+| Storage | [TypeScript](reference/typescript-storage.md) | [Python](reference/python-storage.md) |
+| Approval | [TypeScript](reference/typescript-approval.md) | [Python](reference/python-approval.md) |
+| Inputs | [TypeScript](reference/typescript-inputs.md) | [Python](reference/python-inputs.md) |
+| Models | [TypeScript](reference/typescript-models.md) | [Python](reference/python-models.md) |
+| MCP | [TypeScript](reference/typescript-mcp.md) | [Python](reference/python-mcp.md) |
+
+[TypeScript exports](reference/typescript.md) · [Python exports](reference/python.md) · [HTTP protocol](reference/http.md)
 
 <a id="upgrade-to-03"></a>
 

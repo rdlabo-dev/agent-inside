@@ -1,10 +1,10 @@
 # Inputs and outputs · TypeScript
 
-A guest sends a dish photo and a PDF menu. Your app wants to display the matching dish name or “No match”. Pass both files and the expected reply shape to the same `agent.run` call. Your app supplies `agent`, the guest’s scoped `storage`, the photo and the menu. Choose a model that supports both formats. Hosted calls may incur charges.
+A guest sends a photo and a PDF menu. Ask for the name of the dish and display it in your app.
+
+Use the agent and storage from [Quick Start](README.md#2-use-the-tool-in-chat) with a model that supports both files. Pass the photo as JPEG bytes (`photoBytes`) and the menu as a PDF `File` (`menuPdf`).
 
 ```ts
-import { z } from 'zod'
-
 const dish = await agent.run('Which dish on the menu is in this photo? Return null for the name if there is no match.', {
   storage,
   files: [{ mediaType: 'image/jpeg', data: photoBytes }, menuPdf],
@@ -20,9 +20,9 @@ if (dish.status === 'completed') {
 
 <a id="files"></a>
 
-## Attach a photo and a menu with `files`
+## Attach files
 
-Pass files in order as `File`, a `Blob` with a media type or an [attachment object](#attachment-fields). Here `photoBytes` contains a JPEG and `menuPdf` is a PDF file.
+For a photo alone, remove the PDF from `files` and ask “What dish is this?”
 
 ### Check file support before sending
 
@@ -42,16 +42,4 @@ Generation and review receive the files on every inference in this turn. The thr
 
 You can use either option on its own. Omit `output` for a text reply or omit `files` when the question needs no attachments.
 
-### Handle an invalid or pending reply
-
-Check for [pending approval](agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
-
-## Attachment fields
-
-These fields describe an object in `files`.
-
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `mediaType` | string | Yes | — | MIME type. |
-| `data` | Uint8Array | Yes | — | File contents. |
-| `filename` | string | No | `File.name` for files | Nonblank when present. |
+[Attachment fields and invalid replies](../reference/typescript-inputs.md)

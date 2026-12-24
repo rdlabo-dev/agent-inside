@@ -15,7 +15,7 @@ and permissions across in-app chat and MCP servers.
 
 ## Define once. Use it three ways.
 
-The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`. A direct lookup ignores `storage`. Chat uses it to save the conversation. MCP takes your app’s storage factory (`storageFor` or `storage_for`) and only calls it for actions.
+The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
 
 ### TypeScript
 
@@ -24,28 +24,27 @@ The same `tables` function works in your **app**, in **chat** and over **MCP**. 
 <!-- quickstart js -->
 
 ```js
-import { memoryStorage, tool } from '@agent-inside/core'
+import { tool } from '@agent-inside/core'
 import { z } from 'zod'
-
-const storage = memoryStorage()
 
 const tables = tool({
   description: 'Find tables tonight',
   enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
-  execute: ({ guests }) => guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+  execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
-const times = await tables({ guests: 4 }, { storage })
+const times = await tables({ guests: 4 })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
 **2. Let your chat agent call `tables`**
 
 ```js
-import { createAgent } from '@agent-inside/core'
+import { createAgent, memoryStorage } from '@agent-inside/core'
 
+const storage = memoryStorage()
 const agent = createAgent({ model, tools: { tables } })
 const reply = await agent.run('A table for four tonight?', { storage })
 ```
@@ -55,7 +54,7 @@ const reply = await agent.run('A table for four tonight?', { storage })
 ```js
 import { createMcpServer } from '@agent-inside/mcp'
 
-const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables }, storage: storageFor })
+const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables } })
 ```
 
 [TypeScript quickstart](docs/typescript/README.md)
@@ -67,26 +66,27 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables 
 <!-- quickstart python -->
 
 ```python
-from agent_inside import memory_storage, tool
-
-storage = memory_storage()
+from agent_inside import tool
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
     """Find tables tonight"""
     if guests < 1:
         raise ValueError("Expected a positive guest count")
+    if guests > 6:
+        return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-print(", ".join(tables(4, storage=storage)))  # 19:00, 20:00
+print(", ".join(tables(4)))  # 19:00, 20:00
 ```
 
 **2. Let your chat agent call `tables`**
 
 ```python
-from agent_inside import Agent
+from agent_inside import Agent, memory_storage
 
 # Inside your app's async request handler
+storage = memory_storage()
 agent = Agent(model, tools=[tables])
 reply = await agent.run("A table for four tonight?", storage=storage)
 ```
@@ -97,7 +97,7 @@ reply = await agent.run("A table for four tonight?", storage=storage)
 from agent_inside.mcp import create_mcp_server
 
 app = create_mcp_server(
-    "restaurant", version="1", tools=[tables], storage=storage_for, allowed_hosts=["booking.example.com"],
+    "restaurant", version="1", tools=[tables], allowed_hosts=["booking.example.com"],
 )
 ```
 

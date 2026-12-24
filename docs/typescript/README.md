@@ -1,54 +1,74 @@
 # Quick Start · TypeScript
 
-A guest with a booking for two asks “How much for four?” At $50 per guest, the answer is `$200`. Define the calculation once and use it directly in your app, in chat or through MCP. None of these calls changes the booking.
+Find a table for four. Then give chat and an MCP client the same lookup.
 
 ## 1. Call a tool directly
 
-`tool()` wraps your calculation in a callable function. The caller supplies the number of guests. Your app supplies the price and the guest’s permissions in `context`. This direct call needs no model or API key.
+Use Node.js 24. You can run this step without an API key.
+
+```sh
+npm install @agent-inside/core zod
+```
+
+Save this as `restaurant.mts`.
 
 <!-- quickstart ts -->
 
 ```ts
-import { memoryStorage, tool } from '@agent-inside/core'
+import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
-const context = { canViewPrices: true, pricePerGuest: 50 }
-const storage = memoryStorage()
-
-const quoteBooking = tool({
-  id: 'booking.quote',
-  description: 'Estimate the booking total in dollars for a given number of guests',
-  enabled: (guest: typeof context) => guest.canViewPrices,
+const tables = tool({
+  description: 'Find tables tonight',
+  enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.string(),
-  execute: ({ guests }, { context }) => '$' + guests * context.pricePerGuest,
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
-const result = await quoteBooking({ guests: 4 }, { context, storage })
-console.log(result) // $200
+const times = await tables({ guests: 4 })
+console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-Before calculating the total, the SDK checks `enabled` against the current `context`. If `canViewPrices` is false, the call stops before the guest sees a price.
+```sh
+node restaurant.mts
+```
 
-`inputSchema` and `outputSchema` tell the SDK what to validate. They also help a model see that this tool takes a guest count and returns a price as text.
+You should see `19:00, 20:00`. Try six guests and only `20:00` remains.
 
 ## 2. Use the tool in chat
 
-With a [configured model](models.md#connect-a-model), the guest can ask in their own words. The model turns “four” into `{ guests: 4 }`. `quoteBooking` still calculates the price.
+Set `OPENAI_API_KEY` in your server environment. This example makes paid model calls.
+
+```sh
+npm install @ai-sdk/openai
+```
+
+Append this to `restaurant.mts` and run `node restaurant.mts` again.
 
 ```ts
-import { createAgent } from '@agent-inside/core'
+import { createAgent, memoryStorage } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
 
-const agent = createAgent({ model, tools: { quoteBooking } })
-const reply = await agent.run('How much for four guests?', { context, storage })
+const storage = memoryStorage()
+const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
+const reply = await agent.run('A table for four tonight?', { storage })
 if (reply.status === 'completed') console.log(reply.output)
 ```
 
-The reply should say that four guests cost $200. Chat uses `storage` to save the conversation. The direct calculation leaves it untouched.
+> We have tables at 7 PM and 8 PM.
+
+The wording can vary. `tables` supplies the times. `memoryStorage()` keeps the conversation in memory so you can [ask a follow-up](storage.md).
 
 ## 3. Expose the tool over MCP
 
-An MCP client can call `quoteBooking` with `{"guests": 4}`. Your app’s `authenticatedGuest` supplies permissions and pricing for each request. `storageFor` selects the guest’s store.
+For MCP alone, skip step 2. The server needs no model or API key.
+
+```sh
+npm install @agent-inside/mcp
+```
+
+Append this to `restaurant.mts`.
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -56,16 +76,14 @@ import { createMcpServer } from '@agent-inside/mcp'
 const server = createMcpServer({
   name: 'restaurant',
   version: '1',
-  tools: { quoteBooking },
-  storage: storageFor,
+  tools: { tables },
 })
-
-export async function handleMcp(request: Request) {
-  const context = await authenticatedGuest(request)
-  return server.handle(request, { context })
-}
 ```
 
-The server checks access and returns the same `$200` quote without calling a model or opening the store.
+The server now has a public `tables` tool. [Connect an MCP client](mcp.md) and call it with `{"guests": 4}` to get the same two times.
 
-[Tool options](tools.md) · [`enabled`](tools.md#check-access-with-enabled-and-context) · [`storage`](storage.md) · [`preview`](approval.md) · [`files`](inputs.md#files) · [Agent API](agent.md)
+## What if the guest wants to change a booking?
+
+The guest approves $200, but the total has gone up to $220. Agent Inside asks again before saving the change.
+
+[Try it without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) · [Add approval](approval.md)
