@@ -3,6 +3,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(new URL('../dist/agents/package.json', import.meta.url));
 const {
   Agent,
+  assistant,
   Runner,
   MaxTurnsExceededError,
   OpenAIChatCompletionsModel,
@@ -36,7 +37,7 @@ export function openaiAgents({ id, policy, opening, settings, tools, record, bas
     tools: tools.map(definition => tool({ ...definition, strict: false })),
   });
   const runner = new Runner({ tracingDisabled: true });
-  let history = opening;
+  let history = opening.map(item => (item.role === 'assistant' ? assistant(item.content) : item));
   return async question => {
     try {
       const result = await runner.run(agent, [...history, { role: 'user', content: question }], { maxTurns: 5 });

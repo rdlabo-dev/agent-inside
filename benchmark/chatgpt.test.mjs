@@ -55,11 +55,14 @@ test('OpenAI roles share the ChatGPT grant and other providers retain their sett
     [
       '-c',
       `
-from bridge import MODEL, LUNA_ARGS, AGENT_ARGS, chatgpt_completion, openai_model
+import os
+from pathlib import Path
+from tau2.registry import registry
+from bridge import Harness, MODEL, LUNA_ARGS, AGENT_ARGS, chatgpt_completion, openai_model
 from unittest.mock import Mock
 from tau2.utils.llm_utils import generate
 from tau2.evaluator.evaluator_nl_assertions import NLAssertionsEvaluator
-from tau2.data_model.message import UserMessage, ToolMessage
+from tau2.data_model.message import AssistantMessage, UserMessage, ToolMessage
 from tau2.domains.retail.environment import get_environment
 from tau2.runner.build import build_agent
 original = Mock()
@@ -71,18 +74,25 @@ for name in ("gpt-5.5", "openai/gpt-5.5", "openai/responses/gpt-5.5"):
 assert openai_model("gpt-5.4-mini-2026-03-17") == "gpt-5.4-mini-2026-03-17"
 msg = UserMessage.text("Calculate 6*7")
 assert generate(MODEL, [msg], seed=1, **LUNA_ARGS).content == "accept"
-agent = build_agent("next", get_environment(), llm=MODEL, llm_args=AGENT_ARGS)
-try:
-    state = agent.get_init_state([])
-    turn, state = agent.generate_next_message(msg, state)
-    [call] = turn.tool_calls
-    assert call.name == "calculate" and call.arguments == {"expression": "6*7"}
-    answer, _ = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content="42"), state)
-    assert answer.content == "42"
-    [check] = NLAssertionsEvaluator.evaluate_nl_assertions([msg, answer], ["The agent calculated 42."])
-    assert check.met
-finally:
-    agent.stop()
+targets = ["next", "vercel-ai-sdk", "llm_agent"]
+if Path("dist/agents/package-lock.json").is_file():
+    targets.append("openai-agents")
+for target in targets:
+    if target not in ("next", "llm_agent"):
+        registry.register_agent_factory(Harness, target)
+    os.environ["INSIDE_TAU_TARGET"] = target
+    agent = build_agent(target, get_environment(), llm=MODEL, llm_args=AGENT_ARGS)
+    try:
+        state = agent.get_init_state([AssistantMessage.text("Hello!")])
+        turn, state = agent.generate_next_message(msg, state)
+        [call] = turn.tool_calls
+        assert call.name == "calculate" and call.arguments == {"expression": "6*7"}
+        answer, _ = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content="42"), state)
+        assert answer.content == "42"
+        [check] = NLAssertionsEvaluator.evaluate_nl_assertions([msg, answer], ["The agent calculated 42."])
+        assert check.met
+    finally:
+        agent.stop()
 `,
     ],
     {

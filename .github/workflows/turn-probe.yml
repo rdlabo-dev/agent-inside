@@ -192,5 +192,6 @@ jobs:
           uv sync --project dist/tau --frozen --no-dev --python 3.12
           npm run benchmark
           npm run benchmark -- --chatgpt
+          npm install --prefix dist/agents --ignore-scripts --no-audit --no-fund --save-exact @openai/agents@0.25.0 openai@7.80.0
           node --test benchmark/chatgpt.test.mjs
           INSIDE_TAU_PROFILE=development INSIDE_TAU_TARGET=next PYTHONPATH="$PWD/benchmark" LITELLM_LOCAL_MODEL_COST_MAP=True dist/tau/.venv/bin/python benchmark/check.py

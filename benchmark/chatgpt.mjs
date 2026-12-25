@@ -53,7 +53,11 @@ export function proxy({ token, expires }, models, key) {
         tool_choice,
         tools: tools?.length ? [{ type: 'namespace', name: 'tau', description: 'Simulator tools', tools }] : undefined,
       });
-      res.writeHead(200, { 'Content-Type': 'application/json' }).end(await response.text());
+      // The relay owns the namespace. Each runner registered the original, unqualified name.
+      for (const item of response.output) {
+        if (item.type === 'function_call' && item.namespace === 'tau') delete item.namespace;
+      }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(response));
     } catch {
       res.writeHead(502).end('ChatGPT request failed');
     }

@@ -47,7 +47,7 @@ export async function completedResponse(token, body, signal) {
   for await (const event of events) {
     if (event.data === '[DONE]') break;
     const data = JSON.parse(event.data);
-    if (data.type === 'response.completed') return Response.json(data.response);
+    if (data.type === 'response.completed') return data.response;
     check(!['response.failed', 'response.incomplete', 'error'].includes(data.type));
   }
   throw Error('Stream ended before completion');
@@ -60,7 +60,7 @@ export function chatProvider(token, slug) {
       check(String(url) === resource + '/responses');
       const body = JSON.parse(init.body);
       check(body.model === slug);
-      return completedResponse(token, body, init.signal);
+      return Response.json(await completedResponse(token, body, init.signal));
     },
   });
   return client.responses(slug);
