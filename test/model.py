@@ -349,8 +349,7 @@ asyncio.run(argument_boundaries())
 
 
 async def routing():
-    routing = json.loads(Path(__file__).with_name("routing.json").read_text())
-    classifications = iter(case["response"] for case in routing)
+    classifications = iter(["advanced", "reasoning", "routine"])
 
     def classify(question, *, tools, history, **kwargs):
         assert not tools and not history
@@ -384,14 +383,8 @@ async def routing_telemetry():
 
     logger = logging.Logger("routing", logging.DEBUG)
     logger.addHandler(Record())
-    classifications = iter(
-        [
-            '{"tier":"advanced","confidence":1}',
-            "bad",
-            '{"tier":"routine","confidence":0.79}',
-            '{"tier":"routine","confidence":1}',
-        ]
-    )
+    cases = json.loads(Path(__file__).with_name("routing.json").read_text())
+    classifications = iter(case["response"] for case in cases)
 
     def classify(*args, **kwargs):
         if kwargs["system"].startswith("Classify the difficulty"):
@@ -400,7 +393,7 @@ async def routing_telemetry():
 
     reply = Item(generate=lambda *a, **kw: {"text": "OK"})
     agent = Agent({"routine": Item(generate=classify), "reasoning": reply, "advanced": reply}, logger=logger)
-    for case in routing:
+    for case in cases:
         assert (await agent.run("Question")).output == "OK"
         (event,) = [entry for entry in entries if entry["event"] == "routing"]
         assert {key: event.get(key) for key in ("classification", "tier", "confidence")} == case["expected"]
