@@ -1,5 +1,6 @@
 """Adapt client-owned chat and decision connections."""
 
+import contextlib
 import json
 from base64 import b64encode
 from collections.abc import Callable
@@ -9,6 +10,8 @@ from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
 from ._types import _Chat, _Provider
+
+_TEXT_LIMIT = 16 * 1024
 
 
 def _description(spec):
@@ -94,44 +97,182 @@ def _chat(create, model, *, openai):
             return None, tokens
         return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
 
+    def _build_options(tools, output):
+        functions = [
+            {
+                "type": "function",
+                "function": {
+                    "name": name,
+                    "description": _description(spec),
+                    "parameters": spec["inputSchema"],
+                },
+            }
+            for name, spec in tools.items()
+        ]
+        options = {"tools": functions} if functions else {}
+        if functions and openai:
+            options["parallel_tool_calls"] = False
+        if output:
+            options["response_format"] = {
+                "type": "json_schema",
+                "json_schema": {"name": "answer", "schema": output},
+            }
+        return options
+
+    def _parse_message(reply, tokens):
+        if reply is None:
+            return None, tokens
+        if not reply.tool_calls:
+            return {"text": reply.content}, tokens
+        try:
+            return {
+                "calls": [
+                    {
+                        "name": c.function.name,
+                        "args": json.loads(c.function.arguments, parse_constant=_invalid_constant),
+                    }
+                    for c in reply.tool_calls
+                ]
+            }, tokens
+        except (ValueError, TypeError):
+            return None, tokens
+
     class Chat(ReviewAdapter):
         async def generate(self, question, *, tools, system, history, output=None, files=()):
-            functions = [
-                {
-                    "type": "function",
-                    "function": {
-                        "name": name,
-                        "description": _description(spec),
-                        "parameters": spec["inputSchema"],
-                    },
-                }
-                for name, spec in tools.items()
-            ]
-            options = {"tools": functions} if functions else {}
-            if functions and openai:
-                options["parallel_tool_calls"] = False
-            if output:
-                options["response_format"] = {
-                    "type": "json_schema",
-                    "json_schema": {"name": "answer", "schema": output},
-                }
+            options = _build_options(tools, output)
             reply, tokens = await request(system, question, history, files, **options)
-            if reply is None:
-                return None, tokens
-            if not reply.tool_calls:
-                return {"text": reply.content}, tokens
+            return _parse_message(reply, tokens)
+
+        async def generate_stream(
+            self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
+        ):
+            options = _build_options(tools, output)
+            rows, user = messages(system, question, history)
+            payload = dict(model=model, messages=rows, **options)
+            check_request(payload)
+            if files:
+                user["content"] = [{"type": "text", "text": user["content"]}] + [
+                    _chat_file(i, **file) for i, file in enumerate(files)
+                ]
+            payload["stream"] = True
+            if openai:
+                payload["stream_options"] = {"include_usage": True}
+            response = await resolve(create(**payload))
+            if not hasattr(response, "__aiter__"):
+                tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
+                if not getattr(response, "choices", None):
+                    return None, tokens
+                choice = response.choices[0]
+                reason = getattr(choice, "finish_reason", None)
+                if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
+                    return None, tokens
+                reply = None if getattr(choice.message, "refusal", None) else choice.message
+                return _parse_message(reply, tokens)
+            tokens = None
+            finish_reason = None
+            refusal = False
+            text_parts = []
+            text_bytes = 0
+            emitted = False
+            saw_tool = False
+            tool_calls = {}
+
+            def reset():
+                nonlocal emitted
+                if not emitted:
+                    return
+                emitted = False
+                if observer and observer.on_reset:
+                    observer.on_reset()
+
+            def mark_tool(tool_name=None):
+                nonlocal saw_tool
+                if saw_tool:
+                    return
+                saw_tool = True
+                reset()
+                if observer and observer.on_progress:
+                    observer.on_progress("tool", tool_name if tool_name in tools else None)
+
+            async def close_stream():
+                aclose = getattr(response, "aclose", None)
+                if callable(aclose):
+                    with contextlib.suppress(BaseException):
+                        await aclose()
+
             try:
-                return {
-                    "calls": [
-                        {
-                            "name": c.function.name,
-                            "args": json.loads(c.function.arguments, parse_constant=_invalid_constant),
-                        }
-                        for c in reply.tool_calls
-                    ]
-                }, tokens
-            except (ValueError, TypeError):
+                async for chunk in response:
+                    usage_obj = getattr(chunk, "usage", None)
+                    if usage_obj is not None:
+                        total = getattr(usage_obj, "total_tokens", None)
+                        if total is not None:
+                            tokens = total
+                    choices = getattr(chunk, "choices", None)
+                    if not choices:
+                        continue
+                    choice = choices[0]
+                    reason = getattr(choice, "finish_reason", None)
+                    if reason is not None:
+                        finish_reason = reason
+                    delta = getattr(choice, "delta", None)
+                    if delta is None:
+                        continue
+                    if getattr(delta, "refusal", None):
+                        refusal = True
+                    delta_calls = getattr(delta, "tool_calls", None)
+                    if delta_calls:
+                        first_name = None
+                        for tc in delta_calls:
+                            idx = getattr(tc, "index", 0)
+                            entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
+                            fn = getattr(tc, "function", None)
+                            if fn is not None:
+                                if getattr(fn, "name", None):
+                                    entry["name"] += fn.name
+                                    if first_name is None:
+                                        first_name = entry["name"]
+                                if getattr(fn, "arguments", None):
+                                    entry["arguments"] += fn.arguments
+                        mark_tool(first_name)
+                    content = getattr(delta, "content", None)
+                    if content:
+                        text_parts.append(content)
+                        text_bytes += len(content.encode())
+                        if not saw_tool and allow_text:
+                            if text_bytes > _TEXT_LIMIT:
+                                reset()
+                                await close_stream()
+                                return {"text": "".join(text_parts)}, None
+                            if observer and observer.on_text:
+                                observer.on_text(content)
+                            emitted = True
+            except BaseException:
+                reset()
+                await close_stream()
+                raise
+            if refusal or (
+                finish_reason not in (None, "stop") and not (options.get("tools") and finish_reason == "tool_calls")
+            ):
+                reset()
                 return None, tokens
+            if tool_calls:
+                reset()
+                try:
+                    return {
+                        "calls": [
+                            {
+                                "name": entry["name"],
+                                "args": json.loads(entry["arguments"], parse_constant=_invalid_constant),
+                            }
+                            for _, entry in sorted(tool_calls.items())
+                        ]
+                    }, tokens
+                except (ValueError, TypeError):
+                    return None, tokens
+            text = "".join(text_parts)
+            if emitted and not text.strip():
+                reset()
+            return {"text": text}, tokens
 
         async def review(
             self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
@@ -244,7 +385,7 @@ class _Gemini(ReviewAdapter):
         self.models = models
         self.model = model
 
-    async def _request(self, system, question, history, files, **config):
+    def _payload(self, system, question, history, files, **config):
         contents = []
         for row in history:
             if "user" in row:
@@ -264,6 +405,26 @@ class _Gemini(ReviewAdapter):
             if "filename" in file:
                 blob["display_name"] = file["filename"]
             parts.append(dict(inline_data=blob))
+        return payload
+
+    def _config(self, tools, output):
+        config = {}
+        if tools:
+            functions = [
+                dict(
+                    name=name,
+                    description=_description(spec),
+                    parameters_json_schema=spec["inputSchema"],
+                )
+                for name, spec in tools.items()
+            ]
+            config["tools"] = [{"function_declarations": functions}]
+        if output:
+            config.update(response_mime_type="application/json", response_json_schema=output)
+        return config
+
+    async def _request(self, system, question, history, files, **config):
+        payload = self._payload(system, question, history, files, **config)
         result = await self.models.generate_content(**payload)
         tokens = getattr(result.usage_metadata, "total_token_count", None)
         if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:
@@ -278,20 +439,95 @@ class _Gemini(ReviewAdapter):
         return {"text": "".join(p.text or "" for p in output)}, tokens
 
     async def generate(self, question, *, tools, system, history, output=None, files=()):
-        config = {}
-        if tools:
-            functions = [
-                dict(
-                    name=name,
-                    description=_description(spec),
-                    parameters_json_schema=spec["inputSchema"],
-                )
-                for name, spec in tools.items()
-            ]
-            config["tools"] = [{"function_declarations": functions}]
-        if output:
-            config.update(response_mime_type="application/json", response_json_schema=output)
-        return await self._request(system, question, history, files, **config)
+        return await self._request(system, question, history, files, **self._config(tools, output))
+
+    async def generate_stream(
+        self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
+    ):
+        stream_fn = getattr(self.models, "generate_content_stream", None)
+        if not callable(stream_fn):
+            return await self.generate(
+                question, tools=tools, system=system, history=history, output=output, files=files
+            )
+        payload = self._payload(system, question, history, files, **self._config(tools, output))
+        stream = await resolve(stream_fn(**payload))
+        tokens = None
+        blocked = False
+        finish_reason = None
+        text_parts = []
+        text_bytes = 0
+        calls = []
+        emitted = False
+        saw_tool = False
+
+        def reset():
+            nonlocal emitted
+            if not emitted:
+                return
+            emitted = False
+            if observer and observer.on_reset:
+                observer.on_reset()
+
+        def mark_tool(tool_name=None):
+            nonlocal saw_tool
+            if saw_tool:
+                return
+            saw_tool = True
+            reset()
+            if observer and observer.on_progress:
+                observer.on_progress("tool", tool_name if tool_name in tools else None)
+
+        async def close_stream():
+            aclose = getattr(stream, "aclose", None)
+            if callable(aclose):
+                with contextlib.suppress(BaseException):
+                    await aclose()
+
+        try:
+            async for chunk in stream:
+                total = getattr(getattr(chunk, "usage_metadata", None), "total_token_count", None)
+                if total is not None:
+                    tokens = total
+                if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
+                    blocked = True
+                candidates = getattr(chunk, "candidates", None) or []
+                if len(candidates) != 1:
+                    continue
+                candidate = candidates[0]
+                if getattr(candidate, "finish_reason", None) is not None:
+                    finish_reason = candidate.finish_reason
+                content = getattr(candidate, "content", None)
+                for p in (content.parts or []) if content else []:
+                    if getattr(p, "thought", False):
+                        continue
+                    if getattr(p, "function_call", None):
+                        mark_tool(p.function_call.name)
+                        calls.append(dict(name=p.function_call.name, args=p.function_call.args or {}))
+                    elif getattr(p, "text", None):
+                        text_parts.append(p.text)
+                        text_bytes += len(p.text.encode())
+                        if not saw_tool and allow_text:
+                            if text_bytes > _TEXT_LIMIT:
+                                reset()
+                                await close_stream()
+                                return {"text": "".join(text_parts)}, None
+                            if observer and observer.on_text:
+                                observer.on_text(p.text)
+                            emitted = True
+        except BaseException:
+            reset()
+            await close_stream()
+            raise
+        if blocked or finish_reason != "STOP":
+            reset()
+            return None, tokens
+        if calls:
+            reset()
+            return {"calls": calls}, tokens
+        text = "".join(text_parts)
+        if emitted and not text.strip():
+            reset()
+        return {"text": text}, tokens
 
     async def review(
         self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()

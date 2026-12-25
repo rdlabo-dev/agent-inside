@@ -39,7 +39,10 @@ the shared runtime can make it from facts the host already has.
   thread. Include model, storage and action availability. Rust validates the
   operation before returning a request or a thread conflict. Malformed input
   remains HTTP 400. Use `Turn.chat_status` for JSON results. SSE sends the
-  same result on the open stream. Bindings own transport and cancellation.
+  same result on the open stream. Rust marks `generate` commands with
+  `stream: true` only when no answer review applies (never for `classify`,
+  `compress`, `review` or turns with authorized actions). Bindings own
+  transport, provider streaming, preamble resets and cancellation.
 - For Decisions, pass the original answer count, truncation flag and first
   answer's name, type, choice and optional confidence.
   `Turn.review_choice` requires a single review choice with valid confidence

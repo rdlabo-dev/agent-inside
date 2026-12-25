@@ -3,8 +3,26 @@ import { usage } from './usage.js';
 import { prepareDecision } from './decisions.js';
 import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
-import type { LanguageModelV4Prompt, LanguageModelV4 } from '@ai-sdk/provider';
-import type { ModelTool, Attachment, Entry, Inference, Catalog, ModelOptions, Reviewer } from './types.js';
+import type {
+  LanguageModelV4Prompt,
+  LanguageModelV4,
+  LanguageModelV4FinishReason,
+  LanguageModelV4ToolCall,
+  LanguageModelV4Usage,
+  SharedV4Warning,
+} from '@ai-sdk/provider';
+import type {
+  ModelTool,
+  Attachment,
+  Entry,
+  Inference,
+  Catalog,
+  ModelOptions,
+  Reviewer,
+  StreamObserver,
+} from './types.js';
+
+const textLimit = 16 * 1024;
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -139,7 +157,25 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
     }
     return {
       bytes,
-      async send(signal?: AbortSignal) {
+      async send(signal?: AbortSignal, observer?: StreamObserver) {
+        if (
+          observer &&
+          'generate' in cmd &&
+          !cmd.compress &&
+          !cmd.classify &&
+          'doStream' in provider &&
+          typeof provider.doStream === 'function'
+        ) {
+          const allowText = Boolean(cmd.stream && observer.onText && !output);
+          return consumeStream(
+            provider.doStream({ ...options, abortSignal: signal }),
+            cmd,
+            visible,
+            files.length > 0,
+            allowText,
+            observer,
+          );
+        }
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
         // Feature labels are free text. An unsupported request cannot prove the files were considered.
@@ -148,6 +184,101 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
       },
     };
   }
+}
+
+async function consumeStream(
+  pending: ReturnType<LanguageModelV4['doStream']>,
+  cmd: Extract<Inference, { generate: string }>,
+  visible: Catalog,
+  hasFiles: boolean,
+  allowText: boolean,
+  observer: StreamObserver,
+) {
+  const { stream } = await pending;
+  const reader = stream.getReader();
+  const encoder = new TextEncoder();
+  let warnings: SharedV4Warning[] = [];
+  const calls: LanguageModelV4ToolCall[] = [];
+  let text = '';
+  let textBytes = 0;
+  let emitted = false;
+  let sawTool = false;
+  let finishReason: LanguageModelV4FinishReason | undefined;
+  let usageReport: LanguageModelV4Usage | undefined;
+  const reset = () => {
+    if (!emitted) return;
+    emitted = false;
+    observer.onReset?.();
+  };
+  const markTool = (toolName?: string) => {
+    if (sawTool) return;
+    sawTool = true;
+    reset();
+    const description = toolName ? visible.get(toolName)?.label : undefined;
+    observer.onProgress?.('tool', description);
+  };
+  try {
+    for (;;) {
+      const { done, value: part } = await reader.read();
+      if (done) break;
+      switch (part.type) {
+        case 'stream-start':
+          warnings = part.warnings ?? [];
+          break;
+        case 'text-delta':
+          if (!part.delta) break;
+          text += part.delta;
+          textBytes += encoder.encode(part.delta).length;
+          if (!sawTool && allowText) {
+            if (textBytes > textLimit) {
+              reset();
+              await reader.cancel();
+              return { tokens: undefined, response: { text } };
+            }
+            observer.onText?.(part.delta);
+            emitted = true;
+          }
+          break;
+        case 'tool-input-start':
+          markTool(part.toolName);
+          break;
+        case 'tool-call':
+          markTool(part.toolName);
+          calls.push(part);
+          break;
+        case 'finish':
+          finishReason = part.finishReason;
+          usageReport = part.usage;
+          break;
+        case 'error':
+          reset();
+          throw part.error instanceof Error ? part.error : new Error('Model stream failed');
+      }
+    }
+  } catch (error) {
+    reset();
+    await reader.cancel().catch(() => {});
+    throw error;
+  } finally {
+    reader.releaseLock();
+  }
+  const tokens = usage(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);
+  const unsupported = hasFiles && warnings.some(w => w.type === 'unsupported');
+  const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
+  const response = unsupported
+    ? undefined
+    : modelResponse(cmd, { content, finishReason } as Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible);
+  if (
+    emitted &&
+    (!response ||
+      typeof response !== 'object' ||
+      !('text' in response) ||
+      typeof response.text !== 'string' ||
+      !response.text.trim())
+  ) {
+    reset();
+  }
+  return { tokens, response };
 }
 
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {

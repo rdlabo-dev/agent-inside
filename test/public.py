@@ -2,7 +2,19 @@
 
 from typing import Any, assert_type
 
-from agent_inside import Agent, Message, Restored, Result, Thread, ThreadStorage, memory_storage, tool
+from agent_inside import (
+    Agent,
+    Message,
+    ProgressStage,
+    Restored,
+    Result,
+    StreamEvent,
+    StreamResult,
+    Thread,
+    ThreadStorage,
+    memory_storage,
+    tool,
+)
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from mcp import types
@@ -65,6 +77,14 @@ async def check() -> None:
     assert_type(plain.output, str | None)
     if plain.status == "completed":
         assert_type(plain.output, str)
+    streamed = agent.stream("Hello", storage=storage)
+    assert_type(streamed, StreamResult[str])
+    async for ev in streamed.stream:
+        assert_type(ev, StreamEvent)
+        if ev["type"] == "progress":
+            assert_type(ev["stage"], ProgressStage)
+    assert_type(await streamed.result, Result[str])
+    agent.stream("Hello", on_progress=lambda _: None)  # type: ignore[call-arg]
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
     Agent(model, storage=storage)  # type: ignore[call-arg]
     Agent(tools=[change], version="1")  # type: ignore[call-arg]

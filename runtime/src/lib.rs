@@ -335,11 +335,16 @@ impl Turn {
             system.push(' ');
             system.push_str(correction);
         }
-        if self.remaining == 0 {
+        let mut cmd = if self.remaining == 0 {
             system.push_str(" Last step. No further lookups. If replying, use verified evidence or explain what cannot be verified.");
-            return json!({"generate":system, "history":self.history, "actionsOnly":true});
+            json!({"generate":system, "history":self.history, "actionsOnly":true})
+        } else {
+            json!({"generate":system, "history":self.history})
+        };
+        if self.session.as_ref().is_none_or(|s| s.actions.is_empty()) {
+            cmd["stream"] = json!(true);
         }
-        json!({"generate":system, "history":self.history})
+        cmd
     }
 
     fn record_read(&mut self, call: Value, result: &Value) -> Value {
@@ -661,5 +666,55 @@ mod tests {
         assert!(turn.advance(proposal).get("generate").is_some());
         assert_eq!(turn.advance(json!({"text":"20000"}))["complete"], "20000");
         assert_eq!(turn.advance(json!("accept"))["stop"], "error");
+    }
+
+    #[test]
+    fn stream_flag_only_enabled_when_no_answer_review_applies() {
+        let mut stateless = Turn::new();
+        let cmd: Value = serde_json::from_str(&stateless.step("null")).unwrap();
+        assert_eq!(cmd["stream"], true);
+
+        let mut tiered = Turn::new();
+        let classify_cmd: Value =
+            serde_json::from_str(&tiered.step(r#"{"tiered":true,"guidance":{}}"#)).unwrap();
+        assert_eq!(classify_cmd["classify"], true);
+        assert!(classify_cmd.get("stream").is_none());
+        let gen_cmd: Value = serde_json::from_str(
+            &tiered.step(r#"{"text":"{\"tier\":\"routine\",\"confidence\":0.9}"}"#),
+        )
+        .unwrap();
+        assert_eq!(gen_cmd["stream"], true);
+
+        let id = "00000000-0000-4000-8000-000000000001";
+        let offer = "00000000-0000-4000-8000-000000000002";
+        let mut read_only = Turn::new();
+        let ro_open = json!({
+            "id": id,
+            "fresh": true,
+            "op": "run",
+            "question": "Hi",
+            "tools": ["tables"],
+            "actions": {},
+            "now": 1,
+            "nextId": offer
+        });
+        let ro_cmd: Value = serde_json::from_str(&read_only.step(&ro_open.to_string())).unwrap();
+        assert_eq!(ro_cmd["stream"], true);
+
+        let mut with_action = Turn::new();
+        let act_open = json!({
+            "id": id,
+            "fresh": true,
+            "version": "1",
+            "op": "run",
+            "question": "Hi",
+            "tools": ["tables", "book"],
+            "actions": { "book": { "id": "booking.update" } },
+            "now": 1,
+            "nextId": offer
+        });
+        let act_cmd: Value =
+            serde_json::from_str(&with_action.step(&act_open.to_string())).unwrap();
+        assert!(act_cmd.get("stream").is_none());
     }
 }

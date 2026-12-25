@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 import time
@@ -20,6 +21,8 @@ from ._storage import Conversation
 from ._types import (
     Restored,
     Result,
+    StreamEvent,
+    StreamResult,
     ThreadStorage,
     _Approval,
     _Completed,
@@ -35,6 +38,8 @@ from ._types import (
     _Result,
     _RunOptions,
     _Stop,
+    _StreamObserver,
+    _StreamOptions,
     _Tools,
     _Unknown,
 )
@@ -198,6 +203,78 @@ class Agent:
                 raise TypeError(f"Unexpected option: {name}")
         return _result(await self._run(question, thread_id=thread_id, context=context, storage=storage, **options))
 
+    def stream(
+        self,
+        question: str,
+        *,
+        thread_id: str | None = None,
+        context: Any = None,
+        storage: ThreadStorage | None = None,
+        **options: Unpack[_StreamOptions[T]],
+    ) -> StreamResult[T]:
+        """Stream live turn events alongside the authoritative final result."""
+        if not isinstance(question, str):
+            raise TypeError("Expected a question")
+        for name in options:
+            if name not in _StreamOptions.__annotations__:
+                raise TypeError(f"Unexpected option: {name}")
+        queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
+        closed = False
+
+        def push(event: StreamEvent) -> None:
+            if not closed:
+                queue.put_nowait(event)
+
+        def push_progress(stage, description=None):
+            event: StreamEvent = (
+                {"type": "progress", "stage": stage, "description": description}
+                if description
+                else {"type": "progress", "stage": stage}
+            )
+            push(event)
+
+        observer = _StreamObserver(
+            on_progress=push_progress,
+            on_text=lambda text: push({"type": "text", "text": text}),
+            on_reset=lambda: push({"type": "reset"}),
+        )
+
+        async def _execute() -> Result[T]:
+            nonlocal closed
+            try:
+                return _result(
+                    await self._run(
+                        question,
+                        thread_id=thread_id,
+                        context=context,
+                        storage=storage,
+                        _observer=observer,
+                        **options,
+                    )
+                )
+            finally:
+                closed = True
+                queue.put_nowait(None)
+
+        task = asyncio.create_task(_execute())
+        # Avoid unhandled task exception warnings while the caller drains the stream before awaiting result.
+        task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+
+        async def _events():
+            try:
+                while True:
+                    item = await queue.get()
+                    if item is None:
+                        break
+                    yield item
+            finally:
+                if not task.done():
+                    task.cancel()
+                    with contextlib.suppress(BaseException):
+                        await task
+
+        return StreamResult(stream=_events(), result=task)
+
     async def _run(self, question=None, *, thread_id=None, context=None, storage=None, **options):
         if "action_id" in options or "action" in options:
             from ._turn import Turn
@@ -271,6 +348,7 @@ class Agent:
         files=(),
         instructions=None,
         ephemeral=None,
+        _observer=None,
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
             raise TypeError("A model is required to run a question")
@@ -313,6 +391,40 @@ class Agent:
         files = tuple(checked)
         question_bytes = len((question or "").encode())
         total = 0
+        emitted = False
+
+        def progress(stage, description=None):
+            if on_progress:
+                on_progress(stage)
+            if _observer and _observer.on_progress:
+                _observer.on_progress(stage, description)
+
+        def reset():
+            nonlocal emitted
+            if not emitted:
+                return
+            emitted = False
+            if _observer and _observer.on_reset:
+                _observer.on_reset()
+
+        def _tool_progress(stage, tool_name=None):
+            fn = self.tools.get(tool_name) if tool_name else None
+            desc = (tool_description(fn) or None) if fn is not None and fn._allowed(context) else None
+            progress(stage, desc)
+
+        stream_observer = (
+            _StreamObserver(
+                on_progress=_tool_progress,
+                on_text=(lambda delta: (_mark_emitted(), _observer.on_text(delta))) if _observer.on_text else None,
+                on_reset=reset,
+            )
+            if _observer is not None
+            else None
+        )
+
+        def _mark_emitted():
+            nonlocal emitted
+            emitted = True
 
         async def infer(cmd, *args, **kwargs):
             nonlocal total
@@ -325,18 +437,29 @@ class Agent:
             if "tools" in kwargs and not internal:
                 kwargs.update(options)
             check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
-            if on_progress:
-                on_progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
+            progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
             model = self._tiers[cmd["tier"]] if "tier" in cmd else self.model
-            method = model.generate if "tools" in kwargs else self.reviewer.review
+            use_stream = (
+                stream_observer is not None
+                and "tools" in kwargs
+                and not internal
+                and callable(getattr(model, "generate_stream", None))
+            )
+            method = (
+                model.generate_stream if use_stream else model.generate if "tools" in kwargs else self.reviewer.review
+            )
             start = time.perf_counter() if self._logger is not None else 0
             if self._logger is not None:
                 name = cmd.get("proposal", {}).get("name")
                 criteria = tuple(cmd.get("criteria", {}))
             try:
-                response = await resolve(method(*args, **kwargs))
+                if use_stream:
+                    allow_text = bool(cmd.get("stream") and _observer.on_text and adapter is None)
+                    response = await resolve(method(*args, allow_text=allow_text, observer=stream_observer, **kwargs))
+                else:
+                    response = await resolve(method(*args, **kwargs))
             except Exception:
                 if "compress" not in cmd:
                     raise
@@ -365,19 +488,22 @@ class Agent:
         start = time.perf_counter() if self._logger is not None else 0
         operation = opening["op"] if opening else "run"
         try:
-            result = await self._loop(question, context, opening, save, infer, on_progress, adapter, guidance)
+            result = await self._loop(question, context, opening, save, infer, progress, reset, adapter, guidance)
         except _UnsupportedFiles:
+            reset()
             result = _Stop("error")
         except Limit as error:
+            reset()
             result = _Stop("limit", limit_reason=error.args[0])
         except BaseException:
+            reset()
             emit(self._logger, logging.ERROR, start, "turn", operation=operation, failed=True, totalTokens=total)
             raise
         if self._logger is not None:
             finish(self._logger, start, operation, result, total)
         return result
 
-    async def _loop(self, question, context, opening, save, infer, on_progress, adapter, guidance):
+    async def _loop(self, question, context, opening, save, infer, progress, reset, adapter, guidance):
         from ._turn import Turn
 
         turn = Turn()
@@ -397,6 +523,7 @@ class Agent:
                 claiming = "claim" in cmd
                 committed, cancelled = await save(cmd["save"], claiming=claiming)
                 if not committed:
+                    reset()
                     return _Stop("thread_conflict")
                 if claiming:
                     value = {"saved": True, "now": now(), "cancelled": cancelled}
@@ -423,6 +550,7 @@ class Agent:
                 continue
             if "preview" in cmd:
                 call = cmd["preview"]
+                progress("preview", tool_description(self.tools[call["name"]]) or None)
                 # Direct proposals and resumed approvals validate afresh in this turn.
                 args = checked if checked is not None else call["args"]
                 terms, commit = await observe(
@@ -442,13 +570,13 @@ class Agent:
                     return _RestoredReply(cmd["complete"], history=history)
                 return _Completed(cmd["complete"] if adapter is None else output)
             if "stop" in cmd:
+                reset()
                 if cmd["stop"] == "outcome_unknown":
                     return _Unknown() if history is None else _RestoredUnknown(history=history)
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
-                if on_progress:
-                    on_progress("read")
                 call = cmd["read"]
+                progress("read", tool_description(self.tools[call["name"]]) or None)
                 value = {
                     "result": await observe(
                         self._logger, "read", call["name"], self.tools[call["name"]]._invoke(checked, context)

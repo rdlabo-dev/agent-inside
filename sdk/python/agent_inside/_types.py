@@ -1,4 +1,4 @@
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 
@@ -99,6 +99,44 @@ class Attachment(TypedDict):
     filename: NotRequired[str]
 
 
+type ProgressStage = Literal["compress", "generate", "tool", "review", "read", "preview"]
+"""A stage reported while a turn is running."""
+
+
+class _ProgressEvent(TypedDict):
+    type: Literal["progress"]
+    stage: ProgressStage
+    description: NotRequired[str]
+
+
+class _TextEvent(TypedDict):
+    type: Literal["text"]
+    text: str
+
+
+class _ResetEvent(TypedDict):
+    type: Literal["reset"]
+
+
+type StreamEvent = _ProgressEvent | _TextEvent | _ResetEvent
+"""An event emitted while streaming a turn."""
+
+
+@dataclass(frozen=True)
+class StreamResult[T]:
+    """A live turn stream paired with the authoritative final result."""
+
+    stream: AsyncIterator[StreamEvent]
+    result: Awaitable[Result[T]]
+
+
+@dataclass(frozen=True)
+class _StreamObserver:
+    on_progress: Callable[[ProgressStage, str | None], None] | None = None
+    on_text: Callable[[str], None] | None = None
+    on_reset: Callable[[], None] | None = None
+
+
 type _Reason = Literal["error", "limit", "max_steps", "thread_conflict"]
 type _LimitReason = Literal["request_size", "token_budget"]
 
@@ -116,6 +154,16 @@ class _RunOptions[T](TypedDict, total=False):
     approval_timeout_ms: int | None
     token_budget: int | None
     on_progress: Callable[[str], None] | None
+    output: type[T] | None
+    files: Sequence[Attachment]
+    instructions: str | None
+    ephemeral: dict[str, Any] | None
+
+
+class _StreamOptions[T](TypedDict, total=False):
+    preview: bool
+    approval_timeout_ms: int | None
+    token_budget: int | None
     output: type[T] | None
     files: Sequence[Attachment]
     instructions: str | None

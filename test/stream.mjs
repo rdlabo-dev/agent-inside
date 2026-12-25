@@ -1,0 +1,440 @@
+import assert from 'node:assert/strict';
+import { z } from 'zod';
+import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
+
+function readTables() {
+  return tool({
+    description: 'List open tables for the party size',
+    inputSchema: z.object({ guests: z.number().int().positive() }),
+    outputSchema: z.array(z.string()),
+    execute: () => ['19:00', '20:00'],
+  });
+}
+
+function streamFrom(parts, onRead) {
+  return new ReadableStream({
+    async start(controller) {
+      for (const part of parts) {
+        if (onRead) await onRead(part);
+        controller.enqueue(part);
+      }
+      controller.close();
+    },
+  });
+}
+
+function scriptedStream(steps, { onCall } = {}) {
+  const queue = [...steps];
+  return {
+    async doGenerate(options) {
+      onCall?.('doGenerate', options);
+      const next = queue.shift();
+      if (!next) throw new Error('Unexpected model call');
+      if (typeof next === 'function') return next(options);
+      const content = next.calls
+        ? next.calls.map((c, i) => ({
+            type: 'tool-call',
+            toolCallId: `c${i}`,
+            toolName: c.name,
+            input: JSON.stringify(c.args),
+          }))
+        : [{ type: 'text', text: next.text ?? '' }];
+      return {
+        content,
+        finishReason: { unified: next.calls ? 'tool-calls' : 'stop' },
+        usage:
+          next.tokens === null ? undefined : { inputTokens: { total: next.tokens ?? 5 }, outputTokens: { total: 5 } },
+      };
+    },
+    async doStream(options) {
+      onCall?.('doStream', options);
+      const next = queue.shift();
+      if (!next) throw new Error('Unexpected stream call');
+      if (typeof next === 'function') return next(options);
+      return { stream: streamFrom(next.parts) };
+    },
+  };
+}
+
+function parseSse(body) {
+  return body
+    .trim()
+    .split('\n\n')
+    .filter(Boolean)
+    .map(frame => {
+      const lines = frame.split('\n');
+      const event = lines.find(l => l.startsWith('event: '))?.slice(7);
+      const data = JSON.parse(lines.find(l => l.startsWith('data: '))?.slice(6) ?? 'null');
+      return { event, data };
+    });
+}
+
+// 1. Live text streaming for stateless chat
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'Tables open at ' },
+        { type: 'text-delta', id: '1', delta: '19:00 and 20:00.' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 4 }, outputTokens: { total: 6 } },
+        },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model });
+  const reply = agent.stream('Any tables tonight?');
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.status, 'completed');
+  assert.equal(res.output, 'Tables open at 19:00 and 20:00.');
+  assert.deepEqual(events, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Tables open at ' },
+    { type: 'text', text: '19:00 and 20:00.' },
+  ]);
+}
+
+// 2. Tool selection progress + preamble reset -> read -> final live text
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'Let me check...' },
+        { type: 'tool-input-start', id: 'tc1', toolName: 'tables' },
+        { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":4}' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls' },
+          usage: { inputTokens: { total: 5 }, outputTokens: { total: 5 } },
+        },
+      ],
+    },
+    { text: 'accept' }, // tool review uses doGenerate
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '2', delta: '19:00 ' },
+        { type: 'text-delta', id: '2', delta: 'is open.' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 5 }, outputTokens: { total: 5 } },
+        },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model, tools: { tables: readTables() } });
+  const reply = agent.stream('Any table for 4?', { context: { guest: 'Ada' } });
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.status, 'completed');
+  assert.equal(res.output, '19:00 is open.');
+  assert.deepEqual(events, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Let me check...' },
+    { type: 'reset' },
+    { type: 'progress', stage: 'tool', description: 'List open tables for the party size' },
+    { type: 'progress', stage: 'review' },
+    { type: 'progress', stage: 'read', description: 'List open tables for the party size' },
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: '19:00 ' },
+    { type: 'text', text: 'is open.' },
+  ]);
+}
+
+// 3. Action-registered agent: answer review buffers text; action proposal emits tool + preview progress
+{
+  const book = tool({
+    id: 'booking.create',
+    description: 'Create a booking',
+    inputSchema: z.object({ guests: z.number().int().positive() }),
+    outputSchema: z.object({ booked: z.boolean() }),
+    preview: ({ guests }) => ({
+      summary: `Book for ${guests}`,
+      changes: { guests },
+      revision: 'r1',
+    }),
+    execute: () => ({ booked: true }),
+  });
+
+  // 3a. Text answer turn -> zero text events before answer.review
+  const storage = memoryStorage();
+  const modelA = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'We are open ' },
+        { type: 'text-delta', id: '1', delta: 'until 22:00.' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 4 }, outputTokens: { total: 6 } },
+        },
+      ],
+    },
+    { text: 'accept' }, // answer.review
+  ]);
+  const agentA = createAgent({ model: modelA, tools: { book }, version: '1' });
+  const replyA = agentA.stream('When do you close?', { context: {}, storage });
+  const eventsA = [];
+  for await (const event of replyA.stream) eventsA.push(event);
+  const resA = await replyA.result;
+  assert.equal(resA.status, 'completed');
+  assert.equal(resA.output, 'We are open until 22:00.');
+  assert.deepEqual(eventsA, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'progress', stage: 'review' },
+  ]);
+
+  // 3b. Action proposal turn -> emits tool + review + preview progress, zero text events
+  const modelB = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'tool-input-start', id: 'tc1', toolName: 'book' },
+        { type: 'tool-call', toolCallId: 'tc1', toolName: 'book', input: '{"guests":4}' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls' },
+          usage: { inputTokens: { total: 4 }, outputTokens: { total: 6 } },
+        },
+      ],
+    },
+    { text: 'accept' }, // tool.review
+  ]);
+  const agentB = createAgent({ model: modelB, tools: { book }, version: '1' });
+  const replyB = agentB.stream('Book a table for 4', { context: {}, storage });
+  const eventsB = [];
+  for await (const event of replyB.stream) eventsB.push(event);
+  const resB = await replyB.result;
+  assert.equal(resB.status, 'pending');
+  assert.deepEqual(eventsB, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'progress', stage: 'tool', description: 'Create a booking' },
+    { type: 'progress', stage: 'review' },
+    { type: 'progress', stage: 'preview', description: 'Create a booking' },
+  ]);
+}
+
+// 4. Structured output and tiered classification never stream internal/JSON text
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: '{"count":2}' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 3 }, outputTokens: { total: 3 } },
+        },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model });
+  const reply = agent.stream('Count', { output: z.object({ count: z.number() }) });
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.status, 'completed');
+  assert.deepEqual(res.output, { count: 2 });
+  assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }]);
+}
+
+{
+  const calls = [];
+  const routine = scriptedStream(
+    [
+      { text: '{"tier":"routine","confidence":0.9}' }, // classify -> doGenerate
+      {
+        parts: [
+          { type: 'stream-start', warnings: [] },
+          { type: 'text-delta', id: '1', delta: 'Routed ' },
+          { type: 'text-delta', id: '1', delta: 'answer.' },
+          {
+            type: 'finish',
+            finishReason: { unified: 'stop' },
+            usage: { inputTokens: { total: 3 }, outputTokens: { total: 3 } },
+          },
+        ],
+      },
+    ],
+    { onCall: method => calls.push(method) },
+  );
+  const agent = createAgent({ model: { routine, reasoning: routine, advanced: routine } });
+  const reply = agent.stream('Hi');
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.status, 'completed');
+  assert.equal(res.output, 'Routed answer.');
+  assert.deepEqual(calls, ['doGenerate', 'doStream']);
+  assert.deepEqual(events, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Routed ' },
+    { type: 'text', text: 'answer.' },
+  ]);
+}
+
+// 5. Fallback when model only implements doGenerate
+{
+  const fallback = {
+    async doGenerate() {
+      return {
+        content: [{ type: 'text', text: 'Buffered reply' }],
+        finishReason: { unified: 'stop' },
+        usage: { inputTokens: { total: 2 }, outputTokens: { total: 3 } },
+      };
+    },
+  };
+  const agent = createAgent({ model: fallback });
+  const reply = agent.stream('Hello');
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.status, 'completed');
+  assert.equal(res.output, 'Buffered reply');
+  assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }]);
+}
+
+// 6. 16 KiB limit stop emits reset and rejects reply.result with AgentError('limit')
+{
+  const chunk = 'a'.repeat(9 * 1024);
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: chunk },
+        { type: 'text-delta', id: '1', delta: chunk },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 4 }, outputTokens: { total: 4 } },
+        },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model });
+  const reply = agent.stream('Write a lot');
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  await assert.rejects(reply.result, err => err instanceof AgentError && err.reason === 'limit');
+  assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }, { type: 'text', text: chunk }, { type: 'reset' }]);
+}
+
+// 7. HTTP SSE streaming emits progress, text, reset, result
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'Checking...' },
+        { type: 'tool-input-start', id: 'tc1', toolName: 'tables' },
+        { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":2}' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls' },
+          usage: { inputTokens: { total: 3 }, outputTokens: { total: 3 } },
+        },
+      ],
+    },
+    { text: 'accept' },
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '2', delta: '20:00 open.' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 3 }, outputTokens: { total: 3 } },
+        },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model, tools: { tables: readTables() } });
+  const req = new Request('https://app.test/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+    body: JSON.stringify({ question: 'Table for 2?' }),
+  });
+  const res = await agent.handle(req, { context: { guest: 'Ada' } });
+  assert.equal(res.status, 200);
+  const frames = parseSse(await res.text());
+  assert.deepEqual(frames, [
+    { event: 'progress', data: 'generate' },
+    { event: 'text', data: 'Checking...' },
+    { event: 'reset', data: null },
+    { event: 'progress', data: { stage: 'tool', description: 'List open tables for the party size' } },
+    { event: 'progress', data: 'review' },
+    { event: 'progress', data: { stage: 'read', description: 'List open tables for the party size' } },
+    { event: 'progress', data: 'generate' },
+    { event: 'text', data: '20:00 open.' },
+    { event: 'result', data: { status: 'completed', output: '20:00 open.' } },
+  ]);
+}
+
+// 8. Early break cancels in-flight stream and does not persist unconfirmed text
+{
+  let aborted = false;
+  const storage = memoryStorage();
+  const model = scriptedStream([
+    options => {
+      options.abortSignal?.addEventListener('abort', () => {
+        aborted = true;
+      });
+      return {
+        stream: new ReadableStream({
+          start(controller) {
+            controller.enqueue({ type: 'stream-start', warnings: [] });
+            controller.enqueue({ type: 'text-delta', id: '1', delta: 'Partial' });
+          },
+        }),
+      };
+    },
+  ]);
+  const agent = createAgent({ model });
+  const reply = agent.stream('Hello', { storage });
+  const received = [];
+  for await (const event of reply.stream) {
+    received.push(event);
+    if (event.type === 'text') break;
+  }
+  assert.equal(aborted, true);
+  assert.deepEqual(received, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Partial' },
+  ]);
+}
+
+// 9. Missing usage with tokenBudget still enforces budget stop on next step
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'tool-input-start', id: 'tc1', toolName: 'tables' },
+        { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":2}' },
+        { type: 'finish', finishReason: { unified: 'tool-calls' }, usage: undefined },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model, tools: { tables: readTables() } });
+  const reply = agent.stream('Table for 2?', { context: { guest: 'Ada' }, tokenBudget: 1000 });
+  for await (const _ of reply.stream) {
+    // drain
+  }
+  await assert.rejects(
+    reply.result,
+    err => err instanceof AgentError && err.reason === 'limit' && err.limitReason === 'token_budget',
+  );
+}
+
+console.log('TypeScript streaming tests passed');

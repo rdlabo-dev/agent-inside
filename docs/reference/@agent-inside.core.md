@@ -420,6 +420,16 @@ role: "user" | "assistant";
 
 ***
 
+### ProgressStage
+
+```ts
+type ProgressStage = "compress" | "generate" | "tool" | "review" | "read" | "preview";
+```
+
+A stage reported while a turn is running.
+
+***
+
 ### Read
 
 ```ts
@@ -529,6 +539,58 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 
 ```ts
 threadId?: string;
+```
+
+***
+
+### StreamEvent
+
+```ts
+type StreamEvent =
+  | {
+  description?: string;
+  stage: ProgressStage;
+  type: "progress";
+}
+  | {
+  text: string;
+  type: "text";
+}
+  | {
+  type: "reset";
+};
+```
+
+An event emitted while streaming a turn.
+
+***
+
+### StreamResult
+
+```ts
+type StreamResult<T = string> = object;
+```
+
+A live turn stream paired with the authoritative final result.
+
+#### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| `T` | `string` |
+
+#### Properties
+
+##### result
+
+```ts
+result: Promise<Result<T>>;
+```
+
+##### stream
+
+```ts
+stream: AsyncIterable<StreamEvent>;
 ```
 
 ***

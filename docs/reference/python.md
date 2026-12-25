@@ -32,6 +32,14 @@ Set approval_timeout_ms to a positive whole number of milliseconds per offer (de
 agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, **options)
 ```
 
+### `agent.stream`
+
+Stream live turn events alongside the authoritative final result.
+
+```text
+agent.stream(question: str, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, **options)
+```
+
 ### `async agent.handle`
 
 Serve an ASGI chat request using context from the host.
@@ -79,6 +87,11 @@ Original text with a stable, increasing ID within this thread.
 - `role: Literal['user', 'assistant']`
 - `content: str`
 
+### `ProgressStage`
+
+A stage reported while a turn is running.
+
+
 ### `Restored`
 
 Saved chat messages and the latest result. Each history item has role and content.
@@ -91,6 +104,19 @@ Check status before reading output. A pending offer includes action_id, tool_id,
 changes, expires_at and optional warnings. Only executed confirms a write.
 For outcome_unknown, verify the original operation with the service before retrying.
 
+
+### `StreamEvent`
+
+An event emitted while streaming a turn.
+
+
+### `StreamResult`
+
+A live turn stream paired with the authoritative final result.
+
+```text
+StreamResult(stream: AsyncIterator[StreamEvent], result: Awaitable[Result[T]])
+```
 
 ### `Thread`
 

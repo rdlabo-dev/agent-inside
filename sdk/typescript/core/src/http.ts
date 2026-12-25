@@ -1,5 +1,5 @@
 import { loadTurn } from '#turn';
-import type { ChatRequest, TurnResult } from './types.js';
+import type { ChatRequest, StreamObserver, TurnResult } from './types.js';
 
 function wire(result: TurnResult, restoring: boolean) {
   if (!result) return null;
@@ -11,7 +11,7 @@ function wire(result: TurnResult, restoring: boolean) {
 export async function serve(
   request: Request,
   capabilities: { model: boolean; storage: boolean; actions: boolean },
-  dispatch: (input: ChatRequest, signal: AbortSignal, progress?: (stage: string) => void) => Promise<TurnResult>,
+  dispatch: (input: ChatRequest, signal: AbortSignal, observer?: StreamObserver) => Promise<TurnResult>,
 ) {
   const headers = { 'cache-control': 'no-store' };
   const fail = (status: number) => new Response(null, { status, headers });
@@ -42,9 +42,9 @@ export async function serve(
   );
   if (!parsed) return fail(400);
   const data: ChatRequest | { error: 'thread_conflict' } = JSON.parse(parsed);
-  async function run(signal: AbortSignal, progress?: (stage: string) => void) {
+  async function run(signal: AbortSignal, observer?: StreamObserver) {
     if ('error' in data) return data;
-    return wire(await dispatch(data, signal, progress), 'restore' in data);
+    return wire(await dispatch(data, signal, observer), 'restore' in data);
   }
   request.signal.throwIfAborted();
   if (!events) {
@@ -66,7 +66,11 @@ export async function serve(
           controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
-        const response = await run(signal, stage => emit('progress', stage));
+        const response = await run(signal, {
+          onProgress: (stage, description) => emit('progress', description ? { stage, description } : stage),
+          onText: text => emit('text', text),
+          onReset: () => emit('reset', null),
+        });
         emit(response && 'error' in response ? 'error' : 'result', response);
       } catch {
         emit('error', { error: 'error' });
