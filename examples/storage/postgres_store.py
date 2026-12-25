@@ -9,7 +9,7 @@ class PostgresStorage:
 
     async def load(self, key):
         row = await self.pool.fetchrow(
-            "SELECT state,version,compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
+            "SELECT state,version,compression #>> '{}' AS compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
             self.user_id,
             key,
         )
@@ -21,7 +21,7 @@ class PostgresStorage:
             key,
             row[1],
         )
-        return restore(row, messages, json_column=True)
+        return restore(row, messages)
 
     async def save(self, key, thread, added):
         async with self.pool.acquire() as db, db.transaction():

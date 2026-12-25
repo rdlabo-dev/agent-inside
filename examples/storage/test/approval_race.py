@@ -91,8 +91,8 @@ async def check_owner(owner, other, key):
 
 def opaque_artifacts():
     malformed = json.dumps({"message_id": 2, "summary": "Wrong wire key", "goals": []})
-    future = {"messageId": 2, "version": 2, "huge": 10**400}
-    return malformed, json.dumps(future, separators=(", ", ": "))
+    future = '{"messageId": 2, "version": 2, "huge": 1' + "0" * 400 + ', "fraction": 0.12345678901234567890123456789}'
+    return malformed, future
 
 
 def read_json_scalar(text):

@@ -680,6 +680,23 @@ mod tests {
     }
 
     #[test]
+    fn unsupported_notes_are_dropped_at_the_retention_boundary() {
+        let mut saved = Value::Null;
+        history_after(&mut saved, 32, vec![[&"s".repeat(335), "OK"]; 100]);
+        saved["compression"] =
+            json!(r#"{"messageId":32,"version":2,"summary":"Future notes","goals":[]}"#);
+        let mut row = Row::unpack(saved).unwrap();
+        let retained = row.history.len();
+        assert!(row.unsupported_compression.is_some());
+        row.trim();
+        assert!(row.unsupported_compression.is_none());
+        assert!(row.history.len() < retained);
+        let saved = row.snapshot(row.last);
+        assert!(saved.get("compression").is_none());
+        assert!(saved["state"].get("opaqueLast").is_none());
+    }
+
+    #[test]
     fn version_zero_compression_notes_are_malformed() {
         let mut open = pending();
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
@@ -692,7 +709,7 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_compression_notes_remain_opaque_across_writes() {
+    fn unsupported_compression_notes_remain_opaque_and_fail_closed_for_older_runtimes() {
         let mut open = pending();
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
         let huge = format!("1{}", "0".repeat(400));
@@ -703,6 +720,9 @@ mod tests {
         assert!(turn.advance(open).get("preview").is_some());
         let offer = turn.advance(json!({"terms": terms(), "now": 11}));
         assert_eq!(offer["save"]["compression"], json!(raw));
+        assert!(offer["save"]["state"]["last"].is_null());
+        assert!(offer["save"]["state"]["opaqueLast"].is_u64());
+        assert!(Row::unpack(offer["save"].clone()).is_some());
     }
 
     #[test]
@@ -713,6 +733,8 @@ mod tests {
             "-9007199254740992",
             "18446744073709551617",
             huge.as_str(),
+            "0.12345678901234567890123456789",
+            "1e100",
         ] {
             let mut open = pending();
             history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
@@ -830,7 +852,7 @@ mod tests {
     }
 
     #[test]
-    fn unsupported_compression_notes_are_never_replaced_by_a_downgrade() {
+    fn unsupported_compression_notes_are_dropped_instead_of_replaced() {
         let mut open = request();
         open["fresh"] = json!(false);
         history_after(
@@ -853,18 +875,14 @@ mod tests {
         assert!(!command.contains(r#""compress""#));
         turn.advance(json!({"text":"OK"}));
         let done = turn.advance(json!("accept"));
-        let saved = done["save"]["compression"].as_str().unwrap();
-        assert_eq!(
-            serde_json::from_str::<Value>(saved).unwrap(),
-            json!({"messageId":2,"version":2,"format":"future"})
-        );
+        assert!(done["save"].get("compression").is_none());
         let ids: Vec<u64> = done["save"]["messages"]
             .as_array()
             .unwrap()
             .iter()
             .map(|message| message["messageId"].as_u64().unwrap())
             .collect();
-        assert_eq!(ids, vec![3, 4, 5, 6, 7, 8, 9, 10]);
+        assert_eq!(ids, vec![5, 6, 7, 8, 9, 10]);
     }
 
     #[test]

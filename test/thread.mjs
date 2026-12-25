@@ -298,7 +298,7 @@ for (const compression of [
   },
   { version: 2, message_id: 'opaque', messageId: 'wire' },
   '{"version":2,"message_id":"opaque","messageId":"wire","huge":18446744073709551617}',
-  `{"messageId":${compressed.compression.messageId},"version":1,"summary":"Current","goals":[],"huge":9007199254740992}`,
+  `{"messageId":${compressed.compression.messageId},"version":1,"summary":"The terrace was declined.","goals":[],"huge":9007199254740992}`,
 ]) {
   const row = structuredClone(compressed);
   row.compression = compression;
@@ -313,6 +313,9 @@ for (const compression of [
   assert.equal((await longChat.run('Check', { ...options, storage })).output, 'OK');
   const expected = typeof compression === 'string' ? compression : JSON.stringify(compression);
   assert.equal(writes.at(-1).compression, expected);
+  const state = JSON.parse(writes.at(-1).state);
+  assert.equal(state.last, null);
+  assert.ok(Number.isSafeInteger(state.opaqueLast));
   assert.ok(!JSON.stringify(lastPrompt).includes('terrace'));
 }
 // Malformed optional metadata must not block recovery of the retained originals.
@@ -432,14 +435,8 @@ for (const failure of ['budget', 'size', 'unsupported', 'provider', 'invalid', '
   assert.equal(result.output, 'OK');
   assert.equal(attempts, ['budget', 'size', 'unsupported'].includes(failure) ? 0 : 1);
   assert.equal(saves, 3);
-  assert.equal(
-    (await fallback.restore(first.threadId, { storage })).history.length,
-    failure === 'unsupported' ? 20 : 4,
-  );
-  assert.equal(
-    (await storage.load(first.threadId)).compression,
-    failure === 'unsupported' ? JSON.stringify(futureNotes) : undefined,
-  );
+  assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 4);
+  assert.equal((await storage.load(first.threadId)).compression, undefined);
   const outcome = {
     budget: 'skipped_budget',
     size: 'skipped_request_size',

@@ -97,7 +97,7 @@ async def check_compression():
             assert writes[-1].get("compression") is None
 
     raw_current = (
-        '{"messageId":%d,"version":1,"summary":"Current","goals":[],"huge":9007199254740992}'
+        '{"messageId":%d,"version":1,"summary":"Terrace declined","goals":[],"huge":9007199254740992}'
         % row["compression"]["message_id"]
     )
     for future_shape in (
@@ -116,6 +116,9 @@ async def check_compression():
         assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
         expected = future_shape if isinstance(future_shape, str) else json.dumps(future_shape, separators=(",", ":"))
         assert writes[-1]["compression"] == expected
+        state = json.loads(writes[-1]["state"])
+        assert state["last"] is None
+        assert type(state["opaqueLast"]) is int
         assert "Terrace" not in str(prompts[-1])
 
     # Malformed optional metadata must not block recovery of the retained originals.
@@ -248,14 +251,13 @@ async def compression_outcomes():
         assert result.output == "OK"
         assert attempts == (0 if failure in ("budget", "size", "unsupported") else 1)
         restored = await agent.restore(first.thread_id, storage=storage)
-        assert len(restored.history) == (20 if failure == "unsupported" else 4)
+        assert len(restored.history) == 4
         assert [event["compressionOutcome"] for event in entries if event["event"] == "compression"] == [expected], (
             failure,
             entries,
         )
         saved_notes = (await storage.load(first.thread_id)).get("compression")
-        expected_notes = json.dumps(future_notes, separators=(",", ":")) if failure == "unsupported" else None
-        assert saved_notes == expected_notes
+        assert saved_notes is None
 
 
 def snapshot(state, version):

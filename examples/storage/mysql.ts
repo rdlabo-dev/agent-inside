@@ -6,7 +6,7 @@ export function mysqlStorage(pool: Pool, userId: string): ThreadStorage {
   return {
     async load(id) {
       const [rows] = await pool.execute<RowDataPacket[]>(
-        'SELECT state,version,compression FROM agent_inside_threads WHERE user_id=? AND thread_id=?',
+        "SELECT state,version,JSON_UNQUOTE(JSON_EXTRACT(compression, '$')) AS compression FROM agent_inside_threads WHERE user_id=? AND thread_id=?",
         [userId, id],
       );
       const row = rows[0];

@@ -7,6 +7,8 @@ use serde::de::{IgnoredAny, MapAccess, Visitor};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 
+const OPAQUE_LAST: &str = "opaqueLast";
+
 impl<'de> Visitor<'de> for VersionedVisitor {
     type Value = Versioned;
 
@@ -61,7 +63,7 @@ fn notes_version(raw: &str) -> Option<NotesVersion> {
     })
 }
 
-fn portable_integers(raw: &str) -> bool {
+fn portable_numbers(raw: &str) -> bool {
     const MAX_SAFE: &str = "9007199254740991";
     let bytes = raw.as_bytes();
     let mut index = 0;
@@ -97,23 +99,11 @@ fn portable_integers(raw: &str) -> bool {
             index += 1;
         }
         let digits_end = index;
-        let mut integer = digits_end > digits_start;
-        if index < bytes.len() && bytes[index] == b'.' {
-            integer = false;
-            index += 1;
-            while index < bytes.len() && bytes[index].is_ascii_digit() {
-                index += 1;
-            }
-        }
-        if index < bytes.len() && matches!(bytes[index], b'e' | b'E') {
-            integer = false;
-            index += 1;
-            if index < bytes.len() && matches!(bytes[index], b'+' | b'-') {
-                index += 1;
-            }
-            while index < bytes.len() && bytes[index].is_ascii_digit() {
-                index += 1;
-            }
+        let integer = digits_end > digits_start;
+        if integer
+            && (bytes.get(index) == Some(&b'.') || matches!(bytes.get(index), Some(b'e' | b'E')))
+        {
+            return false;
         }
         if integer {
             let digits = raw[digits_start..digits_end].trim_start_matches('0');
@@ -140,7 +130,13 @@ impl Row {
     pub(super) fn unpack(mut input: Value) -> Option<Self> {
         let input = input.as_object_mut()?;
         let mut state = input.remove("state")?;
-        let pairs = state.as_object_mut()?.remove("pairs")?.as_u64()?;
+        let state_object = state.as_object_mut()?;
+        let pairs = state_object.remove("pairs")?.as_u64()?;
+        if state_object.get("last").is_some_and(|last| last.is_null()) {
+            let last = state_object.remove(OPAQUE_LAST)?;
+            last.as_u64()?;
+            state_object["last"] = last;
+        }
         let mut row: Row = serde_json::from_value(state).ok()?;
         if row.last >= 1 << 53 {
             return None;
@@ -195,7 +191,7 @@ impl Row {
                 NotesVersion::Future => row.unsupported_compression = Some(raw),
                 NotesVersion::Invalid => {}
                 version => {
-                    if !portable_integers(&raw) {
+                    if !portable_numbers(&raw) {
                         row.unsupported_compression = Some(raw);
                     } else if let Ok(notes) = serde_json::from_str::<Value>(&raw) {
                         let legacy = matches!(version, NotesVersion::Legacy);
@@ -250,6 +246,8 @@ impl Row {
             saved["compression"] = json!(c);
         } else if let Some(notes) = &self.unsupported_compression {
             saved["compression"] = Value::String(notes.clone());
+            let last = saved["state"]["last"].take();
+            saved["state"][OPAQUE_LAST] = last;
         }
         saved
     }

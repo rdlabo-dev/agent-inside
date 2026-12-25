@@ -96,17 +96,18 @@ impl Row {
     // Trim for restore or model input only. Never trim newly produced messages
     // before a storage adapter has had the chance to archive them.
     pub(super) fn trim(&mut self) {
-        if self.unsupported_compression.is_some() {
-            // The opaque artifact's coverage is unknown. Trimming could discard
-            // messages it does not cover, leaving neither the note nor the original.
-            return;
-        }
         let mut count = retained_start(&self.history, TURN_POLICY.compression.history_bytes);
         if count > 0 && count == self.history.len() && self.action.is_some() {
             count -= 1;
             self.history[count][0].clear();
         }
-        if let Some(c) = &self.compression
+        if self.unsupported_compression.is_some() {
+            // Opaque notes are optional context. Drop them at the normal retention
+            // boundary rather than letting durable history grow without a bound.
+            if count > 0 {
+                self.unsupported_compression = None;
+            }
+        } else if let Some(c) = &self.compression
             && ((count > 0 && self.replies[count - 1] > c.through) || !self.fits())
         {
             self.compression = None;
