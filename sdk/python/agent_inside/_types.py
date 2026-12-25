@@ -144,9 +144,10 @@ class CompressionGoal(TypedDict):
 
 
 class Compression(TypedDict):
-    """Unverified background and open goals through the indicated assistant message."""
+    """Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present."""
 
     message_id: int
+    version: NotRequired[int]
     summary: str
     goals: list[CompressionGoal]
 

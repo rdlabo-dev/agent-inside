@@ -82,6 +82,7 @@ for target in targets:
         registry.register_agent_factory(Harness, target)
     os.environ["INSIDE_TAU_TARGET"] = target
     agent = build_agent(target, get_environment(), llm=MODEL, llm_args=AGENT_ARGS)
+    agent.set_seed(626729)
     try:
         state = agent.get_init_state([AssistantMessage.text("Hello!")])
         turn, state = agent.generate_next_message(msg, state)

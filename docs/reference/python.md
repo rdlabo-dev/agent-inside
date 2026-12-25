@@ -58,9 +58,10 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 
 ### `Compression`
 
-Unverified background and open goals through the indicated assistant message.
+Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present.
 
 - `message_id: int`
+- `version: NotRequired[int]`
 - `summary: str`
 - `goals: list[CompressionGoal]`
 

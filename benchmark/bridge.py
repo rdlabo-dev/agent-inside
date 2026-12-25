@@ -43,6 +43,10 @@ def openai_model(model):
     return name.removeprefix("responses/") if provider == "openai" else None
 
 
+def node_model_args(args):
+    return {**(args or {}), "parallel_tool_calls": False}
+
+
 class Harness(LLMAgent):
     def __init__(self, tools, domain_policy, llm, llm_args=None, **_):
         super().__init__(tools, domain_policy, llm, llm_args)
@@ -62,8 +66,10 @@ class Harness(LLMAgent):
     def generate_next_message(self, message, state):
         start = monotonic()
         if self.process is None:
+            settings = node_model_args(self.llm_args)
             env = os.environ.copy()
             if self.chatgpt:
+                settings.pop("seed", None)
                 env["OPENAI_API_KEY"] = env.pop("INSIDE_TAU_KEY")
             else:
                 env.pop("INSIDE_TAU_BASE", None)
@@ -82,7 +88,7 @@ class Harness(LLMAgent):
                     "opening": [item.model_dump(include={"role", "content"}) for item in state.messages],
                     "policy": self.system_prompt,
                     "model": self.chatgpt or self.llm,
-                    "settings": self.llm_args,
+                    "settings": settings,
                     "tools": [tool.openai_schema["function"] for tool in self.tools],
                 }
             )

@@ -31,8 +31,9 @@ export function openaiAgents({ id, policy, opening, settings, tools, record, bas
     model: new MeteredModel(new OpenAI({ maxRetries: 0, ...(baseURL && { baseURL }) }), id),
     modelSettings: {
       ...(baseURL && { store: false }),
-      parallelToolCalls: false,
+      parallelToolCalls: settings.parallel_tool_calls,
       reasoning: { effort: settings.reasoning_effort },
+      providerData: settings.seed === undefined ? undefined : { seed: settings.seed },
     },
     tools: tools.map(definition => tool({ ...definition, strict: false })),
   });

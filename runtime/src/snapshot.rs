@@ -1,6 +1,7 @@
 // The same wire snapshot is used by SQL, key/value and in-memory stores.
 // Only IDs and execution state belong in state. Completed chat pairs have
 // consecutive IDs within the pair, with gaps allowed between pairs.
+use super::policy::COMPRESSION_FORMAT_VERSION;
 use super::types::{Action, Compression, Row};
 use serde_json::{Value, json};
 
@@ -60,12 +61,13 @@ impl Row {
         if messages.next().is_some() {
             return None;
         }
-        // Invalid notes must never prevent receipt recovery.
+        // Invalid or unsupported notes must never prevent receipt recovery.
         row.compression = input
             .remove("compression")
             .and_then(|notes| serde_json::from_value::<Compression>(notes).ok())
             .filter(|c| {
-                c.through > 0
+                c.version == COMPRESSION_FORMAT_VERSION
+                    && c.through > 0
                     && row.replies.first().is_some_and(|id| c.through < id - 1)
                     && c.valid()
             });
