@@ -9,27 +9,44 @@
 
 ## ガイド
 
-| ガイド | TypeScript | Python |
-| --- | --- | --- |
-| ツール / 既存の関数を再利用し、アクセスを制御する | [TypeScript](typescript/tools.md) | [Python](python/tools.md) |
-| エージェント / アプリにチャットを組み込む | [TypeScript](typescript/agent.md) | [Python](python/agent.md) |
-| ストレージ / 会話を永続化して再開する | [TypeScript](typescript/storage.md) | [Python](python/storage.md) |
-| 承認 / 保存前に変更内容を確認する | [TypeScript](typescript/approval.md) | [Python](python/approval.md) |
-| MCP の認証と認可 / 利用者と予約へのアクセス権を確認する | [TypeScript](typescript/authorization.md) | [Python](python/authorization.md) |
+- ツール / 既存の関数を再利用し、アクセスを制御する
+  - [TypeScript](typescript/tools.md)
+  - [Python](python/tools.md)
+- エージェント / アプリにチャットを組み込む
+  - [TypeScript](typescript/agent.md)
+  - [Python](python/agent.md)
+- ストレージ / 会話を永続化して再開する
+  - [TypeScript](typescript/storage.md)
+  - [Python](python/storage.md)
+- 承認 / 保存前に変更内容を確認する
+  - [TypeScript](typescript/approval.md)
+  - [Python](python/approval.md)
+- MCP の認証と認可 / 利用者と予約へのアクセス権を確認する
+  - [TypeScript](typescript/authorization.md)
+  - [Python](python/authorization.md)
 
 ## API リファレンス
 
 ### Core
 
-| 項目 | TypeScript | Python |
-| --- | --- | --- |
-| ツール | [TypeScript](reference/typescript-tools.md) | [Python](reference/python-tools.md) |
-| エージェント | [TypeScript](reference/typescript-agent.md) | [Python](reference/python-agent.md) |
-| ストレージ | [TypeScript](reference/typescript-storage.md) | [Python](reference/python-storage.md) |
-| 承認 | [TypeScript](reference/typescript-approval.md) | [Python](reference/python-approval.md) |
-| 入出力 | [TypeScript](reference/typescript-inputs.md) | [Python](reference/python-inputs.md) |
-| モデルとレビュアー | [TypeScript](reference/typescript-models.md) | [Python](reference/python-models.md) |
-
+- ツール
+  - [TypeScript](reference/typescript-tools.md)
+  - [Python](reference/python-tools.md)
+- エージェント
+  - [TypeScript](reference/typescript-agent.md)
+  - [Python](reference/python-agent.md)
+- ストレージ
+  - [TypeScript](reference/typescript-storage.md)
+  - [Python](reference/python-storage.md)
+- 承認
+  - [TypeScript](reference/typescript-approval.md)
+  - [Python](reference/python-approval.md)
+- 入出力
+  - [TypeScript](reference/typescript-inputs.md)
+  - [Python](reference/python-inputs.md)
+- モデルとレビュアー
+  - [TypeScript](reference/typescript-models.md)
+  - [Python](reference/python-models.md)
 - [エラー](reference/errors.md#ターンが停止した場合)
 - [コンテキストと制限](reference/context.md)
 - [ログ](reference/logging.md)
@@ -53,10 +70,12 @@
 
 ### アダプター
 
-| アダプター | TypeScript | Python |
-| --- | --- | --- |
-| モデルプロバイダー | [TypeScript](reference/typescript-models.md#接続先を切り替える) | [Python](reference/python-models.md#接続先を切り替える) |
-| ストレージアダプター | [TypeScript](reference/typescript-storage.md#組み込みアダプター) | [Python](reference/python-storage.md#組み込みアダプター) |
+- モデルプロバイダー
+  - [TypeScript](reference/typescript-model-providers.md)
+  - [Python](reference/python-model-providers.md)
+- ストレージアダプター
+  - [TypeScript](reference/typescript-storage-adapters.md)
+  - [Python](reference/python-storage-adapters.md)
 
 ### SDK リファレンス
 

@@ -12,6 +12,8 @@
 
 ## ThreadStorage
 
+[組み込みのストレージアダプター](typescript-storage-adapters.md)は、スレッド全体をスナップショットとして保存します。独自の保存先を使う場合も、次の読み書きの仕様に従います。
+
 [SDK の型定義](../../sdk/typescript/core/src/types.ts)には非同期メソッドが2つあります。ストレージごとにリクエストの[認可範囲](../typescript/storage.md#ストレージの基本構成)を設定します。SDK は両メソッドにスレッド ID をそのまま渡します。
 
 ### `load` と `save`
@@ -39,20 +41,5 @@ import type { ThreadStorage, Thread, Message } from '@agent-inside/core'
 | `version` | 確定した保存の回数。保存時には書き込み前の期待バージョンを示し、初期値は0です。 |
 
 スレッドの `version` は保存回数です。ツールの契約を識別するエージェントの `version` とは独立しています。
-
-## 組み込みアダプター
-
-`memoryStorage()` を以下のいずれかに置き換えます。ツール、エージェント、MCP サーバーの呼び出し方は変わりません。
-
-| スレッドの保存先 | アダプター |
-| --- | --- |
-| 単一プロセス内（テストやローカルの例） | `memoryStorage()` |
-| Redis または Valkey | [`redisStorage(client, { prefix })`](../../examples/storage/README.md#redis-and-valkey)（`@agent-inside/core/redis`） |
-| Cloudflare Durable Objects | [`durableStorage(ctx.storage)`](../../examples/storage/README.md#cloudflare-durable-objects)（`@agent-inside/core`） |
-| IndexedDB を使うブラウザーデモ | [`webStorage({ prefix })`](../../examples/storage/README.md#browser-demos)（`@agent-inside/core`）。架空のデータ専用です。 |
-
-永続アダプターの既定のキーは `agent-inside:<threadId>` です。`prefix` を指定すると `agent-inside` が置き換わります。空なら ID をそのまま使います。
-
-独自のスナップショット保存先も同じ[読み書きの仕様](#load-と-save)に従います。版を1つ進め、`Thread` 全体を保存します。
 
 [スレッドとメッセージを SQL で保存する](../examples/typescript-storage.md)

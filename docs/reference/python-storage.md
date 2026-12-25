@@ -10,6 +10,8 @@
 
 ## ThreadStorage
 
+[組み込みのストレージアダプター](python-storage-adapters.md)は、スレッド全体をスナップショットとして保存します。独自の保存先を使う場合も、次の読み書きの仕様に従います。
+
 [SDK の型定義](../../sdk/python/agent_inside/_types.py)には非同期メソッドが2つあります。ストレージごとにリクエストの[認可範囲](../python/storage.md#利用者を分けてアクセス権を確認する)を設定します。SDK は両メソッドにスレッド ID をそのまま渡します。
 
 ### `load` と `save`
@@ -37,18 +39,5 @@ from agent_inside import ThreadStorage, Thread, Message
 | `version` | 確定した保存の回数。保存時には書き込み前の期待バージョンを示し、初期値は0です。 |
 
 スレッドの `version` は保存回数です。ツールの契約を識別するエージェントの `version` とは独立しています。
-
-## 組み込みアダプター
-
-`memory_storage()` を以下のいずれかに置き換えます。ツール、エージェント、MCP サーバーの呼び出し方は変わりません。
-
-| スレッドの保存先 | アダプター |
-| --- | --- |
-| 単一プロセス内（テストやローカルの例） | `memory_storage()` |
-| Redis または Valkey | [`redis_storage(client, prefix=prefix)`](../../examples/storage/README.md#redis-and-valkey)（`agent_inside.redis`）。`redis.asyncio` クライアントを使用 |
-
-永続アダプターの既定のキーは `agent-inside:<threadId>` です。`prefix` を指定すると `agent-inside` が置き換わります。空なら ID をそのまま使います。
-
-独自のスナップショット保存先も同じ[読み書きの仕様](#load-と-save)に従います。版を1つ進め、`Thread` 全体を保存します。
 
 [スレッドとメッセージを SQL で保存する](../python/storage.md#sql-の実装例)

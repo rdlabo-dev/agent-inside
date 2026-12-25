@@ -7,8 +7,9 @@
 | プロパティ | 指定できる型 |
 | --- | --- |
 | `model` | `@ai-sdk/provider` の `LanguageModelV4` または `Pick<LanguageModelV4, 'doGenerate'>` の実装。どちらも `reviewer?: DecisionProvider` を含められます。[ルーティング](#質問の難易度でモデルを切り替える)では `{ routine, reasoning, advanced }` の各キーに1つずつ指定します。 |
-| `reviewer` | 言語モデル、AI SDK の `Experimental_DecisionModelV4`、または `@agent-inside/core` の [`DecisionProvider`](#独自の判断プロバイダー) 関数。 |
+| `reviewer` | 言語モデル、AI SDK の `Experimental_DecisionModelV4`、または `@agent-inside/core` の [`DecisionProvider`](typescript-model-providers.md#独自の判断プロバイダー) 関数。 |
 
+- [モデルプロバイダーの接続方法と対応機能](typescript-model-providers.md)
 - [ファイルと型付きの回答](../typescript/agent.md#画像や-pdf-を添付する)
 - [リクエストのコンテキスト](context.md)
 
@@ -29,26 +30,6 @@
 分類結果が不正な場合や、`routine` を選んだ確信度が80%未満の場合は `reasoning` を使います。
 
 選んだモデルが呼び出しを提案して回答します。照会が成功すれば同じモデルを使い、提案の修正が必要なら次の試行で1段階上げます。上限は `advanced` です。同じスレッドでも新しい質問では選び直します。承認、拒否、復元では分類しません。
-
-## 接続先を切り替える
-
-プロバイダーを比較するときは質問とツールをそろえ、モデルの接続先だけを変えます。
-
-| プロバイダー | 接続方法 |
-| --- | --- |
-| OpenAI | `openai(id)` |
-| Anthropic | `@ai-sdk/anthropic` の `anthropic(id)` |
-| Google | `@ai-sdk/google` の `google(id)` |
-| OpenRouter | [Playground のプロバイダー](../../playground) |
-| Vercel | `ai` の `gateway(id)` |
-| Workers AI | `createOpenAI({baseURL, apiKey}).chat(id)` |
-| LiteLLM | 設定済みの互換エンドポイントを使用 |
-
-`openai(id)` は Responses API を使います。Chat Completions のエンドポイントには `openai.chat(id)` を使います。
-
-### エンドポイントの対応状況を確認する
-
-選んだ接続先でツール呼び出し、ファイル形式、型付き回答への対応を確認します。[トランスポートのテスト](../../test/providers.mjs)では公式 SDK とローカルの応答を使います。
 
 ## レビュアーを選ぶ
 
@@ -81,28 +62,5 @@ SDK はエージェントの作成時にレビュアーを選びます。有効�
 
 レビューもターンの予算を使います。レビュアーには引数の説明と、複数ツールの照会時には他の認可済み照会の名前とフィールドが見えます。レビューを通過しても利用者の[承認](../typescript/approval.md)は別途必要です。
 
-### 判断用エンドポイントへの対応
 
-TypeScript では OpenAI、Google、AI Gateway など、選択式の質問に対応し元の判断結果を取得できる AI SDK v4 の判断モデルを使えます。Claude には通常の言語モデルを使います。
-
-既存の判断サービスには次のアダプターも `reviewer` として使えます。
-
-| インポート元 | `reviewer` に渡す値 |
-| --- | --- |
-| `@agent-inside/core/openrouter` | OpenRouter SDK v1 の Decisions リソースを使う `openRouterJev(client.decisions)` |
-| `@agent-inside/core/vercel` | `vercelDecisions(gatewayKey)` |
-| `@agent-inside/core/cloudflare` | `workersJev(env.AI, gatewayId)` |
-
-Workers AI Responses アダプターには Workers AI バインディング、設定済みゲートウェイ、`@ai-sdk/openai` を使います。`@agent-inside/core/cloudflare` から `workersProvider` をインポートし、`workersProvider(env.AI, gatewayId, 'gpt-4.1')` を `model` に渡します。生成は OpenAI、レビューは Workers Jev が担当します。
-
-### 独自の判断プロバイダー
-
-`DecisionProvider` は入力オブジェクトと任意の `AbortSignal` を受け取り、判定を含む Promise を返します。
-
-| フィールド | 型 | 入出力 | 意味 |
-| --- | --- | --- | --- |
-| `instructions` | 文字列 | 入力 | レビューの指示。 |
-| `messages` | LanguageModelV4Prompt | 入力 | レビュー対象の会話。 |
-| `criteria` | 文字列のレコード | 入力 | 選択肢と判断基準。 |
-| `choice` | 文字列または `null` | 出力 | 選択したキーまたは判定不能を示す値。 |
-| `tokens` | 数値 | 任意の出力 | 今回のレビューの総使用量。 |
+[判断用エンドポイントと接続方法](typescript-model-providers.md#判断用エンドポイントへの対応)
