@@ -29,7 +29,7 @@ Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
 
 ```text
-agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, prior: Sequence[tuple[str, str]] | None = None, **options)
+agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, **options)
 ```
 
 ### `async agent.handle`

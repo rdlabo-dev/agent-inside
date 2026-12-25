@@ -20,7 +20,6 @@ Pass the question followed by any keyword arguments. See [context and history](c
 | `context` | App-defined | If tools need it | None | Pass values established by the app, current permissions and services to the tools. |
 | `storage` | [Thread storage](../python/storage.md) | Actions or saved threads | None | Save turns under the current caller. |
 | `thread_id` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](../python/agent.md#run-the-agent). |
-| `prior` | `Sequence[tuple[str, str]]` | No | Empty | [App history](../python/agent.md#start-with-an-existing-chat-history) for the first turn only. Omit `thread_id`. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](../python/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |

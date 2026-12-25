@@ -58,8 +58,10 @@ reader.run('How many?', { threadId: Math.random() ? threadId : undefined, storag
 reader.run({ threadId, question: 'Four' }, { storage });
 // @ts-expect-error a follow-up needs scoped storage even for reads
 reader.run('Four', { threadId });
-// @ts-expect-error a saved conversation already has its own history
-reader.run('Four', { threadId, storage, prior: [] });
+// @ts-expect-error callers cannot inject history on the first turn
+reader.run('Four', { history: [['When?', 'Tonight']] });
+// @ts-expect-error callers cannot inject history on a follow-up
+reader.run('Four', { threadId, storage, history: [] });
 // @ts-expect-error internal handlers are not public
 tables.invoke({});
 // @ts-expect-error internal handlers are not public
@@ -81,7 +83,7 @@ if (pending.status === 'pending') {
   shared.run({ actionId: pending.actionId, action: 'approve', ...access });
   shared.run({ actionId: pending.actionId, action: 'reject', ...access });
   // @ts-expect-error a decision cannot supply model input
-  shared.run({ actionId: pending.actionId, action: 'approve', ...access, prior: [] });
+  shared.run({ actionId: pending.actionId, action: 'approve', ...access, history: [] });
   // @ts-expect-error old decision keys cannot be mixed with the new pair
   shared.run({ actionId: pending.actionId, action: 'approve', reject: pending.actionId, ...access });
 }
@@ -180,7 +182,7 @@ const draft = await createAgent({ model }).run('Add two guests', {
 if (draft.status === 'completed') draft.output.guests.toFixed();
 createAgent({ model, reviewer: model, tools: { tables } }).run('Which?', {
   instructions: 'Use JPY',
-  prior: [['When?', 'Tonight']],
+  ephemeral: { day: 'Tonight' },
 });
 
 // Consumers can still type their own factories and specialize an existing model.

@@ -125,10 +125,11 @@ const withEstimate = {
   ...open,
   tools: ['book', 'preview_book'],
 };
+const firstAnswer = replay({ ...withEstimate, question: 'Q' }, { text: 'A' }, 'accept').at(-1);
 const [, , , evidence] = replay(
   {
-    open: withEstimate,
-    guidance: { prior: [['Q', 'A']], ephemeral: { guests: 4 } },
+    open: { ...withEstimate, fresh: false, saved: firstAnswer.save },
+    guidance: { ephemeral: { guests: 4 } },
   },
   { calls: [estimate] },
   'accept',

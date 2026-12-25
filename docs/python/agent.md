@@ -213,26 +213,7 @@ The model adds two to the selected four and proposes calling `tables` with `gues
 
 If the lookup must always use the exact number confirmed on screen, include that number in `context` and read it inside the tool.
 
-The SDK doesn’t send `context` directly to the model. Use `context` for values your app decides and `ephemeral` for information the model should interpret.
-
-### Start with an existing chat history
-
-Suppose your app has already answered “Can you seat four tonight?” with “We have tables at 7 pm and 8 pm.” You want Agent Inside to handle the next question.
-
-You don’t have a thread ID yet. Pass the earlier questions and answers as pairs in `prior` on the first turn.
-
-```python id=agent-prior
-seeded = await agent.run(
-    "What about six?", storage=storage,
-    prior=[("Can you seat four tonight?", "We have tables at 7 pm and 8 pm.")],
-)
-if seeded.status == "completed":
-    print(seeded.output)
-```
-
-The model can now interpret “What about six?” as a question about tonight and answer that a table is available at 8 pm.
-
-The agent uses `prior` only on the first turn. The new thread starts with “What about six?” and its answer. For subsequent calls, omit `prior` and set `thread_id` to `seeded.thread_id` from the first result.
+The SDK doesn’t send `context` directly to the model. Use `context` for values your app decides and `ephemeral` for information the model should interpret on this turn. Send the current selection again if the next question needs it.
 
 ### Attach images and PDFs
 

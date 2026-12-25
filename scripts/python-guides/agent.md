@@ -111,15 +111,6 @@ if selected.status == "completed":
     print(selected.output)
 ```
 
-```python id=agent-prior
-seeded = await agent.run(
-    "What about six?", storage=storage,
-    prior=[("Can you seat four tonight?", "We have tables at 7 pm and 8 pm.")],
-)
-if seeded.status == "completed":
-    print(seeded.output)
-```
-
 ```python id=agent-attachments
 from agent_inside import Attachment
 

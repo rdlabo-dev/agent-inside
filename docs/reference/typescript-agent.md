@@ -19,7 +19,6 @@ Pass the question as the first argument and an object containing any of the foll
 | `context` | App-defined | If tools need it | None | Pass values established by the app, current permissions and services to the tools. |
 | `storage` | [Thread storage](../typescript/storage.md) | Actions or saved threads | None | Save turns under the current caller. |
 | `threadId` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](../typescript/agent.md#run-the-agent). |
-| `prior` | `readonly (readonly [string, string])[]` | No | Empty | [App history](../typescript/agent.md#start-with-an-existing-chat-history) for the first turn only. Omit `threadId`. |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Give the model [facts to consider](../typescript/agent.md#give-the-model-information-from-your-app) for this question. |
 | `files` | [Attachments](../typescript/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |

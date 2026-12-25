@@ -22,6 +22,15 @@ After reviewing the changes for your version, [update your app](#update-your-app
 
 ## Migrate from 0.6.x
 
+### Continue conversations with a thread ID
+
+Remove any question and answer pairs your app passes to `agent.run()`. The SDK now reads conversation history exclusively from the stored thread.
+
+- To [continue a conversation](agent.md#run-the-agent), pass `storage` from the first turn onward. On each follow-up, pass the returned `threadId` with the same store.
+- For [temporary information](agent.md#give-the-model-information-from-your-app) such as the party size selected on screen, pass `ephemeral` on the turns that need it.
+
+The SDK does not import transcripts from other chat services. Keep those messages in your app and start a new thread for new exchanges.
+
 ### Separate old and new snapshots
 
 The current SDK cannot read 0.6.x snapshots, even those without a summary. Recreating a proposal from before the upgrade in the new environment could change the same booking twice. Check the original operation with the old SDK and original storage.

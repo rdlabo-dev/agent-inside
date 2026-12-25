@@ -14,7 +14,6 @@
     "redisStorage()": "redis_storage()",
     "createMcpServer()": "create_mcp_server()",
     "threadId": "thread_id",
-    "seeded.threadId": "seeded.thread_id",
     "onProgress": "on_progress",
     "photoBytes": "photo_bytes",
     "menuPdf": "menu_pdf",

@@ -7,8 +7,8 @@ the shared runtime can make it from facts the host already has.
   `Turn.catalog`. Only render authorized entries. Estimates are ordinary
   reads with their own output schema and access policy.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
-  orders prior dialogue before read evidence and selects the proposal to
-  review. Render the current question between dialogue and reads. Send
+  orders dialogue from the stored thread before read evidence and selects
+  the proposal to review. Render the current question between dialogue and reads. Send
   files only via provider fields. Check supplied filenames with
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.

@@ -5,15 +5,14 @@
 | `context` | Services and permissions for the current caller | No, unless your tool returns them |
 | `ephemeral` | Public facts for this turn, such as the selected venue | Yes |
 | `instructions` | Trusted rules such as “Quote in JPY” | Yes |
-| `prior` | Previous question and answer pairs for `agent.run` | Yes |
 
 See the [TypeScript example for sharing screen state](../typescript/agent.md#give-the-model-information-from-your-app) and the [Python example for controlling access](../python/tools.md#2-pass-app-data-through-context).
 
 ## Conversation history
 
-Pass history managed by your app through `prior`, for example `[["Dinner tonight?", "For how many people?"]]`. Over [HTTP](http.md), use a thread ID to continue a conversation. Set `context`, `instructions` and `ephemeral` on the server when calling `handle`.
+Use the same store and thread ID to continue a conversation in [TypeScript](../typescript/agent.md#run-the-agent), [Python](../python/agent.md#run-the-agent), or over [HTTP](http.md). A one-off lookup without storage creates no thread.
 
-The SDK does not store these fields in conversation history. Information visible to the model may reappear in replies or proposed calls.
+Set `context`, `instructions` and `ephemeral` for each turn that needs them. For HTTP requests, set them on the server when calling `handle`. The SDK does not store these fields in conversation history. Information visible to the model may reappear in replies or proposed calls.
 
 The SDK saves new messages in full even if the latest turn exceeds the history limit. Starting with the most recent question and answer, `restore()` selects as many complete pairs as fit in 16 KiB and returns them in chronological order. The SDK measures the compact UTF-8 JSON array containing each message’s `role` and `content`. Shorter messages leave room for more turns. The limit applies to that array alone, excluding the rest of the HTTP response.
 
@@ -21,7 +20,7 @@ Tool results and cursors do not carry over automatically. The latest receipt for
 
 Scope storage to the user and resource even when different users can access the same tools. A model may mistakenly report a successful change after a lookup. Verify important facts with the service.
 
-History supplied through `prior`, attachments, tool traces and private values used to verify approval conditions do not appear as separate messages in restored history. Typed replies come back as text.
+Attachments, tool traces and private values used to verify approval conditions do not appear as separate messages in restored history. Typed replies come back as text.
 
 ### Long conversations
 
@@ -42,7 +41,7 @@ Calculate counts and totals in the app. To browse a list, define a lookup tool t
 - [TypeScript](../../test/agent.mjs)
 - [Python](../../test/agent.py)
 
-A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before prior conversation is attached.
+A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before thread history is attached.
 
 ## Limits
 

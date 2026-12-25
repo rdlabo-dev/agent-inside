@@ -173,14 +173,12 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   }
   const threadId = result.threadId;
   assert.doesNotMatch(JSON.stringify(await storage.load(threadId)), /Table-42|Quote in JPY/);
-  await assert.rejects(agent.run('Again', { threadId, storage, prior: [['spoof', 'history']] }), TypeError);
+  await assert.rejects(agent.handle(new Request('https://example.org/chat'), { history: [] }), TypeError);
   await assert.rejects(agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } }), Error);
 
   assert.equal(seen.length, 3);
   await agent.run('Again', { threadId, storage });
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
-  await agent.run('And me?', { prior: [['Prior request', 'Prior answer']] });
-  assert.match(seen.at(-1), /Prior answer/);
   const rules = '業'.repeat(8192);
   assert.equal((await agent.run('Rules', { instructions: rules })).status, 'completed');
   assert.ok(seen.at(-1).includes(rules));

@@ -23,7 +23,7 @@ Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selec
 
 ### How the SDK selects a model
 
-With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in prior messages, files, tools or app instructions.
+With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in earlier messages, files, tools or app instructions.
 
 If the classifier returns an invalid result or selects `routine` with less than 80% confidence, the SDK uses `reasoning`.
 

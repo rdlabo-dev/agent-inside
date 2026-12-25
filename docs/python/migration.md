@@ -4,6 +4,15 @@ Start with your installed version. If you persist threads, check the storage for
 
 ## Migrate from 0.6.x
 
+### Continue conversations with a thread ID
+
+Remove any question and answer pairs your app passes to `agent.run()`. The SDK now reads conversation history exclusively from the stored thread.
+
+- To [continue a conversation](agent.md#run-the-agent), pass `storage` from the first turn onward. On each follow-up, pass the returned `thread_id` with the same store.
+- For [temporary information](agent.md#give-the-model-information-from-your-app) such as the party size selected on screen, pass `ephemeral` on the turns that need it.
+
+The SDK does not import transcripts from other chat services. Keep those messages in your app and start a new thread for new exchanges.
+
 ### Separate old and new snapshots
 
 Use the old SDK and original storage to finish pending proposals and check writes with unknown outcomes. Save new threads in a separate namespace. The new SDK cannot read old snapshots, even those without a summary. See [switching environments and rolling back](../migration.md#incompatible-storage-formats).

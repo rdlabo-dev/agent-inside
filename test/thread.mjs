@@ -7,8 +7,8 @@ assert.throws(() => webStorage(), /IndexedDB/);
 const model = new MockLanguageModelV4({
   modelId: 'offline',
   async doGenerate({ prompt }) {
-    const prior = prompt.slice(1, -1).map(m => m.content[0].text);
-    const text = prior.length ? prior.join('/') : 'How many guests?';
+    const history = prompt.slice(1, -1).map(m => m.content[0].text);
+    const text = history.length ? history.join('/') : 'How many guests?';
     return {
       content: [{ type: 'text', text }],
       finishReason: { unified: 'stop' },
@@ -111,14 +111,39 @@ assert.equal(model.doGenerateCalls.length, calls);
 assert.equal((await agent.run('Four', { threadId, ...a })).output, 'Table/How many guests?');
 assert.equal((await agent.run('Four', { threadId: other.threadId, ...b })).output, 'Birthday/How many guests?');
 
-const seeded = await agent.run('Table', { ...a, prior: [['Earlier', 'Private']] });
-assert.equal(seeded.output, 'Earlier/Private');
-assert.equal((await agent.run('Four', { threadId: seeded.threadId, ...a })).output, 'Table/Earlier/Private');
-const saved = await agent.restore(seeded.threadId, a);
-assert.deepEqual(
-  saved.history.map(message => message.content),
-  ['Table', 'Earlier/Private', 'Four', saved.output],
-);
+// Only the thread ID and scoped storage carry the conversation across calls.
+{
+  const messages = [
+    'Table for four?',
+    '19:00 or 20:00',
+    'What about six?',
+    '20:00',
+    'How many did I ask for first?',
+    'Four',
+  ];
+  let next = 0;
+  const chat = createAgent({
+    model: {
+      async doGenerate({ prompt }) {
+        assert.deepEqual(
+          prompt.slice(1).map(m => m.content[0].text),
+          messages.slice(0, next + 1),
+        );
+        next += 2;
+        return { content: [{ type: 'text', text: messages[next - 1] }] };
+      },
+    },
+  });
+  const first = await chat.run(messages[0], a);
+  const followUp = { threadId: first.threadId, ...a };
+  await chat.run(messages[2], followUp);
+  await chat.run(messages[4], followUp);
+  const saved = await chat.restore(first.threadId, a);
+  assert.deepEqual(
+    saved.history.map(message => message.content),
+    messages,
+  );
+}
 
 const lengths = [];
 const limited = createAgent({
