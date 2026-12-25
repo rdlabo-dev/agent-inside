@@ -16,7 +16,7 @@ The default dry run prints the resolved models and task counts without calling a
 | Development (default) | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna |
 | Final verification (`--official`) | GPT-6 Luna | GPT-5.5 | GPT-5.5 | GPT-5.4 mini |
 
-In these two API-key profiles, Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
+With an API key, Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
 
 Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. The agent process receives no hidden task data or expected answer.
 
@@ -24,16 +24,17 @@ Each target uses the same simulator settings, single-call tool interface and dom
 
 ## Sign in with ChatGPT (optional)
 
-Run the three English pilot trials for Agent Inside with a ChatGPT plan. All roles use GPT-6 Luna, including the simulator and both judges. No API key is required.
+Add `--chatgpt` to use your ChatGPT plan for OpenAI models across agents, tool reviews, the user simulator and both judges. Other providers keep their own credentials, settings and billing. The current profiles use only OpenAI models, so no API key is required. Targets, suites and model IDs stay the same.
 
 ```sh
 npm run benchmark -- --chatgpt
-npm run benchmark -- --chatgpt --live
+npm run benchmark -- --chatgpt --target next --suite pilot --live
+npm run benchmark -- --chatgpt --official --suite pilot
 ```
 
-Open the printed localhost link within five minutes and grant [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). The run stops if the account does not list `gpt-6-luna`. Live calls consume plan allowance or credits. The local relay forwards model requests for all roles, including judge prompts. It holds the OAuth token in memory and saves only the registration in `~/.config/agent-inside-benchmark`. If the grant expires, stop and rerun to sign in again. Completed trials are reused.
+Open the printed localhost link within five minutes and grant [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). Live calls consume plan allowance or credits. If a requested model is missing from the account catalog, the run stops before trials. There is no automatic fallback to API billing. If the grant expires, stop and rerun to sign in again.
 
-This exploratory profile uses one worker and streaming Responses with namespaced tools. Model seeds are omitted. Keep `dist/benchmarks/chatgpt/` separate from API comparisons. Agent USD totals are unavailable. To check the transport offline, run `node --test benchmark/chatgpt.test.mjs` after setup.
+The local relay forwards OpenAI requests, including judge prompts. It holds the OAuth token in memory and saves registration details in `~/.config/agent-inside-benchmark`. Streaming Responses uses namespaced tools and omits model seeds. Results are cached separately in `dist/benchmarks/<profile>/chatgpt/`. Agent USD estimates are unavailable. Run `node --test benchmark/chatgpt.test.mjs` after setup to check routing offline.
 
 ## Optional OpenAI Agents SDK
 
@@ -44,7 +45,7 @@ npm install --prefix dist/agents --ignore-scripts --save-exact @openai/agents@0.
 npm run benchmark -- --target vercel-ai-sdk --target openai-agents --target next
 ```
 
-The opt-in `openai-agents` target uses Chat Completions, five turns per user message, the simulator's original tool schemas and no tracing. Its cache key includes the separate lockfile. Add `--live` only for a paid run.
+The opt-in `openai-agents` target uses Chat Completions with an API key or Responses with ChatGPT, five turns per user message, the simulator's original tool schemas and no tracing. Its cache key includes the separate lockfile. Add `--live` only for a paid run.
 
 ## Paid comparison
 

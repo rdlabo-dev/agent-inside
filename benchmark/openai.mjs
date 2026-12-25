@@ -6,6 +6,7 @@ const {
   Runner,
   MaxTurnsExceededError,
   OpenAIChatCompletionsModel,
+  OpenAIResponsesModel,
   setTracingDisabled,
   tool,
 } = require('@openai/agents');
@@ -13,20 +14,25 @@ const { OpenAI } = require('openai');
 
 setTracingDisabled(true);
 
-export function openaiAgents({ id, policy, opening, settings, tools, record }) {
-  class MeteredChat extends OpenAIChatCompletionsModel {
+export function openaiAgents({ id, policy, opening, settings, tools, record, baseURL }) {
+  class MeteredModel extends (baseURL ? OpenAIResponsesModel : OpenAIChatCompletionsModel) {
     async getResponse(request) {
       const response = await super.getResponse(request);
       const usage = response.providerData.usage;
-      record(usage?.prompt_tokens, usage?.completion_tokens, usage?.prompt_tokens_details?.cached_tokens);
+      if (baseURL) record(usage?.input_tokens, usage?.output_tokens, usage?.input_tokens_details?.cached_tokens);
+      else record(usage?.prompt_tokens, usage?.completion_tokens, usage?.prompt_tokens_details?.cached_tokens);
       return response;
     }
   }
   const agent = new Agent({
     name: 'Assistant',
     instructions: policy,
-    model: new MeteredChat(new OpenAI({ maxRetries: 0 }), id),
-    modelSettings: { parallelToolCalls: false, reasoning: { effort: settings.reasoning_effort } },
+    model: new MeteredModel(new OpenAI({ maxRetries: 0, ...(baseURL && { baseURL }) }), id),
+    modelSettings: {
+      ...(baseURL && { store: false }),
+      parallelToolCalls: false,
+      reasoning: { effort: settings.reasoning_effort },
+    },
     tools: tools.map(definition => tool({ ...definition, strict: false })),
   });
   const runner = new Runner({ tracingDisabled: true });

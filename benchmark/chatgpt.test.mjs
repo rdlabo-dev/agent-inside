@@ -4,9 +4,9 @@ import { once } from 'node:events';
 import test from 'node:test';
 import { proxy } from './chatgpt.mjs';
 
-test('ChatGPT pilot uses one local grant for Python, agent, tool reviews and judge', async t => {
+test('OpenAI roles share the ChatGPT grant and other providers retain their settings', async t => {
   const model = 'gpt-6-luna';
-  const server = proxy({ token: 'plan', expires: Date.now() + 60000 }, model, 'offline');
+  const server = proxy({ token: 'plan', expires: Date.now() + 60000 }, [model], 'offline');
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
   t.after(() => server.close());
@@ -55,12 +55,20 @@ test('ChatGPT pilot uses one local grant for Python, agent, tool reviews and jud
     [
       '-c',
       `
-from bridge import MODEL, LUNA_ARGS, AGENT_ARGS
+from bridge import MODEL, LUNA_ARGS, AGENT_ARGS, chatgpt_completion, openai_model
+from unittest.mock import Mock
 from tau2.utils.llm_utils import generate
 from tau2.evaluator.evaluator_nl_assertions import NLAssertionsEvaluator
 from tau2.data_model.message import UserMessage, ToolMessage
 from tau2.domains.retail.environment import get_environment
 from tau2.runner.build import build_agent
+original = Mock()
+for name in ("anthropic/claude-opus-4-5", "azure/gpt-5.5", "openrouter/openai/gpt-5.5"):
+    chatgpt_completion(original, name, seed=7, api_key="provider", extra_body={"keep": True})
+    original.assert_called_with(model=name, seed=7, api_key="provider", extra_body={"keep": True})
+for name in ("gpt-5.5", "openai/gpt-5.5", "openai/responses/gpt-5.5"):
+    assert openai_model(name) == "gpt-5.5"
+assert openai_model("gpt-5.4-mini-2026-03-17") == "gpt-5.4-mini-2026-03-17"
 msg = UserMessage.text("Calculate 6*7")
 assert generate(MODEL, [msg], seed=1, **LUNA_ARGS).content == "accept"
 agent = build_agent("next", get_environment(), llm=MODEL, llm_args=AGENT_ARGS)
@@ -82,10 +90,11 @@ finally:
       env: {
         ...process.env,
         INSIDE_TAU_OUTPUT: '',
-        OPENAI_API_KEY: 'offline',
+        OPENAI_API_KEY: 'unused',
+        INSIDE_TAU_KEY: 'offline',
         INSIDE_TAU_BASE: base,
         INSIDE_TAU_TARGET: 'next',
-        INSIDE_TAU_PROFILE: 'chatgpt',
+        INSIDE_TAU_PROFILE: 'development',
         PYTHONPATH: 'benchmark',
         LITELLM_LOCAL_MODEL_COST_MAP: 'True',
       },

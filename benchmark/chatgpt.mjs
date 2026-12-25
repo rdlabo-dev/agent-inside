@@ -12,7 +12,7 @@ async function login() {
     connected: resolve,
   });
   server.listen(0, '127.0.0.1', () =>
-    console.error('Sign in with ChatGPT to run the pilot: http://127.0.0.1:' + server.address().port + path),
+    console.error('Sign in with ChatGPT to run the benchmark: http://127.0.0.1:' + server.address().port + path),
   );
   const timer = setTimeout(() => resolve(null), 300000);
   try {
@@ -26,7 +26,7 @@ async function login() {
 }
 
 // Both SDKs send non-streaming Responses requests. Only this process holds the OAuth grant.
-export function proxy({ token, expires }, model, key) {
+export function proxy({ token, expires }, models, key) {
   return createServer(async (req, res) => {
     try {
       if (req.method !== 'POST' || req.url !== '/v1/responses' || req.headers.authorization !== 'Bearer ' + key)
@@ -37,16 +37,8 @@ export function proxy({ token, expires }, model, key) {
         text += chunk;
         if (text.length > 4_000_000) return res.writeHead(413).end();
       }
-      const {
-        model: requested,
-        input,
-        tools,
-        parallel_tool_calls,
-        tool_choice,
-        reasoning,
-        instructions,
-      } = JSON.parse(text);
-      if (requested !== model || !Array.isArray(input) || tools?.some(tool => tool.type !== 'function'))
+      const { model, input, tools, parallel_tool_calls, tool_choice, reasoning, instructions } = JSON.parse(text);
+      if (!models.includes(model) || !Array.isArray(input) || tools?.some(tool => tool.type !== 'function'))
         return res.writeHead(400).end();
       for (const item of input) {
         if (item.role === 'system') item.role = 'developer';
@@ -70,11 +62,13 @@ export function proxy({ token, expires }, model, key) {
 
 if (import.meta.main) {
   process.stdin.resume().on('end', () => process.exit());
-  const model = process.argv[2];
+  const models = process.argv.slice(2);
   const session = await login();
-  if (!session.models.some(m => m.slug === model)) throw Error('ChatGPT plan does not list ' + model);
+  for (const model of models) {
+    if (!session.models.some(m => m.slug === model)) throw Error('ChatGPT plan does not list ' + model);
+  }
   const key = randomUUID();
-  const server = proxy(session, model, key);
+  const server = proxy(session, models, key);
   server.listen(0, '127.0.0.1', () =>
     console.log(JSON.stringify({ base: 'http://127.0.0.1:' + server.address().port + '/v1', key })),
   );

@@ -18,8 +18,7 @@ const sdk =
     : await import(target === 'main' ? '../dist/main/sdk/typescript/core/dist/index.js' : '@agent-inside/core');
 if (!process.env.INSIDE_TAU_OUTPUT && process.env.OPENAI_API_KEY !== 'offline')
   throw Error('Use the benchmark launcher');
-const chatgpt = process.env.INSIDE_TAU_PROFILE === 'chatgpt';
-if (chatgpt && !process.env.INSIDE_TAU_BASE) throw Error('Missing ChatGPT connection');
+const chatgpt = Boolean(process.env.INSIDE_TAU_BASE);
 const base = chatgpt
   ? createOpenAI({ baseURL: process.env.INSIDE_TAU_BASE, apiKey: process.env.OPENAI_API_KEY }).responses(id)
   : openai.chat(id);
@@ -110,6 +109,7 @@ const agents =
         opening,
         settings,
         tools: Object.values(tools),
+        baseURL: process.env.INSIDE_TAU_BASE,
         record,
       })
     : null;

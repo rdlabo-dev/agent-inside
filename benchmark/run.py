@@ -9,7 +9,7 @@ from argparse import ArgumentParser
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bridge import AGENT_ARGS, LUNA_ARGS, MODEL, Harness
+from bridge import AGENT_ARGS, LUNA_ARGS, MODEL, Harness, openai_model
 from tau2.config import DEFAULT_BENCHMARK_WORKERS, DEFAULT_LLM_NL_ASSERTIONS
 from tau2.data_model.simulation import TextRunConfig
 from tau2.metrics.benchmark import export_submission
@@ -55,11 +55,6 @@ def conditions(target, profile, live):
             "benchmark/run.sh",
         ),
     }
-    if profile == "chatgpt":
-        identity.update(transport="ChatGPT Responses API", model_seed=None, workers=1)
-        identity["chatgpt"] = git(
-            ".", "ls-tree", "HEAD", "benchmark/chatgpt.mjs", "playground/chatgpt.js", "playground/package-lock.json"
-        )
     if target != "llm_agent":
         identity["node"] = git(".", "ls-tree", "HEAD", "benchmark/agent.mjs")
         lock = json.loads(Path("package-lock.json").read_text())["packages"]
@@ -150,31 +145,28 @@ def report(folder, submission, baseline):
 
 def main():
     parser = ArgumentParser(allow_abbrev=False)
-    parser.add_argument("--chatgpt", action="store_true", help="Run the next pilot with a ChatGPT plan")
+    parser.add_argument("--chatgpt", action="store_true", help="Use ChatGPT plan usage for OpenAI models")
     parser.add_argument("--live", action="store_true")
     parser.add_argument("--ablation", action="store_true")
     parser.add_argument("--target", choices=TARGETS, action="append", help="Repeat to compare against the first target")
-    parser.add_argument("--suite", choices=("pilot", "quick", "full"))
+    parser.add_argument("--suite", choices=("pilot", "quick", "full"), default="quick")
     parser.add_argument("--refresh", action="store_true", help="Start fresh trials for the selected targets")
     parser.add_argument("--official", action="store_true", help="Keep the released user and judge models")
     args = parser.parse_args()
     profile = "official" if args.official else "development"
     targets = args.target or TARGETS[:3]
-    if args.chatgpt:
-        if args.official or args.ablation or args.target not in (None, ["next"]) or args.suite not in (None, "pilot"):
-            parser.error("--chatgpt supports only --target next --suite pilot")
-        profile, targets, args.suite = "chatgpt", ["next"], "pilot"
-    args.suite = args.suite or "quick"
     if args.ablation:
         targets = [*targets, "without-tool"]
     targets = list(dict.fromkeys(targets))
     root = Path("dist/benchmarks").resolve() / profile
+    if args.chatgpt:
+        root = root / "chatgpt"
     print("Profile:", profile, args.suite, flush=True)
     if args.live and not args.chatgpt and not os.environ.get("OPENAI_API_KEY"):
         raise SystemExit("Set OPENAI_API_KEY with a provider spending limit")
     if args.live and git(".", "status", "--porcelain"):
         raise SystemExit("Run from a clean checkout")
-    settings = ExecutionSettings(workers=1 if args.chatgpt else DEFAULT_BENCHMARK_WORKERS)
+    settings = ExecutionSettings(workers=DEFAULT_BENCHMARK_WORKERS)
     overrides = (
         {}
         if args.official
@@ -184,12 +176,17 @@ def main():
             "communicate_scoring": {"judge": {"model": MODEL, "model_args": LUNA_ARGS}},
         }
     )
+    models = []
     plans = {}
     for target in targets:
         standard = target == "llm_agent"
         if not standard:
             registry.register_agent_factory(Harness, target)
         identity = conditions(target, profile, args.live)
+        if args.chatgpt:
+            identity["chatgpt"] = git(
+                ".", "ls-tree", "HEAD", "benchmark/chatgpt.mjs", "playground/chatgpt.js", "playground/package-lock.json"
+            )
         folder = run_folder(
             root / ("full" if args.suite == "full" else "sample"), target, identity, args.refresh, args.live
         )
@@ -217,6 +214,9 @@ def main():
                 "assertions": DEFAULT_LLM_NL_ASSERTIONS if args.official else MODEL,
             }
             print(roles, flush=True)
+            if args.chatgpt:
+                models = sorted({name for model in roles.values() if (name := openai_model(model))})
+                print("ChatGPT plan:", ", ".join(models), flush=True)
         cached = None
         resumed = (folder / "benchmark-plan.json").exists()
         if resumed:
@@ -229,7 +229,7 @@ def main():
     if not args.live:
         print(
             "Dry run. No model calls.",
-            "Live runs consume ChatGPT plan usage."
+            "Live OpenAI calls consume ChatGPT plan usage. Other providers keep their usual billing."
             if args.chatgpt
             else "Live runs also bill simulator and evaluator requests.",
         )
@@ -237,11 +237,16 @@ def main():
     os.environ["PYTHONPATH"] = str(Path(__file__).parent.resolve())
     os.environ["INSIDE_TAU_PROFILE"] = profile
     results = {}
+    session = None
     for target, (plan, folder, identity, submission, _) in plans.items():
         if submission is None:
-            if args.chatgpt:
+            if models and session is None:
                 server = subprocess.Popen(
-                    ["node", "benchmark/chatgpt.mjs", MODEL], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True
+                    ["node", "benchmark/chatgpt.mjs", *models],
+                    env={k: v for k, v in os.environ.items() if k != "OPENAI_API_KEY"},
+                    stdin=subprocess.PIPE,
+                    stdout=subprocess.PIPE,
+                    text=True,
                 )
                 atexit.register(server.wait)
                 atexit.register(server.terminate)
@@ -249,7 +254,7 @@ def main():
                 if not line:
                     raise SystemExit("ChatGPT sign-in failed")
                 session = json.loads(line)
-                os.environ.update(OPENAI_API_KEY=session["key"], INSIDE_TAU_BASE=session["base"])
+                os.environ.update(INSIDE_TAU_KEY=session["key"], INSIDE_TAU_BASE=session["base"])
             os.environ["INSIDE_TAU_TARGET"] = target
             os.environ["INSIDE_TAU_OUTPUT"] = str(folder)
             execute_plan(plan, folder, settings)
