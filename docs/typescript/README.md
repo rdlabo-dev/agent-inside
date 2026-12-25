@@ -53,11 +53,20 @@ console.log(times.join(', ')) // 19:00, 20:00
 ### 2. チャットでツールを使う
 
 関数 `createAgent()` にモデルとツールを渡すことで、自然言語での問い合わせに応じて、AI が必要なツールを選択し、実行結果をもとに回答を生成します。
-ここでは、OpenAI のモデルを使って、先ほどと同じ空席確認をチャットから行ってみましょう。サーバーに環境変数 `OPENAI_API_KEY` を設定してください。モデルの呼び出しには料金がかかる場合があります。
+
+ここでは、OpenAI のモデルを使って、先ほどと同じ空席確認をチャットから行ってみましょう。モデルの呼び出しには料金がかかる場合があります。
 
 ```sh
 npm install @ai-sdk/openai
 ```
+
+[OpenAI の管理画面](https://platform.openai.com/api-keys)で API キーを取得し、環境変数 `OPENAI_API_KEY` に設定します。
+
+```sh
+export OPENAI_API_KEY='取得した API キー'
+```
+
+関数 `openai()` は、この環境変数から API キーを自動的に読み取ります。
 
 ```ts
 import { createAgent } from '@agent-inside/core'
