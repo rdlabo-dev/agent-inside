@@ -61,6 +61,72 @@ fn notes_version(raw: &str) -> Option<NotesVersion> {
     })
 }
 
+fn portable_integers(raw: &str) -> bool {
+    const MAX_SAFE: &str = "9007199254740991";
+    let bytes = raw.as_bytes();
+    let mut index = 0;
+    let mut string = false;
+    let mut escaped = false;
+    while index < bytes.len() {
+        let byte = bytes[index];
+        if string {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' {
+                escaped = true;
+            } else if byte == b'"' {
+                string = false;
+            }
+            index += 1;
+            continue;
+        }
+        if byte == b'"' {
+            string = true;
+            index += 1;
+            continue;
+        }
+        if byte != b'-' && !byte.is_ascii_digit() {
+            index += 1;
+            continue;
+        }
+        if byte == b'-' {
+            index += 1;
+        }
+        let digits_start = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        let digits_end = index;
+        let mut integer = digits_end > digits_start;
+        if index < bytes.len() && bytes[index] == b'.' {
+            integer = false;
+            index += 1;
+            while index < bytes.len() && bytes[index].is_ascii_digit() {
+                index += 1;
+            }
+        }
+        if index < bytes.len() && matches!(bytes[index], b'e' | b'E') {
+            integer = false;
+            index += 1;
+            if index < bytes.len() && matches!(bytes[index], b'+' | b'-') {
+                index += 1;
+            }
+            while index < bytes.len() && bytes[index].is_ascii_digit() {
+                index += 1;
+            }
+        }
+        if integer {
+            let digits = raw[digits_start..digits_end].trim_start_matches('0');
+            if digits.len() > MAX_SAFE.len()
+                || (digits.len() == MAX_SAFE.len() && digits > MAX_SAFE)
+            {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Option<String> {
     let message = messages.next()?;
     if message["messageId"].as_u64()? != id || message["role"] != role {
@@ -129,7 +195,9 @@ impl Row {
                 NotesVersion::Future => row.unsupported_compression = Some(raw),
                 NotesVersion::Invalid => {}
                 version => {
-                    if let Ok(notes) = serde_json::from_str::<Value>(&raw) {
+                    if !portable_integers(&raw) {
+                        row.unsupported_compression = Some(raw);
+                    } else if let Ok(notes) = serde_json::from_str::<Value>(&raw) {
                         let legacy = matches!(version, NotesVersion::Legacy);
                         row.compression = serde_json::from_value::<Compression>(notes)
                             .ok()

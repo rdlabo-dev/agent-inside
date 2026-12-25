@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS agent_inside_threads (
   user_id VARBINARY(128) NOT NULL,
   thread_id VARBINARY(128) NOT NULL,
   state LONGTEXT CHARACTER SET utf8mb4 NOT NULL,
-  compression LONGTEXT CHARACTER SET utf8mb4,
+  compression JSON,
   version INT UNSIGNED NOT NULL,
   PRIMARY KEY (thread_id)
 ) ENGINE=InnoDB;

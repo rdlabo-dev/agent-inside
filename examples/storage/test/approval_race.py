@@ -92,7 +92,15 @@ async def check_owner(owner, other, key):
 def opaque_artifacts():
     malformed = json.dumps({"message_id": 2, "summary": "Wrong wire key", "goals": []})
     future = {"messageId": 2, "version": 2, "huge": 10**400}
-    return malformed, json.dumps(future, separators=(",", ":"))
+    return malformed, json.dumps(future, separators=(", ", ": "))
+
+
+def read_json_scalar(text):
+    try:
+        stored = json.loads(text)
+    except ValueError:
+        return text
+    return stored if isinstance(stored, str) else text
 
 
 async def preserve_in_node(file, scope, key, raw_future):
@@ -158,10 +166,10 @@ async def main():
                 async with pool.acquire() as db, db.cursor() as cursor:
                     await cursor.execute(
                         "UPDATE agent_inside_threads SET compression=%s WHERE user_id=%s AND thread_id=%s",
-                        (notes, scope, key),
+                        (json.dumps(notes, separators=(",", ":")), scope, key),
                     )
 
-            async def read_notes():
+            async def read_raw_notes():
                 async with pool.acquire() as db, db.cursor() as cursor:
                     await cursor.execute(
                         "SELECT CAST(compression AS CHAR) FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
@@ -169,6 +177,11 @@ async def main():
                     )
                     return (await cursor.fetchone())[0]
 
+            async def read_notes():
+                return read_json_scalar(await read_raw_notes())
+
+            stored = json.loads(await read_raw_notes())
+            assert isinstance(stored, dict) and stored["messageId"] == 2
             await check_opaque_notes(storage, "-", scope, key, write_notes, read_notes)
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
@@ -183,12 +196,12 @@ async def main():
             async def write_notes(notes):
                 await pool.execute(
                     "UPDATE agent_inside_threads SET compression=$1 WHERE user_id=$2 AND thread_id=$3",
-                    notes,
+                    json.dumps(notes, separators=(",", ":")),
                     scope,
                     key,
                 )
 
-            async def read_notes():
+            async def read_raw_notes():
                 row = await pool.fetchrow(
                     "SELECT compression::text FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
                     scope,
@@ -196,6 +209,11 @@ async def main():
                 )
                 return row[0]
 
+            async def read_notes():
+                return read_json_scalar(await read_raw_notes())
+
+            stored = json.loads(await read_raw_notes())
+            assert isinstance(stored, dict) and stored["messageId"] == 2
             await check_opaque_notes(storage, "-", scope, key, write_notes, read_notes)
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage

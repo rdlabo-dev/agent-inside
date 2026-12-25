@@ -707,18 +707,40 @@ mod tests {
 
     #[test]
     fn current_notes_with_unrepresentable_additive_numbers_remain_opaque() {
+        let huge = format!("1{}", "0".repeat(400));
+        for number in [
+            "9007199254740992",
+            "-9007199254740992",
+            "18446744073709551617",
+            huge.as_str(),
+        ] {
+            let mut open = pending();
+            history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
+            let raw = format!(
+                r#"{{"messageId":32,"version":1,"summary":"Current","goals":[],"huge":{number}}}"#
+            );
+            open["saved"]["compression"] = json!(raw.clone());
+            let mut turn = Turn::new();
+            assert!(turn.advance(open).get("preview").is_some());
+            let offer = turn.advance(json!({"terms": terms(), "now": 11}));
+            assert_eq!(offer["save"]["compression"], json!(raw));
+        }
+    }
+
+    #[test]
+    fn large_digits_inside_strings_do_not_make_current_notes_opaque() {
         let mut open = pending();
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-        let huge = format!("1{}", "0".repeat(400));
-        let raw = format!(
-            r#"{{"messageId":32,"version":1,"summary":"Current","goals":[],"huge":{huge}}}"#
+        open["saved"]["compression"] = json!(
+            r#"{"messageId":32,"version":1,"summary":"9007199254740992","goals":[],"safe":9007199254740991}"#
         );
-        assert!(serde_json::from_str::<Value>(&raw).is_err());
-        open["saved"]["compression"] = json!(raw.clone());
         let mut turn = Turn::new();
         assert!(turn.advance(open).get("preview").is_some());
         let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-        assert_eq!(offer["save"]["compression"], json!(raw));
+        assert_eq!(
+            offer["save"]["compression"]["safe"],
+            json!(9007199254740991_u64)
+        );
     }
 
     #[test]

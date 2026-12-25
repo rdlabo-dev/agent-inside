@@ -12,7 +12,27 @@ def _current_notes(compression) -> bool:
     return type(version) is int and version == 1
 
 
-def restore(row, messages) -> Thread:
+def _public_notes(value):
+    if isinstance(value, dict) and _current_notes(value) and "messageId" in value and "message_id" not in value:
+        value = dict(value)
+        value["message_id"] = value.pop("messageId")
+    return value
+
+
+def decode_notes(value, *, json_column=False):
+    if not json_column:
+        return value
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except (TypeError, ValueError):
+            return value
+        if isinstance(value, str):
+            return value
+    return _public_notes(value)
+
+
+def restore(row, messages, *, json_column=False) -> Thread:
     state, version, notes = row
     thread: Thread = dict(
         state=state,
@@ -20,11 +40,11 @@ def restore(row, messages) -> Thread:
         messages=[dict(message_id=i, role=role, content=text) for i, role, text in messages],
     )
     if notes is not None:
-        thread["compression"] = notes
+        thread["compression"] = decode_notes(notes, json_column=json_column)
     return thread
 
 
-def metadata(thread: Thread):
+def metadata(thread: Thread, *, json_column=False):
     c = thread.get("compression")
     notes = None
     if isinstance(c, dict):
@@ -35,6 +55,8 @@ def metadata(thread: Thread):
     elif isinstance(c, str):
         notes = c
     if isinstance(notes, dict):
+        notes = json.dumps(notes, separators=(",", ":"))
+    elif isinstance(notes, str) and json_column:
         notes = json.dumps(notes, separators=(",", ":"))
     return thread["state"], notes
 

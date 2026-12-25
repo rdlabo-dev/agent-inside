@@ -298,6 +298,7 @@ for (const compression of [
   },
   { version: 2, message_id: 'opaque', messageId: 'wire' },
   '{"version":2,"message_id":"opaque","messageId":"wire","huge":18446744073709551617}',
+  `{"messageId":${compressed.compression.messageId},"version":1,"summary":"Current","goals":[],"huge":9007199254740992}`,
 ]) {
   const row = structuredClone(compressed);
   row.compression = compression;

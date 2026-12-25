@@ -96,9 +96,14 @@ async def check_compression():
         else:
             assert writes[-1].get("compression") is None
 
+    raw_current = (
+        '{"messageId":%d,"version":1,"summary":"Current","goals":[],"huge":9007199254740992}'
+        % row["compression"]["message_id"]
+    )
     for future_shape in (
         {"messageId": row["compression"]["message_id"], "version": 2, "format": "future"},
         {"version": 2, "message_id": "opaque", "messageId": "wire", "huge": 10**400},
+        raw_current,
     ):
         damaged_row = {**row, "compression": future_shape}
         writes = []
@@ -109,7 +114,8 @@ async def check_compression():
 
         damaged = SimpleNamespace(load=AsyncMock(return_value=damaged_row), save=save_future)
         assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
-        assert writes[-1]["compression"] == json.dumps(future_shape, separators=(",", ":"))
+        expected = future_shape if isinstance(future_shape, str) else json.dumps(future_shape, separators=(",", ":"))
+        assert writes[-1]["compression"] == expected
         assert "Terrace" not in str(prompts[-1])
 
     # Malformed optional metadata must not block recovery of the retained originals.
