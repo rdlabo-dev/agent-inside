@@ -425,6 +425,26 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     });
   }
 
+  function startQuestion(
+    question: string,
+    options: (Controls & Partial<Store> & { threadId?: string; context?: C }) | undefined,
+    observer?: StreamObserver,
+    signal?: AbortSignal,
+  ) {
+    if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
+      throw new TypeError('A decision cannot include a question');
+    checkOptions(options, runKeys);
+    const context = options?.context as C;
+    if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
+      throw new TypeError('Inherited thread ID');
+    const threadId = options?.threadId;
+    if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
+    const controls: (Controls & Partial<Store>) | undefined = signal ? { ...options, signal } : options;
+    if (threadId !== undefined || actions.size || options?.storage)
+      return dispatch(threadId, { op: 'run', question }, context, controls, observer);
+    return drive(question, context, controls, undefined, observer);
+  }
+
   return {
     async decide(input: Parameters<typeof decide>[0]) {
       return result(await decide(input));
@@ -483,17 +503,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     },
     stream(question: string, ...[options]: RunAccess<C, Controls & { threadId?: string }>) {
       if (typeof question !== 'string') throw new TypeError('Expected a question');
-      if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
-        throw new TypeError('A decision cannot include a question');
-      checkOptions(options, runKeys);
-      const context = options?.context as C;
-      if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
-        throw new TypeError('Inherited thread ID');
-      const threadId = options?.threadId;
-      if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
       const cancel = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
-      const controls: Controls = { ...options, signal };
       const queue: StreamEvent[] = [];
       let waiter: (() => void) | undefined;
       let closed = false;
@@ -513,10 +524,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         onText: text => push({ type: 'text', text }),
         onReset: () => push({ type: 'reset' }),
       };
-      const turn =
-        threadId !== undefined || actions.size || options?.storage
-          ? dispatch(threadId, { op: 'run', question }, context, controls, observer)
-          : drive(question, context, controls, undefined, observer);
+      const turn = startQuestion(question, options, observer, signal);
       const settled = turn
         .finally(() => {
           closed = true;
@@ -557,17 +565,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           throw new TypeError('Expected decision options only');
         return result(await decide(input));
       }
-      if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
-        throw new TypeError('A decision cannot include a question');
-      checkOptions(options, runKeys);
-      const context = options?.context as C;
-      if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
-        throw new TypeError('Inherited thread ID');
-      const threadId = options?.threadId;
-      if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
-      if (threadId !== undefined || actions.size || options?.storage)
-        return dispatch(threadId, { op: 'run', question: input }, context, options).then(result);
-      return drive(input, context, options).then(result);
+      return startQuestion(input, options).then(result);
     },
   };
 }

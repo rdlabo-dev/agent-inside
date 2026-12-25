@@ -15,6 +15,68 @@ from ._types import _Chat, _Provider
 _TEXT_LIMIT = 16 * 1024
 
 
+class _StreamBuffer:
+    """Shared stream text/tool/reset state across Python provider adapters."""
+
+    def __init__(self, stream, tools, *, allow_text, observer):
+        self._stream = stream
+        self._tools = tools
+        self._allow_text = allow_text
+        self._observer = observer
+        self.parts: list[str] = []
+        self.bytes = 0
+        self.emitted = False
+        self.saw_tool = False
+        self.notified_tool = False
+
+    def reset(self):
+        if not self.emitted:
+            return
+        self.emitted = False
+        if self._observer and self._observer.on_reset:
+            self._observer.on_reset()
+
+    def mark_tool(self, tool_name=None):
+        if not self.saw_tool:
+            self.saw_tool = True
+            self.reset()
+        if not self.notified_tool and tool_name and tool_name in self._tools:
+            self.notified_tool = True
+            if self._observer and self._observer.on_progress:
+                self._observer.on_progress("tool", tool_name)
+
+    def flush_tool_progress(self):
+        if self.saw_tool and not self.notified_tool:
+            self.notified_tool = True
+            if self._observer and self._observer.on_progress:
+                self._observer.on_progress("tool", None)
+
+    async def aclose(self):
+        aclose = getattr(self._stream, "aclose", None)
+        if callable(aclose):
+            with contextlib.suppress(BaseException):
+                await aclose()
+
+    async def add_text(self, chunk):
+        self.parts.append(chunk)
+        self.bytes += len(chunk.encode())
+        if not self.saw_tool and self._allow_text:
+            if self.bytes > _TEXT_LIMIT:
+                self.reset()
+                await self.aclose()
+                return True
+            if self._observer and self._observer.on_text:
+                self._observer.on_text(chunk)
+            self.emitted = True
+        return False
+
+    def finish_text(self):
+        text = "".join(self.parts)
+        if self.emitted and not text.strip():
+            self.reset()
+        return text
+
+
 def _description(spec):
     from ._turn import Turn
 
@@ -80,7 +142,7 @@ def _chat(create, model, *, openai):
             )
         return rows, user
 
-    async def request(system, question, history, files, **options):
+    def _build_payload(system, question, history, files, options):
         rows, user = messages(system, question, history)
         payload = dict(model=model, messages=rows, **options)
         check_request(payload)
@@ -88,15 +150,21 @@ def _chat(create, model, *, openai):
             user["content"] = [{"type": "text", "text": user["content"]}] + [
                 _chat_file(i, **file) for i, file in enumerate(files)
             ]
-        response = await resolve(create(**payload))
+        return payload
+
+    def _extract_message(response, options):
         tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
-        if not response.choices:
+        if not getattr(response, "choices", None):
             return None, tokens
         choice = response.choices[0]
         reason = getattr(choice, "finish_reason", None)
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
         return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
+
+    async def request(system, question, history, files, **options):
+        payload = _build_payload(system, question, history, files, options)
+        return _extract_message(await resolve(create(**payload)), options)
 
     def _build_options(tools, output):
         functions = [
@@ -158,60 +226,18 @@ def _chat(create, model, *, openai):
                     question, tools=tools, system=system, history=history, output=output, files=files
                 )
             options = _build_options(tools, output)
-            rows, user = messages(system, question, history)
-            payload = dict(model=model, messages=rows, **options)
-            check_request(payload)
-            if files:
-                user["content"] = [{"type": "text", "text": user["content"]}] + [
-                    _chat_file(i, **file) for i, file in enumerate(files)
-                ]
+            payload = _build_payload(system, question, history, files, options)
             payload["stream"] = True
             if openai:
                 payload["stream_options"] = {"include_usage": True}
             response = await resolve(create(**payload))
             if not hasattr(response, "__aiter__"):
-                tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
-                if not getattr(response, "choices", None):
-                    return None, tokens
-                choice = response.choices[0]
-                reason = getattr(choice, "finish_reason", None)
-                if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
-                    return None, tokens
-                reply = None if getattr(choice.message, "refusal", None) else choice.message
-                return _parse_message(reply, tokens)
+                return _parse_message(*_extract_message(response, options))
             tokens = None
             finish_reason = None
             refusal = False
-            text_parts = []
-            text_bytes = 0
-            emitted = False
-            saw_tool = False
-            notified_tool = False
             tool_calls = {}
-
-            def reset():
-                nonlocal emitted
-                if not emitted:
-                    return
-                emitted = False
-                if observer and observer.on_reset:
-                    observer.on_reset()
-
-            def mark_tool(tool_name=None):
-                nonlocal saw_tool, notified_tool
-                if not saw_tool:
-                    saw_tool = True
-                    reset()
-                if not notified_tool and tool_name and tool_name in tools:
-                    notified_tool = True
-                    if observer and observer.on_progress:
-                        observer.on_progress("tool", tool_name)
-
-            async def close_stream():
-                aclose = getattr(response, "aclose", None)
-                if callable(aclose):
-                    with contextlib.suppress(BaseException):
-                        await aclose()
+            buf = _StreamBuffer(response, tools, allow_text=allow_text, observer=observer)
 
             try:
                 async for chunk in response:
@@ -247,34 +273,22 @@ def _chat(create, model, *, openai):
                                     entry["arguments"] += fn.arguments
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
-                        mark_tool(matched_name)
+                        buf.mark_tool(matched_name)
                     content = getattr(delta, "content", None)
-                    if content:
-                        text_parts.append(content)
-                        text_bytes += len(content.encode())
-                        if not saw_tool and allow_text:
-                            if text_bytes > _TEXT_LIMIT:
-                                reset()
-                                await close_stream()
-                                return {"text": "".join(text_parts)}, None
-                            if observer and observer.on_text:
-                                observer.on_text(content)
-                            emitted = True
+                    if content and await buf.add_text(content):
+                        return {"text": "".join(buf.parts)}, None
             except BaseException:
-                reset()
-                await close_stream()
+                buf.reset()
+                await buf.aclose()
                 raise
-            if saw_tool and not notified_tool:
-                notified_tool = True
-                if observer and observer.on_progress:
-                    observer.on_progress("tool", None)
+            buf.flush_tool_progress()
             if refusal or (
                 finish_reason not in (None, "stop") and not (options.get("tools") and finish_reason == "tool_calls")
             ):
-                reset()
+                buf.reset()
                 return None, tokens
             if tool_calls:
-                reset()
+                buf.reset()
                 try:
                     return {
                         "calls": [
@@ -287,10 +301,7 @@ def _chat(create, model, *, openai):
                     }, tokens
                 except (ValueError, TypeError):
                     return None, tokens
-            text = "".join(text_parts)
-            if emitted and not text.strip():
-                reset()
-            return {"text": text}, tokens
+            return {"text": buf.finish_text()}, tokens
 
         async def review(
             self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
@@ -472,34 +483,8 @@ class _Gemini(ReviewAdapter):
         tokens = None
         blocked = False
         finish_reason = None
-        text_parts = []
-        text_bytes = 0
         calls = []
-        emitted = False
-        saw_tool = False
-
-        def reset():
-            nonlocal emitted
-            if not emitted:
-                return
-            emitted = False
-            if observer and observer.on_reset:
-                observer.on_reset()
-
-        def mark_tool(tool_name=None):
-            nonlocal saw_tool
-            if saw_tool:
-                return
-            saw_tool = True
-            reset()
-            if observer and observer.on_progress:
-                observer.on_progress("tool", tool_name if tool_name in tools else None)
-
-        async def close_stream():
-            aclose = getattr(stream, "aclose", None)
-            if callable(aclose):
-                with contextlib.suppress(BaseException):
-                    await aclose()
+        buf = _StreamBuffer(stream, tools, allow_text=allow_text, observer=observer)
 
         try:
             async for chunk in stream:
@@ -519,33 +504,22 @@ class _Gemini(ReviewAdapter):
                     if getattr(p, "thought", False):
                         continue
                     if getattr(p, "function_call", None):
-                        mark_tool(p.function_call.name)
+                        buf.mark_tool(p.function_call.name)
                         calls.append(dict(name=p.function_call.name, args=p.function_call.args or {}))
-                    elif getattr(p, "text", None):
-                        text_parts.append(p.text)
-                        text_bytes += len(p.text.encode())
-                        if not saw_tool and allow_text:
-                            if text_bytes > _TEXT_LIMIT:
-                                reset()
-                                await close_stream()
-                                return {"text": "".join(text_parts)}, None
-                            if observer and observer.on_text:
-                                observer.on_text(p.text)
-                            emitted = True
+                    elif getattr(p, "text", None) and await buf.add_text(p.text):
+                        return {"text": "".join(buf.parts)}, None
         except BaseException:
-            reset()
-            await close_stream()
+            buf.reset()
+            await buf.aclose()
             raise
+        buf.flush_tool_progress()
         if blocked or finish_reason != "STOP":
-            reset()
+            buf.reset()
             return None, tokens
         if calls:
-            reset()
+            buf.reset()
             return {"calls": calls}, tokens
-        text = "".join(text_parts)
-        if emitted and not text.strip():
-            reset()
-        return {"text": text}, tokens
+        return {"text": buf.finish_text()}, tokens
 
     async def review(
         self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
