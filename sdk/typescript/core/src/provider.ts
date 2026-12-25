@@ -22,8 +22,6 @@ import type {
   StreamObserver,
 } from './types.js';
 
-const textLimit = 16 * 1024;
-
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
   for (const entry of history) {
@@ -197,8 +195,8 @@ async function consumeStream(
   observer: StreamObserver,
   signal?: AbortSignal,
 ) {
-  signal?.throwIfAborted();
   const { stream } = opened;
+  const textLimit = loadTurn().text_limit();
   const reader = stream.getReader();
   const encoder = new TextEncoder();
   let warnings: SharedV4Warning[] = [];
@@ -271,9 +269,15 @@ async function consumeStream(
           throw part.error instanceof Error ? part.error : new Error('Model stream failed');
       }
     }
-    if (signal?.aborted) {
-      reset();
-      throw signal.reason;
+    signal?.throwIfAborted();
+    const reason = finishReason?.unified;
+    if (
+      !reason ||
+      reason === 'interrupted' ||
+      (reason === 'tool-calls' && !calls.length) ||
+      (reason === 'stop' && sawTool)
+    ) {
+      throw new Error('Incomplete model stream');
     }
   } catch (error) {
     reset();

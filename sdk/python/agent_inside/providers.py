@@ -12,13 +12,14 @@ from ._limits import check_request
 from ._limits import usage as add_tokens
 from ._types import _Chat, _Provider
 
-_TEXT_LIMIT = 16 * 1024
-
 
 class _StreamBuffer:
     """Shared stream text/tool/reset state across Python provider adapters."""
 
     def __init__(self, stream, tools, *, allow_text, observer):
+        from ._turn import Turn
+
+        self._text_limit = Turn.text_limit()
         self._stream = stream
         self._tools = tools
         self._allow_text = allow_text
@@ -57,13 +58,12 @@ class _StreamBuffer:
             with contextlib.suppress(Exception):
                 await aclose()
 
-    async def add_text(self, chunk):
+    def add_text(self, chunk):
         self.parts.append(chunk)
         self.bytes += len(chunk.encode())
         if not self.saw_tool and self._allow_text:
-            if self.bytes > _TEXT_LIMIT:
+            if self.bytes > self._text_limit:
                 self.reset()
-                await self.aclose()
                 return True
             if self._observer and self._observer.on_text:
                 self._observer.on_text(chunk)
@@ -275,18 +275,22 @@ def _chat(create, model, *, openai):
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
                     content = getattr(delta, "content", None)
-                    if content and await buf.add_text(content):
+                    if content and buf.add_text(content):
                         return {"text": "".join(buf.parts)}, None
             except BaseException:
                 buf.reset()
-                await buf.aclose()
                 raise
             finally:
                 await buf.aclose()
-            buf.flush_tool_progress()
-            if refusal or (
-                finish_reason not in (None, "stop") and not (options.get("tools") and finish_reason == "tool_calls")
+            if (
+                finish_reason is None
+                or (finish_reason == "tool_calls" and not tool_calls)
+                or (finish_reason == "stop" and tool_calls)
             ):
+                buf.reset()
+                raise RuntimeError("Incomplete model stream")
+            buf.flush_tool_progress()
+            if refusal or (finish_reason != "stop" and not (options.get("tools") and finish_reason == "tool_calls")):
                 buf.reset()
                 return None, tokens
             if tool_calls:
@@ -508,14 +512,16 @@ class _Gemini(ReviewAdapter):
                     if getattr(p, "function_call", None):
                         buf.mark_tool(p.function_call.name)
                         calls.append(dict(name=p.function_call.name, args=p.function_call.args or {}))
-                    elif getattr(p, "text", None) and await buf.add_text(p.text):
+                    elif getattr(p, "text", None) and buf.add_text(p.text):
                         return {"text": "".join(buf.parts)}, None
         except BaseException:
             buf.reset()
-            await buf.aclose()
             raise
         finally:
             await buf.aclose()
+        if finish_reason is None and not blocked:
+            buf.reset()
+            raise RuntimeError("Incomplete model stream")
         buf.flush_tool_progress()
         if blocked or finish_reason != "STOP":
             buf.reset()

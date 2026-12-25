@@ -77,18 +77,24 @@ A turn starts when the user sends a message and ends when the agent responds. Th
 
 ### Track the agent loop
 
-Use `agent.stream()` instead of `agent.run()` to observe progress stages, authorized tool descriptions, and safe live text deltas as the agent works through each question.
+Call `agent.stream()` to follow a question through the agent loop. The stream reports progress and can also show the user a draft as the model writes it.
 
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
 +     streamed = agent.stream(message, storage=storage, thread_id=thread_id)
++     draft = ""
 +     async for event in streamed.stream:
 +         if event["type"] == "progress":
 +             print(message, event["stage"], event.get("description", ""))
++             continue
++         draft = "" if event["type"] == "reset" else draft + event["text"]
++         print(draft)
 +     reply = await streamed.result
 ```
 
-The loop prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
+Append each `text` chunk to the draft. If the model starts a tool call after writing a preamble, `reset` clears that draft. Replace it with the final result when the turn finishes. If the turn fails, discard the draft.
+
+For “What about six?”, a single call to `tables` produces this sequence.
 
 | Stage | What the agent does |
 | --- | --- |

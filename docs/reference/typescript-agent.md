@@ -37,6 +37,14 @@ Omit the question. Supply only these fields and the same scoped `storage` and fr
 | `actionId` | string | Yes | — | Use the ID of the displayed proposal. |
 | `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
 
+## agent.stream()
+
+Use the same question and options as `agent.run()`. Send approval decisions through `agent.run()`. Calling `agent.stream()` starts the turn immediately and returns a `StreamResult` with three members.
+
+- Iterate over `stream` for [progress, text and reset events](../typescript/agent.md#track-the-agent-loop). Text is provisional. Calls that require answer review, structured output or attachments withhold text until the final result.
+- Await `result` to get the outcome, even when the stream emits no text. A provider disconnect before its finish signal fails the turn.
+- Await `close()` to cancel and wait for cleanup if you stop reading early. Cancellation cannot undo a write that has already started.
+
 ## Result
 
 Check the `status` of the result from `agent.run()` to decide what to do next. If the call throws, check the [stop reason](errors.md#when-a-turn-stops).

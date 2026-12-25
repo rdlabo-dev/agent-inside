@@ -2,6 +2,12 @@
 
 Start with your installed version. If you persist threads, check the storage format changes before switching environments.
 
+## Migrate from 0.7.x
+
+If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `on_progress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
+
+If you consume [HTTP event streams](../reference/http.md#streaming), handle both a stage string and an object with `stage` and `description` in `progress` events. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+
 ## Migrate from 0.6.x
 
 ### Continue conversations with a thread ID

@@ -40,9 +40,13 @@ for message in messages:
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
 +     streamed = agent.stream(message, storage=storage, thread_id=thread_id)
++     draft = ""
 +     async for event in streamed.stream:
 +         if event["type"] == "progress":
 +             print(message, event["stage"], event.get("description", ""))
++             continue
++         draft = "" if event["type"] == "reset" else draft + event["text"]
++         print(draft)
 +     reply = await streamed.result
 ```
 

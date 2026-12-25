@@ -240,25 +240,27 @@ class Agent:
         )
 
         async def _execute() -> Result[T]:
-            nonlocal producing
-            try:
-                return _result(
-                    await self._run(
-                        question,
-                        thread_id=thread_id,
-                        context=context,
-                        storage=storage,
-                        _observer=observer,
-                        **options,
-                    )
+            return _result(
+                await self._run(
+                    question,
+                    thread_id=thread_id,
+                    context=context,
+                    storage=storage,
+                    _observer=observer,
+                    **options,
                 )
-            finally:
-                producing = False
-                queue.put_nowait(None)
+            )
+
+        def finish(task):
+            # The task can be cancelled before _execute starts.
+            nonlocal producing
+            producing = False
+            queue.put_nowait(None)
+            if not task.cancelled():
+                task.exception()
 
         task = asyncio.create_task(_execute())
-        # Avoid unhandled task exception warnings while the caller drains the stream before awaiting result.
-        task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
+        task.add_done_callback(finish)
 
         async def close() -> None:
             nonlocal closing
@@ -267,8 +269,6 @@ class Agent:
             if first and not task.done():
                 task.cancel()
             await asyncio.wait({task})
-            if first:
-                queue.put_nowait(None)
 
         class EventStream:
             def __init__(self):
@@ -437,24 +437,11 @@ class Agent:
             desc = ((fn.__doc__ or "").strip() or None) if fn is not None and fn._allowed(context) else None
             progress(stage, desc)
 
-        stream_observer = (
-            _StreamObserver(
-                on_progress=_tool_progress,
-                on_tool=lambda tool_name: _tool_progress("tool", tool_name),
-                on_text=(
-                    (lambda delta: (check_access(), _mark_emitted(), _observer.on_text(delta)))
-                    if _observer.on_text
-                    else None
-                ),
-                on_reset=reset,
-            )
-            if _observer is not None
-            else None
-        )
-
-        def _mark_emitted():
+        def emit_text(delta):
             nonlocal emitted
+            check_access()
             emitted = True
+            _observer.on_text(delta)
 
         async def infer(cmd, *args, **kwargs):
             nonlocal total
@@ -467,12 +454,13 @@ class Agent:
             if "tools" in kwargs and not internal:
                 kwargs.update(options)
             check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
-            progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
+            if "classify" not in cmd:
+                progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
             model = self._tiers[cmd["tier"]] if "tier" in cmd else self.model
             use_stream = (
-                stream_observer is not None
+                _observer is not None
                 and "tools" in kwargs
                 and not internal
                 and callable(getattr(model, "generate_stream", None))
@@ -487,6 +475,11 @@ class Agent:
             try:
                 if use_stream:
                     allow_text = bool(cmd.get("stream") and _observer.on_text and adapter is None and not attachments)
+                    stream_observer = _StreamObserver(
+                        on_tool=lambda name: _tool_progress("tool", name),
+                        on_text=emit_text if allow_text else None,
+                        on_reset=reset,
+                    )
                     response = await resolve(method(*args, allow_text=allow_text, observer=stream_observer, **kwargs))
                 else:
                     response = await resolve(method(*args, **kwargs))

@@ -110,6 +110,10 @@ impl Turn {
         (valid_tokens(a) && valid_tokens(b) && valid_tokens(a + b)).then_some(a + b)
     }
 
+    pub fn text_limit() -> usize {
+        LIMIT
+    }
+
     pub fn body_limit() -> usize {
         64 * 1024
     }
@@ -313,6 +317,10 @@ impl Turn {
         self.generate("")
     }
 
+    fn requires_answer_review(&self) -> bool {
+        self.session.as_ref().is_some_and(|s| !s.actions.is_empty())
+    }
+
     fn generate(&mut self, correction: &str) -> Value {
         if self.remaining == 0 {
             return json!({"stop":"max_steps"});
@@ -341,7 +349,7 @@ impl Turn {
         } else {
             json!({"generate":system, "history":self.history})
         };
-        if self.session.as_ref().is_none_or(|s| s.actions.is_empty()) {
+        if !self.requires_answer_review() {
             cmd["stream"] = json!(true);
         }
         cmd
@@ -379,17 +387,17 @@ impl Turn {
         if text.len() > LIMIT {
             return json!({"stop":"limit"});
         }
-        let Some(session) = &mut self.session else {
-            return json!({"complete":text});
-        };
-        if !session.actions.is_empty() {
+        if self.requires_answer_review() {
             self.phase = Phase::Answer {
                 text: text.to_owned(),
                 repaired,
             };
             return json!({"review":CHECK,"answer":text,"history":[]});
         }
-        session.finish(text)
+        match &mut self.session {
+            Some(session) => session.finish(text),
+            None => json!({"complete":text}),
+        }
     }
 
     fn proposal(&mut self, call: &Value) -> Value {

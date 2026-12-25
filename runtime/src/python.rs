@@ -44,6 +44,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "text_limit")]
+    fn py_text_limit() -> usize {
+        Self::text_limit()
+    }
+
+    #[staticmethod]
     #[pyo3(name = "body_limit")]
     fn py_body_limit() -> usize {
         Self::body_limit()

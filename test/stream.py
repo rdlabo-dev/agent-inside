@@ -479,6 +479,64 @@ async def main():
         pass
     assert pre_storage.saves == 0
 
+    # Cancellation before the producer starts must still terminate iteration.
+    early = Agent(pre_model).stream("Hello")
+    try:
+        await asyncio.wait_for(early.result, timeout=0)
+        raise AssertionError("Expected timeout")
+    except TimeoutError:
+        pass
+    assert await asyncio.wait_for(anext(early.stream, None), timeout=1) is None
+
+    # An interrupted generation must never save a partial answer or dispatch a write.
+    for reason in (None, "tool_calls"):
+        store = TrackingStorage()
+        chunks = [_openai_chunk(content="Partial", finish_reason=reason)]
+        reply = Agent(_scripted_openai([_aiter(chunks)]), tools=[tables]).stream("Table for 4?", storage=store)
+        events = [ev async for ev in reply.stream]
+        try:
+            await reply.result
+            raise AssertionError("Accepted an incomplete answer")
+        except RuntimeError as exc:
+            assert "Incomplete model stream" in str(exc)
+        assert events[-1] == {"type": "reset"}
+        assert store.saves == 0
+
+    writes = 0
+
+    @tool(id="booking.create", preview=preview_book)
+    def reserve(guests: int) -> int:
+        """Book a table."""
+        nonlocal writes
+        writes += 1
+        return writes
+
+    chunks = [_openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])]
+    model = _scripted_openai([_aiter(chunks), _openai_reply(text="accept")])
+    reply = Agent(model, tools=[reserve], version="1").stream(
+        "Book a table for 4", storage=memory_storage(), preview=False
+    )
+    try:
+        await reply.result
+        raise AssertionError("Accepted an incomplete tool call")
+    except RuntimeError as exc:
+        assert "Incomplete model stream" in str(exc)
+    assert writes == 0
+
+    # Classification is internal. Show only the actual generation.
+    model = _scripted_openai(
+        [
+            _openai_reply(text='{"tier":"routine","confidence":0.9}'),
+            _aiter([_openai_chunk(content="Hello", finish_reason="stop")]),
+        ]
+    )
+    reply = Agent({tier: model for tier in ("routine", "reasoning", "advanced")}).stream("Hi")
+    assert [event async for event in reply.stream] == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Hello"},
+    ]
+    assert (await reply.result).output == "Hello"
+
     # 8b. Split tool name and index=None still resolve authorized tool description, and unauthorized tool does not leak
     split_model = _scripted_openai(
         [
@@ -698,6 +756,14 @@ async def main():
         {"type": "text", "text": "Hello "},
         {"type": "text", "text": "world!"},
     ]
+
+    async def truncated(**payload):
+        return _aiter([_gemini_chunk([SimpleNamespace(thought=False, text="Partial", function_call=None)])])
+
+    google_client.models.generate_content_stream = truncated
+    status, frames = await _asgi_sse(g_agent, {"question": "Hello"})
+    assert status == 200
+    assert [frame["event"] for frame in frames] == ["progress", "text", "reset", "error"]
 
     print("Python streaming tests passed")
 

@@ -278,7 +278,6 @@ function parseSse(body) {
   assert.deepEqual(calls, ['doGenerate', 'doStream']);
   assert.deepEqual(events, [
     { type: 'progress', stage: 'generate' },
-    { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Routed ' },
     { type: 'text', text: 'answer.' },
   ]);
@@ -402,6 +401,22 @@ function parseSse(body) {
   ]);
 }
 
+// A truncated response clears the draft before the HTTP stream reports failure.
+{
+  const model = scriptedStream([{ parts: [{ type: 'text-delta', id: '1', delta: 'Partial' }] }]);
+  const response = await createAgent({ model }).handle(
+    new Request('https://app.test/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
+      body: JSON.stringify({ question: 'Hello' }),
+    }),
+  );
+  assert.deepEqual(
+    parseSse(await response.text()).map(frame => frame.event),
+    ['progress', 'text', 'reset', 'error'],
+  );
+}
+
 // 8. Early break cancels in-flight stream and does not persist unconfirmed text
 {
   let aborted = false;
@@ -506,6 +521,98 @@ function parseSse(body) {
   await reply.close();
   await assert.rejects(reply.result);
   assert.equal(saved, 0);
+}
+
+// An interrupted generation must never save a partial answer or dispatch a write.
+{
+  const partial = { type: 'text-delta', id: '1', delta: 'Partial' };
+  for (const parts of [
+    [partial],
+    [partial, { type: 'finish', finishReason: { unified: 'interrupted' } }],
+    [
+      partial,
+      { type: 'tool-input-start', id: 'c', toolName: 'tables' },
+      { type: 'finish', finishReason: { unified: 'tool-calls' } },
+    ],
+  ]) {
+    const model = scriptedStream([{ parts }]);
+    const agent = createAgent({ model, tools: { tables: readTables() } });
+    const storage = { ...memoryStorage(), save: () => assert.fail('Saved an unfinished answer') };
+    const reply = agent.stream('Table for 4?', { storage });
+    const events = await Array.fromAsync(reply.stream);
+    await assert.rejects(reply.result, /Incomplete model stream/);
+    assert.equal(events.filter(e => e.type === 'reset').length, 1);
+  }
+
+  let writes = 0;
+  const book = tool({
+    id: 'booking.create',
+    description: 'Book a table',
+    inputSchema: z.object({ guests: z.int() }),
+    outputSchema: z.number(),
+    preview: () => assert.fail('Unexpected preview'),
+    execute: () => ++writes,
+  });
+  const model = scriptedStream([
+    { parts: [{ type: 'tool-call', toolCallId: 'c', toolName: 'book', input: '{"guests":4}' }] },
+    { text: 'accept' },
+  ]);
+  const agent = createAgent({ model, tools: { book }, version: '1' });
+  const reply = agent.stream('Book a table for 4', { storage: memoryStorage(), preview: false });
+  await assert.rejects(reply.result, /Incomplete model stream/);
+  assert.equal(writes, 0);
+}
+
+// Cancellation can arrive before the provider returns the stream.
+{
+  let cancelled = false;
+  const entered = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const model = scriptedStream([
+    async () => {
+      entered.resolve();
+      await gate.promise;
+      return {
+        stream: new ReadableStream({
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      };
+    },
+  ]);
+  const reply = createAgent({ model }).stream('Hello');
+  await entered.promise;
+  const closing = reply.close();
+  gate.resolve();
+  await closing;
+  await assert.rejects(reply.result, { name: 'AbortError' });
+  assert.equal(cancelled, true);
+}
+
+// Concurrent next() calls must resolve in order, including the final done.
+{
+  const gate = Promise.withResolvers();
+  const model = scriptedStream([
+    async () => {
+      await gate.promise;
+      return {
+        stream: streamFrom([
+          { type: 'text-delta', id: '1', delta: 'Hi' },
+          { type: 'finish', finishReason: { unified: 'stop' } },
+        ]),
+      };
+    },
+  ]);
+  const reply = createAgent({ model }).stream('Hello');
+  const iterator = reply.stream[Symbol.asyncIterator]();
+  await iterator.next();
+  const first = iterator.next();
+  const last = iterator.next();
+  gate.resolve();
+  await reply.result;
+  assert.deepEqual(await first, { value: { type: 'text', text: 'Hi' }, done: false });
+  assert.equal((await last).done, true);
 }
 
 // 9. Mid-stream error resets streamed text, rejects result, and does not persist

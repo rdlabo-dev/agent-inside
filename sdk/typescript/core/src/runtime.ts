@@ -136,7 +136,6 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     };
     const streamObserver: StreamObserver | undefined = observer
       ? {
-          onProgress: (stage, description) => progress(stage, description),
           onTool: toolName => toolProgress('tool', toolName),
           onText: observer.onText
             ? delta => {
@@ -293,7 +292,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
-          progress(compress ? 'compress' : 'generate' in cmd ? 'generate' : 'review');
+          if (!classify) progress(compress ? 'compress' : 'generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
           const review =
@@ -521,17 +520,17 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       const cancel = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
       const queue: StreamEvent[] = [];
-      let waiter: (() => void) | undefined;
+      const waiting: ((item: IteratorResult<StreamEvent>) => void)[] = [];
       let closed = false;
-      const wake = () => {
-        const resolve = waiter;
-        waiter = undefined;
-        resolve?.();
+      const finish = () => {
+        closed = true;
+        for (const resolve of waiting.splice(0)) resolve({ value: undefined, done: true });
       };
       const push = (event: StreamEvent) => {
         if (closed) return;
-        queue.push(event);
-        wake();
+        const resolve = waiting.shift();
+        if (resolve) resolve({ value: event, done: false });
+        else queue.push(event);
       };
       const observer: StreamObserver = {
         onProgress: (stage, description) =>
@@ -540,31 +539,21 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         onReset: () => push({ type: 'reset' }),
       };
       const turn = startQuestion(question, options, observer, signal);
-      const settled = turn
-        .finally(() => {
-          closed = true;
-          wake();
-        })
-        .then(result);
+      const settled = turn.finally(finish).then(result);
       // Avoid an unhandled rejection if the caller consumes the stream before awaiting result.
       settled.catch(() => {});
       const close = async () => {
-        closed = true;
+        finish();
         cancel.abort();
-        wake();
         await turn.catch(() => undefined);
       };
       const iterable: AsyncIterable<StreamEvent> = {
         [Symbol.asyncIterator]() {
           return {
             async next() {
-              while (!queue.length) {
-                if (closed) return { value: undefined, done: true };
-                await new Promise<void>(resolve => {
-                  waiter = resolve;
-                });
-              }
-              return { value: queue.shift()!, done: false };
+              if (queue.length) return { value: queue.shift()!, done: false };
+              if (closed) return { value: undefined, done: true };
+              return new Promise<IteratorResult<StreamEvent>>(resolve => waiting.push(resolve));
             },
             async return() {
               await close();

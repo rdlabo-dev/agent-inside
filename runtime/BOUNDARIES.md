@@ -43,6 +43,9 @@ the shared runtime can make it from facts the host already has.
   `stream: true` only when no answer review applies (never for `classify`,
   `compress`, `review` or turns with authorized actions). Bindings own
   transport, provider streaming, preamble resets and cancellation.
+  Use `Turn.text_limit()` to bound live drafts. Require a provider finish
+  signal before accepting an answer or dispatching a tool. On a truncated
+  stream discard the draft and fail the turn without saving it.
 - For Decisions, pass the original answer count, truncation flag and first
   answer's name, type, choice and optional confidence.
   `Turn.review_choice` requires a single review choice with valid confidence
