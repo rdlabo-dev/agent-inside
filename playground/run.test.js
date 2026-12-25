@@ -328,12 +328,12 @@ test('local OAuth accepts only verified plan grants and issues a one-time sessio
       .sign(privateKey);
     return Response.json({ id_token, scope, access_token: 'fake-access', expires_in: 120 });
   });
-  async function login() {
-    const start = await post('/auth/start');
+  async function login(base = origin) {
+    const start = base === origin ? await post('/auth/start') : await local(base + '/pilot', { redirect: 'manual' });
     const params = new URL(start.headers.get('location')).searchParams;
     nonce = params.get('nonce');
     const cookie = start.headers.get('set-cookie').split(';')[0];
-    return local(origin + '/auth/callback?client_id=issued&code=fake&state=' + params.get('state'), {
+    return local(base + '/auth/callback?client_id=issued&code=fake&state=' + params.get('state'), {
       headers: { cookie },
       redirect: 'manual',
     });
@@ -352,6 +352,23 @@ test('local OAuth accepts only verified plan grants and issues a one-time sessio
   const authorization = 'Bearer ' + claimed.id;
   assert.equal((await post('/logout', { authorization })).status, 200);
   assert.equal((await post('/logout', { authorization })).status, 400);
+
+  let grant;
+  const pilot = await localServer(dir, publicKey, {
+    path: '/pilot',
+    connected(session) {
+      grant = session;
+    },
+  });
+  t.after(() => pilot.close());
+  await new Promise(resolve => pilot.listen(0, '127.0.0.1', resolve));
+  const base = 'http://127.0.0.1:' + pilot.address().port;
+  assert.equal((await local(base + '/')).status, 400);
+  const result = await login(base);
+  assert.equal(result.status, 200);
+  assert.equal(grant.token, 'fake-access');
+  assert.equal(result.headers.get('set-cookie'), null);
+  assert.ok(!(await result.text()).includes(grant.token));
 });
 
 test('walkthrough commands remain ordinary SKUs outside the walkthrough', async () => {

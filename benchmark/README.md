@@ -16,11 +16,24 @@ The default dry run prints the resolved models and task counts without calling a
 | Development (default) | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna |
 | Final verification (`--official`) | GPT-6 Luna | GPT-5.5 | GPT-5.5 | GPT-5.4 mini |
 
-All Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
+In these two API-key profiles, Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
 
-Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
+Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. The agent process receives no hidden task data or expected answer.
 
 **Scope** — [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
+
+## Sign in with ChatGPT (optional)
+
+Run the three English pilot trials for Agent Inside with a ChatGPT plan. All roles use GPT-6 Luna, including the simulator and both judges. No API key is required.
+
+```sh
+npm run benchmark -- --chatgpt
+npm run benchmark -- --chatgpt --live
+```
+
+Open the printed localhost link within five minutes and grant [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). The run stops if the account does not list `gpt-6-luna`. Live calls consume plan allowance or credits. The local relay forwards model requests for all roles, including judge prompts. It holds the OAuth token in memory and saves only the registration in `~/.config/agent-inside-benchmark`. If the grant expires, stop and rerun to sign in again. Completed trials are reused.
+
+This exploratory profile uses one worker and streaming Responses with namespaced tools. Model seeds are omitted. Keep `dist/benchmarks/chatgpt/` separate from API comparisons. Agent USD totals are unavailable. To check the transport offline, run `node --test benchmark/chatgpt.test.mjs` after setup.
 
 ## Optional OpenAI Agents SDK
 

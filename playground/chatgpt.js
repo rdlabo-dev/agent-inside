@@ -7,8 +7,6 @@ import { join, extname } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { createOpenAI } from '@ai-sdk/openai';
 import { EventSourceParserStream } from 'eventsource-parser/stream';
-import { localPythonSession } from './python-node.js';
-import { createSession } from './run.js';
 
 const issuer = 'https://auth.openai.com';
 const jwks = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks.json'));
@@ -38,6 +36,23 @@ async function request(url, options) {
   return response;
 }
 
+export async function completedResponse(token, body, signal) {
+  const stream = await request(resource + '/responses', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+    signal: signal ?? AbortSignal.timeout(60000),
+    body: JSON.stringify({ ...body, store: false, stream: true }),
+  });
+  const events = stream.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
+  for await (const event of events) {
+    if (event.data === '[DONE]') break;
+    const data = JSON.parse(event.data);
+    if (data.type === 'response.completed') return Response.json(data.response);
+    check(!['response.failed', 'response.incomplete', 'error'].includes(data.type));
+  }
+  throw Error('Stream ended before completion');
+}
+
 export function chatProvider(token, slug) {
   const client = createOpenAI({
     apiKey: token,
@@ -45,15 +60,7 @@ export function chatProvider(token, slug) {
       check(String(url) === resource + '/responses');
       const body = JSON.parse(init.body);
       check(body.model === slug);
-      const stream = await request(url, { ...init, body: JSON.stringify({ ...body, store: false, stream: true }) });
-      const events = stream.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
-      for await (const event of events) {
-        if (event.data === '[DONE]') break;
-        const data = JSON.parse(event.data);
-        if (data.type === 'response.completed') return Response.json(data.response);
-        check(!['response.failed', 'response.incomplete', 'error'].includes(data.type));
-      }
-      throw Error('Stream ended before completion');
+      return completedResponse(token, body, init.signal);
     },
   });
   return client.responses(slug);
@@ -71,6 +78,7 @@ async function json(req) {
 export async function localServer(
   directory = join(homedir(), '.config', 'agent-inside-playground'),
   verificationKey = jwks,
+  benchmark,
 ) {
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const file = join(directory, 'registration.json');
@@ -100,9 +108,13 @@ export async function localServer(
     try {
       check('http://' + req.headers.host === origin && req.url.startsWith('/'));
       const { pathname, searchParams: q } = new URL(req.url, origin);
-      if (req.method === 'POST') {
-        check(req.headers.origin === origin);
-        if (pathname === '/auth/start') {
+      const start = benchmark
+        ? req.method === 'GET' && pathname === benchmark.path
+        : req.method === 'POST' && pathname === '/auth/start';
+      if (benchmark) check(start || (req.method === 'GET' && pathname === '/auth/callback'));
+      if (req.method === 'POST' || start) {
+        if (!benchmark) check(req.headers.origin === origin);
+        if (start) {
           const state = random(),
             nonce = random(),
             verifier = random();
@@ -112,7 +124,7 @@ export async function localServer(
           const args = new URLSearchParams({
             client_id: client ?? 'dynamic_agent_client',
             ext_agent_host_id: profile.host,
-            ...(!client && { agent_name_hint: 'Agent Inside Playground' }),
+            ...(!client && { agent_name_hint: benchmark ? 'Agent Inside Benchmark' : 'Agent Inside Playground' }),
             response_type: 'code',
             redirect_uri,
             resource,
@@ -149,7 +161,10 @@ export async function localServer(
           const key = JSON.stringify([demo, thread, slug, language]);
           if (current.key !== key) {
             const provider = chatProvider(current.token, slug);
-            const next = language === 'py' ? await localPythonSession(demo, provider) : createSession(demo, provider);
+            const next =
+              language === 'py'
+                ? await (await import('./python-node.js')).localPythonSession(demo, provider)
+                : (await import('./run.js')).createSession(demo, provider);
             current.chat?.close?.();
             current.chat = next;
             current.key = key;
@@ -208,6 +223,10 @@ export async function localServer(
           .filter(m => m.visibility === 'list')
           .map(({ slug, display_name }) => ({ slug, display_name }));
         check(models.length && credentials.expires_in > 0);
+        if (benchmark) {
+          benchmark.connected({ token, models, expires: Date.now() + 1000 * credentials.expires_in });
+          return res.end('Signed in. Return to the benchmark terminal.');
+        }
         session?.chat?.close?.();
         session = {
           id: random(),
@@ -227,7 +246,11 @@ export async function localServer(
     } catch {
       res
         .writeHead(400, { 'Content-Type': 'text/plain' })
-        .end('Request failed. Return to the Playground and try signing in again.');
+        .end(
+          benchmark
+            ? 'Sign-in failed. Retry from the terminal.'
+            : 'Request failed. Return to the Playground and try signing in again.',
+        );
     }
   });
   const timer = setInterval(() => {

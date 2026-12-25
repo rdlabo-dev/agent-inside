@@ -82,7 +82,7 @@ class Harness(LLMAgent):
         call = result.get("call")
         usage = result["usage"]
         cost = None
-        if usage:
+        if usage and os.getenv("INSIDE_TAU_PROFILE") != "chatgpt":
             cost = sum(
                 cost_per_token(
                     model=self.llm,
@@ -121,8 +121,28 @@ class Harness(LLMAgent):
 
 
 def register():
+    profile = os.environ.get("INSIDE_TAU_PROFILE")
+    if profile == "chatgpt":
+        from tau2.utils import llm_utils
+
+        completion = llm_utils.completion
+
+        def responses(model, **kwargs):
+            if model != MODEL:
+                raise ValueError("Unexpected ChatGPT model")
+            kwargs.pop("seed", None)
+            effort = kwargs.pop("extra_body")["reasoning_effort"]
+            return completion(
+                model="openai/responses/" + model,
+                api_base=os.environ["INSIDE_TAU_BASE"],
+                api_key=os.environ["OPENAI_API_KEY"],
+                extra_body={"reasoning": {"effort": effort}},
+                **kwargs,
+            )
+
+        llm_utils.completion = responses
     # The pinned assertion evaluator has no per-run model parameter.
-    if os.environ.get("INSIDE_TAU_PROFILE") == "development":
+    if profile in ("development", "chatgpt"):
         from tau2.evaluator import evaluator_nl_assertions as assertions
 
         assertions.DEFAULT_LLM_NL_ASSERTIONS = MODEL
