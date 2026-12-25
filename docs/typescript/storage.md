@@ -1,355 +1,285 @@
-# Storage · TypeScript
+# ストレージ（TypeScript）
 
-> **Guest:** A table for four tonight?
->
-> **Agent:** We have tables at 7 PM and 8 PM.
->
-> **Guest:** What about six?
->
-> **Agent:** We have a table at 8 PM.
+[エージェントの実行例](agent.md#エージェントを実行する)では、「今夜、4人で座れますか？」に続けて「6人なら？」と質問しました。
 
-## Manage a conversation
+```ts
+const messages = ['今夜、4人で座れますか？', '6人なら？']
 
-<a id="save-and-reopen-a-conversation"></a>
+let threadId: string | undefined
 
-### Ask a follow-up question
+for (const message of messages) {
+  const reply = await agent.run(message, {
+    context,
+    storage,
+    threadId,
+  })
+  threadId = reply.threadId
 
-With your app’s [agent](agent.md#create-a-chat), save the first reply’s thread ID. Pass it back with the same store.
+  if (reply.status === 'completed') {
+    console.log(reply.output)
+  }
+}
+```
+
+2回目の質問でエージェントが今夜の空席についての話だと判断できたのは、前の質問と回答がストレージに保存されていたからです。
+
+ここでは、この2回のターンを例に、ストレージの仕組みと、アプリの要件に応じた保存先や保存形式の選び方を解説します。
+
+## ストレージの基本構成
+
+冒頭の例でメソッド `agent.run()` に渡している変数 `storage` は、インターフェース [`ThreadStorage`](../reference/typescript-storage.md#threadstorage) を実装したオブジェクトです。
+
+インターフェース `ThreadStorage` には、次の2つの非同期メソッドが定義されています。
+
+| メソッド | 役割 | 戻り値 |
+| --- | --- | --- |
+| `load(id)` | スレッド ID をもとに会話の履歴と実行状態を読み込む | 型 `Thread` の値。スレッドがなければ `undefined` |
+| `save(id, thread, added)` | スレッドの状態と新しいメッセージをまとめて保存する | 保存できたら `true`、更新が競合したら `false` |
+
+どちらのメソッドも SDK が自動で呼び出します。冒頭の例では、SDK が最初の質問と回答をメソッド `save()` で保存します。「6人なら？」という質問を受け取ると、メソッド `load()` で同じスレッドを読み込み、回答後にメソッド `save()` で更新します。
+
+スレッドのバージョンは、保存に成功するたびに1ずつ増えます。この例では最初の回答後に1、次の回答後に2になります。ストレージはこの値を使って、同じスレッドへの更新が競合したことを検出します。ツールの仕様を識別するために関数 `createAgent()` に渡すプロパティ `version` とは別の値です。
+
+プロパティ `context` に利用者 ID を指定しても、読み書きできるスレッドは自動では制限されません。アプリ側で利用者のアクセス権を確認し、読み書きできる範囲を制限してください。
+
+## 保存形式を選ぶ
+
+| 保存形式 | 保存する単位 | 適した用途 |
+| --- | --- | --- |
+| [スナップショット](#スレッドのスナップショットを保存する) | スレッド全体を1件として保存する | 会話を続ける、承認待ちの処理を再開する |
+| [正規化](#スレッドとメッセージを正規化して保存する) | スレッドの状態と個々のメッセージを別々に保存する | 過去の発言を検索する、圧縮前の原文を残す |
+
+会話が長くなると、SDK は[古いやり取りを要約して履歴を圧縮する](../guides/context.md#長い会話)ことがあります。圧縮後のスナップショットで上書きすると、要約されたやり取りの原文は失われます。正規化してメッセージを追記しておけば、圧縮後も原文を取り出せます。
+
+どちらの形式でも、メソッド `load()` は型 `Thread` の値を返します。例えば SQLite では、スナップショットを1行に保存する方法と、正規化して複数のテーブルに保存する方法のどちらも選べます。
+
+### スレッドのスナップショットを保存する
+
+会話の継続が目的なら、メソッド `save()` の引数 `thread` に含まれる実行状態とメッセージをまとめて保存します。この時点のスレッド全体をスナップショットと呼びます。新しいメッセージも含まれているので、引数 `added` を別に保存する必要はありません。
+
+SDK には、スナップショットを保存するための関数が4つあります。
+
+| 関数 | 保存先 | 主な用途 |
+| --- | --- | --- |
+| [`memoryStorage()`](#メモリに保存する) | メモリ | ローカル開発やテスト |
+| [`redisStorage()`](#redis--valkey-に保存する) | Redis / Valkey | 複数のサーバーで会話を共有するアプリ |
+| [`durableStorage()`](#cloudflare-durable-objects-に保存する) | Cloudflare Durable Objects | Durable Object 内でエージェントを実行するアプリ |
+| [`webStorage()`](#ブラウザーの-indexeddb-に保存する) | IndexedDB | ブラウザー上で完結するデモ |
+
+どの関数もインターフェース `ThreadStorage` を実装したオブジェクトを返すので、保存先を変更してもメソッド `agent.run()` の呼び出し方は変わりません。DynamoDB などを使う場合も、アプリ側で[インターフェース `ThreadStorage` を実装](../reference/typescript-storage.md#threadstorage)すれば、同じ形式で保存できます。
+
+#### メモリに保存する
+
+クイックスタートで使った関数 `memoryStorage()` は、内部でスレッド ID をキーとする `Map` を作成します。
 
 ```ts
 import { memoryStorage } from '@agent-inside/core'
 
 const storage = memoryStorage()
-const reply = await agent.run('A table for four tonight?', { storage })
-if (reply.threadId) {
-  const next = await agent.run('What about six?', { storage, threadId: reply.threadId })
-  if (next.status === 'completed') console.log(next.output)
-}
 ```
 
-The guest can change the party size without repeating the date or asking for a table again.
+関数 `memoryStorage()` を呼び出すたびに、新しい `Map` が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
 
-### Reopen the chat window
+プロセスが終了すると、メモリ上の会話は失われます。サーバーレス環境など、リクエストごとに異なるプロセスで実行される可能性がある場合は、Redis などの共有できる保存先を使います。
 
-To display the messages without calling the model, restore the thread.
+#### Redis / Valkey に保存する
 
-```ts
-if (reply.threadId) {
-  const saved = await agent.restore(reply.threadId, { storage })
-  console.log(saved.history)
-}
+Redis と Valkey のどちらでも、関数 [`redisStorage()`](../../examples/storage/README.md#redis-and-valkey) を使います。変数 `client` には接続済みのクライアントを用意し、プロパティ `prefix` には認証済みの利用者 ID を含めます。
+
+```diff
+- import { memoryStorage } from '@agent-inside/core'
++ import { redisStorage } from '@agent-inside/core/redis'
+
+- const storage = memoryStorage()
++ const storage = redisStorage(client, { prefix: `user:${context.userId}` })
 ```
 
-### Start with history your app already has
+利用者 U1 の場合、キーは `user:U1:<スレッド ID>` になります。サーバー A で4人の空席を照会したあと、サーバー B で同じ接頭辞とスレッド ID を使って「6人なら？」と質問すると、先ほどの会話を引き継げます。
 
-If the guest asked about four people in your app before you started an SDK thread, pass those earlier question and answer pairs as `prior` on the first run. Leave out `threadId`.
+メモリ上の会話は新しい保存先に自動で移行されません。Redis / Valkey の再起動後も会話を残す場合は、永続化の設定を確認してください。
 
-```ts
-const seeded = await agent.run('What about six?', {
-  storage,
-  prior: [['A table for four tonight?', '19:00, 20:00']],
-})
+#### Cloudflare Durable Objects に保存する
+
+Durable Object の中でエージェントを実行する場合は、関数 [`durableStorage()`](../../examples/storage/README.md#cloudflare-durable-objects) に、そのオブジェクトの保存先を渡します。変数 `ctx` は Durable Object のコンストラクターが受け取る第1引数です。
+
+```diff
+- import { memoryStorage } from '@agent-inside/core'
++ import { durableStorage } from '@agent-inside/core'
+
+- const storage = memoryStorage()
++ const storage = durableStorage(ctx.storage)
 ```
 
-The SDK uses `prior` for this turn only. It saves the new question and reply without copying the supplied pairs into the thread. Continue with the returned `threadId` and omit `prior`.
+例えば、利用者ごとに Durable Object を割り当てる場合、最初の「今夜、4人で座れますか？」も、続く「6人なら？」も同じ Durable Object に送ります。
 
-### Long conversations
+関数 `durableStorage()` は、スレッドのバージョンの照合と更新を1つのトランザクションで行います。Cloudflare Workers KV はこの処理に必要な整合性を保証できないため、保存先に指定できません。
 
-The SDK can summarize older exchanges before the next question. `restore()` returns the retained original messages. If you need the full transcript, archive new messages as you save them. [How compression works](../guides/context.md#long-conversations)
+#### ブラウザーの IndexedDB に保存する
 
-## When to use storage
+ブラウザーで動かすデモで、ページを再読み込みしたあとも会話を残したい場合は、関数 [`webStorage()`](../../examples/storage/README.md#browser-demos) を使います。
 
-- For a single question, a read-only agent can run without storage.
-- An agent with actions needs storage on every call, even for an availability check.
+```diff
+- import { memoryStorage } from '@agent-inside/core'
++ import { webStorage } from '@agent-inside/core'
 
-<a id="access-control"></a>
-
-### Separate users and check access
-
-Your app authenticates the guest, checks access to the booking and selects the storage scope on every request, including restore. For tools that need `context`, pass fresh authenticated context to each call. A thread ID locates a conversation. It grants no access. Use a separate store or key prefix per scope, or include the scope in every SQL query.
-
-For example, your app can assign a stable scope to each combination of tenant, user, feature and resource. Booking 42 and inventory item 42 then have different scopes, even for the same user. Two chats about booking 42 can share a scope because each has its own thread ID.
-
-## Choose a storage format
-
-Choose based on what you need to retrieve. Either format works with SQL or a key-value store.
-
-| Format | What you save | When to use it |
-| --- | --- | --- |
-| [Snapshot](#snapshot-storage-common-in-key-value-stores) | The current thread as one value | You need to resume a conversation or resolve a pending change. |
-| [Normalized](#normalized-storage-common-in-relational-databases) | Thread state and individual messages as separate records | You need to query original messages or retain a complete transcript after compression. |
-
-<a id="snapshot-storage-common-in-key-value-stores"></a>
-
-## Snapshot storage
-
-Each successful save replaces the previous snapshot. Older messages can leave the snapshot as the conversation grows.
-
-### Sharing and persistence
-
-Use `memoryStorage()` for one guest in one process. To deploy the same code, consider where the next request will run.
-
-- A different worker cannot see the first worker’s memory. Use a shared store when requests can reach different instances.
-- A restart clears in-memory conversations and pending offers. Use durable storage when they must survive a restart.
-
-If both apply, choose a shared store configured for durability.
-
-### Built-in adapters
-
-Replace `memoryStorage()` with one of the adapters below. Keep the same calls to the tool, agent or MCP server.
-
-| Where you keep threads | Adapter |
-| --- | --- |
-| One process, for tests and local examples | `memoryStorage()` |
-| Redis or Valkey | [`redisStorage(client, { prefix })`](../../examples/storage/README.md#redis-and-valkey) from `@agent-inside/core/redis` |
-| Cloudflare Durable Objects | [`durableStorage(ctx.storage)`](../../examples/storage/README.md#cloudflare-durable-objects) from `@agent-inside/core` |
-| Browser demo with IndexedDB | [`webStorage({ prefix })`](../../examples/storage/README.md#browser-demos) from `@agent-inside/core`. Use synthetic data only. |
-
-### Share threads across workers
-
-Use a connected Redis `client` and a stable `scope` assigned by your server to the authenticated guest and booking. Replace the in-memory store before starting a new conversation.
-
-```ts
-import { redisStorage } from '@agent-inside/core/redis'
-
-const storage = redisStorage(client, { prefix: 'booking:' + scope })
+- const storage = memoryStorage()
++ const storage = webStorage({ prefix: 'restaurant-demo' })
 ```
 
-Start a chat on one worker and restore it on another with the same prefix. A different scope must have no access. Existing in-memory threads stay in the original process.
+同じブラウザーで同じオリジンのページを開き、同じ接頭辞とスレッド ID を指定すると、別のタブからも会話を続けられます。
 
-Persistent adapters default to `agent-inside:<threadId>`. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID.
+ブラウザーに保存したデータは利用者が書き換えられます。デモには架空の予約データを使い、予約の変更も模擬処理に限定してください。
 
-For a custom snapshot store, follow the same [load and save contract](#load-and-save). Store the entire `Thread` with the incremented version.
+### スレッドとメッセージを正規化して保存する
 
-<a id="normalized-storage-common-in-relational-databases"></a>
+例えば予約アプリでは、利用者ごとに会話を一覧表示する場合と、予約ごとに過去のやり取りを表示する場合で、スレッドに紐づける情報が変わります。
 
-## Normalized storage
+テーブルやカラムはアプリの要件や既存のデータ構造に合わせて設計するため、SDK には正規化用の共通の保存関数はありません。アプリ側で、設計したテーブルに合わせてインターフェース `ThreadStorage` を実装します。
 
-Design the tables around your app’s data model and access rules. The SDK requires no particular schema. If your app already links conversations to members and bookings, keep those relationships and reuse your existing tables.
+冒頭の2回のターンを終えた時点で、[SQLite の実装例](#sqlite-での実装例)にどのようなレコードが残るかを見てみましょう。ここではスレッド ID を `T1` と略し、一部のカラムを省略しています。
 
-Your `ThreadStorage` implementation maps the SDK’s `Thread` to those records on save and reconstructs it on load. Your app manages connections, transactions and retention. The SDK assigns message IDs, selects active messages and creates [compression notes](../guides/context.md#long-conversations).
+テーブル `agent_inside_threads` には、利用者 U1 のスレッドが1件あります。まだ履歴を圧縮していないので、カラム `compression` は `NULL` です。
 
-### Implement ThreadStorage in your app
+| thread_id | user_id | version | compression |
+| --- | --- | ---: | --- |
+| T1 | U1 | 2 | `NULL` |
 
-The [SDK types](../../sdk/typescript/core/src/types.ts) define two asynchronous methods. Bind each storage instance to the [authorized scope](#separate-users-and-check-access) for the request. The SDK passes the raw thread ID to both methods.
+テーブル `agent_inside_messages` には、同じスレッド ID を持つメッセージが4件あります。カラム `added_version` は、そのメッセージが追加されたときのスレッドのバージョンです。
 
-### `load` and `save`
-
-```ts
-import type { ThreadStorage, Thread, Message } from '@agent-inside/core'
-```
-
-| Method | Returns |
-| --- | --- |
-| `load(id: string)` | `Promise<Thread \| undefined>` |
-| `save(id: string, thread: Thread, added: Message[])` | `Promise<boolean>` |
-
-- `load` returns one committed [thread](#thread-fields) or `undefined` if the thread does not exist.
-- `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `true` after commit.
-- On a version conflict, write nothing and return `false`. Raise an exception on storage failure.
-
-### Link an existing conversation
-
-Start the first run without `threadId`. The SDK calls `load` with a new UUID. Return `undefined` if it is absent. On the first successful save, associate the UUID with your app’s conversation. Pass the saved UUID on later calls. Supplying an unknown ID asks the SDK to reopen a missing thread and causes a conflict.
-
-### Thread fields
-
-| Field | What to store |
-| --- | --- |
-| `state` | Opaque execution state. Preserve the string exactly. |
-| `messages` | Active original messages in order. Each has a numeric `messageId`, a `role` of `user` or `assistant`, and text `content`. IDs increase within a thread and can have gaps. |
-| `compression` | Optional notes with the last covered assistant `messageId`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
-| `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
-
-The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
-
-### What changes on each save
-
-`thread` is the complete next snapshot with the previously committed version. `added` contains only the new messages in order. A snapshot store can ignore `added`. With normalized storage, insert only those new messages and update the thread even when `added` is empty.
-
-A guest starts a new chat with “Change my booking to four.” The price rises from $200 to $220 before the first approval. The guest approves the new offer. The SDK calls `save` four times.
-
-| Save | Incoming version | IDs in `thread.messages` | IDs in `added` | Committed version |
+| thread_id | message_id | role | content | added_version |
 | --- | ---: | --- | --- | ---: |
-| Show the $200 offer | 0 | [1] | [1] | 1 |
-| Show the revised $220 offer | 1 | [1] | [] | 2 |
-| Claim execution after approval | 2 | [1] | [] | 3 |
-| Record the receipt | 3 | [1, 2] | [2] | 4 |
+| T1 | 1 | user | 今夜、4人で座れますか？ | 1 |
+| T1 | 2 | assistant | 19時と20時に空席があります。 | 1 |
+| T1 | 3 | user | 6人なら？ | 2 |
+| T1 | 4 | assistant | 6名様なら20時に空席があります。 | 2 |
 
-The table shows IDs for brevity. Both arrays contain complete message objects. On the final save, `added` contains only the confirmation.
+#### インターフェース `ThreadStorage` を実装する
 
-```json
-[{"messageId": 2, "role": "assistant", "content": "Your booking has been updated to 4 guests. The total is $220."}]
-```
+「6人なら？」と質問したときの読み書きを追ってみましょう。
 
-A revised offer updates the execution state even when `added` is empty. A standalone tool call has no chat messages.
+メソッド `load()` は、スレッド T1 の実行状態とバージョン1で有効なメッセージを読み込みます。この時点では、メッセージ ID が1と2の質問と回答だけが[型 `Thread` の値](../reference/typescript-storage.md#スレッドのフィールド)に含まれます。
 
-### Concurrent saves
+回答が生成されると、SDK は次の引数でメソッド `save()` を呼び出します。
 
-Concurrent turns can generate replies or preview actions in parallel. Before executing an approved change, the SDK records that execution has been claimed. Only the caller that commits this save can run the tool. A transaction around the entire run could roll back that claim after the booking has changed.
-
-If a turn stops with `thread_conflict`, restore the thread before deciding what to do next. If the outcome is uncertain, [check the business receipt](../guides/recovery.md) before retrying.
-
-## SQL examples
-
-### Design the tables
-
-The two tables below are one possible design. You can map the same fields to your existing tables. Booking and inventory conversations share both tables in this example.
-
-The thread’s primary key is the globally unique `thread_id` generated by the SDK. Only the thread row stores the owner’s `user_id`. Each message references its thread by `thread_id`, so two conversations can both start at `message_id` 1.
-
-A guest may have several bookings. Check that the thread belongs to the requested booking on every call, including approval and restore. If user IDs are unique only within a tenant, store `tenant_id` on the thread too and check both IDs on every read and update.
-
-| Example table | What the app stores |
+| 引数 | 内容 |
 | --- | --- |
-| `agent_inside_threads` | Primary key `thread_id`. Each row holds `user_id`, `state`, `version` and optional compression notes. |
-| `agent_inside_messages` | Primary key `(thread_id, message_id)`. Each row holds the role, content and the versions when the message entered and left the active conversation. |
+| `id` | スレッド ID の `T1` |
+| `thread` | 更新後の実行状態とメッセージ4件を含むスレッド。プロパティ `version` は保存前の1 |
+| `added` | メッセージ ID が3と4の「6人なら？」とその回答 |
 
-Use the [setup instructions](../../examples/storage/README.md#your-own-repository) with the example for your database.
+プロパティ `thread.messages` の4件をすべて追加しようとすると、最初の2件のメッセージ ID が既存の行と重複します。スレッドのバージョンを2に進め、引数 `added` の2件だけを追加すると、先ほどの表の状態になります。
 
-| Database | Repository example | Example schema |
-| --- | --- | --- |
-| PostgreSQL | [pg](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts) | [threads.sql](../../examples/typescript/serverless-nestjs/threads.sql) |
-| MySQL | [mysql2](../../examples/storage/mysql.ts) | [mysql.sql](../../examples/storage/mysql.sql) |
-| SQLite | [node:sqlite](../../examples/storage/sqlite.ts) | Created by the example |
+古い発言が要約されてプロパティ `thread.messages` から外れたら、カラム `removed_version` にそのときのバージョンを記録します。メソッド `load()` ではその発言を読み込み対象から外し、アプリからは引き続き原文を検索できます。
 
-### Store a thread in SQLite
+#### 同時更新による競合を防ぐ
 
-The [SQLite adapter](../../examples/storage/sqlite.ts) associates each thread with an authenticated user. Here `agent` is a table lookup agent and `guest` comes from your app’s authentication layer. The first question may incur model charges.
+2つのリクエストが同じスレッドのバージョン1を読み込んだとします。先に保存したリクエストがバージョンを2に進めると、もう一方はバージョン1の内容をもとに更新しようとします。
 
-```ts
-import { DatabaseSync } from 'node:sqlite'
-import { sqliteStorage } from './sqlite'
+古い情報で上書きしないように、メソッド `save()` ではバージョンの照合と更新、メッセージの追加を1つのトランザクションで行います。
 
-const db = new DatabaseSync(':memory:')
-const userId = guest.id
-const storage = sqliteStorage(db, userId)
-const first = await agent.run('Which times are available for four tonight?', { storage })
-```
+- 初回は、受け取ったバージョンが0で、スレッドがまだ存在しない場合だけ作成します。
+- 更新時は、保存済みのバージョンと受け取ったバージョンが一致する場合だけ更新します。
+- 保存に成功したらバージョンを1つ進めてコミットし、`true` を返します。競合したら何も書き込まずに `false` を返します。
 
-### Save the thread and new messages
+この例では、後から保存しようとしたリクエストでメソッド `agent.run()` が例外 `AgentError` を投げ、プロパティ `reason` が `thread_conflict` になります。[最新の状態を確認](agent.md#停止したターンに対処する)してから次の操作を決めます。ストレージの障害は、メソッド `save()` から例外として呼び出し元に伝えます。
 
-After the first reply, the SDK calls `save` with version 0 and two new messages. The SQLite adapter commits these rows in one transaction.
+#### メッセージが増えない場合も保存する
 
-| Table | Rows after the first reply |
-| --- | --- |
-| `agent_inside_threads` | One row for this user and thread with the SDK’s unchanged `state`, version 1 and null `compression`. |
-| `agent_inside_messages` | Two rows with `added_version = 1` and `removed_version = NULL`. Message 1 holds the user’s question and message 2 holds the assistant’s reply. |
+利用者が「予約を4人に変更してください」と新しい会話を始めます。最初の承認前に料金が200ドルから220ドルに上がり、利用者は新しい変更案を承認します。SDK はメソッド `save()` を4回呼び出します。
 
-For version zero, start a transaction and create the thread. If the ID already exists, roll back and report a conflict.
+| 保存のタイミング | 保存前のバージョン | `thread.messages` の ID | `added` の ID | 保存後のバージョン |
+| --- | ---: | --- | --- | ---: |
+| 200ドルの変更案を表示 | 0 | [1] | [1] | 1 |
+| 改定後の220ドルの変更案を表示 | 1 | [1] | [] | 2 |
+| 承認後、予約を更新するリクエストを1つに確定 | 2 | [1] | [] | 3 |
+| 予約の更新結果を記録 | 3 | [1, 2] | [2] | 4 |
 
-```sql
-INSERT INTO agent_inside_threads (user_id, thread_id, state, version, compression)
-VALUES (?, ?, ?, 1, ?)
-ON CONFLICT(thread_id) DO NOTHING;
-```
+2回目と3回目は、引数 `added` が空でも実行状態が変わります。ここで保存を省くと、変更後の料金や、どのリクエストが予約を更新するかが記録されません。
 
-Within the same transaction, run this once per message in `added`. Bind the thread ID, message ID, role, original text and new version (1 on the first save).
+メソッド `save()` を呼び出すたびに、スレッドの状態とバージョンを更新してコミットします。これにより、予約の更新を始める前に、担当するリクエストを1つに絞れます。
 
-```sql
-INSERT INTO agent_inside_messages
-  (thread_id, message_id, role, content, added_version, removed_version)
-VALUES (?, ?, ?, ?, ?, NULL);
-```
+#### SQLite での実装例
 
-Commit only after every insert succeeds. For each subsequent save, use one transaction.
+ここまでの保存方法は、[MySQL](../../examples/storage/mysql.ts)、[PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts)、SQLite で共通です。ここでは SQLite を例に、関数 `sqliteStorage()` が返すオブジェクトを見てみましょう。
 
-1. Match the user, thread and [incoming version](#load-and-save). Save the new state and notes and increment the version. Clear old notes if absent.
-2. For each previously active message missing from `thread.messages`, set `removed_version` to the new version. Keep the original text.
-3. Insert only `added`, setting `added_version` to the new version. Commit all changes together or roll back the transaction.
-
-For an existing SQLite thread, update the row with the version you loaded. Bind the new state, notes (or `NULL`), authenticated user ID, thread ID and incoming version.
-
-```sql
-UPDATE agent_inside_threads
-SET state = ?, compression = ?, version = version + 1
-WHERE user_id = ? AND thread_id = ? AND version = ?;
-```
-
-If no row matched, roll back and return `false`. Otherwise, mark messages that left the active set. Bind the new version, the thread ID you just updated and a JSON array of the remaining message IDs, such as `[3,4]`.
-
-```sql
-UPDATE agent_inside_messages
-SET removed_version = ?
-WHERE thread_id = ? AND removed_version IS NULL
-  AND message_id NOT IN (SELECT value FROM json_each(?));
-```
-
-Insert the new messages using the earlier `INSERT` and commit. If `added` is empty, still commit the thread update.
-
-For example, if version 3 summarizes messages 1 and 2, both rows get `removed_version = 3`. A reader that already fetched version 2 can still finish reading those messages. A reader opening version 3 gets the notes and the remaining originals.
-
-### Load the active messages and thread state
-
-Create a fresh adapter on the same open database. The SDK reads the saved rows without calling the model. Closing this in-memory database discards them.
+[実装例 `sqlite.ts`](../../examples/storage/sqlite.ts) から、メソッド `load()` と `save()` を抜粋しました。テーブルの作成と SQL の準備は省略しています。
 
 ```ts
-if (first.threadId) {
-  const reopened = sqliteStorage(db, userId)
-  const saved = await agent.restore(first.threadId, { storage: reopened })
-  console.log(saved.history)
-}
-db.close()
-```
+import type { ThreadStorage, Message } from '@agent-inside/core'
+import type { DatabaseSync } from 'node:sqlite'
 
-The history should contain the question and reply in order. Here is how the SQLite example implements `load`.
-
-First, look up the thread by the authenticated user’s ID and the requested thread ID. If the query returns no row, return `undefined` and stop. Otherwise, keep the result as `row`.
-
-```sql
-SELECT state, version, compression
-FROM agent_inside_threads
-WHERE user_id = ? AND thread_id = ?;
-```
-
-Next, fetch the messages that were active at the version you just read. Bind the same user ID and thread ID, then pass `row.version` for both version checks. This keeps the messages consistent with the thread even if another request saves a newer version between the two queries.
-
-```sql
-SELECT message_id, role, json_quote(content) AS content
-FROM agent_inside_messages
-JOIN agent_inside_threads USING (thread_id)
-WHERE user_id = ? AND thread_id = ?
-  AND added_version <= ?
-  AND (removed_version IS NULL OR removed_version > ?)
-ORDER BY message_id;
-```
-
-The query uses `json_quote` so that Node.js can read the entire message even when it contains a NUL character. Decode the quoted text with `JSON.parse`.
-
-Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. Here is the mapping for the raw column names above. [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and treats malformed notes as absent.
-
-```ts
-const thread = {
-  state: row.state,
-  version: row.version,
-  messages: rows.map(m => ({
-    messageId: Number(m.message_id),
-    role: m.role,
-    content: JSON.parse(m.content),
-  })),
-  ...(row.compression == null ? {} : { compression: JSON.parse(row.compression) }),
+export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
+  // テーブルの作成と SQL の準備は省略
+  return {
+    async load(id) {
+      const row = read.get(userId, id)
+      if (!row) {
+        return undefined
+      }
+      const active = messages.all(userId, id, row.version, row.version) as Message[]
+      return {
+        state: row.state as string,
+        version: row.version as number,
+        messages: active.map(m => ({ ...m, content: JSON.parse(m.content) })),
+        ...(row.compression != null && { compression: JSON.parse(String(row.compression)) }),
+      }
+    },
+    async save(id, thread, added) {
+      const { state, version, messages, compression } = thread
+      if (db.isTransaction) {
+        throw new Error('Thread saves require autocommit')
+      }
+      const ids = JSON.stringify(messages.map(m => m.messageId))
+      const notes = compression ? JSON.stringify(compression) : null
+      db.exec('BEGIN IMMEDIATE')
+      try {
+        const result =
+          version === 0 ? insert.run(userId, id, state, notes) : update.run(state, notes, userId, id, version)
+        if (result.changes === 1) {
+          retire.run(version + 1, id, ids)
+          for (const m of added) {
+            append.run(id, m.messageId, m.role, m.content, version + 1)
+          }
+        }
+        db.exec('COMMIT')
+        return result.changes === 1
+      } catch (error) {
+        if (db.isTransaction) {
+          db.exec('ROLLBACK')
+        }
+        throw error
+      }
+    },
+  }
 }
 ```
 
-The availability example above has version 1. The [booking change](#what-changes-on-each-save) also has two messages, but its four saves produce version 4 and a stored receipt. Do not derive the version from the number of messages or reconstruct the receipt from the confirmation text.
+メソッド `save()` では、スレッドを1件更新できた場合だけ、引数 `added` のメッセージを追加します。引数 `added` が空でも、スレッドの更新はコミットされます。
 
-After successful compression, `load` returns only original messages after the last summarized message. The examples use the saved versions to select them because older messages can also leave the conversation without a summary. For example, a failed compression can leave a shorter history, and a new request can replace an expired offer.
+冒頭の例で保存先を切り替えるには、[ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
 
-Your app can query the full archive separately. `agent.restore()` returns the retained conversation and latest result. Apply access checks and deletion policies to both tables.
+```diff
+- import { memoryStorage } from '@agent-inside/core'
++ import { DatabaseSync } from 'node:sqlite'
++ import { sqliteStorage } from './sqlite'
 
-### Page through archived messages
-
-For a chat history screen, query the archive separately from `load`. Check the guest’s access to the booking on each request. Bind the authenticated user ID, thread ID and the smallest message ID on the current page. For the first page, omit the cursor condition.
-
-```sql
-SELECT message_id, role, json_quote(content) AS content
-FROM agent_inside_messages
-JOIN agent_inside_threads USING (thread_id)
-WHERE user_id = ? AND thread_id = ? AND message_id < ?
-ORDER BY message_id DESC
-LIMIT 20;
+- const storage = memoryStorage()
++ const db = new DatabaseSync('chat.sqlite')
++ const storage = sqliteStorage(db, context.userId)
 ```
 
-Decode the quoted content with `JSON.parse`. Reverse each page for display. The archive includes messages that have left the active thread. Apply the same retention and deletion rules to both tables.
+関数 `sqliteStorage()` の第2引数には、[型 `Context`](tools.md#2-プロパティ-context-を使ってアプリの情報を渡す) の変数 `context` から認証済みの利用者 ID を渡します。この実装では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
 
-[Storage API](../reference/typescript-storage.md)
+冒頭の例を実行したあと、メソッド `db.close()` で接続を閉じてみましょう。同じファイルを開き直し、同じ利用者 ID で保存先を作ると、メソッド `load()` に先ほどのスレッド ID を渡して4件のメッセージを読み込めます。
+
+[SQLite の実装例でスレッドとメッセージの保存方法を見る](../examples/typescript-storage.md)
+
+## まとめ
+
+Agent Inside では、インターフェース `ThreadStorage` を通じて会話の履歴と実行状態を読み書きします。メソッド `agent.run()` の呼び出し方を変えずに、保存先や保存形式を変更できます。
+
+会話を続けるには、SDK が提供する関数でスレッドのスナップショットを保存できます。圧縮後も過去の発言を検索したい場合は、アプリのテーブルに合わせてインターフェース `ThreadStorage` を実装し、メッセージの原文を残します。
+
+例えば、予約の変更に利用者の承認が必要な場合、エージェントは変更内容を提示したところで処理を中断し、利用者の承認を受けてから処理を再開できます。
+
+次は、[利用者の承認を受けてから予約を変更する方法](approval.md)を解説します。
