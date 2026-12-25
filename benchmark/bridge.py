@@ -1,10 +1,11 @@
 import json
 import os
 import subprocess
+from functools import partial
 from pathlib import Path
 from time import monotonic
 
-from litellm import cost_per_token, register_model
+from litellm import BadRequestError, cost_per_token, get_llm_provider, register_model
 from tau2.agent.llm_agent import LLMAgent
 from tau2.data_model.message import AssistantMessage, MultiToolMessage, ToolCall, ToolMessage, UserMessage
 from tau2.registry import registry
@@ -29,6 +30,19 @@ AGENT_ARGS = {"reasoning_effort": "none"}
 LUNA_ARGS = {"extra_body": AGENT_ARGS}
 
 
+def openai_model(model):
+    # The pinned LiteLLM catalog predates the released GPT-5 judges.
+    if "/" not in model and model.startswith("gpt-"):
+        return model
+    if "/" in model and not model.startswith("openai/"):
+        return None
+    try:
+        name, provider, *_ = get_llm_provider(model)
+    except BadRequestError:
+        return None
+    return name.removeprefix("responses/") if provider == "openai" else None
+
+
 def node_model_args(args):
     return {**(args or {}), "parallel_tool_calls": False}
 
@@ -37,6 +51,7 @@ class Harness(LLMAgent):
     def __init__(self, tools, domain_policy, llm, llm_args=None, **_):
         super().__init__(tools, domain_policy, llm, llm_args)
         self.process = None
+        self.chatgpt = os.getenv("INSIDE_TAU_BASE") and openai_model(llm)
 
     def is_stop(self, message):
         # Model/step failures must reach the evaluator, not infrastructure retries.
@@ -51,9 +66,18 @@ class Harness(LLMAgent):
     def generate_next_message(self, message, state):
         start = monotonic()
         if self.process is None:
+            settings = node_model_args(self.llm_args)
+            env = os.environ.copy()
+            if self.chatgpt:
+                settings.pop("seed", None)
+                env["OPENAI_API_KEY"] = env.pop("INSIDE_TAU_KEY")
+            else:
+                env.pop("INSIDE_TAU_BASE", None)
+                env.pop("INSIDE_TAU_KEY", None)
             self.process = subprocess.Popen(
                 ["node", "benchmark/agent.mjs"],
                 cwd=ROOT,
+                env=env,
                 text=True,
                 encoding="utf-8",
                 stdin=subprocess.PIPE,
@@ -63,8 +87,8 @@ class Harness(LLMAgent):
                 {
                     "opening": [item.model_dump(include={"role", "content"}) for item in state.messages],
                     "policy": self.system_prompt,
-                    "model": self.llm,
-                    "settings": node_model_args(self.llm_args),
+                    "model": self.chatgpt or self.llm,
+                    "settings": settings,
                     "tools": [tool.openai_schema["function"] for tool in self.tools],
                 }
             )
@@ -86,7 +110,7 @@ class Harness(LLMAgent):
         call = result.get("call")
         usage = result["usage"]
         cost = None
-        if usage:
+        if usage and not self.chatgpt:
             cost = sum(
                 cost_per_token(
                     model=self.llm,
@@ -124,9 +148,32 @@ class Harness(LLMAgent):
         print(json.dumps(value), file=self.process.stdin, flush=True)
 
 
+def chatgpt_completion(completion, model, **kwargs):
+    name = openai_model(model)
+    if name is None:
+        return completion(model=model, **kwargs)
+    kwargs.pop("seed", None)
+    extra = dict(kwargs.pop("extra_body", {}) or {})
+    effort = extra.pop("reasoning_effort", kwargs.pop("reasoning_effort", None))
+    if effort:
+        extra["reasoning"] = {"effort": effort}
+    return completion(
+        model="openai/responses/" + name,
+        api_base=os.environ["INSIDE_TAU_BASE"],
+        api_key=os.environ["INSIDE_TAU_KEY"],
+        extra_body=extra,
+        **kwargs,
+    )
+
+
 def register():
+    profile = os.environ.get("INSIDE_TAU_PROFILE")
+    if os.getenv("INSIDE_TAU_BASE"):
+        from tau2.utils import llm_utils
+
+        llm_utils.completion = partial(chatgpt_completion, llm_utils.completion)
     # The pinned assertion evaluator has no per-run model parameter.
-    if os.environ.get("INSIDE_TAU_PROFILE") == "development":
+    if profile == "development":
         from tau2.evaluator import evaluator_nl_assertions as assertions
 
         assertions.DEFAULT_LLM_NL_ASSERTIONS = MODEL

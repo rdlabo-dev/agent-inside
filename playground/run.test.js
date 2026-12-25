@@ -307,6 +307,7 @@ test('local OAuth accepts only verified plan grants and issues a one-time sessio
   const post = (path, headers = {}) =>
     local(origin + path, { method: 'POST', headers: { origin, ...headers }, redirect: 'manual' });
   let nonce,
+    subject = 'test',
     scope = 'openid',
     catalogs = 0;
   t.mock.method(globalThis, 'fetch', async (url, options) => {
@@ -321,19 +322,19 @@ test('local OAuth accepts only verified plan grants and issues a one-time sessio
     assert.equal(options.body.get('client_id'), 'issued');
     const id_token = await new SignJWT({ nonce })
       .setProtectedHeader({ alg: 'RS256' })
-      .setSubject('test')
+      .setSubject(subject)
       .setAudience('issued')
       .setIssuer('https://auth.openai.com')
       .setExpirationTime('5m')
       .sign(privateKey);
     return Response.json({ id_token, scope, access_token: 'fake-access', expires_in: 120 });
   });
-  async function login() {
-    const start = await post('/auth/start');
+  async function login(base = origin) {
+    const start = base === origin ? await post('/auth/start') : await local(base + '/pilot', { redirect: 'manual' });
     const params = new URL(start.headers.get('location')).searchParams;
     nonce = params.get('nonce');
     const cookie = start.headers.get('set-cookie').split(';')[0];
-    return local(origin + '/auth/callback?client_id=issued&code=fake&state=' + params.get('state'), {
+    return local(base + '/auth/callback?client_id=issued&code=fake&state=' + params.get('state'), {
       headers: { cookie },
       redirect: 'manual',
     });
@@ -352,6 +353,35 @@ test('local OAuth accepts only verified plan grants and issues a one-time sessio
   const authorization = 'Bearer ' + claimed.id;
   assert.equal((await post('/logout', { authorization })).status, 200);
   assert.equal((await post('/logout', { authorization })).status, 400);
+
+  let grant;
+  async function benchmarkLogin(models) {
+    const pilot = await localServer(dir + '/benchmark', publicKey, {
+      path: '/pilot',
+      models,
+      connected(session) {
+        grant = session;
+      },
+    });
+    t.after(() => pilot.close());
+    await new Promise(resolve => pilot.listen(0, '127.0.0.1', resolve));
+    return 'http://127.0.0.1:' + pilot.address().port;
+  }
+  const unavailable = await benchmarkLogin(['missing']);
+  assert.equal((await login(unavailable)).status, 400);
+  assert.equal(grant, undefined);
+  const base = await benchmarkLogin(['demo']);
+  const concurrent = await benchmarkLogin(['demo']);
+  subject = 'eligible';
+  assert.equal((await local(base + '/')).status, 400);
+  const result = await login(base);
+  assert.equal(result.status, 200);
+  assert.equal(grant.token, 'fake-access');
+  assert.equal(result.headers.get('set-cookie'), null);
+  assert.ok(!(await result.text()).includes(grant.token));
+  subject = 'another';
+  assert.equal((await login(concurrent)).status, 400);
+  assert.equal(JSON.parse(await readFile(dir + '/benchmark/registration.json', 'utf8')).sub, 'eligible');
 });
 
 test('walkthrough commands remain ordinary SKUs outside the walkthrough', async () => {

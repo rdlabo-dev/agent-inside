@@ -16,11 +16,25 @@ The default dry run prints the resolved models and task counts without calling a
 | Development (default) | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna |
 | Final verification (`--official`) | GPT-6 Luna | GPT-5.5 | GPT-5.5 | GPT-5.4 mini |
 
-All Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
+With an API key, Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
 
-Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. No hidden task data or expected answer is passed to Node.
+Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. The agent process receives no hidden task data or expected answer.
 
 **Scope** — [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
+
+## Sign in with ChatGPT (optional)
+
+Add `--chatgpt` to use your ChatGPT plan for OpenAI models across agents, tool reviews, the user simulator and both judges. Other providers keep their own credentials, settings and billing. The current profiles use only OpenAI models, so no API key is required. Targets, suites and model IDs stay the same.
+
+```sh
+npm run benchmark -- --chatgpt
+npm run benchmark -- --chatgpt --target next --suite pilot --live
+npm run benchmark -- --chatgpt --official --suite pilot
+```
+
+Open the printed localhost link within five minutes and grant [ChatGPT plan usage](https://developers.openai.com/siwc/token-sharing-open-source). Live calls consume plan allowance or credits. If a requested model is missing from the account catalog, the run stops before trials. There is no automatic fallback to API billing. If the grant expires, stop and rerun to sign in again.
+
+The local relay forwards OpenAI requests, including judge prompts. It holds the OAuth token in memory and saves registration details in `~/.config/agent-inside-benchmark`. Streaming Responses uses namespaced tools and omits model seeds. Results are cached separately in `dist/benchmarks/<profile>/chatgpt/`. Agent USD estimates are unavailable. Run `node --test benchmark/chatgpt.test.mjs` after setup to check routing offline.
 
 ## Optional OpenAI Agents SDK
 
@@ -31,7 +45,7 @@ npm install --prefix dist/agents --ignore-scripts --save-exact @openai/agents@0.
 npm run benchmark -- --target vercel-ai-sdk --target openai-agents --target next
 ```
 
-The opt-in `openai-agents` target uses Chat Completions, five turns per user message, the simulator's original tool schemas and no tracing. Its cache key includes the separate lockfile. Add `--live` only for a paid run.
+The opt-in `openai-agents` target uses Chat Completions with an API key or Responses with ChatGPT, five turns per user message, the simulator's original tool schemas and no tracing. Its cache key includes the separate lockfile. Add `--live` only for a paid run.
 
 ## Paid comparison
 
@@ -57,7 +71,7 @@ To compare against main, run `git fetch origin main` and `git worktree add --det
 
 Keep `dist/benchmarks/<profile>/` private and persistent. The official runner resumes incomplete work and expands pilot to quick. A completed selection reuses recorded trials without model calls. Full runs are separate. Use `--refresh` with a specific target to start a new generation without deleting old results, especially after provider changes behind an alias. Avoid simultaneous runs of the same configuration. The cache separates benchmark, profile, target, adapter and model. Node targets include SDK dependency versions. Only Agent Inside targets include the checkout revision and a digest of the compiled JavaScript and Wasm. Rebuild after changing revisions. The digest identifies the executed build but cannot prove its source revision. When external results exist under different conditions, explicitly request a refresh before paying for replacement trials.
 
-Each comparison links its per-target archives, including the official plan, results and evaluator export. `versions.json` records dependency revisions, the exact fixed agent, simulator and judge settings, and the per-trial seed policy for new runs. The runner-generated trial seed is forwarded to the agent and user simulator model calls. `comparison.json` separates overall and requested scores, distinguishes new runs, resumed plans and complete cache hits and records paired changes from the first target. The Python standard agent has no Node usage log. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage, a disconnected harness (even on a successful retry), or incomplete coverage leaves totals null. The message log retains known tokens before a disconnect. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
+Each comparison links its per-target archives, including the official plan, results and evaluator export. `versions.json` records dependency revisions, the exact fixed agent, simulator and judge settings, and the per-trial seed policy for new runs. The runner forwards its trial seed to the agent and user simulator except for models routed through ChatGPT. `comparison.json` separates overall and requested scores, distinguishes new runs, resumed plans and complete cache hits and records paired changes from the first target. The Python standard agent has no Node usage log. The runner decides how infrastructure errors affect scores. Agent totals include retries and cover reported input, cached input (part of input), output, elapsed agent seconds including startup, and LiteLLM cost estimates in USD. These are separate from scoring and exclude simulator and judge costs. Missing usage, a disconnected harness (even on a successful retry), or incomplete coverage leaves totals null. The message log retains known tokens before a disconnect. A harness that runs out of steps returns an agent stop for official evaluation. Inspect `agent.jsonl` and the provider bill. No automatic submission.
 
 ## Offline check
 

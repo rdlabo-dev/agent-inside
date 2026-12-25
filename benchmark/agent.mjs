@@ -1,7 +1,7 @@
 // Only the official simulator owns tools. Never attach app handlers to this adapter.
 import { createInterface } from 'node:readline';
 import { randomUUID } from 'node:crypto';
-import { openai } from '@ai-sdk/openai';
+import { createOpenAI, openai } from '@ai-sdk/openai';
 import { generateText, jsonSchema, stepCountIs } from 'ai';
 import { z } from 'zod';
 
@@ -18,7 +18,10 @@ const sdk =
     : await import(target === 'main' ? '../dist/main/sdk/typescript/core/dist/index.js' : '@agent-inside/core');
 if (!process.env.INSIDE_TAU_OUTPUT && process.env.OPENAI_API_KEY !== 'offline')
   throw Error('Use the benchmark launcher');
-const base = openai.chat(id);
+const chatgpt = Boolean(process.env.INSIDE_TAU_BASE);
+const base = chatgpt
+  ? createOpenAI({ baseURL: process.env.INSIDE_TAU_BASE, apiKey: process.env.OPENAI_API_KEY }).responses(id)
+  : openai.chat(id);
 let usage;
 function send(value) {
   console.log(JSON.stringify({ ...value, usage }));
@@ -49,6 +52,7 @@ const model = Object.create(base, {
         prompt,
         providerOptions: {
           openai: {
+            ...(chatgpt && { store: false }),
             reasoningEffort: settings.reasoning_effort,
             parallelToolCalls: options.tools?.length ? settings.parallel_tool_calls : undefined,
           },
@@ -106,6 +110,7 @@ const agents =
         opening,
         settings,
         tools: Object.values(tools),
+        baseURL: process.env.INSIDE_TAU_BASE,
         record,
       })
     : null;
