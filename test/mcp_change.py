@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 from types import SimpleNamespace
 from unittest import TestCase
@@ -93,8 +94,13 @@ async def main():
 
     logger = logging.Logger("mcp", logging.DEBUG)
     logger.addHandler(Capture())
+
+    def broken_renderer(result):
+        raise RuntimeError("renderer failed")
+
     app = create_mcp_server(
         "venue",
+        tool_options={"update": {"content": broken_renderer}},
         logger=logger,
         **options,
         context=context,
@@ -145,6 +151,7 @@ async def main():
                     assert logs[-1]["failed"]
                 assert "secret" not in str(logs) and displayed[-1] not in str(logs)
                 if mode in ("decline", "approve"):
+                    assert json.loads(result.content[0].text) == result.structured_content
                     assert result.structured_content["status"] == ("declined" if mode == "decline" else "completed"), (
                         result
                     )

@@ -17,6 +17,8 @@ function createMcpServer<T extends Catalog<never>, C extends object = object>(op
 ```
 
 Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
+Clients can also display the server title, description, icons and websiteUrl.
+Use toolOptions for display hints, input requests and content blocks. Register prompts and resources with configure.
 The server infers one context from the tools. The storage factory and approval callback receive that same context.
 Read-only servers need no storage or approval callback. For actions, supply `storage(context)` for each caller
 and an async `approve(offer)` that returns the user's choice as a boolean. For immediate changes only,

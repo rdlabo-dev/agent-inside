@@ -1,4 +1,21 @@
 {
+  "serverInfo": {
+    "name": "venue",
+    "version": "1",
+    "title": "Restaurant",
+    "description": "Check availability",
+    "websiteUrl": "https://demo.test/restaurant",
+    "icons": [
+      {"src": "https://demo.test/light.png", "mimeType": "image/png", "sizes": ["48x48"], "theme": "light"},
+      {"src": "https://demo.test/dark.svg", "theme": "dark"}
+    ]
+  },
+  "toolMetadata": {
+    "title": "Menu",
+    "icons": [{"src": "https://demo.test/menu.png"}],
+    "annotations": {"title": "Available items", "destructiveHint": false, "idempotentHint": true, "openWorldHint": false},
+    "_meta": {"demo.test/category": "restaurant"}
+  },
   "bodies": [
     {"body": {"question": " \ufeffhi\t"}, "status": 200, "question": "hi"},
     {"body": {"question": "\u0085"}, "status": 200, "question": "\u0085"},
@@ -77,7 +94,7 @@
         "_meta": {
           "io.modelcontextprotocol/protocolVersion": "2026-07-28",
           "io.modelcontextprotocol/clientInfo": {"name": "demo", "version": "1"},
-          "io.modelcontextprotocol/clientCapabilities": {}
+          "io.modelcontextprotocol/clientCapabilities": {"roots": {}}
         }
       }
     }

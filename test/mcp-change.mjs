@@ -39,6 +39,13 @@ async function record(entry) {
   throw Error('sink unavailable');
 }
 let app = createMcpServer({
+  toolOptions: {
+    update: {
+      content() {
+        throw new Error('renderer failed');
+      },
+    },
+  },
   logger: { debug: record, info: record, warn: record, error: record },
   ...options,
   name: 'venue',
@@ -103,6 +110,7 @@ try {
     assert.ok(!JSON.stringify(logs).includes(displayedId));
     assert.ok(!JSON.stringify(logs).includes('secret'));
     assert.ok(!JSON.stringify(result).includes(displayedId));
+    if (mode === 'approve') assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
     if (mode === 'approve' || mode === 'decline')
       assert.equal(result.structuredContent.status, mode === 'approve' ? 'completed' : 'declined');
     else {

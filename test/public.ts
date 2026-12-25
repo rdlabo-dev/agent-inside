@@ -24,6 +24,11 @@ import { createMcpServer } from '@agent-inside/mcp';
 const server = createMcpServer({
   name: 'venue',
   version: '1',
+  title: 'Venue',
+  toolOptions: { tables: { title: 'Availability', annotations: { openWorldHint: false } } },
+  description: 'Check availability',
+  icons: [{ src: 'https://example.org/icon.png' }],
+  websiteUrl: 'https://example.org',
   tools: { tables, booking },
   storage: () => storage,
 });

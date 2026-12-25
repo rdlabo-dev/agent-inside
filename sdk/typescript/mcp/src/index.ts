@@ -1,6 +1,12 @@
 import type { Access, Read, Action, ToolServices } from '@agent-inside/core';
 import type { Catalog, InferredOptions, ServerOptions, ServerContext, Server } from './types.js';
-import { createMcpHandler, fromJsonSchema, type JsonSchemaType, McpServer } from '@modelcontextprotocol/server';
+import {
+  createMcpHandler,
+  fromJsonSchema,
+  isSpecType,
+  type JsonSchemaType,
+  McpServer,
+} from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
 // Use the SDK interpreter so hosts can disable dynamic code generation.
@@ -18,6 +24,8 @@ function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output')
 
 /**
  * Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
+ * Clients can also display the server title, description, icons and websiteUrl.
+ * Use toolOptions for display hints, input requests and content blocks. Register prompts and resources with configure.
  * The server infers one context from the tools. The storage factory and approval callback receive that same context.
  * Read-only servers need no storage or approval callback. For actions, supply `storage(context)` for each caller
  * and an async `approve(offer)` that returns the user's choice as a boolean. For immediate changes only,
@@ -32,19 +40,34 @@ export function createMcpServer<C extends object = object>(options: ServerOption
 
 export function createMcpServer<C extends object>(options: ServerOptions<C>) {
   if ('preview' in options && !Object.hasOwn(options, 'preview')) throw new TypeError('Inherited preview option');
-  const { name, version, tools, logger, preview = true } = options;
+  const { name, version, title, description, icons, websiteUrl, tools, logger, preview = true } = options;
+  const info = { name, version, title, description, icons, websiteUrl };
   if (typeof preview !== 'boolean' || (!preview && options.approve !== undefined))
     throw new TypeError('Expected boolean preview and approval only for previews');
   if (options.storage !== undefined && typeof options.storage !== 'function')
     throw new TypeError('Expected an MCP storage factory');
-  if (
-    Object.keys(options).some(
-      key => !['name', 'version', 'tools', 'storage', 'approve', 'logger', 'preview'].includes(key),
-    )
-  )
+  const allowed = [
+    'tools',
+    'storage',
+    'approve',
+    'logger',
+    'preview',
+    'configure',
+    'subscriptions',
+    'cacheHints',
+    'instructions',
+    'extensions',
+    'streaming',
+    'toolOptions',
+  ];
+  if (Object.keys(options).some(key => !Object.hasOwn(info, key) && !allowed.includes(key)))
     throw new TypeError('Unexpected MCP option');
   const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
   if (new Set(ids).size !== ids.length) throw new TypeError('Duplicate tool id');
+  const settings = new Map(Object.entries(options.toolOptions ?? {}));
+  for (const key of settings.keys()) {
+    if (!Object.hasOwn(tools, key)) throw new TypeError('Unknown MCP tool: ' + key);
+  }
   const catalog = Object.entries<Read<C> | Action<C>>(tools).map(([key, tool]) => {
     const handler = tool[handlers];
     const read = 'invoke' in handler;
@@ -52,7 +75,21 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
     if (!read && (!options.storage || !version?.trim() || (preview && typeof options.approve !== 'function')))
       throw new TypeError('MCP actions need storage and approval: ' + key);
     // Validate the wire format here. Only Core applies the application's transforms.
+    const metadata = settings.get(key);
+    const { requestInput, content: render } = metadata ?? {};
+    if (
+      metadata &&
+      Object.keys(metadata).some(
+        name => !['title', 'icons', 'annotations', '_meta', 'content', 'requestInput'].includes(name),
+      )
+    )
+      throw new TypeError('Unexpected tool metadata for ' + key);
+    if (metadata?.annotations?.readOnlyHint !== undefined && metadata.annotations.readOnlyHint !== read)
+      throw new TypeError('Contradictory readOnlyHint for ' + key);
     const definition = {
+      title: metadata?.title,
+      icons: metadata?.icons,
+      _meta: metadata?._meta,
       description: tool.description,
       inputSchema: wireSchema(tool.inputSchema, 'input'),
       outputSchema: read
@@ -65,16 +102,25 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
             },
             validator,
           ),
-      annotations: { readOnlyHint: read },
+      annotations: { ...metadata?.annotations, readOnlyHint: read },
     };
-    return { key, handler, definition };
+    return { key, handler, definition, render, requestInput };
   });
 
   function mount(server: McpServer, context: C, requestSignal?: AbortSignal) {
-    for (const { key, handler, definition } of catalog) {
+    options.configure?.(server);
+    for (const { key, handler, definition, render, requestInput } of catalog) {
       if (!handler.allowed(context)) continue;
       server.registerTool(key, definition, async (args, { mcpReq }) => {
         try {
+          if (requestInput) {
+            if (!handler.allowed(context)) throw new Error('Access denied');
+            const pending = await requestInput(mcpReq);
+            if (pending !== undefined) {
+              if (pending.resultType !== 'input_required') throw new TypeError('Expected an input request');
+              return pending;
+            }
+          }
           let structuredContent;
           const signal = requestSignal ? AbortSignal.any([requestSignal, mcpReq.signal]) : mcpReq.signal;
           if ('invoke' in handler) structuredContent = await handler.invoke(args, context, key, logger, signal);
@@ -105,10 +151,18 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
               text,
             };
           }
-          return {
-            structuredContent,
-            content: [{ type: 'text', text: JSON.stringify(structuredContent) }],
-          };
+          if (render) {
+            try {
+              const content = render(structuredClone(structuredContent));
+              if (Array.isArray(content) && content.every(isSpecType.ContentBlock)) {
+                JSON.stringify(content);
+                return { structuredContent, content };
+              }
+            } catch {
+              // A display error must never obscure a committed result.
+            }
+          }
+          return { structuredContent, content: [{ type: 'text', text: JSON.stringify(structuredContent) }] };
         } catch {
           const text = 'invoke' in handler ? 'Tool failed' : 'Check the original change in the app. Do not retry.';
           return { isError: true, content: [{ type: 'text', text }] };
@@ -125,12 +179,25 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
     async handle(request: Request, ...[access]: Access<C, object>) {
       const origin = request.headers.get('origin');
       if (origin !== null && origin !== new URL(request.url).origin) return new Response('Forbidden', { status: 403 });
-      return createMcpHandler(() =>
-        mount(
-          new McpServer({ name, version }, { capabilities: { tools: { listChanged: false } } }),
-          access?.context as C,
-          request.signal,
-        ),
+      return createMcpHandler(
+        () => {
+          const listChanged = !!options.subscriptions;
+          const server = mount(
+            new McpServer(info, {
+              instructions: options.instructions,
+              extensions: options.extensions,
+              cacheHints: options.cacheHints,
+              capabilities: { tools: { listChanged } },
+            }),
+            access?.context as C,
+            request.signal,
+          );
+          const { resources, prompts } = server.server.getCapabilities();
+          if (resources) server.server.registerCapabilities({ resources: { listChanged, subscribe: listChanged } });
+          if (prompts) server.server.registerCapabilities({ prompts: { listChanged } });
+          return server;
+        },
+        { bus: options.subscriptions, responseMode: options.streaming ? 'sse' : 'auto' },
       ).fetch(request);
     },
   };
