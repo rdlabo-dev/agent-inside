@@ -36,6 +36,13 @@ JSON とストリーミング応答は [ASGI の例](../../test/app_http.py)を�
 ブラウザーから同じ `/chat` に JSON を送ります。関数 `send()` は通信に成功したら結果をそのまま返します。回答を表示するか、判断を求めるかは呼び出し側で決めます。アプリの CSRF 対策に応じてヘッダーを追加してください。
 
 ```js
+class ChatHttpError extends Error {
+  constructor(status) {
+    super('チャットに失敗しました (' + status + ')')
+    this.status = status
+  }
+}
+
 async function send(body, signal) {
   const response = await fetch('/chat', {
     method: 'POST',
@@ -44,7 +51,7 @@ async function send(body, signal) {
     signal,
   })
   if (!response.ok) {
-    throw new Error('チャットに失敗しました (' + response.status + ')')
+    throw new ChatHttpError(response.status)
   }
   return response.json()
 }
@@ -109,8 +116,10 @@ async function review(reply) {
     const { threadId, actionId } = reply
     try {
       reply = await send({ actionId, action })
-    } catch {
-      console.warn('判断の結果を取得できませんでした。元の操作を確認します。')
+    } catch (error) {
+      if (error instanceof ChatHttpError && error.status < 500) {
+        throw error
+      }
       return checkDecision(threadId, actionId)
     }
     if (reply.status === 'outcome_unknown') {
@@ -123,13 +132,13 @@ async function review(reply) {
 
 ## 応答を受け取れなかった場合
 
-関数 `checkDecision()` は、判断を送る前に控えたスレッド ID で元の操作を確認します。ページを閉じたあとも確認できるようにするには、スレッド ID と変更案の ID を本人のセッションに保存します。
+HTTP 409 なら会話を開き直し、403 ならアクセス権を確認します。これらのエラーでは判断を再送しません。通信断やサーバーエラーで結果が分からない場合は、関数 `checkDecision()` が判断を送る前に控えたスレッド ID で元の操作を確認します。ページを閉じたあとも確認できるようにするには、スレッド ID と変更案の ID を本人のセッションに保存します。
 
 ```js
 async function checkDecision(threadId, actionId) {
   const saved = await send({ threadId, restore: true })
   if (saved?.status === 'pending') {
-    return review(saved)
+    return saved
   }
   const finalStates = ['executed', 'rejected', 'not_executed']
   if (saved?.actionId === actionId && finalStates.includes(saved.status)) {
@@ -139,7 +148,7 @@ async function checkDecision(threadId, actionId) {
 }
 ```
 
-復元した変更案が承認待ちなら、関数 `review()` が再度本人に判断を求めます。結果が不明なままの場合や別の変更案の結果だった場合は、判断を再送せずに元の変更案の ID で予約サービスの実行記録を確認します。
+復元した変更案が承認待ちなら、画面に「変更案を開く」ボタンを表示します。本人が押したときだけ、復元した変更案を関数 `review()` に渡します。結果が不明なままの場合や別の変更案の結果だった場合は、判断を再送せずに元の変更案の ID で予約サービスの実行記録を確認します。
 
 ここまでの関数を使って、予約の変更を依頼してみましょう。
 
@@ -150,6 +159,8 @@ if (result.status === 'executed') {
   console.log('予約を変更しました。', result.output)
 } else if (result.status === 'rejected' || result.status === 'not_executed') {
   console.log('予約は変更されませんでした。', result.output)
+} else if (result.status === 'pending') {
+  console.log('承認待ちです。', result.summary)
 } else if (result.status === 'completed') {
   console.log(result.output)
 }
@@ -172,6 +183,9 @@ const abort = () => controller.abort()
 cancel.addEventListener('click', abort)
 
 try {
+  if (first.status !== 'completed' || !first.threadId) {
+    throw new Error('最初の回答とスレッド ID を確認してください。')
+  }
   const followUp = await send({ question: '6人なら？', threadId: first.threadId }, controller.signal)
   if (followUp.status === 'completed') {
     console.log(followUp.output)

@@ -344,7 +344,7 @@ MCP サーバーが利用者に判断を求めるのは、1回のツール呼び
 [クイックスタートの MCP サーバー](README.md#3-mcp-でツールを公開する)に関数 `updateBooking` を登録するときは、アプリ側で次の2つの関数を用意します。
 
 - 関数 `storageFor` は認証済みの利用者と対象の予約に限定した保存先を返します。
-- 関数 `approve` は変更案を本人に表示し、承認なら `true`、拒否なら `false` を返します。確認画面を閉じただけで承認や拒否を送らないようにします。
+- 関数 `approve` は変更案を本人に表示し、承認なら `true`、拒否なら `false` を返します。確認画面を閉じた場合は例外を投げて判断を中断します。MCP クライアントにはツールエラーが返り、変更案は承認待ちのまま残ります。
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
@@ -379,14 +379,14 @@ function createBookingServer(
 
 料金が変わった場合、MCP クライアントにツールエラーが返った時点で、新しい変更案は元のスレッドに保存されています。ホストは `tools/call` を再送せず、メソッド `updateBooking.restore()` で最新の変更案を取り出します。
 
-次の関数には、記録したスレッド ID、本人と予約を再確認して作った変数 `context`、サーバーの作成に使った2つの関数を渡します。変数 `version` は元のサーバーと同じ値を使い、復元と判断の両方に渡します。
+次の関数には、記録したスレッド ID、本人と予約を再確認して作った変数 `context`、保存先を選ぶ関数 `storageFor`、最新の変更案を表示する関数 `confirmOffer` を渡します。関数 `confirmOffer` は承認なら `true`、拒否なら `false`、画面を閉じただけなら `undefined` を返します。変数 `version` は元のサーバーと同じ値を使い、復元と判断の両方に渡します。
 
 ```ts
 async function reviewBooking(
   threadId: string,
   context: Context,
   storageFor: (context: Context) => ThreadStorage,
-  approve: (offer: BookingOffer) => Promise<boolean>,
+  confirmOffer: (offer: BookingOffer) => Promise<boolean | undefined>,
 ) {
   const access = { context, storage: storageFor(context), version }
   const result = await updateBooking.restore(threadId, access)
@@ -394,7 +394,10 @@ async function reviewBooking(
     return result
   }
 
-  const approved = await approve({ ...result, threadId, context })
+  const approved = await confirmOffer({ ...result, threadId, context })
+  if (typeof approved !== 'boolean') {
+    return result
+  }
   return updateBooking({
     ...access,
     actionId: result.actionId,
@@ -403,7 +406,7 @@ async function reviewBooking(
 }
 ```
 
-関数 `approve` は新しい変更案の ID を記録してから、その内容を表示します。判断を送ったあとに再び `pending` が返った場合も、その都度本人に確認します。実行結果が確認できない場合は、[元の操作を調べます](#承認後に応答が届かなかった場合)。
+関数 `confirmOffer` は新しい変更案の ID を記録してから、その内容を表示します。画面を閉じたら判断を送らずに終了します。判断を送ったあとに再び `pending` が返った場合は、新しい条件で本人に確認します。実行結果が確認できない場合は、[元の操作を調べます](#承認後に応答が届かなかった場合)。
 
 ## 承認待ちの変更案を管理する
 
