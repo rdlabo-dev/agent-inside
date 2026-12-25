@@ -409,7 +409,7 @@ class Agent:
 
         def _tool_progress(stage, tool_name=None):
             fn = self.tools.get(tool_name) if tool_name else None
-            desc = (tool_description(fn) or None) if fn is not None and fn._allowed(context) else None
+            desc = ((fn.__doc__ or "").strip() or None) if fn is not None and fn._allowed(context) else None
             progress(stage, desc)
 
         stream_observer = (
@@ -550,7 +550,7 @@ class Agent:
                 continue
             if "preview" in cmd:
                 call = cmd["preview"]
-                progress("preview", tool_description(self.tools[call["name"]]) or None)
+                progress("preview", (self.tools[call["name"]].__doc__ or "").strip() or None)
                 # Direct proposals and resumed approvals validate afresh in this turn.
                 args = checked if checked is not None else call["args"]
                 terms, commit = await observe(
@@ -576,7 +576,7 @@ class Agent:
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 call = cmd["read"]
-                progress("read", tool_description(self.tools[call["name"]]) or None)
+                progress("read", (self.tools[call["name"]].__doc__ or "").strip() or None)
                 value = {
                     "result": await observe(
                         self._logger, "read", call["name"], self.tools[call["name"]]._invoke(checked, context)
