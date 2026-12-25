@@ -384,7 +384,15 @@ function parseSse(body) {
 // 8. Early break cancels in-flight stream and does not persist unconfirmed text
 {
   let aborted = false;
-  const storage = memoryStorage();
+  let saved = 0;
+  const baseStorage = memoryStorage();
+  const storage = {
+    load: key => baseStorage.load(key),
+    save(...args) {
+      saved++;
+      return baseStorage.save(...args);
+    },
+  };
   const model = scriptedStream([
     options => {
       options.abortSignal?.addEventListener('abort', () => {
@@ -407,10 +415,132 @@ function parseSse(body) {
     received.push(event);
     if (event.type === 'text') break;
   }
+  await assert.rejects(reply.result);
   assert.equal(aborted, true);
+  assert.equal(saved, 0);
   assert.deepEqual(received, [
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Partial' },
+  ]);
+}
+
+// 9. Mid-stream error resets streamed text, rejects result, and does not persist
+{
+  let saved = 0;
+  const baseStorage = memoryStorage();
+  const storage = {
+    load: key => baseStorage.load(key),
+    save(...args) {
+      saved++;
+      return baseStorage.save(...args);
+    },
+  };
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'Partial' },
+        { type: 'error', error: new Error('stream boom') },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model });
+  const reply = agent.stream('Hello', { storage });
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  await assert.rejects(reply.result, /stream boom/);
+  assert.equal(saved, 0);
+  assert.deepEqual(events, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Partial' },
+    { type: 'reset' },
+  ]);
+}
+
+// 10. Unauthorized or unknown tool names do not leak descriptions; whitespace-only text resets
+{
+  const secretTool = tool({
+    description: 'Secret admin tool',
+    enabled: () => false,
+    inputSchema: z.object({}),
+    outputSchema: z.object({ ok: z.boolean() }),
+    execute: () => ({ ok: true }),
+  });
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'tool-input-start', id: 'tc1', toolName: 'secretTool' },
+        { type: 'tool-call', toolCallId: 'tc1', toolName: 'secretTool', input: '{}' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'tool-calls' },
+          usage: { inputTokens: { total: 2 }, outputTokens: { total: 2 } },
+        },
+      ],
+    },
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '2', delta: 'Not allowed.' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 2 }, outputTokens: { total: 2 } },
+        },
+      ],
+    },
+  ]);
+  const agent = createAgent({ model, tools: { secretTool } });
+  const reply = agent.stream('Run secret');
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.status, 'completed');
+  assert.equal(res.output, 'Not allowed.');
+  assert.deepEqual(events, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'progress', stage: 'tool' },
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Not allowed.' },
+  ]);
+
+  const wsModel = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: '   ' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 2 }, outputTokens: { total: 2 } },
+        },
+      ],
+    },
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '2', delta: 'Recovered.' },
+        {
+          type: 'finish',
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 2 }, outputTokens: { total: 2 } },
+        },
+      ],
+    },
+  ]);
+  const wsReply = createAgent({ model: wsModel }).stream('Hello');
+  const wsEvents = [];
+  for await (const event of wsReply.stream) wsEvents.push(event);
+  const wsRes = await wsReply.result;
+  assert.equal(wsRes.status, 'completed');
+  assert.equal(wsRes.output, 'Recovered.');
+  assert.deepEqual(wsEvents, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: '   ' },
+    { type: 'reset' },
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'Recovered.' },
   ]);
 }
 

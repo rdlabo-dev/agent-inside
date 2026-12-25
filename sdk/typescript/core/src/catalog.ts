@@ -29,7 +29,7 @@ export function indexTools<C>(tools: Tools<C>) {
       tool,
       read: !actions.has(name),
       description,
-      label: tool.description || undefined,
+      label: tool.description?.trim() || undefined,
       inputSchema: tool.inputSchema,
       outputSchema: () => jsonSchema(tool.outputSchema, 'output'),
     });

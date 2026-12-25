@@ -174,6 +174,7 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
             files.length > 0,
             allowText,
             observer,
+            signal,
           );
         }
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
@@ -193,7 +194,9 @@ async function consumeStream(
   hasFiles: boolean,
   allowText: boolean,
   observer: StreamObserver,
+  signal?: AbortSignal,
 ) {
+  signal?.throwIfAborted();
   const { stream } = await pending;
   const reader = stream.getReader();
   const encoder = new TextEncoder();
@@ -217,6 +220,17 @@ async function consumeStream(
     const description = toolName ? visible.get(toolName)?.label : undefined;
     observer.onProgress?.('tool', description);
   };
+  const onAbort = () => {
+    void reader.cancel(signal?.reason).catch(() => {});
+  };
+  if (signal) {
+    if (signal.aborted) {
+      await reader.cancel(signal.reason).catch(() => {});
+      reader.releaseLock();
+      throw signal.reason;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+  }
   try {
     for (;;) {
       const { done, value: part } = await reader.read();
@@ -255,11 +269,16 @@ async function consumeStream(
           throw part.error instanceof Error ? part.error : new Error('Model stream failed');
       }
     }
+    if (signal?.aborted) {
+      reset();
+      throw signal.reason;
+    }
   } catch (error) {
     reset();
     await reader.cancel().catch(() => {});
     throw error;
   } finally {
+    signal?.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
   const tokens = usage(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);

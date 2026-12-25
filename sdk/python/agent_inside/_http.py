@@ -139,6 +139,13 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
     event = None
     try:
         while not task.done() or not queue.empty():
+            while not queue.empty():
+                if disconnect.done():
+                    return
+                name, payload = queue.get_nowait()
+                await emit(name, payload)
+            if task.done():
+                break
             event = asyncio.create_task(queue.get())
             done, _ = await asyncio.wait([task, disconnect, event], return_when=asyncio.FIRST_COMPLETED)
             if disconnect in done:
@@ -148,7 +155,7 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
                 await emit(name, payload)
             else:
                 event.cancel()
-                break
+                event = None
         try:
             data = await task
         except Exception:

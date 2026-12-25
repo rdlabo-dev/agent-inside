@@ -116,7 +116,7 @@ An event emitted while streaming a turn.
 A live turn stream paired with the authoritative final result.
 
 ```text
-StreamResult(stream: AsyncIterator[StreamEvent], result: Awaitable[Result[T]])
+StreamResult(stream: AsyncGenerator[StreamEvent, None], result: Awaitable[Result[T]])
 ```
 
 ### `Thread`

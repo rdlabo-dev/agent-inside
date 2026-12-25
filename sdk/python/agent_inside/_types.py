@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 
@@ -126,7 +126,7 @@ type StreamEvent = _ProgressEvent | _TextEvent | _ResetEvent
 class StreamResult[T]:
     """A live turn stream paired with the authoritative final result."""
 
-    stream: AsyncIterator[StreamEvent]
+    stream: AsyncGenerator[StreamEvent, None]
     result: Awaitable[Result[T]]
 
 

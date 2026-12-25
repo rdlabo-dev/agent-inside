@@ -347,9 +347,22 @@ async def main():
             cancelled = True
             raise
 
+    class TrackingStorage:
+        def __init__(self):
+            self.inner = memory_storage()
+            self.saves = 0
+
+        async def load(self, key):
+            return await self.inner.load(key)
+
+        async def save(self, key, thread, added):
+            self.saves += 1
+            return await self.inner.save(key, thread, added)
+
     model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
     agent = Agent(model)
-    reply = agent.stream("Hello", storage=memory_storage())
+    abort_storage = TrackingStorage()
+    reply = agent.stream("Hello", storage=abort_storage)
     received = []
     try:
         async for event in reply.stream:
@@ -358,10 +371,117 @@ async def main():
                 break
     finally:
         await reply.stream.aclose()
+    try:
+        await reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
     assert cancelled is True
+    assert abort_storage.saves == 0
     assert received == [
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Partial"},
+    ]
+
+    # 8b. Split tool name and index=None still resolve authorized tool description, and unauthorized tool does not leak
+    split_model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content="Checking..."),
+                    _openai_chunk(tool_calls=[_openai_tc(None, name="tab", arguments="")]),
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(None, name="les", arguments='{"guests":2}')], finish_reason="tool_calls"
+                    ),
+                ]
+            ),
+            _openai_reply(text="accept"),
+            _aiter([_openai_chunk(content="19:00 open.", finish_reason="stop")]),
+        ]
+    )
+    split_reply = Agent(split_model, tools=[tables]).stream("Any tables?")
+    split_events = [event async for event in split_reply.stream]
+    split_res = await split_reply.result
+    assert split_res.status == "completed"
+    assert split_res.output == "19:00 open."
+    assert split_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Checking..."},
+        {"type": "reset"},
+        {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "review"},
+        {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "19:00 open."},
+    ]
+
+    @tool(enabled=lambda _ctx: False)
+    def secret_tool() -> dict[str, bool]:
+        """Secret admin tool."""
+        return {"ok": True}
+
+    unauth_model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="secret_tool", arguments="{}")], finish_reason="tool_calls"
+                    )
+                ]
+            ),
+            _aiter([_openai_chunk(content="Not allowed.", finish_reason="stop")]),
+        ]
+    )
+    unauth_reply = Agent(unauth_model, tools=[secret_tool]).stream("Run secret")
+    unauth_events = [event async for event in unauth_reply.stream]
+    unauth_res = await unauth_reply.result
+    assert unauth_res.status == "completed"
+    assert unauth_res.output == "Not allowed."
+    assert unauth_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool"},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Not allowed."},
+    ]
+
+    ws_model = _scripted_openai(
+        [
+            _aiter([_openai_chunk(content="   ", finish_reason="stop")]),
+            _aiter([_openai_chunk(content="Recovered.", finish_reason="stop")]),
+        ]
+    )
+    ws_reply = Agent(ws_model).stream("Hello")
+    ws_events = [event async for event in ws_reply.stream]
+    ws_res = await ws_reply.result
+    assert ws_res.status == "completed"
+    assert ws_res.output == "Recovered."
+    assert ws_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "   "},
+        {"type": "reset"},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Recovered."},
+    ]
+
+    # 8c. Mid-stream provider error resets streamed text, raises, and does not persist
+    async def failing_stream(_payload):
+        yield _openai_chunk(content="Partial")
+        raise RuntimeError("stream boom")
+
+    err_storage = TrackingStorage()
+    err_model = _scripted_openai([lambda p: asyncio.sleep(0, result=failing_stream(p))])
+    err_reply = Agent(err_model).stream("Hello", storage=err_storage)
+    err_events = [event async for event in err_reply.stream]
+    try:
+        await err_reply.result
+        raise AssertionError("Expected RuntimeError")
+    except RuntimeError as exc:
+        assert "stream boom" in str(exc)
+    assert err_storage.saves == 0
+    assert err_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Partial"},
+        {"type": "reset"},
     ]
 
     # 9. Missing usage with token_budget stops with token_budget

@@ -175,6 +175,7 @@ def _chat(create, model, *, openai):
             text_bytes = 0
             emitted = False
             saw_tool = False
+            notified_tool = False
             tool_calls = {}
 
             def reset():
@@ -186,13 +187,14 @@ def _chat(create, model, *, openai):
                     observer.on_reset()
 
             def mark_tool(tool_name=None):
-                nonlocal saw_tool
-                if saw_tool:
-                    return
-                saw_tool = True
-                reset()
-                if observer and observer.on_progress:
-                    observer.on_progress("tool", tool_name if tool_name in tools else None)
+                nonlocal saw_tool, notified_tool
+                if not saw_tool:
+                    saw_tool = True
+                    reset()
+                if not notified_tool and tool_name and tool_name in tools:
+                    notified_tool = True
+                    if observer and observer.on_progress:
+                        observer.on_progress("tool", tool_name)
 
             async def close_stream():
                 aclose = getattr(response, "aclose", None)
@@ -221,19 +223,20 @@ def _chat(create, model, *, openai):
                         refusal = True
                     delta_calls = getattr(delta, "tool_calls", None)
                     if delta_calls:
-                        first_name = None
+                        matched_name = None
                         for tc in delta_calls:
-                            idx = getattr(tc, "index", 0)
+                            raw_idx = getattr(tc, "index", None)
+                            idx = 0 if raw_idx is None else raw_idx
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
                             fn = getattr(tc, "function", None)
                             if fn is not None:
                                 if getattr(fn, "name", None):
                                     entry["name"] += fn.name
-                                    if first_name is None:
-                                        first_name = entry["name"]
                                 if getattr(fn, "arguments", None):
                                     entry["arguments"] += fn.arguments
-                        mark_tool(first_name)
+                            if matched_name is None and entry["name"] in tools:
+                                matched_name = entry["name"]
+                        mark_tool(matched_name)
                     content = getattr(delta, "content", None)
                     if content:
                         text_parts.append(content)
@@ -250,6 +253,10 @@ def _chat(create, model, *, openai):
                 reset()
                 await close_stream()
                 raise
+            if saw_tool and not notified_tool:
+                notified_tool = True
+                if observer and observer.on_progress:
+                    observer.on_progress("tool", None)
             if refusal or (
                 finish_reason not in (None, "stop") and not (options.get("tools") and finish_reason == "tool_calls")
             ):
