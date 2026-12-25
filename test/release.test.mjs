@@ -80,15 +80,39 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   assert.equal(git('cat-file', '-t', 'v' + version), 'tag');
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'v' + version + '^{}'), git('rev-parse', 'HEAD'));
   assert.equal(git('--git-dir=' + remote, 'rev-parse', 'main'), git('rev-parse', 'HEAD'));
-  // A retry must dispatch the existing tag without rewriting it or bumping versions.
-  writeFileSync(join(dir, 'gh'), '#!/bin/sh\nprintf "%s" "$*" > "$HOME/dispatch"\n', { mode: 0o755 });
+  // Main may advance after the release. Match the remote annotated tag, not the current HEAD.
+  const tag = 'v' + version;
+  const original = git('rev-parse', tag);
+  const commit = git('rev-parse', 'HEAD');
+  git('commit', '--allow-empty', '-m', 'docs: update examples');
+  git('push', 'origin', 'main');
+  const main = git('rev-parse', 'HEAD');
+  writeFileSync(
+    join(dir, 'gh'),
+    `#!/bin/sh
+case "$*" in
+  "run list --workflow release.yml --event push --commit ${commit} --json databaseId,headBranch,status,conclusion") cat "$HOME/runs" ;;
+  *) echo "$*" >> "$HOME/commands" ;;
+esac
+`,
+    { mode: 0o755 },
+  );
   const retry = value => run('npm', 'run', 'release', value, '--', '--retry');
-  const original = git('rev-parse', 'v' + version);
+  const failed = { databaseId: 42, headBranch: tag, status: 'completed', conclusion: 'failure' };
+  const other = { ...failed, databaseId: 17, headBranch: 'v' + base };
+  const runs = (...rows) => writeFileSync(join(dir, 'runs'), JSON.stringify([other, ...rows]));
   assert.throws(() => retry(base), /Retry requires/);
+  runs();
+  assert.throws(() => retry(version), /No release run/);
+  runs({ ...failed, status: 'in_progress', conclusion: '' });
+  assert.throws(() => retry(version), /in_progress/);
+  runs({ ...failed, conclusion: 'success' }, failed);
+  assert.throws(() => retry(version), /success/);
+  runs(failed);
   retry(version);
-  assert.equal(readFileSync(join(dir, 'dispatch'), 'utf8'), 'workflow run release.yml --ref main -f tag=v' + version);
-  assert.equal(git('rev-parse', 'v' + version), original);
-  assert.equal(git('rev-parse', 'HEAD'), git('rev-parse', 'v' + version + '^{}'));
+  assert.equal(readFileSync(join(dir, 'commands'), 'utf8').trim(), 'run rerun 42 --failed');
+  assert.equal(git('rev-parse', tag), original);
+  assert.equal(git('rev-parse', 'HEAD'), main);
   for (const file of ['package.json', ...files]) assert.equal(JSON.parse(read(file)).version, version);
   for (const file of ['package-lock.json', 'playground/package-lock.json']) {
     const { packages } = JSON.parse(read(file));

@@ -2,12 +2,6 @@ name: Release
 on:
   push:
     tags: ['v*']
-  workflow_dispatch:
-    inputs:
-      tag:
-        description: Retry the current version from its existing annotated tag
-        required: true
-        type: string
 permissions:
   contents: read
 concurrency: agent-inside-release
@@ -16,7 +10,7 @@ defaults:
     shell: bash
 jobs:
   validate:
-    if: github.repository == 'rdlabo-dev/agent-inside' && (github.event_name == 'push' || github.ref == 'refs/heads/main')
+    if: github.repository == 'rdlabo-dev/agent-inside' && startsWith(github.ref, 'refs/tags/v')
     outputs:
       version: ${{ steps.tag.outputs.version }}
       commit: ${{ steps.tag.outputs.commit }}
@@ -35,7 +29,7 @@ jobs:
       - name: Match the release tag to the committed package versions
         id: tag
         env:
-          TAG: ${{ inputs.tag || github.ref_name }}
+          TAG: ${{ github.ref_name }}
         run: |
           version=$(node -p "require('./package.json').version")
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
@@ -45,9 +39,7 @@ jobs:
           test "$(git cat-file -t "$ref")" = tag
           commit=$(git rev-parse "$ref^{commit}")
           git merge-base --is-ancestor "$commit" origin/main
-          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
-            test "$commit" = "$GITHUB_SHA"
-          fi
+          test "$commit" = "$GITHUB_SHA"
           test "$version" = "$(git show "$commit:package.json" | jq -r .version)"
           test "$version" = "$(git show "$commit:sdk/typescript/core/package.json" | jq -r .version)"
           git tag --list "$TAG" --format='%(contents)' > notes.md
