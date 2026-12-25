@@ -38,13 +38,25 @@ server.handle(request, { context: { allowed: true } });
 server.handle(request);
 
 import { bookingTools } from './booking.ts';
-import type { ProgressStage, Read, StreamEvent, StreamResult, ThreadStorage, ToolServices } from '@agent-inside/core';
+import type {
+  Compression,
+  ProgressStage,
+  Read,
+  StreamEvent,
+  StreamResult,
+  ThreadStorage,
+  ToolServices,
+} from '@agent-inside/core';
 const storage: ThreadStorage = memoryStorage();
+const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
+compressionNotes.goals.map(goal => goal.goal);
+const _summary: string | undefined = (await storage.load('thread'))?.compression?.summary;
 const _saved: Promise<boolean> = storage.save(
   'thread',
   {
     state: '{}',
     messages: [],
+    compression: compressionNotes,
     version: 0,
   },
   [],

@@ -4,6 +4,7 @@ from typing import Any, assert_type
 
 from agent_inside import (
     Agent,
+    Compression,
     Message,
     ProgressStage,
     Restored,
@@ -43,6 +44,9 @@ class LocalStorage:
 
 
 local: ThreadStorage = LocalStorage()
+compression_notes = Compression(message_id=2, version=1, summary="Earlier", goals=[])
+current_thread: Thread = {"state": "{}", "messages": [], "compression": compression_notes, "version": 0}
+assert_type(current_thread["compression"]["summary"], str)
 
 
 def approve(*, offer: Result[None], context: object) -> bool:

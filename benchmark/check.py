@@ -7,8 +7,8 @@ from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from bridge import AGENT_ARGS, MODEL, Harness
-from run import build_digest, report, run_folder, target_name
+from bridge import AGENT_ARGS, LUNA_ARGS, MODEL, Harness
+from run import build_digest, evaluation_settings, report, run_folder, target_name
 from tau2.data_model.message import AssistantMessage, ToolMessage, UserMessage
 from tau2.domains.retail.environment import get_environment
 from tau2.evaluator import evaluator_nl_assertions as assertions
@@ -23,6 +23,7 @@ if os.getenv("INSIDE_TAU_PROFILE") == "development":
         assert judge.call_args.kwargs["model"] == MODEL
 
 env = get_environment()
+os.environ["TEST_EXPECT_SEED"] = "626729"
 # 'next' must have been registered by the worker bootstrap.
 targets = [("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2)]
 if Path("dist/agents/package-lock.json").is_file():
@@ -32,6 +33,7 @@ for target, requests in targets:
         registry.register_agent_factory(Harness, target)
     os.environ["INSIDE_TAU_TARGET"] = target
     agent = build_agent(target, env, llm=MODEL, llm_args=AGENT_ARGS)
+    agent.set_seed(626729)
     try:
         state = agent.get_init_state([AssistantMessage.text("Hello!")])
         turn, state = agent.generate_next_message(UserMessage.text("Calculate 6*7"), state)
@@ -44,6 +46,7 @@ for target, requests in targets:
         print(target_name(target), "received", answer.content)
     finally:
         agent.stop()
+del os.environ["TEST_EXPECT_SEED"]
 
 # Step exhaustion is a scored agent outcome, never a retryable transport error.
 os.environ.update(INSIDE_TAU_TARGET="next", TEST_NO_ANSWER="1")
@@ -108,3 +111,33 @@ with TemporaryDirectory() as folder:
     else:
         raise AssertionError("Unexpected external rerun")
     assert run_folder(root, target, {"model": "b"}, refresh=True, live=True) != first
+
+
+# Result archives must carry the exact model settings needed to reproduce a run.
+config = SimpleNamespace(
+    llm_agent="agent-model",
+    llm_args_agent={"reasoning_effort": "none"},
+    llm_user="user-model",
+    llm_args_user={"temperature": 0},
+    seed=300,
+    num_trials=2,
+    communicate_scoring=SimpleNamespace(
+        judge=SimpleNamespace(model="judge-model", model_args={"reasoning_effort": "low"})
+    ),
+)
+settings = evaluation_settings(config, "quick", 4, False, "next")
+assert settings["suite"] == "quick" and settings["workers"] == 4
+assert settings["agent"] == {
+    "model": "agent-model",
+    "args": {"reasoning_effort": "none", "parallel_tool_calls": False},
+}
+assert settings["user"]["args"] == {"temperature": 0}
+assert settings["communication"]["args"] == {"reasoning_effort": "low"}
+assert settings["assertions"]["model"] == MODEL and settings["assertions"]["args"] == LUNA_ARGS
+assert settings["seeding"] == {
+    "runSeed": 300,
+    "trialSeeds": [626729, 373753],
+    "scope": "trial index within each benchmark cell",
+    "forwardedTo": ["agent", "user"],
+    "hallucinationRetry": "trial seed + retry number * 1000",
+}

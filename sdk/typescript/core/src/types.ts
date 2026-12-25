@@ -198,8 +198,8 @@ export type Message = { messageId: number; role: 'user' | 'assistant'; content: 
 /** An open goal and its constraints. */
 export type CompressionGoal = { goal: string; constraints: string[] };
 
-/** Unverified background and open goals through the indicated assistant message. */
-export type Compression = { messageId: number; summary: string; goals: CompressionGoal[] };
+/** Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present. */
+export type Compression = { messageId: number; version?: number; summary: string; goals: CompressionGoal[] };
 
 /** The active window and execution state. On save, version identifies the previous commit. */
 export type Thread = {
@@ -333,6 +333,13 @@ export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
 export type Command = {
   dialogue?: History;
   save?: Omit<Thread, 'version' | 'state'> & { state: unknown; added: number };
+  routing?: {
+    classification: 'selected' | 'below_threshold' | 'invalid';
+    tier: 'routine' | 'reasoning' | 'advanced';
+    confidence?: number;
+  };
+  compressionOutcome?:
+    'accepted' | 'invalid' | 'unavailable' | 'skipped_budget' | 'skipped_request_size' | 'skipped_oversized_pair';
 } & (
   | { preview: Call }
   | { prepare: Call }
@@ -351,10 +358,16 @@ export type Command = {
 export type LogEntry = {
   message: string;
   durationMs: number;
-  event: 'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'turn';
+  event:
+    'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'turn';
   operation?: Operation['op'];
   tool?: string;
   verdict?: string;
+  purpose?: 'classify' | 'compress';
+  tier?: 'routine' | 'reasoning' | 'advanced';
+  classification?: 'selected' | 'below_threshold' | 'invalid';
+  confidence?: number;
+  compressionOutcome?: Command['compressionOutcome'];
   tokens?: number;
   totalTokens?: number;
   finishReason?: Stop['stop'] | 'completed' | 'pending' | 'outcome_unknown';

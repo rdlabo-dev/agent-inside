@@ -12,16 +12,39 @@ def restore(row, messages) -> Thread:
         version=version,
         messages=[dict(message_id=i, role=role, content=text) for i, role, text in messages],
     )
-    if notes:
-        match json.loads(notes):
-            case {"messageId": through, "summary": summary, "goals": goals}:
-                thread["compression"] = {"message_id": through, "summary": summary, "goals": goals}
+    if notes is not None:
+        decoded = decode_notes(notes)
+        if decoded is not None:
+            thread["compression"] = decoded
     return thread
 
 
+def _reject_constant(value):
+    raise ValueError("Invalid JSON constant")
+
+
+def decode_notes(raw):
+    try:
+        value = json.loads(raw, parse_constant=_reject_constant)
+    except (ValueError, RecursionError):
+        return None
+    if type(value) is not dict or "messageId" not in value or "message_id" in value:
+        return None
+    value["message_id"] = value.pop("messageId")
+    return value
+
+
 def metadata(thread: Thread):
-    c = thread.get("compression")
-    notes = json.dumps({"messageId": c["message_id"], "summary": c["summary"], "goals": c["goals"]}) if c else None
+    compression = thread.get("compression")
+    notes = None
+    if isinstance(compression, dict):
+        wire = dict(compression)
+        if "message_id" in wire and "messageId" not in wire:
+            wire["messageId"] = wire.pop("message_id")
+        try:
+            notes = json.dumps(wire, allow_nan=False, separators=(",", ":"))
+        except (TypeError, ValueError, RecursionError):
+            notes = None
     return thread["state"], notes
 
 

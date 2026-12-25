@@ -3,13 +3,14 @@
 import hashlib
 import json
 import os
+import random
 import subprocess
 from argparse import ArgumentParser
 from datetime import UTC, datetime
 from pathlib import Path
 
-from bridge import AGENT_ARGS, LUNA_ARGS, MODEL, Harness
-from tau2.config import DEFAULT_BENCHMARK_WORKERS, DEFAULT_LLM_NL_ASSERTIONS
+from bridge import AGENT_ARGS, LUNA_ARGS, MODEL, Harness, node_model_args
+from tau2.config import DEFAULT_BENCHMARK_WORKERS, DEFAULT_LLM_NL_ASSERTIONS, DEFAULT_LLM_NL_ASSERTIONS_ARGS
 from tau2.data_model.simulation import TextRunConfig
 from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
@@ -95,6 +96,38 @@ def run_folder(root, target, identity, refresh, live):
         if any(path.parent.glob("*/*/benchmark-plan.json")):
             raise SystemExit(f"{target} conditions changed. Use --refresh to pay for a new run.")
     return path / datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+
+
+def trial_seeds(config):
+    if config.seed is None:
+        return None
+    generator = random.Random(config.seed)
+    return [generator.randint(0, 1000000) for _ in range(config.num_trials)]
+
+
+def evaluation_settings(config, suite, workers, official, target):
+    agent_args = config.llm_args_agent if target == "llm_agent" else node_model_args(config.llm_args_agent)
+    return {
+        "suite": suite,
+        "workers": workers,
+        "agent": {"model": config.llm_agent, "args": agent_args},
+        "user": {"model": config.llm_user, "args": config.llm_args_user},
+        "communication": {
+            "model": config.communicate_scoring.judge.model,
+            "args": config.communicate_scoring.judge.model_args,
+        },
+        "assertions": {
+            "model": DEFAULT_LLM_NL_ASSERTIONS if official else MODEL,
+            "args": DEFAULT_LLM_NL_ASSERTIONS_ARGS if official else LUNA_ARGS,
+        },
+        "seeding": {
+            "runSeed": config.seed,
+            "trialSeeds": trial_seeds(config),
+            "scope": "trial index within each benchmark cell",
+            "forwardedTo": ["agent", "user"],
+            "hallucinationRetry": "trial seed + retry number * 1000",
+        },
+    }
 
 
 def report(folder, submission, baseline):
@@ -203,6 +236,7 @@ def main():
                 "assertions": DEFAULT_LLM_NL_ASSERTIONS if args.official else MODEL,
             }
             print(roles, flush=True)
+        effective = evaluation_settings(config, args.suite, settings.workers, args.official, target)
         cached = None
         resumed = (folder / "benchmark-plan.json").exists()
         if resumed:
@@ -211,23 +245,32 @@ def main():
                 cached = saved
         mode = "cached" if cached else "resume" if resumed else "new"
         print(target_name(target), count, "trials", mode, flush=True)
-        plans[target] = (plan, folder, identity, cached, mode)
+        plans[target] = (plan, folder, identity, cached, mode, effective)
     if not args.live:
         print("Dry run. No model calls. Live runs also bill simulator and evaluator requests.")
         return
     os.environ["PYTHONPATH"] = str(Path(__file__).parent.resolve())
     os.environ["INSIDE_TAU_PROFILE"] = profile
     results = {}
-    for target, (plan, folder, identity, submission, _) in plans.items():
+    for target, (plan, folder, identity, submission, _, effective) in plans.items():
         if submission is None:
             os.environ["INSIDE_TAU_TARGET"] = target
             os.environ["INSIDE_TAU_OUTPUT"] = str(folder)
-            execute_plan(plan, folder, settings)
+            plan_path = folder / "benchmark-plan.json"
+            previous_plan = plan_path.read_bytes() if plan_path.exists() else None
+            completed = False
+            try:
+                execute_plan(plan, folder, settings)
+                completed = True
+            finally:
+                # A failed preflight leaves an older archive plan untouched. Once a
+                # new plan is persisted, keep its exact settings even for a partial run.
+                if completed or (plan_path.exists() and plan_path.read_bytes() != previous_plan):
+                    (folder / "versions.json").write_text(
+                        json.dumps(dict(identity, models=roles, settings=effective, submission_type="custom"), indent=2)
+                    )
             submission = export_submission(folder, plan.frame)
             (folder / "submission.json").write_text(submission.model_dump_json(indent=2))
-            (folder / "versions.json").write_text(
-                json.dumps(dict(identity, models=roles, submission_type="custom"), indent=2)
-            )
         results[target] = submission
         print(target_name(target), submission.requested.model_dump_json(), flush=True)
     comparison = {

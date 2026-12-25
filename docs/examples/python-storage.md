@@ -123,10 +123,10 @@ WHERE user_id = ? AND thread_id = ?
 ORDER BY message_id;
 ```
 
-Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example shows how [messages.py](../../examples/storage/messages.py) converts fields for valid rows. The adapter omits invalid summaries.
+Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example shows how [messages.py](../../examples/storage/messages.py) decodes stored JSON object notes without interpreting the compression format. The runtime validates the closed v1 format when loading a turn and ignores unsupported notes.
 
 ```python
-import json
+from messages import decode_notes
 
 state, version, notes = row
 thread = {
@@ -137,13 +137,8 @@ thread = {
         for i, role, content in rows
     ],
 }
-if notes is not None:
-    data = json.loads(notes)
-    thread["compression"] = {
-        "message_id": data["messageId"],
-        "summary": data["summary"],
-        "goals": data["goals"],
-    }
+if notes is not None and (decoded := decode_notes(notes)) is not None:
+    thread["compression"] = decoded
 ```
 
 The availability lookup above ends at version 1. A [booking change](../python/storage.md#save-even-when-there-are-no-new-messages) also has two messages but requires four saves, so the thread reaches version 4 and retains a receipt. Never infer the version from the message count or reconstruct a receipt from the confirmation text.

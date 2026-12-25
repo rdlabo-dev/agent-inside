@@ -35,8 +35,10 @@ from agent_inside import ThreadStorage, Thread, Message
 | --- | --- |
 | `state` | Opaque execution state. Preserve the string exactly. |
 | `messages` | Retain current messages verbatim and in order. Each message has a numeric `message_id`, a `role` of `user` or `assistant` and text `content`. IDs increase within the thread and can have gaps. |
-| `compression` | Optional notes with the last covered assistant `message_id`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
+| `compression` | Optional notes object. Supported format v1 contains the last covered assistant `message_id`, `version` 1, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Versionless notes written by earlier SDKs have the same fields without `version`. Return a stored JSON object without interpreting its version. Omit a value that is not valid JSON object data. Clear previous notes when absent. |
 | `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
+
+The runtime reads versionless notes as v1. Adding fields requires a new format version. If notes are malformed, contain unknown fields or use an unsupported version, the runtime ignores them and drops them on the next save. Retained messages, pending approvals, uncertain claims and receipts remain recoverable. A worker running an older SDK can discard notes from a newer worker, so coordinate upgrades when changing the format.
 
 The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 

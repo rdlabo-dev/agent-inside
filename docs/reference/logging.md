@@ -19,11 +19,16 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | Field | Type | When and what the SDK records |
 | --- | --- | --- |
 | `message` | string | TypeScript entry. Python logs the readable message separately. |
-| `event` | string | Always. `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute` or `turn`. |
+| `event` | string | Always. `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute`, `routing`, `compression` or `turn`. |
 | `durationMs` | number | Elapsed time for each event. |
 | `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
 | `tool` | string | Tool name when available. |
 | `verdict` | string | Review decision when available. |
+| `purpose` | string | Internal model call purpose, `classify` or `compress`. Absent for ordinary generation. |
+| `tier` | string | Effective routing tier on `routing` and tiered `generate` events, one of `routine`, `reasoning` or `advanced`. |
+| `classification` | string | Routing outcome, one of `selected`, `below_threshold` or `invalid`. |
+| `confidence` | number | Raw classifier-reported confidence when valid. It is not a calibrated probability. |
+| `compressionOutcome` | string | Compression outcome, one of `accepted`, `invalid`, `unavailable`, `skipped_budget`, `skipped_request_size`, `skipped_oversized_pair`. |
 | `tokens` | number | Reported usage for a model call. |
 | `totalTokens` | number | Turn usage when known. |
 | `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](errors.md#when-a-turn-stops). |
@@ -31,7 +36,7 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | `limitReason` | string | [Specific limit](context.md#limits) when known. |
 | `failed` | Boolean | A call threw. A finish reason may be absent. |
 
-An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action.
+An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action. `routing` and `compression` events record decisions made by the turn core; use the `generate` event with `purpose` for the duration and usage of the classification or compression call.
 
 Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions. Keep thread IDs and proposal IDs out of your app’s own logs as well.
 

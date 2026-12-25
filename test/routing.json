@@ -1,0 +1,34 @@
+[
+  {
+    "response": "{\"tier\":\"advanced\",\"confidence\":1}",
+    "expected": {
+      "classification": "selected",
+      "tier": "advanced",
+      "confidence": 1
+    }
+  },
+  {
+    "response": "bad",
+    "expected": {
+      "classification": "invalid",
+      "tier": "reasoning",
+      "confidence": null
+    }
+  },
+  {
+    "response": "{\"tier\":\"routine\",\"confidence\":0.79}",
+    "expected": {
+      "classification": "below_threshold",
+      "tier": "reasoning",
+      "confidence": 0.79
+    }
+  },
+  {
+    "response": "{\"tier\":\"routine\",\"confidence\":0.8}",
+    "expected": {
+      "classification": "selected",
+      "tier": "routine",
+      "confidence": 0.8
+    }
+  }
+]

@@ -26,7 +26,11 @@ export function openaiAgents({ id, policy, opening, settings, tools, record }) {
     name: 'Assistant',
     instructions: policy,
     model: new MeteredChat(new OpenAI({ maxRetries: 0 }), id),
-    modelSettings: { parallelToolCalls: false, reasoning: { effort: settings.reasoning_effort } },
+    modelSettings: {
+      parallelToolCalls: settings.parallel_tool_calls,
+      reasoning: { effort: settings.reasoning_effort },
+      providerData: settings.seed === undefined ? undefined : { seed: settings.seed },
+    },
     tools: tools.map(definition => tool({ ...definition, strict: false })),
   });
   const runner = new Runner({ tracingDisabled: true });

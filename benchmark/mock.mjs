@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 let step = 0;
 globalThis.fetch = async (_, init) => {
-  const { messages, tools, parallel_tool_calls, model, reasoning_effort } = JSON.parse(init.body);
+  const { messages, tools, parallel_tool_calls, model, reasoning_effort, seed } = JSON.parse(init.body);
   assert.equal(model, 'gpt-6-luna');
+  if (process.env.TEST_EXPECT_SEED) assert.equal(seed, Number(process.env.TEST_EXPECT_SEED));
   assert.equal(reasoning_effort, 'none');
   assert.equal(parallel_tool_calls, tools ? false : undefined);
   assert.equal(messages[1].content, 'Hello!');

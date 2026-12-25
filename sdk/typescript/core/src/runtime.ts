@@ -193,6 +193,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           signal?.throwIfAborted();
           checkAccess();
           const cmd: Command = JSON.parse(turn.step(JSON.stringify(input)));
+          if (logger && (cmd.routing || cmd.compressionOutcome)) {
+            const now = performance.now();
+            if (cmd.routing) emit(logger, 'debug', now, { event: 'routing', ...cmd.routing });
+            if (cmd.compressionOutcome)
+              emit(logger, 'debug', now, { event: 'compression', compressionOutcome: cmd.compressionOutcome });
+          }
           if (cmd.save && !(await session!.save(cmd.save))) {
             reset();
             return { stop: 'thread_conflict' };
@@ -288,7 +294,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             tokenBudget,
           ) as Stop['limitReason'];
           if (compress && limitReason) {
-            input = null;
+            input = { skipped: limitReason };
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
@@ -308,7 +314,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           const reply = await request.send(signal, streamObserver).catch(error => {
             if (!compress) throw error;
             signal?.throwIfAborted();
-            return { response: null, tokens: undefined };
+            return { response: null, tokens: undefined, unavailable: true };
           });
           if (logger) {
             const tokens = usage(0, reply.tokens);
@@ -319,11 +325,19 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
                   ? reply.response
                   : 'invalid';
               emit(logger, 'debug', start, { ...review.target, verdict, ...counts });
-            } else emit(logger, 'debug', start, { event: 'generate', ...counts });
+            } else {
+              const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
+              emit(logger, 'debug', start, {
+                event: 'generate',
+                ...(purpose && { purpose }),
+                ...('generate' in cmd && cmd.tier && { tier: cmd.tier }),
+                ...counts,
+              });
+            }
           }
           total = usage(total, reply.tokens);
           if (compress || classify) {
-            input = reply.response ?? null;
+            input = reply.response ?? ('unavailable' in reply ? null : { invalid: true });
             continue;
           }
           let response = reply.response;

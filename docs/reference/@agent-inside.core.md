@@ -158,7 +158,7 @@ readonly id: string;
 type Compression = object;
 ```
 
-Unverified background and open goals through the indicated assistant message.
+Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present.
 
 #### Properties
 
@@ -178,6 +178,12 @@ messageId: number;
 
 ```ts
 summary: string;
+```
+
+##### version?
+
+```ts
+version?: number;
 ```
 
 ***
@@ -249,6 +255,24 @@ A single structured diagnostic with no prompt, arguments, results or credentials
 actionStatus?: ReceiptStatus;
 ```
 
+##### classification?
+
+```ts
+classification?: "selected" | "below_threshold" | "invalid";
+```
+
+##### compressionOutcome?
+
+```ts
+compressionOutcome?: Command["compressionOutcome"];
+```
+
+##### confidence?
+
+```ts
+confidence?: number;
+```
+
 ##### durationMs
 
 ```ts
@@ -265,6 +289,8 @@ event:
   | "read"
   | "preview"
   | "execute"
+  | "routing"
+  | "compression"
   | "turn";
 ```
 
@@ -296,6 +322,18 @@ message: string;
 
 ```ts
 operation?: Operation["op"];
+```
+
+##### purpose?
+
+```ts
+purpose?: "classify" | "compress";
+```
+
+##### tier?
+
+```ts
+tier?: "routine" | "reasoning" | "advanced";
 ```
 
 ##### tokens?
