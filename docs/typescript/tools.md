@@ -3,6 +3,11 @@
 Agent Inside では、アプリの処理に説明や入出力のスキーマを加えた関数をツールと呼びます。空席を照会する関数 `tables` を例に見てみましょう。
 
 ```ts
+import { memoryStorage, tool } from '@agent-inside/core'
+import { z } from 'zod'
+
+const storage = memoryStorage()
+
 const tables = tool({
   description: '今夜の空席を調べる',
   enabled: true,
