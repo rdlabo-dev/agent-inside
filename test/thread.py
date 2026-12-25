@@ -308,6 +308,14 @@ async def check_redis():
     assert not await store.save("one", compressed, [])
     assert client.written["compression"] == json.dumps(notes, separators=(",", ":"))
 
+    portable = {"messageId": 2, "version": 1, "summary": "Earlier", "goals": [], "safe": 9007199254740991}
+    assert not await store.save("one", {**snapshot("second", 1), "compression": dict(portable)}, [])
+    assert client.written["compression"] == portable
+    for extension in ({"huge": 10**20}, {"fraction": 0.1}):
+        nonportable = {**portable, **extension}
+        assert not await store.save("one", {**snapshot("second", 1), "compression": dict(nonportable)}, [])
+        assert client.written["compression"] == json.dumps(nonportable, separators=(",", ":"))
+
     invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
     with TestCase().assertRaises(TypeError):
         await redis_storage(invalid_client).save("one", snapshot("second", 1), [])

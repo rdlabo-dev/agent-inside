@@ -1,4 +1,5 @@
 import type { ThreadStorage, Message } from '@agent-inside/core';
+import { compatibleNotes } from './notes.ts';
 import type { DatabaseSync } from 'node:sqlite';
 
 export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
@@ -40,7 +41,7 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
         state: row.state as string,
         version: row.version as number,
         messages: active.map(m => ({ ...m, content: JSON.parse(m.content) })),
-        ...(row.compression != null && { compression: String(row.compression) }),
+        ...(row.compression != null && { compression: compatibleNotes(String(row.compression)) }),
       };
     },
     async save(id, thread, added) {

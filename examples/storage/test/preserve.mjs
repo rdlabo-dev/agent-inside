@@ -32,16 +32,21 @@ async function open() {
 
 const { storage, close } = await open();
 try {
-  assert.equal((await storage.load(threadId)).compression, expected);
-  const chat = createAgent({
-    model: {
-      async doGenerate() {
-        return { content: [{ type: 'text', text: 'OK' }] };
+  const loaded = (await storage.load(threadId)).compression;
+  if (expected === 'object') {
+    assert.ok(typeof loaded === 'object' && loaded !== null && 'messageId' in loaded);
+  } else {
+    assert.equal(loaded, expected);
+    const chat = createAgent({
+      model: {
+        async doGenerate() {
+          return { content: [{ type: 'text', text: 'OK' }] };
+        },
       },
-    },
-  });
-  assert.equal((await chat.run('next', { storage, threadId })).output, 'OK');
-  assert.equal((await storage.load(threadId)).compression, expected);
+    });
+    assert.equal((await chat.run('next', { storage, threadId })).output, 'OK');
+    assert.equal((await storage.load(threadId)).compression, expected);
+  }
 } finally {
   await close();
 }

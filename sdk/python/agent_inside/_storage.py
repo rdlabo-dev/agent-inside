@@ -18,6 +18,25 @@ def _current_notes(compression) -> bool:
     return type(version) is int and version == 1
 
 
+def _portable_integer(text):
+    digits = text.lstrip("-").lstrip("0") or "0"
+    if len(digits) > 16 or (len(digits) == 16 and digits > "9007199254740991"):
+        raise ValueError("compression number is outside the portable integer range")
+    return int(text)
+
+
+def _reject_fraction(text):
+    raise ValueError("compression fractions remain opaque")
+
+
+def _portable_numbers(text):
+    try:
+        json.loads(text, parse_int=_portable_integer, parse_float=_reject_fraction)
+    except (TypeError, ValueError, RecursionError):
+        return False
+    return True
+
+
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],

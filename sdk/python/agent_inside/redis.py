@@ -1,7 +1,7 @@
 import json
 from importlib.resources import files
 
-from ._storage import _compression_json, committed, from_wire, to_wire
+from ._storage import _compression_json, _portable_numbers, committed, from_wire, to_wire
 from ._types import Message, Thread, ThreadStorage, _RedisClient
 
 _script = files("agent_inside").joinpath("thread.lua").read_text(encoding="utf-8")
@@ -36,6 +36,10 @@ class _RedisStorage:
             wire["compression"] = _compression_json(compression)
             if wire["compression"] is None:
                 del wire["compression"]
+        elif isinstance(compression, dict):
+            serialized = _compression_json(compression)
+            if serialized is not None and not _portable_numbers(serialized):
+                wire["compression"] = serialized
         result = await self.command(
             thread_id,
             str(thread["version"]),

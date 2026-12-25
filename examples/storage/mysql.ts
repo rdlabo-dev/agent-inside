@@ -1,4 +1,5 @@
 import type { ThreadStorage } from '@agent-inside/core';
+import { compatibleNotes } from './notes.ts';
 import type { Pool, ResultSetHeader, RowDataPacket } from 'mysql2/promise';
 
 // Pass a pool on the primary with autocommit enabled.
@@ -19,7 +20,7 @@ export function mysqlStorage(pool: Pool, userId: string): ThreadStorage {
         state: row.state,
         version: row.version,
         messages: messages.map(m => ({ messageId: Number(m.messageId), role: m.role, content: m.content })),
-        ...(row.compression != null && { compression: row.compression }),
+        ...(row.compression != null && { compression: compatibleNotes(String(row.compression)) }),
       };
     },
     async save(id, thread, added) {

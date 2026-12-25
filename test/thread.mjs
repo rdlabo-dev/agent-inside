@@ -71,6 +71,14 @@ const writer = redisStorage({
 });
 assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: notes }, []), true);
 assert.equal(written.compression, JSON.stringify(notes));
+const portable = { messageId: 2, version: 1, summary: 'Earlier', goals: [], safe: Number.MAX_SAFE_INTEGER };
+assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: portable }, []), true);
+assert.deepEqual(written.compression, portable);
+for (const extension of [{ huge: 9007199254740992 }, { fraction: 0.1 }]) {
+  const nonportable = { ...portable, ...extension };
+  assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: nonportable }, []), true);
+  assert.equal(written.compression, JSON.stringify(nonportable));
+}
 // An unexpected client response is a storage failure, not a version conflict.
 await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapshot('second', 1), []), TypeError);
 

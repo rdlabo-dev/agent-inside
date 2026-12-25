@@ -71,6 +71,7 @@ async def exercise(storage, scope, file):
     assert await submit() == b""  # A later retry sees the receipt.
     row = await load(first.thread_id)
     compression = row["compression"]
+    assert type(compression) is dict
     if isinstance(compression, str):
         compression = json.loads(compression)
     assert compression.get("message_id", compression.get("messageId")) == 2 and compression["summary"] == "Earlier"
@@ -123,6 +124,16 @@ async def preserve_in_node(file, scope, key, raw_future):
 
 async def check_opaque_notes(storage, file, scope, key, write_notes, read_notes):
     malformed, raw_future = opaque_artifacts()
+    nonportable = (
+        '{"messageId":2,"version":1,"summary":"Earlier","goals":[],"huge":1'
+        + "0" * 30
+        + ',"fraction":0.12345678901234567890123456789}'
+    )
+    await preserve_in_node(file, scope, key, "object")
+    await write_notes(nonportable)
+    assert (await storage.load(key))["compression"] == nonportable
+    await preserve_in_node(file, scope, key, nonportable)
+    assert await read_notes() == nonportable
     await write_notes(malformed)
     assert (await storage.load(key))["compression"] == malformed
     await write_notes(raw_future)
@@ -229,6 +240,16 @@ async def main():
                 await storage.save("partial", dict(state="replacement", version=0, messages=[]), [])
             assert await client.hget(key, "state") == b"existing"
             key = await exercise(storage, scope, "-")
+            await preserve_in_node("-", scope, key, "object")
+            nonportable = {"messageId": 2, "version": 1, "summary": "Earlier", "goals": [], "huge": 10**20}
+            raw_nonportable = json.dumps(nonportable, separators=(",", ":"))
+            row = await storage.load(key)
+            row["compression"] = nonportable
+            assert await storage.save(key, row, [])
+            assert (await storage.load(key))["compression"] == raw_nonportable
+            await preserve_in_node("-", scope, key, raw_nonportable)
+            assert (await storage.load(key))["compression"] == raw_nonportable
+
             _, raw_future = opaque_artifacts()
             row = await storage.load(key)
             row["compression"] = raw_future
