@@ -129,11 +129,18 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       emitted = false;
       observer?.onReset?.();
     };
+    const toolProgress = (stage: ProgressStage, toolName?: string) => {
+      const entry = toolName ? catalog.get(toolName) : undefined;
+      const description = entry && entry.tool[handlers].allowed(context) ? entry.label : undefined;
+      progress(stage, description);
+    };
     const streamObserver: StreamObserver | undefined = observer
       ? {
           onProgress: (stage, description) => progress(stage, description),
+          onTool: toolName => toolProgress('tool', toolName),
           onText: observer.onText
             ? delta => {
+                checkAccess();
                 emitted = true;
                 observer.onText!(delta);
               }
@@ -161,8 +168,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
+    const disclosedTools = new Set<string>();
     function checkAccess() {
-      if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
+      const current = names(context);
+      if (
+        session
+          ? JSON.stringify(current) !== JSON.stringify(session.open.tools)
+          : [...disclosedTools].some(name => !current.includes(name))
+      )
         throw new Error('Access denied');
     }
 
@@ -204,7 +217,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             const call = 'preview' in cmd ? cmd.preview : cmd.prepare;
             const handler = action(call.name, context);
             if ('preview' in cmd) {
-              progress('preview', catalog.get(call.name)?.label);
+              toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
                 handler.prepare(checked ?? call.args, context, signal),
               );
@@ -241,7 +254,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             return stop === 'outcome_unknown' ? { ...restored, status: stop } : { stop, limitReason };
           }
           if ('read' in cmd) {
-            progress('read', catalog.get(cmd.read.name)?.label);
+            toolProgress('read', cmd.read.name);
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
@@ -253,6 +266,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           const visible = new Map(
             'generate' in cmd && cmd.answerOnly ? [] : visibleTools(context, 'generate' in cmd && cmd.actionsOnly),
           );
+          if ('generate' in cmd && !cmd.compress && !cmd.classify)
+            for (const [name] of visible) disclosedTools.add(name);
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
           if (!connection) throw new Error('Unexpected inference');
@@ -533,6 +548,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         .then(result);
       // Avoid an unhandled rejection if the caller consumes the stream before awaiting result.
       settled.catch(() => {});
+      const close = async () => {
+        closed = true;
+        cancel.abort();
+        wake();
+        await turn.catch(() => undefined);
+      };
       const iterable: AsyncIterable<StreamEvent> = {
         [Symbol.asyncIterator]() {
           return {
@@ -554,7 +575,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           };
         },
       };
-      return { stream: iterable, result: settled } as StreamResult<unknown>;
+      return { stream: iterable, result: settled, close } as StreamResult<unknown>;
     },
     async run(
       input: string | (DecisionInput & Store & { context?: C }),

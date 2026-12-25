@@ -284,6 +284,27 @@ function parseSse(body) {
   ]);
 }
 
+// 4b. Attachment answers buffer until the provider finish is authoritative
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'A menu match.' },
+        { type: 'finish', finishReason: { unified: 'stop' }, usage: undefined },
+      ],
+    },
+  ]);
+  const reply = createAgent({ model }).stream('Which dish matches?', {
+    files: [{ mediaType: 'image/jpeg', data: new Uint8Array([1]) }],
+  });
+  const events = [];
+  for await (const event of reply.stream) events.push(event);
+  const res = await reply.result;
+  assert.equal(res.output, 'A menu match.');
+  assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }]);
+}
+
 // 5. Fallback when model only implements doGenerate
 {
   const fallback = {
@@ -424,6 +445,32 @@ function parseSse(body) {
   ]);
 }
 
+// 8b. close() before the first iteration cancels the turn deterministically
+{
+  let saved = 0;
+  const baseStorage = memoryStorage();
+  const storage = {
+    load: key => baseStorage.load(key),
+    save(...args) {
+      saved++;
+      return baseStorage.save(...args);
+    },
+  };
+  const model = scriptedStream([
+    () => ({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue({ type: 'stream-start', warnings: [] });
+        },
+      }),
+    }),
+  ]);
+  const reply = createAgent({ model }).stream('Hello', { storage });
+  await reply.close();
+  await assert.rejects(reply.result);
+  assert.equal(saved, 0);
+}
+
 // 9. Mid-stream error resets streamed text, rejects result, and does not persist
 {
   let saved = 0;
@@ -541,6 +588,81 @@ function parseSse(body) {
     { type: 'reset' },
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Recovered.' },
+  ]);
+}
+
+// 10b. Access revocation during provider streaming gates descriptions and text disclosure
+{
+  const access = { allowed: true };
+  const gatedTables = tool({
+    description: 'List open tables for the party size',
+    enabled: context => context.allowed,
+    inputSchema: z.object({ guests: z.number().int().positive() }),
+    outputSchema: z.array(z.string()),
+    execute: () => ['19:00'],
+  });
+  const revokeBeforeTool = scriptedStream([
+    () => ({
+      stream: streamFrom(
+        [
+          { type: 'stream-start', warnings: [] },
+          { type: 'tool-input-start', id: 'tc1', toolName: 'tables' },
+          { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":2}' },
+          { type: 'finish', finishReason: { unified: 'tool-calls' }, usage: undefined },
+        ],
+        part => {
+          if (part.type === 'tool-input-start') access.allowed = false;
+        },
+      ),
+    }),
+  ]);
+  const revoked = createAgent({ model: revokeBeforeTool, tools: { tables: gatedTables } }).stream('Table for 2?', {
+    context: access,
+  });
+  const revokedEvents = [];
+  for await (const event of revoked.stream) revokedEvents.push(event);
+  await assert.rejects(revoked.result, /Access denied/);
+  assert.deepEqual(revokedEvents, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'progress', stage: 'tool' },
+  ]);
+
+  const textAccess = { allowed: true };
+  const revokeBeforeText = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'tool-input-start', id: 'tc1', toolName: 'tables' },
+        { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":2}' },
+        { type: 'finish', finishReason: { unified: 'tool-calls' }, usage: undefined },
+      ],
+    },
+    { text: 'accept' },
+    () => ({
+      stream: streamFrom(
+        [
+          { type: 'stream-start', warnings: [] },
+          { type: 'text-delta', id: '1', delta: '19:00 open.' },
+          { type: 'finish', finishReason: { unified: 'stop' }, usage: undefined },
+        ],
+        part => {
+          if (part.type === 'text-delta') textAccess.allowed = false;
+        },
+      ),
+    }),
+  ]);
+  const textReply = createAgent({ model: revokeBeforeText, tools: { tables: gatedTables } }).stream('Table for 2?', {
+    context: textAccess,
+  });
+  const textEvents = [];
+  for await (const event of textReply.stream) textEvents.push(event);
+  await assert.rejects(textReply.result, /Access denied/);
+  assert.deepEqual(textEvents, [
+    { type: 'progress', stage: 'generate' },
+    { type: 'progress', stage: 'tool', description: 'List open tables for the party size' },
+    { type: 'progress', stage: 'review' },
+    { type: 'progress', stage: 'read', description: 'List open tables for the party size' },
+    { type: 'progress', stage: 'generate' },
   ]);
 }
 

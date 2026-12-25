@@ -581,6 +581,18 @@ A live turn stream paired with the authoritative final result.
 
 #### Properties
 
+##### close
+
+```ts
+close: () => Promise<void>;
+```
+
+Cancel the underlying turn and wait for cleanup when stopping early.
+
+###### Returns
+
+`Promise`\<`void`\>
+
 ##### result
 
 ```ts

@@ -154,6 +154,8 @@ test('walkthrough uses thread history, rejects blue, and blocks writes and over-
   );
   assert.equal(first.usage.totalTokens, 24);
   assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
+  const eventTypes = first.events.map(e => e.type);
+  assert.ok(eventTypes.indexOf('read.started') < eventTypes.indexOf('tool.completed'));
   assert.match((await session.ask('Use six')).answer, /Six bottles/);
   assert.equal(await createSession('walkthrough').ask('Use six'), null);
   assert.match((await session.ask('Cases')).answer, /Two cases/);

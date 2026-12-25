@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 import json
 from time import perf_counter
@@ -45,13 +46,14 @@ class Session:
         return (reply["value"], reply["tokens"])
 
     async def generate(self, question, *, tools, history, system):
+        await asyncio.sleep(0)
         available = [dict(name=name, **tool) for name, tool in tools.items()]
         if available:
             self.trace["model"] = available
         results = [history[-1]["result"]] if history and "result" in history[-1] else None
         if results:
             self.trace["result"] = results[0]
-            self.trace["events"].append(dict(type="tool.completed"))
+            self.trace["events"].append(dict(type="tool.completed", name=self.name))
         if self.infer is not None:
             return await self.request(question=question, history=history, tools=available, system=system)
         if self.call.get("needsStock") and not any(row.get("assistant") == self.call["stockAnswer"] for row in history):

@@ -112,10 +112,10 @@ An event emitted while streaming a turn.
 
 ### `StreamResult`
 
-A live turn stream paired with the authoritative final result.
+A live turn stream paired with the authoritative final result. Call close when stopping early.
 
 ```text
-StreamResult(stream: AsyncGenerator[StreamEvent, None], result: Awaitable[Result[T]])
+StreamResult(stream: AsyncIterator[StreamEvent], result: Awaitable[Result[T]], close: Callable[[], Awaitable[None]])
 ```
 
 ### `Thread`

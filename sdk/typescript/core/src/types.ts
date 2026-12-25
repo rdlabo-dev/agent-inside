@@ -248,10 +248,13 @@ export type StreamEvent =
 export type StreamResult<T = string> = {
   stream: AsyncIterable<StreamEvent>;
   result: Promise<Result<T>>;
+  /** Cancel the underlying turn and wait for cleanup when stopping early. */
+  close: () => Promise<void>;
 };
 
 export type StreamObserver = {
   onProgress?: (stage: ProgressStage, description?: string) => void;
+  onTool?: (toolName?: string) => void;
   onText?: (delta: string) => void;
   onReset?: () => void;
 };

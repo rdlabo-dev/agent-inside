@@ -93,11 +93,14 @@ The loop prints each question alongside the current stage. For “What about six
 | Stage | What the agent does |
 | --- | --- |
 | `generate` | Send the question and available tools to the model and ask for the next step |
+| `tool` | Stream or build the selected tool call |
 | `review` | Check that the proposed operation matches the user’s request |
 | `read` | Call `tables` to check availability |
 | `generate` | Send the result to the model and ask for an answer |
 
 During the first `generate` stage, the model proposes calling `tables` with `guests=6`. During the second, it turns `['20:00']` into a reply.
+
+Call `await streamed.close()` if you stop consuming events before the stream finishes. It cancels the turn and waits for cleanup. Unlike TypeScript, breaking out of `async for` does not close a retained Python stream iterator, so use `close()` for early exit.
 
 ### Retrieve a conversation
 

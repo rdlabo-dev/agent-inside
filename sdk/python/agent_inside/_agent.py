@@ -219,10 +219,11 @@ class Agent:
             if name not in _StreamOptions.__annotations__:
                 raise TypeError(f"Unexpected option: {name}")
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        closed = False
+        producing = True
+        closing = False
 
         def push(event: StreamEvent) -> None:
-            if not closed:
+            if producing and not closing:
                 queue.put_nowait(event)
 
         def push_progress(stage, description=None):
@@ -240,7 +241,7 @@ class Agent:
         )
 
         async def _execute() -> Result[T]:
-            nonlocal closed
+            nonlocal producing
             try:
                 return _result(
                     await self._run(
@@ -253,27 +254,45 @@ class Agent:
                     )
                 )
             finally:
-                closed = True
+                producing = False
                 queue.put_nowait(None)
 
         task = asyncio.create_task(_execute())
         # Avoid unhandled task exception warnings while the caller drains the stream before awaiting result.
         task.add_done_callback(lambda t: None if t.cancelled() else t.exception())
 
-        async def _events():
-            try:
-                while True:
-                    item = await queue.get()
-                    if item is None:
-                        break
-                    yield item
-            finally:
-                if not task.done():
-                    task.cancel()
-                    with contextlib.suppress(BaseException):
-                        await task
+        async def close() -> None:
+            nonlocal closing
+            first = not closing
+            closing = True
+            if first and not task.done():
+                task.cancel()
+            with contextlib.suppress(BaseException):
+                await task
+            if first:
+                queue.put_nowait(None)
 
-        return StreamResult(stream=_events(), result=task)
+        class EventStream:
+            def __init__(self):
+                self.done = False
+
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self) -> StreamEvent:
+                if self.done:
+                    raise StopAsyncIteration
+                item = await queue.get()
+                if item is None:
+                    self.done = True
+                    raise StopAsyncIteration
+                return item
+
+            async def aclose(self) -> None:
+                self.done = True
+                await close()
+
+        return StreamResult(stream=EventStream(), result=task, close=close)
 
     async def _run(self, question=None, *, thread_id=None, context=None, storage=None, **options):
         if "action_id" in options or "action" in options:
@@ -404,6 +423,17 @@ class Agent:
             if _observer and _observer.on_reset:
                 _observer.on_reset()
 
+        disclosed_tools = set()
+
+        def check_access():
+            current = self._names(context)
+            if opening:
+                denied = current != opening["tools"]
+            else:
+                denied = any(name not in current for name in disclosed_tools)
+            if denied:
+                raise PermissionError("Access denied")
+
         def _tool_progress(stage, tool_name=None):
             fn = self.tools.get(tool_name) if tool_name else None
             desc = ((fn.__doc__ or "").strip() or None) if fn is not None and fn._allowed(context) else None
@@ -412,7 +442,12 @@ class Agent:
         stream_observer = (
             _StreamObserver(
                 on_progress=_tool_progress,
-                on_text=(lambda delta: (_mark_emitted(), _observer.on_text(delta))) if _observer.on_text else None,
+                on_tool=lambda tool_name: _tool_progress("tool", tool_name),
+                on_text=(
+                    (lambda delta: (check_access(), _mark_emitted(), _observer.on_text(delta)))
+                    if _observer.on_text
+                    else None
+                ),
                 on_reset=reset,
             )
             if _observer is not None
@@ -453,7 +488,7 @@ class Agent:
                 criteria = tuple(cmd.get("criteria", {}))
             try:
                 if use_stream:
-                    allow_text = bool(cmd.get("stream") and _observer.on_text and adapter is None)
+                    allow_text = bool(cmd.get("stream") and _observer.on_text and adapter is None and not attachments)
                     response = await resolve(method(*args, allow_text=allow_text, observer=stream_observer, **kwargs))
                 else:
                     response = await resolve(method(*args, **kwargs))
@@ -485,7 +520,19 @@ class Agent:
         start = time.perf_counter() if self._logger is not None else 0
         operation = opening["op"] if opening else "run"
         try:
-            result = await self._loop(question, context, opening, save, infer, progress, reset, adapter, guidance)
+            result = await self._loop(
+                question,
+                context,
+                opening,
+                save,
+                infer,
+                _tool_progress,
+                reset,
+                adapter,
+                guidance,
+                check_access,
+                disclosed_tools,
+            )
         except _UnsupportedFiles:
             reset()
             result = _Stop("error")
@@ -500,7 +547,9 @@ class Agent:
             finish(self._logger, start, operation, result, total)
         return result
 
-    async def _loop(self, question, context, opening, save, infer, progress, reset, adapter, guidance):
+    async def _loop(
+        self, question, context, opening, save, infer, progress, reset, adapter, guidance, check_access, disclosed_tools
+    ):
         from ._turn import Turn
 
         turn = Turn()
@@ -508,10 +557,6 @@ class Agent:
         value = {"open": opening, "guidance": guidance, "tiered": tiered} if guidance or tiered else opening
         output = None
         checked = None
-
-        def check_access():
-            if opening and self._names(context) != opening["tools"]:
-                raise PermissionError("Access denied")
 
         while True:
             check_access()
@@ -547,7 +592,7 @@ class Agent:
                 continue
             if "preview" in cmd:
                 call = cmd["preview"]
-                progress("preview", (self.tools[call["name"]].__doc__ or "").strip() or None)
+                progress("preview", call["name"])
                 # Direct proposals and resumed approvals validate afresh in this turn.
                 args = checked if checked is not None else call["args"]
                 terms, commit = await observe(
@@ -573,7 +618,7 @@ class Agent:
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 call = cmd["read"]
-                progress("read", (self.tools[call["name"]].__doc__ or "").strip() or None)
+                progress("read", call["name"])
                 value = {
                     "result": await observe(
                         self._logger, "read", call["name"], self.tools[call["name"]]._invoke(checked, context)
@@ -600,7 +645,7 @@ class Agent:
                         raise
                     value = None
                 continue
-            value, parsed = await self._model_step(cmd, question, context, infer)
+            value, parsed = await self._model_step(cmd, question, context, infer, disclosed_tools)
             if "review" in cmd:
                 continue
             checked = parsed
@@ -622,7 +667,7 @@ class Agent:
                     except (TypeError, ValueError):
                         return _Stop("error")
 
-    async def _model_step(self, cmd, question, context, infer):
+    async def _model_step(self, cmd, question, context, infer, disclosed_tools):
         if "screen" in cmd:
             question = cmd["screen"] + question
         history = cmd["history"]
@@ -667,6 +712,7 @@ class Agent:
             visible = {}
         elif cmd.get("actionsOnly"):
             visible = {name: fn for name, fn in visible.items() if name in self.actions}
+        disclosed_tools.update(visible)
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:

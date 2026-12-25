@@ -60,6 +60,7 @@ for await (const event of streamed.stream) {
     void _stage;
   }
 }
+await streamed.close();
 await streamed.result;
 // @ts-expect-error run does not accept onProgress
 reader.run('What about six?', { onProgress() {} });

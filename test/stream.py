@@ -246,6 +246,37 @@ async def main():
     assert res.output == Count(count=2)
     assert events == [{"type": "progress", "stage": "generate"}]
 
+    # 4b. Attachment answers buffer until the provider finish is authoritative
+    file_model = _scripted_openai([_aiter([_openai_chunk(content="A menu match.", finish_reason="stop")])])
+    file_reply = Agent(file_model).stream("Which dish matches?", files=[{"media_type": "image/jpeg", "data": b"1"}])
+    file_events = [event async for event in file_reply.stream]
+    file_res = await file_reply.result
+    assert file_res.output == "A menu match."
+    assert file_events == [{"type": "progress", "stage": "generate"}]
+
+    # 4c. Successful provider streams are closed explicitly
+    class TrackedStream:
+        def __init__(self):
+            self.chunks = iter([_openai_chunk(content="Done", finish_reason="stop")])
+            self.closed = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            try:
+                return next(self.chunks)
+            except StopIteration:
+                raise StopAsyncIteration
+
+        async def aclose(self):
+            self.closed = True
+
+    tracked = TrackedStream()
+    tracked_reply = Agent(_scripted_openai([tracked])).stream("Hello")
+    assert (await tracked_reply.result).output == "Done"
+    assert tracked.closed
+
     # 5. Fallback for non-streaming custom model and non-streaming chat() callback
     class BufferedModel:
         async def generate(self, question, *, tools, system, history, output=None, files=()):
@@ -335,7 +366,7 @@ async def main():
         {"event": "result", "data": {"status": "completed", "output": "20:00 open."}},
     ]
 
-    # 8. Early break + aclose cancels in-flight stream
+    # 8. Early break + close cancels in-flight stream
     cancelled = False
 
     async def slow_stream(_payload):
@@ -370,7 +401,7 @@ async def main():
             if event["type"] == "text":
                 break
     finally:
-        await reply.stream.aclose()
+        await reply.close()
     try:
         await reply.result
         raise AssertionError("Expected cancellation")
@@ -382,6 +413,18 @@ async def main():
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Partial"},
     ]
+
+    # Closing before the first iteration cancels the turn deterministically.
+    pre_model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
+    pre_storage = TrackingStorage()
+    pre_reply = Agent(pre_model).stream("Hello", storage=pre_storage)
+    await pre_reply.close()
+    try:
+        await pre_reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
+    assert pre_storage.saves == 0
 
     # 8b. Split tool name and index=None still resolve authorized tool description, and unauthorized tool does not leak
     split_model = _scripted_openai(
@@ -482,6 +525,68 @@ async def main():
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Partial"},
         {"type": "reset"},
+    ]
+
+    # 8d. Access revocation during provider streaming gates descriptions and text disclosure
+    @tool(enabled=lambda context: context["allowed"])
+    def gated_tables(guests: int) -> list[str]:
+        """List open tables for the party size."""
+        return ["19:00"]
+
+    access = {"allowed": True}
+
+    async def revoke_tool_stream(_payload):
+        access["allowed"] = False
+        yield _openai_chunk(
+            tool_calls=[_openai_tc(0, name="gated_tables", arguments='{"guests":2}')], finish_reason="tool_calls"
+        )
+
+    revoke_model = _scripted_openai([lambda p: asyncio.sleep(0, result=revoke_tool_stream(p))])
+    revoked = Agent(revoke_model, tools=[gated_tables]).stream("Table for 2?", context=access)
+    revoked_events = [event async for event in revoked.stream]
+    try:
+        await revoked.result
+        raise AssertionError("Expected access denial")
+    except PermissionError as exc:
+        assert "Access denied" in str(exc)
+    assert revoked_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool"},
+    ]
+
+    text_access = {"allowed": True}
+
+    async def revoke_text_stream(_payload):
+        text_access["allowed"] = False
+        yield _openai_chunk(content="19:00 open.", finish_reason="stop")
+
+    revoke_text_model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="gated_tables", arguments='{"guests":2}')],
+                        finish_reason="tool_calls",
+                    )
+                ]
+            ),
+            _openai_reply(text="accept"),
+            lambda p: asyncio.sleep(0, result=revoke_text_stream(p)),
+        ]
+    )
+    text_reply = Agent(revoke_text_model, tools=[gated_tables]).stream("Table for 2?", context=text_access)
+    text_events = [event async for event in text_reply.stream]
+    try:
+        await text_reply.result
+        raise AssertionError("Expected access denial")
+    except PermissionError as exc:
+        assert "Access denied" in str(exc)
+    assert text_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "review"},
+        {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "generate"},
     ]
 
     # 9. Missing usage with token_budget stops with token_budget

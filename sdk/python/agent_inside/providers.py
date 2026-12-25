@@ -42,14 +42,14 @@ class _StreamBuffer:
             self.reset()
         if not self.notified_tool and tool_name and tool_name in self._tools:
             self.notified_tool = True
-            if self._observer and self._observer.on_progress:
-                self._observer.on_progress("tool", tool_name)
+            if self._observer and self._observer.on_tool:
+                self._observer.on_tool(tool_name)
 
     def flush_tool_progress(self):
         if self.saw_tool and not self.notified_tool:
             self.notified_tool = True
-            if self._observer and self._observer.on_progress:
-                self._observer.on_progress("tool", None)
+            if self._observer and self._observer.on_tool:
+                self._observer.on_tool(None)
 
     async def aclose(self):
         aclose = getattr(self._stream, "aclose", None)
@@ -281,6 +281,8 @@ def _chat(create, model, *, openai):
                 buf.reset()
                 await buf.aclose()
                 raise
+            finally:
+                await buf.aclose()
             buf.flush_tool_progress()
             if refusal or (
                 finish_reason not in (None, "stop") and not (options.get("tools") and finish_reason == "tool_calls")
@@ -512,6 +514,8 @@ class _Gemini(ReviewAdapter):
             buf.reset()
             await buf.aclose()
             raise
+        finally:
+            await buf.aclose()
         buf.flush_tool_progress()
         if blocked or finish_reason != "STOP":
             buf.reset()

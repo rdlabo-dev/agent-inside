@@ -218,8 +218,7 @@ async function consumeStream(
     if (sawTool) return;
     sawTool = true;
     reset();
-    const description = toolName ? visible.get(toolName)?.label : undefined;
-    observer.onProgress?.('tool', description);
+    observer.onTool?.(toolName);
   };
   const onAbort = () => {
     void reader.cancel(signal?.reason).catch(() => {});
@@ -244,7 +243,7 @@ async function consumeStream(
           if (!part.delta) break;
           text += part.delta;
           textBytes += encoder.encode(part.delta).length;
-          if (!sawTool && allowText) {
+          if (!sawTool && allowText && !hasFiles) {
             if (textBytes > textLimit) {
               reset();
               await reader.cancel();

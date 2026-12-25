@@ -1,4 +1,4 @@
-from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 
@@ -124,15 +124,17 @@ type StreamEvent = _ProgressEvent | _TextEvent | _ResetEvent
 
 @dataclass(frozen=True)
 class StreamResult[T]:
-    """A live turn stream paired with the authoritative final result."""
+    """A live turn stream paired with the authoritative final result. Call close when stopping early."""
 
-    stream: AsyncGenerator[StreamEvent, None]
+    stream: AsyncIterator[StreamEvent]
     result: Awaitable[Result[T]]
+    close: Callable[[], Awaitable[None]]
 
 
 @dataclass(frozen=True)
 class _StreamObserver:
     on_progress: Callable[[ProgressStage, str | None], None] | None = None
+    on_tool: Callable[[str | None], None] | None = None
     on_text: Callable[[str], None] | None = None
     on_reset: Callable[[], None] | None = None
 
