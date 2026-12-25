@@ -2,7 +2,7 @@
 
 ## クイックスタート
 
-今夜、4人で座れる時間をアプリ、チャット、MCP から調べてみましょう。
+「今夜、4人で座れますか？」に答える関数 `tables` を一度定義し、アプリ、チャット、MCP から使ってみましょう。
 
 - [TypeScriptではじめる](typescript/README.md)
 - [Pythonではじめる](python/README.md)
@@ -62,11 +62,7 @@
 
 ### HTTP
 
-- [リクエスト](reference/http.md#リクエスト)
-- [レスポンス](reference/http.md#レスポンス)
-- [ストリーミング](reference/http.md#ストリーミング)
-- [ステータスコード](reference/http.md#http-ステータスコード)
-- [制限](reference/http.md#制限)
+- [HTTP プロトコル](reference/http.md)
 
 ### アダプター
 
