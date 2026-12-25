@@ -107,7 +107,7 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
     return { key, handler, definition, render, requestInput };
   });
 
-  function mount(server: McpServer, context: C, requestSignal?: AbortSignal) {
+  function mount(server: McpServer, context: C, requestSignal?: AbortSignal, era?: 'modern' | 'legacy') {
     options.configure?.(server);
     for (const { key, handler, definition, render, requestInput } of catalog) {
       if (!handler.allowed(context)) continue;
@@ -118,6 +118,12 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
             const pending = await requestInput(mcpReq);
             if (pending !== undefined) {
               if (pending.resultType !== 'input_required') throw new TypeError('Expected an input request');
+              if (era === 'legacy') {
+                return {
+                  isError: true,
+                  content: [{ type: 'text', text: 'Additional input requires MCP 2026-07-28 or later.' }],
+                };
+              }
               return pending;
             }
           }
@@ -180,8 +186,8 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
       const origin = request.headers.get('origin');
       if (origin !== null && origin !== new URL(request.url).origin) return new Response('Forbidden', { status: 403 });
       return createMcpHandler(
-        () => {
-          const listChanged = !!options.subscriptions;
+        ({ era }) => {
+          const listChanged = era === 'modern' && !!options.subscriptions;
           const server = mount(
             new McpServer(info, {
               instructions: options.instructions,
@@ -191,13 +197,19 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
             }),
             access?.context as C,
             request.signal,
+            era,
           );
           const { resources, prompts } = server.server.getCapabilities();
           if (resources) server.server.registerCapabilities({ resources: { listChanged, subscribe: listChanged } });
           if (prompts) server.server.registerCapabilities({ prompts: { listChanged } });
           return server;
         },
-        { bus: options.subscriptions, responseMode: options.streaming ? 'sse' : 'auto' },
+        {
+          bus: options.subscriptions,
+          responseMode: options.streaming ? 'auto' : 'json',
+          // JSON intentionally omits progress. Avoid a transport setup warning on every request.
+          logger: options.streaming ? undefined : {},
+        },
       ).fetch(request);
     },
   };

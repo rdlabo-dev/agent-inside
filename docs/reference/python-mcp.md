@@ -27,7 +27,7 @@ The [tool that updates a booking](../python/approval.md#ask-for-approval-before-
 | `extensions` | List | No | — | Install extensions from the official SDK. |
 | `subscriptions` | Event bus | No | — | Publish changes to listening clients through a shared bus. |
 | `cache_hints` | Map by method | No | — | Set freshness and sharing hints for cacheable results. |
-| `streaming` | Boolean | No | `False` | Set to `True` to allow intermediate notifications over SSE. Short calls may still return JSON. The default sends only the final result. |
+| `streaming` | Boolean | No | `False` | Set to `True` to allow intermediate notifications over SSE on MCP 2026-07-28. Calls without notifications still return JSON. The default sends only the final result. Subscription streams always use SSE. |
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | Actions | None | Map current context to [thread storage](../python/storage.md). |
 | `preview` | Boolean | No | `True` | Host policy for approval. |
@@ -38,6 +38,8 @@ The [tool that updates a booking](../python/approval.md#ask-for-approval-before-
 | `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
 
 The fields from `name` through `website_url` identify the server. MCP 2026-07-28 clients receive them in `_meta["io.modelcontextprotocol/serverInfo"]`. Clients using the earlier initialization handshake receive `serverInfo` in the `initialize` result.
+
+A client that [skips discovery](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle) when pinning a protocol version needs cached server capabilities and instructions or a `server/discover` request to retrieve them. The server identity in response metadata does not include them.
 
 The factory returns an ASGI app. To reuse a running host, [register tools on its server](../examples/python-mcp.md#add-tools-to-an-existing-server).
 
@@ -62,7 +64,11 @@ tool_options = {
 
 The SDK calls `configure` once when building the ASGI application. Register only capabilities the caller may access. The `enabled` checks on Agent Inside tools do not apply to resources or prompts you register yourself.
 
+The adapter uses the official low-level `Server` so Agent Inside can filter tool listings and authorize calls. Use `server.add_request_handler()` in `configure` for prompts, resources and completions. Extensions can contribute resources, middleware and custom methods. The Python SDK raises `TypeError` at startup for extensions that contribute tools because they require its high-level `MCPServer`. To share a function with Agent Inside, decorate it with `@tool` and include it in `tools`. Host extensions that require native tool registration on an official `MCPServer` with their own access checks.
+
 For change notifications, pass an instance of `InMemorySubscriptionBus` to `subscriptions` and publish events on that instance. Scope the bus to callers who may see the same events. Keep caller-specific results private when setting `cache_hints`.
+
+The HTTP adapter acknowledges only supported notification types requested by the client. Legacy connections do not advertise subscriptions or receive cache hints. If a tool requests additional input, legacy clients receive a tool result with `isError: true`. MCP 2026-07-28 clients missing the requested capability receive JSON-RPC error `-32021`.
 
 See the [protocol tests](../../test/protocol.py) for a menu resource, a prompt, argument completion and a subscription.
 

@@ -27,13 +27,15 @@ The [tool that updates a booking](../typescript/approval.md#ask-for-approval-bef
 | `extensions` | List | No | — | Install extensions from the official SDK. |
 | `subscriptions` | Event bus | No | — | Publish changes to listening clients through a shared bus. |
 | `cacheHints` | Map by method | No | — | Set freshness and sharing hints for cacheable results. |
-| `streaming` | Boolean | No | `false` | Set to `true` to force SSE on modern requests. By default, the transport switches from JSON to SSE when a handler sends an intermediate notification. |
+| `streaming` | Boolean | No | `false` | Set to `true` to allow intermediate notifications over SSE on MCP 2026-07-28. Calls without notifications still return JSON. The default sends only the final result. Subscription streams always use SSE. |
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | When a tool defines `preview` | None | Resolve the current context to [thread storage](../typescript/storage.md). |
 | `preview` | Boolean | No | `true` | Host policy for approval. |
 | `approve` | Function | Actions with preview | None | Receive a pending proposal including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
 
 The fields from `name` through `websiteUrl` identify the server. MCP 2026-07-28 clients receive them in `_meta["io.modelcontextprotocol/serverInfo"]`. Clients using the earlier initialization handshake receive `serverInfo` in the `initialize` result.
+
+A client that [skips discovery](https://modelcontextprotocol.io/specification/2026-07-28/basic/lifecycle) when pinning a protocol version needs cached server capabilities and instructions or a `server/discover` request to retrieve them. The server identity in response metadata does not include them.
 
 ## Customize a tool for MCP
 
@@ -56,7 +58,11 @@ const toolOptions = {
 
 The SDK calls `configure` on each new server created by `handle()` and when calling `register()`. Register only capabilities the caller may access. The `enabled` checks on Agent Inside tools do not apply to resources or prompts you register yourself.
 
+Use `configure` for the official high-level `McpServer` registration methods. Extensions can also register native tools through `ctx.mcp.registerTool()`. Apply access checks to those tools yourself.
+
 For change notifications, pass an instance of `InMemoryServerEventBus` to `subscriptions` and publish events on that instance. Scope the bus to callers who may see the same events. Keep caller-specific results private when setting `cacheHints`.
+
+The HTTP adapter acknowledges only supported notification types requested by the client. Legacy connections do not advertise subscriptions or receive cache hints. If a tool requests additional input, legacy clients receive a tool result with `isError: true`. MCP 2026-07-28 clients missing the requested capability receive JSON-RPC error `-32021`.
 
 See the [protocol tests](../../test/protocol.mjs) for a menu resource, a prompt, argument completion and a subscription.
 

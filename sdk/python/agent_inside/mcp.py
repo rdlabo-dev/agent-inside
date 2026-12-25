@@ -113,7 +113,6 @@ def create_mcp_server(
         website_url=website_url,
         instructions=instructions,
         cache_hints=cache_hints,
-        on_subscriptions_listen=ListenHandler(subscriptions) if subscriptions is not None else None,
     )
     if configure is not None:
         configure(server)
@@ -129,6 +128,27 @@ def create_mcp_server(
     )
     if extensions:
         apply_extensions(server, extensions)
+    if subscriptions is not None:
+        listen = ListenHandler(subscriptions)
+
+        async def subscribe(ctx, params):
+            caps = server.get_capabilities(protocol_version=ctx.protocol_version)
+            requested = params.notifications
+            honored = types.SubscriptionFilter(
+                tools_list_changed=requested.tools_list_changed if caps.tools and caps.tools.list_changed else None,
+                prompts_list_changed=requested.prompts_list_changed
+                if caps.prompts and caps.prompts.list_changed
+                else None,
+                resources_list_changed=requested.resources_list_changed
+                if caps.resources and caps.resources.list_changed
+                else None,
+                resource_subscriptions=requested.resource_subscriptions
+                if caps.resources and caps.resources.subscribe
+                else None,
+            )
+            return await listen(ctx, params.model_copy(update={"notifications": honored}))
+
+        server.add_request_handler("subscriptions/listen", types.SubscriptionsListenRequestParams, subscribe)
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
         auth=auth,
@@ -271,6 +291,13 @@ def register_tools(
             except Exception:  # noqa: BLE001 - do not expose host errors
                 return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text="Tool failed")])
             if pending is not None:
+                if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS:
+                    return types.CallToolResult(
+                        is_error=True,
+                        content=[
+                            types.TextContent(type="text", text="Additional input requires MCP 2026-07-28 or later.")
+                        ],
+                    )
                 _check_inputs(ctx.session, pending)
                 return pending
         try:

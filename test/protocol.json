@@ -1,4 +1,44 @@
 {
+  "extensionRequest": {
+    "headers": {
+      "content-type": "application/json",
+      "accept": "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2026-07-28",
+      "Mcp-Method": "demo.test/menu/status"
+    },
+    "body": {
+      "jsonrpc": "2.0",
+      "method": "demo.test/menu/status",
+      "id": 1,
+      "params": {
+        "_meta": {
+          "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+          "io.modelcontextprotocol/clientInfo": {
+            "name": "demo",
+            "version": "1"
+          },
+          "io.modelcontextprotocol/clientCapabilities": {
+            "extensions": {
+              "demo.test/menu": {}
+            }
+          }
+        }
+      }
+    }
+  },
+  "legacyList": {
+    "headers": {
+      "content-type": "application/json",
+      "accept": "application/json, text/event-stream",
+      "MCP-Protocol-Version": "2025-11-25"
+    },
+    "body": {
+      "jsonrpc": "2.0",
+      "id": 1,
+      "method": "tools/list",
+      "params": {}
+    }
+  },
   "serverInfo": {
     "name": "venue",
     "version": "1",
@@ -79,6 +119,72 @@
     ["POST", "application/json", "text/event-stream;q=0, application/json;q=0", 406, null]
   ],
   "results": {"listing": [{"name":"tea"}], "optional": null},
+  "inputs": [
+    [
+      {
+        "sampling": {}
+      },
+      {
+        "method": "sampling/createMessage",
+        "params": {
+          "messages": [
+            {
+              "role": "user",
+              "content": {
+                "type": "text",
+                "text": "Suggest a dish"
+              }
+            }
+          ],
+          "maxTokens": 10
+        }
+      }
+    ],
+    [
+      {
+        "elicitation": {
+          "form": {}
+        }
+      },
+      {
+        "method": "elicitation/create",
+        "params": {
+          "mode": "form",
+          "message": "How many guests?",
+          "requestedSchema": {
+            "type": "object",
+            "properties": {
+              "guests": {
+                "type": "integer"
+              }
+            }
+          }
+        }
+      }
+    ],
+    [
+      {
+        "elicitation": {
+          "url": {}
+        }
+      },
+      {
+        "method": "elicitation/create",
+        "params": {
+          "mode": "url",
+          "message": "Choose a date",
+          "url": "https://demo.test/dates"
+        }
+      }
+    ]
+  ],
+  "subscriptions": {
+    "toolsListChanged": true,
+    "resourcesListChanged": true,
+    "promptsListChanged": true,
+    "resourceSubscriptions": ["menu://today"]
+  },
+  "legacyInputError": "Additional input requires MCP 2026-07-28 or later.",
   "request": {
     "headers": {
       "content-type": "application/json",

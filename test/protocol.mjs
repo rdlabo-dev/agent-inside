@@ -19,6 +19,8 @@ function lookup(outputSchema, value) {
   });
 }
 const logs = [];
+const bus = new InMemoryServerEventBus();
+let wrapped = false;
 const app = createMcpServer({
   logger: { ...console, debug: entry => logs.push([entry.event, entry.tool]) },
   ...cases.serverInfo,
@@ -36,8 +38,27 @@ const app = createMcpServer({
     },
     listing: { ...cases.toolMetadata, content: () => [{ type: 'resource_link', name: 'menu', uri: 'menu://today' }] },
   },
-  extensions: [{ id: 'demo.test/menu', setup() {} }],
-  subscriptions: new InMemoryServerEventBus(),
+  extensions: [
+    {
+      id: 'demo.test/menu',
+      setup(ctx) {
+        ctx.setRequestHandler('demo.test/menu/status', { params: z.object({}) }, () => ({
+          _meta: { 'demo.test/status': 'open' },
+        }));
+        ctx.use('demo.test/menu/status', (request, context, next) => {
+          wrapped = true;
+          return next(request, context);
+        });
+        ctx.mcp.registerResource('special', 'menu://special', {}, uri => ({
+          contents: [{ uri: uri.href, text: 'coffee' }],
+        }));
+        ctx.mcp.registerTool('special', { description: 'Special', inputSchema: z.object({}) }, () => ({
+          content: [{ type: 'text', text: 'coffee' }],
+        }));
+      },
+    },
+  ],
+  subscriptions: bus,
   cacheHints: { 'tools/list': { ttlMs: 500 } },
   instructions: 'Use listing for menu items.',
   configure(server) {
@@ -69,6 +90,23 @@ const app = createMcpServer({
   },
 });
 const version = cases.request.headers['MCP-Protocol-Version'];
+async function post({ headers, body }) {
+  const response = await app.handle(new Request(url, { method: 'POST', headers, body: JSON.stringify(body) }));
+  if (response.headers.get('content-type').includes('text/event-stream')) {
+    return JSON.parse(
+      (await response.text())
+        .split('\n')
+        .find(line => line.startsWith('data:'))
+        .slice(5),
+    );
+  }
+  return response.json();
+}
+const legacyList = (await post(cases.legacyList)).result;
+assert.ok(!('ttlMs' in legacyList || 'cacheScope' in legacyList));
+const status = await post(cases.extensionRequest);
+assert.equal(status.result._meta['demo.test/status'], 'open');
+assert.ok(wrapped);
 for (const mode of ['legacy', { pin: version }]) {
   const client = new Client({ name: 'demo', version: '1' }, { versionNegotiation: { mode } });
   try {
@@ -76,7 +114,15 @@ for (const mode of ['legacy', { pin: version }]) {
       new StreamableHTTPClientTransport(url, { fetch: (url, init) => app.handle(new Request(url, init)) }),
     );
     const list = await client.listTools();
-    if (mode !== 'legacy') {
+    if (mode === 'legacy') {
+      const { tools, resources, prompts } = client.getServerCapabilities();
+      assert.ok(!tools.listChanged && !resources.listChanged && !resources.subscribe && !prompts.listChanged);
+
+      const reply = await client.callTool({ name: 'region', arguments: { name: 'East' } });
+      assert.equal(reply.isError, true);
+      assert.equal(reply.content[0].text, cases.legacyInputError);
+      assert.equal(reads, 0);
+    } else {
       assert.deepEqual(client.getServerCapabilities().extensions['demo.test/menu'], {});
       assert.equal(client.getInstructions(), 'Use listing for menu items.');
     }
@@ -87,7 +133,9 @@ for (const mode of ['legacy', { pin: version }]) {
     for (const [key, expected] of Object.entries(cases.toolMetadata)) {
       assert.deepEqual(item[key], key === 'annotations' ? { ...expected, readOnlyHint: true } : expected);
     }
-    assert.equal((await client.listResources()).resources[0].name, 'menu');
+    assert.ok((await client.listResources()).resources.some(r => r.name === 'menu'));
+    assert.equal((await client.readResource({ uri: 'menu://special' })).contents[0].text, 'coffee');
+    assert.equal((await client.callTool({ name: 'special', arguments: {} })).content[0].text, 'coffee');
     assert.equal((await client.listPrompts()).prompts[0].name, 'menu');
     assert.equal((await client.readResource({ uri: 'menu://today' })).contents[0].text, 'tea');
     assert.deepEqual((await client.getPrompt({ name: 'menu' })).messages, []);
@@ -98,9 +146,18 @@ for (const mode of ['legacy', { pin: version }]) {
     });
     assert.deepEqual(suggestions.completion.values, ['today']);
     if (mode !== 'legacy') {
-      const stream = await client.listen({ toolsListChanged: true, resourceSubscriptions: ['menu://today'] });
-      assert.equal(stream.honoredFilter.toolsListChanged, true);
-      assert.deepEqual(stream.honoredFilter.resourceSubscriptions, ['menu://today']);
+      const delivered = Promise.withResolvers();
+      client.setNotificationHandler('notifications/resources/updated', event => delivered.resolve(event.params.uri));
+      const stream = await client.listen(cases.subscriptions);
+      assert.deepEqual(stream.honoredFilter, cases.subscriptions);
+      bus.publish({ kind: 'resource_updated', uri: 'menu://tomorrow' });
+      bus.publish({ kind: 'resource_updated', uri: 'menu://today' });
+      const timeout = setTimeout(() => delivered.reject(new Error('No resource notification')), 5000);
+      try {
+        assert.equal(await delivered.promise, 'menu://today');
+      } finally {
+        clearTimeout(timeout);
+      }
       await stream.close();
     }
     for (const [name, value] of Object.entries(cases.results)) {
@@ -111,6 +168,70 @@ for (const mode of ['legacy', { pin: version }]) {
     }
   } finally {
     await client.close();
+  }
+}
+const minimal = createMcpServer({
+  ...cases.serverInfo,
+  tools: { listing: lookup(z.string(), 'tea') },
+  subscriptions: bus,
+});
+const observer = new Client({ name: 'observer', version: '1' }, { versionNegotiation: { mode: { pin: version } } });
+try {
+  await observer.connect(
+    new StreamableHTTPClientTransport(url, { fetch: (url, init) => minimal.handle(new Request(url, init)) }),
+  );
+  const stream = await observer.listen(cases.subscriptions);
+  assert.deepEqual(stream.honoredFilter, { toolsListChanged: true });
+  await stream.close();
+} finally {
+  await observer.close();
+}
+requests = 0;
+async function probe(options, capabilities = {}, progress = false) {
+  const app = createMcpServer({ ...cases.serverInfo, tools: { region: lookup(z.string(), 'East') }, ...options });
+  const body = structuredClone(cases.request.body);
+  body.params.arguments = {};
+  body.params._meta['io.modelcontextprotocol/clientCapabilities'] = capabilities;
+  if (progress) body.params._meta.progressToken = 1;
+  return app.handle(new Request(url, { method: 'POST', headers: cases.request.headers, body: JSON.stringify(body) }));
+}
+for (const [caps, input] of cases.inputs) {
+  const options = {
+    toolOptions: {
+      region: { requestInput: () => ({ resultType: 'input_required', inputRequests: { choice: input } }) },
+    },
+  };
+  const missing = await (await probe(options)).json();
+  assert.equal(missing.error.code, -32021);
+  const reply = await (await probe(options, caps)).json();
+  assert.deepEqual(reply.result.inputRequests.choice, input);
+}
+for (const streaming of [undefined, false, true]) {
+  const options = {
+    streaming,
+    toolOptions: {
+      region: {
+        async requestInput(req) {
+          if (req._meta?.progressToken)
+            await req.notify({ method: 'notifications/progress', params: { progressToken: 1, progress: 1 } });
+        },
+      },
+    },
+  };
+  const plain = await probe(options);
+  assert.match(plain.headers.get('content-type'), /application\/json/);
+  assert.equal((await plain.json()).result.structuredContent, 'East');
+  const response = await probe(options, {}, true);
+  if (streaming) {
+    assert.match(response.headers.get('content-type'), /text\/event-stream/);
+    const frames = (await response.text())
+      .split('\n')
+      .filter(line => line.startsWith('data:'))
+      .map(line => JSON.parse(line.slice(5)));
+    assert.equal(frames[0].method, 'notifications/progress');
+    assert.equal(frames.at(-1).result.structuredContent, 'East');
+  } else {
+    assert.equal((await response.json()).result.structuredContent, 'East');
   }
 }
 const invalid = structuredClone(cases.request.body);

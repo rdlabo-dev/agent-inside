@@ -12,7 +12,9 @@ from mcp import Client, types
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Extension, Server
 from mcp.server.caching import CacheHint
-from mcp.server.subscriptions import InMemorySubscriptionBus, ToolsListChanged
+from mcp.server.extension import MethodBinding, ResourceBinding, ToolBinding
+from mcp.server.mcpserver.resources import TextResource
+from mcp.server.subscriptions import InMemorySubscriptionBus, ResourceUpdated, ToolsListChanged
 from pydantic import Field
 
 cases = json.loads(Path(__file__).with_suffix(".json").read_text())
@@ -44,13 +46,13 @@ def region(name: Annotated[str, Field(json_schema_extra={"x-mcp-header": "Region
     return name
 
 
-async def check_subscription(app, bus):
+async def check_subscription(app, bus, *, tools_only=False):
     # HTTP test clients buffer the entire response. Observe each ASGI frame as it arrives.
     method = "subscriptions/listen"
     request = cases["request"]
     headers = {**request["headers"], "Mcp-Method": method, "host": "demo.test"}
     del headers["Mcp-Name"]
-    params = {"_meta": request["body"]["params"]["_meta"], "notifications": {"toolsListChanged": True}}
+    params = {"_meta": request["body"]["params"]["_meta"], "notifications": cases["subscriptions"]}
     body = json.dumps({"jsonrpc": "2.0", "id": 7, "method": method, "params": params}).encode()
     scope = {
         "type": "http",
@@ -74,12 +76,68 @@ async def check_subscription(app, bus):
                 methods.append(event["method"])
                 assert event["params"]["_meta"]["io.modelcontextprotocol/subscriptionId"] == 7
                 if len(methods) == 1:
-                    await bus.publish(ToolsListChanged())
+                    expected = {"toolsListChanged": True} if tools_only else cases["subscriptions"]
+                    assert event["params"]["notifications"] == expected, event
+                    await bus.publish(ResourceUpdated("menu://tomorrow"))
+                    await bus.publish(ResourceUpdated("menu://today"))
+                    if tools_only:
+                        await bus.publish(ToolsListChanged())
                 else:
+                    if not tools_only:
+                        assert event["params"]["uri"] == "menu://today"
                     queue.put_nowait({"type": "http.disconnect"})
 
     await asyncio.wait_for(app(scope, queue.get, send), 5)
-    assert methods == ["notifications/subscriptions/acknowledged", "notifications/tools/list_changed"]
+    change = "notifications/tools/list_changed" if tools_only else "notifications/resources/updated"
+    assert methods == ["notifications/subscriptions/acknowledged", change]
+
+
+async def check_exchange():
+    request = cases["request"]
+
+    async def probe(http, caps, progress=False):
+        meta = {**request["body"]["params"]["_meta"], "io.modelcontextprotocol/clientCapabilities": caps}
+        if progress:
+            meta["progressToken"] = 1
+        body = {**request["body"], "params": {"name": "listing", "arguments": {}, "_meta": meta}}
+        return await http.post(url, headers={**request["headers"], "Mcp-Name": "listing"}, json=body)
+
+    async def ask(ctx):
+        if prompt:
+            return types.InputRequiredResult.model_validate({"inputRequests": {"choice": prompt}})
+        await ctx.session.report_progress(1)
+        return None
+
+    for options in ({}, {"streaming": False}, {"streaming": True}):
+        app = create_mcp_server(
+            "demo",
+            version="1",
+            tools=[listing],
+            tool_options={"listing": {"request_input": ask}},
+            allowed_hosts=["demo.test"],
+            **options,
+        )
+        async with (
+            app.router.lifespan_context(app),
+            httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http,
+        ):
+            if not options:
+                for caps, prompt in cases["inputs"]:
+                    missing = await probe(http, {})
+                    assert missing.json()["error"]["code"] == -32021, missing.text
+                    reply = await probe(http, caps)
+                    assert reply.json()["result"]["inputRequests"]["choice"] == prompt, reply.text
+            prompt = None
+            plain = await probe(http, {})
+            assert plain.json()["result"]["structuredContent"] == cases["results"]["listing"], plain.text
+            response = await probe(http, {}, True)
+            if options.get("streaming"):
+                assert "text/event-stream" in response.headers["content-type"], response.text
+                frames = [json.loads(line[5:]) for line in response.text.splitlines() if line.startswith("data:")]
+                assert frames[0]["method"] == "notifications/progress"
+                assert frames[-1]["result"]["structuredContent"] == cases["results"]["listing"]
+            else:
+                assert response.json()["result"]["structuredContent"] == cases["results"]["listing"]
 
 
 async def mcp():
@@ -145,10 +203,44 @@ async def mcp():
             return None
         return types.InputRequiredResult(input_requests={"location": types.ListRootsRequest()})
 
+    wrapped = []
+
+    async def track(ctx, call_next):
+        wrapped.append(ctx.method)
+        return await call_next(ctx)
+
+    async def status(ctx, params):
+        return types.Result(meta={"demo.test/status": "open"})
+
+    class WithTool(Extension):
+        identifier = "demo.test/tools"
+
+        def tools(self):
+            return [ToolBinding(listing)]
+
+    try:
+        create_mcp_server("demo", version="1", tools=[listing], extensions=[WithTool()], allowed_hosts=["demo.test"])
+    except TypeError as exc:
+        assert "needs an MCPServer" in str(exc)
+    else:
+        raise AssertionError("Expected unsupported extension tool to fail at setup")
+
     class Menu(Extension):
         identifier = "demo.test/menu"
 
+        def methods(self):
+            return [MethodBinding("demo.test/menu/status", types.RequestParams, status)]
+
+        def resources(self):
+            return [ResourceBinding(TextResource(uri="menu://special", name="special", text="coffee"))]
+
+        def middleware_layers(self):
+            return [track]
+
     bus = InMemorySubscriptionBus()
+    minimal = create_mcp_server("minimal", version="1", tools=[listing], allowed_hosts=["demo.test"], subscriptions=bus)
+    async with minimal.router.lifespan_context(minimal):
+        await check_subscription(minimal, bus, tools_only=True)
     info = cases["serverInfo"]
     app = create_mcp_server(
         info["name"],
@@ -175,11 +267,31 @@ async def mcp():
         logger=logger,
     )
     async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
+        for name in ("legacyList", "extensionRequest"):
+            req = cases[name]
+            response = await http.post(url, headers=req["headers"], json=req["body"])
+            result = response.json()["result"]
+            if name == "legacyList":
+                assert "ttlMs" not in result and "cacheScope" not in result
+            else:
+                assert result["_meta"]["demo.test/status"] == "open"
+                assert req["body"]["method"] in wrapped
         await check_subscription(app, bus)
         for mode in ("legacy", "auto", version):
             async with Client(streamable_http_client(url, http_client=http), mode=mode) as client:
                 listing_result = await client.list_tools()
                 if mode == "legacy":
+                    caps = client.server_capabilities
+                    assert not (
+                        caps.tools.list_changed
+                        or caps.resources.list_changed
+                        or caps.resources.subscribe
+                        or caps.prompts.list_changed
+                    )
+                    reply = await client.call_tool("region", {"name": "East"})
+                    assert reply.is_error and reply.content[0].text == cases["legacyInputError"], reply
+                    assert not reads
+                    requests.clear()
                     assert client.server_info.model_dump(by_alias=True, exclude_none=True) == info
                 else:
                     assert (
@@ -194,7 +306,8 @@ async def mcp():
                 fields = item.model_dump(by_alias=True, exclude_none=True, mode="json")
                 for key, expected in cases["toolMetadata"].items():
                     assert fields[key] == ({**expected, "readOnlyHint": True} if key == "annotations" else expected)
-                assert (await client.list_resources()).resources[0].name == "menu"
+                assert any(r.name == "menu" for r in (await client.list_resources()).resources)
+                assert (await client.read_resource("menu://special")).contents[0].text == "coffee"
                 assert (await client.list_prompts()).prompts[0].name == "menu"
                 assert (await client.read_resource("menu://today")).contents[0].text == "tea"
                 assert (await client.get_prompt("menu")).messages == []
@@ -303,5 +416,6 @@ async def chat():
         assert not effects
 
 
+asyncio.run(check_exchange())
 asyncio.run(mcp())
 asyncio.run(chat())
