@@ -66,6 +66,7 @@ def now():
 
 
 _STANDALONE = object()
+_UNAVAILABLE = object()
 
 
 def _standalone(action, version, logger):
@@ -340,12 +341,21 @@ class Agent:
             except Exception:
                 if "compress" not in cmd:
                     raise
-                response = None
+                response = _UNAVAILABLE
             value, tokens = response if isinstance(response, tuple) else (response, None)
             if self._logger is not None:
                 count = usage(0, tokens)
                 if "generate" in cmd:
-                    emit(self._logger, logging.DEBUG, start, "generate", tokens=count)
+                    purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
+                    emit(
+                        self._logger,
+                        logging.DEBUG,
+                        start,
+                        "generate",
+                        tokens=count,
+                        purpose=purpose,
+                        tier=cmd.get("tier"),
+                    )
                 else:
                     verdict = value if type(value) is str and value in criteria else "invalid"
                     emit(
@@ -393,6 +403,18 @@ class Agent:
         while True:
             check_access()
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
+            if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
+                start = time.perf_counter()
+                if "routing" in cmd:
+                    emit(self._logger, logging.DEBUG, start, "routing", **cmd["routing"])
+                if "compressionOutcome" in cmd:
+                    emit(
+                        self._logger,
+                        logging.DEBUG,
+                        start,
+                        "compression",
+                        compressionOutcome=cmd["compressionOutcome"],
+                    )
             if "save" in cmd:
                 claiming = "claim" in cmd
                 committed, cancelled = await save(cmd["save"], claiming=claiming)
@@ -465,15 +487,16 @@ class Agent:
                     value = await infer(
                         cmd, cmd.get("compress", question), tools={}, system=cmd["generate"], history=[]
                     )
-                    value = (
-                        {"text": value["text"]}
-                        if isinstance(value, dict) and "calls" not in value and isinstance(value.get("text"), str)
-                        else None
-                    )
-                except Limit:
+                    if value is _UNAVAILABLE:
+                        value = None
+                    elif isinstance(value, dict) and "calls" not in value and isinstance(value.get("text"), str):
+                        value = {"text": value["text"]}
+                    else:
+                        value = {"invalid": True}
+                except Limit as error:
                     if "compress" not in cmd:
                         raise
-                    value = None
+                    value = {"skipped": error.args[0]}
                 continue
             value, parsed = await self._model_step(cmd, question, context, infer)
             if "review" in cmd:

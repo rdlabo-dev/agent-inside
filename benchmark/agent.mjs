@@ -45,11 +45,12 @@ const model = Object.create(base, {
       ];
       const result = await base.doGenerate({
         ...options,
+        ...(settings.seed !== undefined && { seed: settings.seed }),
         prompt,
         providerOptions: {
           openai: {
             reasoningEffort: settings.reasoning_effort,
-            parallelToolCalls: options.tools?.length ? false : undefined,
+            parallelToolCalls: options.tools?.length ? settings.parallel_tool_calls : undefined,
           },
         },
       });

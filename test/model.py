@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
@@ -370,3 +371,76 @@ async def routing():
 
 
 asyncio.run(routing())
+
+
+async def routing_telemetry():
+    entries = []
+
+    class Record(logging.Handler):
+        def emit(self, record):
+            entries.append(record.agent_inside)
+
+    logger = logging.Logger("routing", logging.DEBUG)
+    logger.addHandler(Record())
+    classifications = iter(
+        [
+            '{"tier":"advanced","confidence":1}',
+            "bad",
+            '{"tier":"routine","confidence":0.79}',
+            '{"tier":"routine","confidence":1}',
+        ]
+    )
+
+    def classify(*args, **kwargs):
+        if kwargs["system"].startswith("Classify the difficulty"):
+            return {"text": next(classifications)}
+        return {"text": "OK"}
+
+    reply = Item(generate=lambda *a, **kw: {"text": "OK"})
+    agent = Agent({"routine": Item(generate=classify), "reasoning": reply, "advanced": reply}, logger=logger)
+    for _ in range(4):
+        assert (await agent.run("Question")).output == "OK"
+    assert [
+        {key: event.get(key) for key in ("classification", "tier", "confidence")}
+        for event in entries
+        if event["event"] == "routing"
+    ] == [
+        {"classification": "selected", "tier": "advanced", "confidence": 1},
+        {"classification": "invalid", "tier": "reasoning", "confidence": None},
+        {"classification": "below_threshold", "tier": "reasoning", "confidence": 0.79},
+        {"classification": "selected", "tier": "routine", "confidence": 1},
+    ]
+    assert sum(event["event"] == "generate" and event.get("purpose") == "classify" for event in entries) == 4
+
+
+asyncio.run(routing_telemetry())
+
+
+async def routing_escalation_telemetry():
+    entries = []
+
+    class Record(logging.Handler):
+        def emit(self, record):
+            entries.append(record.agent_inside)
+
+    logger = logging.Logger("routing-escalation", logging.DEBUG)
+    logger.addHandler(Record())
+
+    def classify(*args, **kwargs):
+        if kwargs["system"].startswith("Classify the difficulty"):
+            return {"text": '{"tier":"routine","confidence":1}'}
+        return {"text": ""}
+
+    reply = Item(generate=lambda *a, **kw: {"text": "OK"})
+    agent = Agent({"routine": Item(generate=classify), "reasoning": reply, "advanced": reply}, logger=logger)
+    assert (await agent.run("Question")).output == "OK"
+    assert [
+        {key: event.get(key) for key in ("purpose", "tier")} for event in entries if event["event"] == "generate"
+    ] == [
+        {"purpose": "classify", "tier": "routine"},
+        {"purpose": None, "tier": "routine"},
+        {"purpose": None, "tier": "reasoning"},
+    ]
+
+
+asyncio.run(routing_escalation_telemetry())

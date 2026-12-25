@@ -321,3 +321,71 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   await assert.rejects(agent.run('Tables for four?', { tokenBudget: 3 }), { limitReason: 'token_budget' });
   assert.equal(classifications, 3);
 }
+
+{
+  const entries = [];
+  const record = entry => entries.push(entry);
+  const logger = { debug: record, info: record, warn: record, error: record };
+  const classifications = [
+    '{"tier":"advanced","confidence":1}',
+    'bad',
+    '{"tier":"routine","confidence":0.79}',
+    '{"tier":"routine","confidence":1}',
+  ];
+  const routine = {
+    async doGenerate({ prompt }) {
+      const classifying = prompt[0].content.includes('Classify the difficulty');
+      return { content: [{ type: 'text', text: classifying ? classifications.shift() : 'OK' }] };
+    },
+  };
+  const reply = {
+    async doGenerate() {
+      return { content: [{ type: 'text', text: 'OK' }] };
+    },
+  };
+  const agent = createAgent({ model: { routine, reasoning: reply, advanced: reply }, logger });
+  for (let i = 0; i < 4; i++) {
+    assert.equal((await agent.run('Question')).output, 'OK');
+  }
+  assert.deepEqual(
+    entries
+      .filter(event => event.event === 'routing')
+      .map(({ classification, tier, confidence }) => ({ classification, tier, confidence })),
+    [
+      { classification: 'selected', tier: 'advanced', confidence: 1 },
+      { classification: 'invalid', tier: 'reasoning', confidence: undefined },
+      { classification: 'below_threshold', tier: 'reasoning', confidence: 0.79 },
+      { classification: 'selected', tier: 'routine', confidence: 1 },
+    ],
+  );
+  assert.equal(entries.filter(event => event.event === 'generate' && event.purpose === 'classify').length, 4);
+}
+
+{
+  const entries = [];
+  const record = entry => entries.push(entry);
+  const logger = { debug: record, info: record, warn: record, error: record };
+  const routine = {
+    async doGenerate({ prompt }) {
+      const classifying = prompt[0].content.includes('Classify the difficulty');
+      return {
+        content: [{ type: 'text', text: classifying ? '{"tier":"routine","confidence":1}' : '' }],
+      };
+    },
+  };
+  const reasoning = {
+    async doGenerate() {
+      return { content: [{ type: 'text', text: 'OK' }] };
+    },
+  };
+  const agent = createAgent({ model: { routine, reasoning, advanced: reasoning }, logger });
+  assert.equal((await agent.run('Question')).output, 'OK');
+  assert.deepEqual(
+    entries.filter(event => event.event === 'generate').map(({ purpose, tier }) => ({ purpose, tier })),
+    [
+      { purpose: 'classify', tier: 'routine' },
+      { purpose: undefined, tier: 'routine' },
+      { purpose: undefined, tier: 'reasoning' },
+    ],
+  );
+}

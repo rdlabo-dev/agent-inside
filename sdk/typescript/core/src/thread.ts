@@ -21,6 +21,18 @@ export function matchesVersion(row: { version: number } | undefined, expected: n
   return expected === 0 ? row === undefined : row?.version === expected;
 }
 
+function finiteJson(value: unknown, active = new WeakSet<object>()): boolean {
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (!value || typeof value !== 'object') return true;
+  if (active.has(value)) return false;
+  active.add(value);
+  try {
+    return Object.values(value).every(entry => finiteJson(entry, active));
+  } finally {
+    active.delete(value);
+  }
+}
+
 export async function conversation(id: string | undefined, storage?: ThreadStorage) {
   if (!storage) throw new TypeError('A saved thread needs storage');
   if (id !== undefined && !id.trim()) throw new Error('Cannot reopen thread');
@@ -28,11 +40,20 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
   const row = await storage.load(threadId);
   if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
     throw new TypeError('Invalid thread snapshot');
+  let compression: string | undefined;
+  if (row?.compression !== undefined) {
+    try {
+      const serialized = JSON.stringify(row.compression);
+      compression = finiteJson(row.compression) ? serialized : undefined;
+    } catch {
+      compression = undefined;
+    }
+  }
   let version = row?.version ?? 0;
   return {
     id: threadId,
     fresh: id === undefined,
-    saved: row === undefined ? null : { ...row, state: JSON.parse(row.state) },
+    saved: row === undefined ? null : { ...row, state: JSON.parse(row.state), compression },
     async save(value: NonNullable<Command['save']>) {
       if (version === Number.MAX_SAFE_INTEGER) throw new RangeError('Thread version exhausted');
       const { added, state, ...thread } = value;

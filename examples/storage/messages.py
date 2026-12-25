@@ -13,15 +13,21 @@ def restore(row, messages) -> Thread:
         messages=[dict(message_id=i, role=role, content=text) for i, role, text in messages],
     )
     if notes:
-        match json.loads(notes):
-            case {"messageId": through, "summary": summary, "goals": goals}:
-                thread["compression"] = {"message_id": through, "summary": summary, "goals": goals}
+        compression = json.loads(notes)
+        if isinstance(compression, dict) and all(key in compression for key in ("messageId", "summary", "goals")):
+            thread["compression"] = {key: value for key, value in compression.items() if key != "messageId"}
+            thread["compression"]["message_id"] = compression["messageId"]
     return thread
 
 
 def metadata(thread: Thread):
     c = thread.get("compression")
-    notes = json.dumps({"messageId": c["message_id"], "summary": c["summary"], "goals": c["goals"]}) if c else None
+    if isinstance(c, dict) and "message_id" in c:
+        notes = {key: value for key, value in c.items() if key != "message_id"}
+        notes["messageId"] = c["message_id"]
+        notes = json.dumps(notes)
+    else:
+        notes = None
     return thread["state"], notes
 
 

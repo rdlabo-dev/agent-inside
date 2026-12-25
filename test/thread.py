@@ -1,5 +1,6 @@
 import asyncio
 import json
+import logging
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock
@@ -24,7 +25,15 @@ async def check_compression():
         text = json.dumps(notes) if messages[-1]["content"].startswith("{") else "OK"
         return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text, tool_calls=[]))])
 
-    agent = Agent(chat(reply, model="offline"))
+    entries = []
+
+    class Record(logging.Handler):
+        def emit(self, record):
+            entries.append(record.agent_inside)
+
+    logger = logging.Logger("compression", logging.DEBUG)
+    logger.addHandler(Record())
+    agent = Agent(chat(reply, model="offline"), logger=logger)
     storage = memory_storage()
     thread_id = None
     for i in range(41):
@@ -42,16 +51,60 @@ async def check_compression():
     assert json.loads(prompts[-2][-1]["content"])["dialogue"][0] == ["Topic 0".ljust(335, "."), "OK"]
     row = await storage.load(thread_id)
     assert row["messages"][-1]["message_id"] == 84 and row["version"] == 42
-    assert row["compression"] == {"message_id": 42, **notes}
+    assert row["compression"] == {"message_id": 42, "version": 1, **notes}
+    assert [event["compressionOutcome"] for event in entries if event["event"] == "compression"] == ["accepted"]
+    assert any(event["event"] == "generate" and event.get("purpose") == "compress" for event in entries)
     assert row["messages"][0]["message_id"] == 43
     assert (await agent.restore(thread_id, storage=storage)).history[0]["content"] == "Topic 21".ljust(335, ".")
     assert len(prompts) == 43 and json.loads(prompts[-1][2]["content"]) == notes
     assert prompts[-1][-1]["content"] == "Change dinner to three"
 
-    # An incomplete optional summary from a custom store leaves the original dialogue usable.
-    del row["compression"]["goals"]
-    damaged = SimpleNamespace(load=AsyncMock(return_value=row))
-    assert await agent.restore(thread_id, storage=damaged) == await agent.restore(thread_id, storage=storage)
+    # Legacy, incomplete and future notes never block recovery of the retained originals.
+    expected = await agent.restore(thread_id, storage=storage)
+    supported = {**row["compression"], "future": {"kept": True}}
+    legacy = dict(supported)
+    del legacy["version"]
+    future = {**supported, "version": 2}
+    incomplete = dict(supported)
+    del incomplete["goals"]
+    null_version = {**supported, "version": None}
+    for compression, included in (
+        (supported, True),
+        (legacy, True),
+        (future, False),
+        (null_version, False),
+        (incomplete, False),
+    ):
+        damaged_row = {**row, "compression": compression}
+        writes = []
+
+        async def save(key, thread, added):
+            writes.append(thread)
+            return True
+
+        damaged = SimpleNamespace(load=AsyncMock(return_value=damaged_row), save=save)
+        assert await agent.restore(thread_id, storage=damaged) == expected
+        assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
+        assert ("Terrace" in str(prompts[-1])) is included
+        if included:
+            assert writes[-1]["compression"]["future"] == {"kept": True}
+        else:
+            assert writes[-1].get("compression") is None
+
+    # Malformed optional metadata must not block recovery of the retained originals.
+    deep = {"nested": []}
+    node = deep["nested"]
+    for _ in range(130):
+        node.append([])
+        node = node[0]
+    cyclic = {"kept": True}
+    cyclic["self"] = cyclic
+    for extra in (float("nan"), "\ud800", deep, cyclic):
+        compression = {**row["compression"], "future": extra}
+        damaged_row = {**row, "compression": compression}
+        damaged = SimpleNamespace(load=AsyncMock(return_value=damaged_row), save=AsyncMock(return_value=True))
+        assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
+        assert "Terrace" not in str(prompts[-1])
 
     # Cancellation during compression leaves the answer intact.
     started = asyncio.Event()
@@ -89,6 +142,75 @@ async def check_compression():
     assert saved.output == "OK"
 
 
+async def compression_outcomes():
+    for failure, expected in [
+        ("budget", "skipped_budget"),
+        ("size", "skipped_request_size"),
+        ("provider", "unavailable"),
+        ("invalid", "invalid"),
+        ("empty", "invalid"),
+        ("shape", "invalid"),
+        ("unicode", "invalid"),
+    ]:
+        entries = []
+
+        class Record(logging.Handler):
+            def emit(self, record):
+                entries.append(record.agent_inside)
+
+        logger = logging.Logger("compression-" + failure, logging.DEBUG)
+        logger.addHandler(Record())
+        attempts = 0
+
+        def generate(question, **kwargs):
+            nonlocal attempts
+            compressing = question.startswith("{")
+            if compressing:
+                attempts += 1
+                if failure == "provider":
+                    raise RuntimeError("Unavailable")
+                if failure == "unicode":
+                    return {"text": "\ud800"}
+                if failure == "empty":
+                    return None
+                if failure == "shape":
+                    return {"calls": []}
+                return {"text": '{"summary":"bad","goals":[],"approve":true}'}
+            return {"text": "OK"}
+
+        agent = Agent(SimpleNamespace(generate=generate), logger=logger)
+        storage = memory_storage()
+        first = await agent.run("a" * 9000, storage=storage)
+        await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage)
+        if failure == "size":
+            row = await storage.load(first.thread_id)
+            state = json.loads(row["state"])
+            messages = list(row["messages"])
+            for message_id in range(5, 21, 2):
+                messages.extend(
+                    [
+                        {"message_id": message_id, "role": "user", "content": "c" * 9000},
+                        {"message_id": message_id + 1, "role": "assistant", "content": "OK"},
+                    ]
+                )
+            state["last"] = 20
+            state["pairs"] = 10
+            assert await storage.save(first.thread_id, {**row, "state": json.dumps(state), "messages": messages}, [])
+        result = await agent.run(
+            "next",
+            thread_id=first.thread_id,
+            storage=storage,
+            token_budget=2 if failure == "budget" else None,
+        )
+        assert result.output == "OK"
+        assert attempts == (0 if failure in ("budget", "size") else 1)
+        assert [event["compressionOutcome"] for event in entries if event["event"] == "compression"] == [expected], (
+            failure,
+            entries,
+        )
+        assert (await storage.load(first.thread_id)).get("compression") is None
+
+
 def snapshot(state, version):
     return dict(state=state, version=version, messages=[])
 
@@ -96,13 +218,18 @@ def snapshot(state, version):
 async def check_redis():
     class Client:
         async def eval(self, script, count, key, *args):
-            assert script and count == 1 and key == "guest:one"
+            assert script and count == 1
             if not args:
+                if key == "guest:one":
+                    return [
+                        b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished"}}',
+                        b"1",
+                    ]
                 return [
-                    b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished"}}',
+                    b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished","goals":[],"version":2,"future":true}}',
                     b"1",
                 ]
-            assert args[0] == "1" and json.loads(args[1])["state"] == "second"
+            assert key == "guest:one" and args[0] == "1" and json.loads(args[1])["state"] == "second"
             return 0
 
     for invalid in (None, False, {}):
@@ -110,6 +237,10 @@ async def check_redis():
             redis_storage(Client(), prefix=invalid)
     store = redis_storage(Client(), prefix="guest")
     assert await store.load("one") == snapshot("first", 1)
+    assert await store.load("two") == {
+        **snapshot("first", 1),
+        "compression": {"message_id": 2, "summary": "unfinished", "goals": [], "version": 2, "future": True},
+    }
     assert not await store.save("one", snapshot("second", 1), [])
 
     invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
@@ -119,6 +250,7 @@ async def check_redis():
 
 async def main():
     await check_compression()
+    await compression_outcomes()
     agent = Agent(chat(create, model="offline"))
     await check_redis()
     a, b = memory_storage(), memory_storage()

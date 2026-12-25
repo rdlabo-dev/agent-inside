@@ -27,6 +27,54 @@ pub(super) struct Classification {
     pub(super) confidence: f64,
 }
 
+pub(super) struct RoutingPolicy {
+    pub(super) routine_confidence: f64,
+    pub(super) instructions: &'static str,
+}
+
+pub(super) struct CompressionPolicy {
+    pub(super) history_bytes: usize,
+    pub(super) retain_bytes: usize,
+    pub(super) response_bytes: usize,
+    pub(super) summary_bytes: usize,
+    pub(super) total_bytes: usize,
+    pub(super) text_bytes: usize,
+    pub(super) goals: usize,
+    pub(super) constraints: usize,
+}
+
+pub(super) struct TurnPolicy {
+    pub(super) routing: RoutingPolicy,
+    pub(super) compression: CompressionPolicy,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum ClassificationOutcome {
+    Selected,
+    BelowThreshold,
+    Invalid,
+}
+
+#[derive(Clone, Copy, Serialize)]
+pub(super) struct RoutingOutcome {
+    pub(super) classification: ClassificationOutcome,
+    pub(super) tier: Tier,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) confidence: Option<f64>,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum CompressionOutcome {
+    Accepted,
+    Invalid,
+    Unavailable,
+    SkippedBudget,
+    SkippedRequestSize,
+    SkippedOversizedPair,
+}
+
 pub(super) enum Phase {
     Classify,
     Answer {
@@ -61,6 +109,8 @@ pub struct Turn {
     pub(super) remaining: u8,
     pub(super) rejected: Vec<Value>,
     pub(super) history: Vec<Value>,
+    pub(super) pending_routing: Option<RoutingOutcome>,
+    pub(super) pending_compression: Option<CompressionOutcome>,
 }
 
 #[derive(Serialize, Deserialize, PartialEq)]
@@ -148,8 +198,12 @@ pub(super) struct Compression {
     // ID of the last assistant message covered by the notes.
     #[serde(rename = "messageId")]
     pub(super) through: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(super) version: Option<u8>,
     #[serde(flatten)]
     pub(super) notes: Notes,
+    #[serde(flatten)]
+    pub(super) extra: serde_json::Map<String, Value>,
 }
 
 #[derive(Deserialize)]

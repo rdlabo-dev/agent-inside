@@ -4,6 +4,13 @@ from copy import deepcopy
 from ._types import Message, Thread, ThreadStorage
 
 
+def _compression_json(value):
+    try:
+        return json.dumps(value, allow_nan=False, separators=(",", ":"))
+    except (TypeError, ValueError, RecursionError):
+        return None
+
+
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],
@@ -12,9 +19,13 @@ def to_wire(thread: Thread):
             {"messageId": m["message_id"], "role": m["role"], "content": m["content"]} for m in thread["messages"]
         ],
     }
-    match thread.get("compression"):
-        case {"message_id": through, "summary": summary, "goals": goals}:
-            row["compression"] = {"messageId": through, "summary": summary, "goals": goals}
+    if (
+        (compression := thread.get("compression"))
+        and isinstance(compression, dict)
+        and all(key in compression for key in ("message_id", "summary", "goals"))
+    ):
+        row["compression"] = {key: value for key, value in compression.items() if key != "message_id"}
+        row["compression"]["messageId"] = compression["message_id"]
     return row
 
 
@@ -26,9 +37,13 @@ def from_wire(row) -> Thread:
             {"message_id": m["messageId"], "role": m["role"], "content": m["content"]} for m in row["messages"]
         ],
     }
-    match row.get("compression"):
-        case {"messageId": through, "summary": summary, "goals": goals}:
-            thread["compression"] = {"message_id": through, "summary": summary, "goals": goals}
+    if (
+        (compression := row.get("compression"))
+        and isinstance(compression, dict)
+        and all(key in compression for key in ("messageId", "summary", "goals"))
+    ):
+        thread["compression"] = {key: value for key, value in compression.items() if key != "messageId"}
+        thread["compression"]["message_id"] = compression["messageId"]
     return thread
 
 
@@ -56,7 +71,14 @@ class Conversation:
         ):
             raise TypeError("Invalid thread snapshot")
         self.version = row["version"]
-        return {**to_wire(row), "state": json.loads(row["state"])}
+        wire = to_wire(row)
+        if "compression" in wire:
+            compression = _compression_json(wire["compression"])
+            if compression is None:
+                del wire["compression"]
+            else:
+                wire["compression"] = compression
+        return {**wire, "state": json.loads(row["state"])}
 
     async def save(self, value: dict) -> bool:
         if self.version == 2**53 - 1:
