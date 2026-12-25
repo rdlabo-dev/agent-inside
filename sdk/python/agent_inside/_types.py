@@ -153,6 +153,7 @@ class _RunOptions[T](TypedDict, total=False):
     preview: bool
     approval_timeout_ms: int | None
     token_budget: int | None
+    # Deprecated: use Agent.stream() to observe progress stages, tool descriptions, and live text.
     on_progress: Callable[[str], None] | None
     output: type[T] | None
     files: Sequence[Attachment]

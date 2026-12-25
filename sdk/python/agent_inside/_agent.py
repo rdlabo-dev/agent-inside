@@ -197,6 +197,7 @@ class Agent:
         Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
+        The on_progress option is deprecated; use agent.stream() to observe progress stages, tool descriptions, and live text.
         """
         for name in options:
             if name not in _RunOptions.__annotations__:

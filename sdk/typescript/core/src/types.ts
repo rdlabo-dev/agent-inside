@@ -325,6 +325,7 @@ export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
   Cancellation & {
     files?: readonly (Attachment | Blob)[];
     output?: O;
+    /** @deprecated Use `agent.stream()` to observe progress stages and tool descriptions alongside live text. */
     onProgress?: (stage: string) => void;
   };
 
