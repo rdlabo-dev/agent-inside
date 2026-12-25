@@ -57,11 +57,14 @@ const toolOptions = {
 
 ## Protect request state
 
-When a [multi-round request](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) returns `requestState`, `handle()` protects it automatically. The TypeScript SDK signs the state. Clients can read it, so keep secrets out of it. Read the verified value with `req.requestState()`. The signature does not establish the caller’s identity. Recheck access on every round.
+For [multi-round requests](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) that reach the handler through `handle()`, Agent Inside automatically signs outgoing `requestState` and verifies it on return. In `requestInput`, read the verified value with `req.requestState()`. Clients can read signed state, so keep secrets out of it. Recheck the caller’s identity and access on every round.
 
 State expires after 10 minutes. A changed value, target or argument results in `-32602` before the tool runs. To continue across restarts or replicas, use the same server name and supply the same secret in `requestStateKey` (at least 32 random bytes). The two SDKs use different wire formats, so route all rounds to the same language.
 
-`register()` uses the existing server’s policy. Configure its `requestState.verify` hook and mint outgoing state with the corresponding codec.
+Two paths bypass this automatic protection.
+
+- `register()` adds tools to the host’s `McpServer` without installing request state protection. The host must configure `requestState.verify` and sign outgoing state with the matching codec. Setting `requestStateKey` on `createMcpServer()` has no effect on the host’s server.
+- Extension middleware registered with `ctx.use()` runs before verification. If it returns a response without calling `next()`, the extension must verify any incoming `requestState` it uses and sign any state it returns.
 
 ## Add server capabilities
 
