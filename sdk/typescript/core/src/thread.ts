@@ -21,6 +21,16 @@ export function matchesVersion(row: { version: number } | undefined, expected: n
   return expected === 0 ? row === undefined : row?.version === expected;
 }
 
+function jsonCompatible(value: unknown, depth = 0): boolean {
+  if (depth > 32) return false;
+  if (typeof value === 'string')
+    return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(value);
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return true;
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.every(entry => jsonCompatible(entry, depth + 1));
+  return Object.entries(value).every(([key, entry]) => jsonCompatible(key) && jsonCompatible(entry, depth + 1));
+}
+
 export async function conversation(id: string | undefined, storage?: ThreadStorage) {
   if (!storage) throw new TypeError('A saved thread needs storage');
   if (id !== undefined && !id.trim()) throw new Error('Cannot reopen thread');
@@ -28,11 +38,21 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
   const row = await storage.load(threadId);
   if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
     throw new TypeError('Invalid thread snapshot');
+  let compression: unknown;
+  if (row?.compression !== undefined) {
+    try {
+      const value: unknown = JSON.parse(JSON.stringify(row.compression));
+      compression =
+        value && typeof value === 'object' && !Array.isArray(value) && jsonCompatible(value) ? value : undefined;
+    } catch {
+      compression = undefined;
+    }
+  }
   let version = row?.version ?? 0;
   return {
     id: threadId,
     fresh: id === undefined,
-    saved: row === undefined ? null : { ...row, state: JSON.parse(row.state) },
+    saved: row === undefined ? null : { ...row, state: JSON.parse(row.state), compression },
     async save(value: NonNullable<Command['save']>) {
       if (version === Number.MAX_SAFE_INTEGER) throw new RangeError('Thread version exhausted');
       const { added, state, ...thread } = value;

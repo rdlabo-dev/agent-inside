@@ -11,6 +11,7 @@ from uuid import uuid4
 
 from agent_inside import Agent, AgentError
 from booking import update
+from messages import restore
 from sqlite_store import SQLiteStorage
 
 
@@ -69,7 +70,9 @@ async def exercise(storage, scope, file):
     assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
     row = await load(first.thread_id)
-    assert row["compression"]["message_id"] == 2 and row["compression"]["summary"] == "Earlier"
+    compression = row["compression"]
+    assert type(compression) is dict
+    assert compression["message_id"] == 2 and compression["summary"] == "Earlier"
     assert [m["message_id"] for m in row["messages"]] == [3, 4, 5, 6]
     restored = await chat.restore(first.thread_id, storage=storage)
     assert restored.output == "Updated chat"
@@ -86,6 +89,13 @@ async def check_owner(owner, other, key):
 
 
 async def main():
+    for invalid in ("NaN", "Infinity", "-Infinity"):
+        raw = '{"messageId":2,"summary":"Earlier","goals":[],"extra":' + invalid + "}"
+        assert restore(("state", 1, raw), []) == {"state": "state", "version": 1, "messages": []}
+
+    wrong_key = '{"message_id":2,"summary":"Wrong wire key","goals":[]}'
+    assert "compression" not in restore(("state", 1, wrong_key), [])
+
     scope = str(uuid4())
     prefix = "agent-inside:" + scope
 

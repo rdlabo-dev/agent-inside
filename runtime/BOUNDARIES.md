@@ -23,8 +23,9 @@ the shared runtime can make it from facts the host already has.
   Rust may request it before generation on the next unbudgeted chat turn.
   Reviewers receive retained originals for that turn. Exclude covered
   messages when committing the notes, so later turns cannot replay them.
-  Omit current files, output schema and app guidance. Return a text response or
-  null on failure. Rust owns batching, notes validation and retention. Keep
+  Omit current files, output schema and app guidance. Return a text response,
+  null on provider failure or a skip receipt when the measured request cannot
+  be sent. Rust owns batching, notes validation and retention. Keep
   notes out of restored messages and action evidence.
 - Rust assigns message IDs, validates the active originals against saved state
   and records the last covered assistant ID with the notes. It counts new
@@ -65,7 +66,7 @@ the shared runtime can make it from facts the host already has.
   `outcome_unknown`. The host verifies the operation in its own service.
   Repeating a decision cannot dispatch another write.
 
-Keep data definitions in `types.rs`, inference policy in `lib.rs`, tool
+Keep data definitions in `types.rs`, inference policy in `lib.rs` and its constants in `policy.rs`, tool
 presentation in `catalog.rs`, chat input and response negotiation in `http.rs` and durable transitions in `thread.rs`.
 
 ## Binding checks

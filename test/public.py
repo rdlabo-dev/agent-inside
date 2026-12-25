@@ -2,7 +2,7 @@
 
 from typing import Any, assert_type
 
-from agent_inside import Agent, Message, Restored, Result, Thread, ThreadStorage, memory_storage, tool
+from agent_inside import Agent, Compression, Message, Restored, Result, Thread, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from mcp import types
@@ -31,6 +31,9 @@ class LocalStorage:
 
 
 local: ThreadStorage = LocalStorage()
+compression_notes = Compression(message_id=2, version=1, summary="Earlier", goals=[])
+current_thread: Thread = {"state": "{}", "messages": [], "compression": compression_notes, "version": 0}
+assert_type(current_thread["compression"]["summary"], str)
 
 
 def approve(*, offer: Result[None], context: object) -> bool:

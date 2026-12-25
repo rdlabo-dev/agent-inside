@@ -29,6 +29,10 @@ AGENT_ARGS = {"reasoning_effort": "none"}
 LUNA_ARGS = {"extra_body": AGENT_ARGS}
 
 
+def node_model_args(args):
+    return {**(args or {}), "parallel_tool_calls": False}
+
+
 class Harness(LLMAgent):
     def __init__(self, tools, domain_policy, llm, llm_args=None, **_):
         super().__init__(tools, domain_policy, llm, llm_args)
@@ -60,7 +64,7 @@ class Harness(LLMAgent):
                     "opening": [item.model_dump(include={"role", "content"}) for item in state.messages],
                     "policy": self.system_prompt,
                     "model": self.llm,
-                    "settings": self.llm_args,
+                    "settings": node_model_args(self.llm_args),
                     "tools": [tool.openai_schema["function"] for tool in self.tools],
                 }
             )
