@@ -1,17 +1,17 @@
-# エージェント（TypeScript）
+# Agents (TypeScript)
 
-Agent Inside のチャットエージェントには、最初から[ハーネス](../concepts/agent-loop.md)が組み込まれています。
+Agent Inside comes with a built-in [agent harness](../concepts/agent-loop.md).
 
-ハーネスとは、AI モデルがツールを利用しながら、与えられたタスクを完了するまでの一連の処理を制御する仕組みです。例えば、「今夜、4人で座れますか？」という問い合わせに対して、エージェントは次のように処理を進めます。
+The harness coordinates the model and tools as they work through a request. Here’s what happens when someone asks, “Can you seat four tonight?”
 
-1. エージェントが利用者のメッセージと利用可能なツールの情報をモデルに渡します。
-2. モデルが空席を照会する関数 `tables` を選び、引数 `{ guests: 4 }` を生成します。
-3. エージェントは引数を検証し、提案された操作が利用者の依頼に合っているかを確認します。確認が済むと関数 `tables` を実行し、結果の `['19:00', '20:00']` をモデルに渡します。
-4. モデルが実行結果をもとに「19時と20時に空席があります」と回答します。
+1. The agent sends the user’s message and the available tool definitions to the model.
+2. The model selects the availability tool `tables` and proposes the arguments `{ guests: 4 }`.
+3. The agent validates the arguments and checks whether the proposed call matches the request. It runs `tables` and sends the result `['19:00', '20:00']` back to the model.
+4. The model uses that result to answer, “We have tables at 7 pm and 8 pm.”
 
-さらに別のツールが必要な場合は、モデルへの問い合わせとツールの実行を繰り返します。この一連の処理をエージェントループと呼びます。
+If the model needs another tool, the agent repeats the process. This cycle of asking the model what to do and running the tools it selects is the agent loop.
 
-Agent Inside では、このエージェントループを自分で実装する必要はありません。関数 `createAgent()` にモデルと[空席を照会する関数 `tables`](README.md#ツールを定義する)を渡すだけで利用できます。
+Agent Inside runs the loop for you. Pass a model and [the `tables` tool](README.md#define-a-tool) to `createAgent()`.
 
 ```ts id=agent-create-agent
 import { createAgent } from '@agent-inside/core'
@@ -24,37 +24,37 @@ const agent = createAgent({
 ```
 
 <!-- text=agent-async -->
-ここでは、関数 `createAgent()` に渡す各プロパティの役割と、エージェントの実行方法や会話の継続方法について解説します。
+This guide explains how to configure `createAgent()`, run the agent, and continue a conversation.
 
-## エージェントの基本構成
+## Configure an agent
 
 <!-- text=agent-options -->
-| プロパティ | 役割 | この例での使い方 |
+| Property | Purpose | In this example |
 | --- | --- | --- |
-| `model` | ツールの呼び出しを提案し、結果をもとに回答を生成する | 関数 `openai()` が返すモデルを指定する |
-| `tools` | エージェントが呼び出せるツールを登録する | 空席を照会する関数 `tables` を登録する |
-| `reviewer` | モデルの提案が依頼に合っているか確認するモデルを指定する | 省略すると、ここでは回答を生成するモデルが確認も担当する |
-| `version` | 保存済みの操作を再開するときに、ツールの仕様が一致するか確認する | 照会だけなので省略する。[予約変更](approval.md#チャットで承認を求める) を扱う場合は指定する |
-| `logger` | モデルやツールの呼び出しを記録する | 必要に応じて[ログを有効にする](#呼び出しとトークン使用量を記録する) |
+| `model` | Propose tool calls and turn their results into answers | Use the model returned by `openai()` |
+| `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
+| `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
+| `logger` | Record model and tool calls | [Enable logging](#log-calls-and-token-usage) as needed |
 
-## エージェントを実行する
+## Run the agent
 
-チャットでは、利用者がメッセージを送信するたびにメソッド `agent.run()` を呼び出します。前回の実行結果に含まれるプロパティ `threadId` を渡すと、それまでの会話を引き継げます。
+Call `agent.run()` each time the user sends a message. To continue the conversation, pass the `threadId` from the previous result.
 
-例えば、4人で座れる時間を確認したあとで、参加者が2人増えたとします。
+Suppose two friends join the party after the user checks availability for four.
 
-> 利用者　今夜、4人で座れますか？
+> User — Can you seat four tonight?
 >
-> エージェント　19時と20時に空席があります。
+> Agent — We have tables at 7 pm and 8 pm.
 >
-> 利用者　6人なら？
+> User — What about six?
 >
-> エージェント　6名様なら20時に空席があります。
+> Agent — We can seat six at 8 pm.
 
-このやり取りをコードで表すと、次のようになります。
+Here’s how to represent that exchange in code.
 
 ```ts id=agent-conversation
-const messages = ['今夜、4人で座れますか？', '6人なら？']
+const messages = ['Can you seat four tonight?', 'What about six?']
 
 let threadId: string | undefined
 
@@ -71,21 +71,21 @@ for (const message of messages) {
 }
 ```
 
-一連の会話をスレッドと呼びます。初回は変数 `threadId` が `undefined` なので、新しいスレッドが作成されます。2回目は最初の回答で受け取ったスレッド ID を渡しているため、「6人なら？」という一言でも、今夜の空席についての質問だとモデルが判断できます。
+A thread is a single conversation. On the first call, `threadId` is `undefined`, so the SDK creates a thread. The second call uses the ID from the first response. That gives the model enough context to interpret “What about six?” as a question about tonight’s availability.
 
-この例では、利用者とのやり取りを `for` 文で表しています。実際のチャットでは、メッセージを受け取るたびにループ内の処理を実行します。
+The `for` loop simulates the user sending messages. In a chat app, run the body of the loop whenever a message arrives.
 
-利用者がメッセージを送信してからエージェントが回答を返すまでの一連の処理を、ターン（Turn）と呼びます。この例では、1つのスレッドで2回のターンが実行され、それぞれのターンで冒頭のエージェントループが実行されます。
+A turn starts when the user sends a message and ends when the agent responds. This conversation has one thread and two turns. Each turn runs the agent loop described above.
 
 <!-- text=agent-run-options -->
-| メソッド `agent.run()` に渡すプロパティ | この例で渡す値 |
+| Property passed to `agent.run()` | Value |
 | --- | --- |
-| `storage` | 会話の保存先。2回の呼び出しで同じものを使う |
-| `threadId` | 初回は `undefined`、2回目は最初の回答で受け取ったスレッド ID |
+| `storage` | The same conversation store for both calls |
+| `threadId` | `undefined` on the first call, then the thread ID from the first response |
 
-### エージェントループの進捗を確認する
+### Track the agent loop
 
-冒頭で説明したエージェントループがどのように進むのかを確認してみましょう。メソッド `agent.run()` の呼び出しにコールバック `onProgress` を追加します。
+Add an `onProgress` callback to `agent.run()` to see how the agent works through each question.
 
 ```diff id=agent-progress
   const reply = await agent.run(message, {
@@ -95,42 +95,42 @@ for (const message of messages) {
   })
 ```
 
-質問文と処理の段階が一緒に表示されます。例えば「6人なら？」に対して、関数 `tables` を1回呼び出して回答できた場合の流れは次のとおりです。
+The callback prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
 
-| 処理の段階 | エージェントの処理 |
+| Stage | What the agent does |
 | --- | --- |
-| `generate` | モデルに質問とツールの情報を渡し、次の操作を求める |
-| `review` | 提案された操作が利用者の依頼に合っているか確認する |
-| `read` | 関数 `tables` で空席を照会する |
-| `generate` | 照会結果をモデルに渡して回答を求める |
+| `generate` | Send the question and available tools to the model and ask for the next step |
+| `review` | Check that the proposed operation matches the user’s request |
+| `read` | Call `tables` to check availability |
+| `generate` | Send the result to the model and ask for an answer |
 
-最初の `generate` でモデルが提案するのは、関数 `tables` を引数 `{ guests: 6 }` で呼び出すことです。次の `generate` では、照会結果の `['20:00']` をもとに利用者への回答を生成します。
+During the first `generate` stage, the model proposes calling `tables` with `{ guests: 6 }`. During the second, it turns `['20:00']` into a reply.
 
-### 会話を取り出す
+### Retrieve a conversation
 
-利用者がチャット画面を開き直したときに、これまでのやり取りを表示したい場合は、メソッド `agent.restore()` で[チャット履歴](../reference/typescript-storage.md#restore-の戻り値)を取得します。
+When the user reopens the chat, call `agent.restore()` to retrieve the [chat history](../reference/typescript-storage.md#what-restore-returns).
 
 ```ts id=agent-restore
 if (threadId) {
   const { history } = await agent.restore(threadId, { storage })
   for (const message of history) {
-    const speaker = message.role === 'user' ? '利用者' : 'エージェント'
+    const speaker = message.role === 'user' ? 'User' : 'Agent'
     console.log(speaker, message.content)
   }
 }
 ```
 
-プロパティ `history` には、4人と6人の空席を照会したときの2往復分のメッセージが古い順に入っています。チャット画面では、プロパティ `role` で利用者とエージェントの吹き出しを分け、プロパティ `content` の本文を表示できます。
+The `history` field contains both questions and answers in chronological order. Use `role` to choose the speaker’s chat bubble and `content` for its text.
 
-メソッド `agent.restore()` はモデルやツールを呼び出しません。表示される空席情報は、質問した時点のものです。
+The `agent.restore()` method calls neither the model nor the tools. The times shown reflect availability when the user asked.
 
-会話を続けるだけなら、メソッド `agent.run()` に同じ保存先とスレッド ID を渡すと、履歴が自動で読み込まれます。
+To continue chatting, pass the same store and thread ID to `agent.run()`. It loads the history automatically.
 
-### 複数のツールを使い分ける
+### Let the model choose between tools
 
-同じチャットで「予約 B42 は何人ですか？」にも答えられるようにします。ここでは、ログイン中の利用者 U1 が2人分の席を確保した予約 B42 を例に、本人の予約を照会する関数 `getBooking` を定義します。
+Let the same chat answer “How many guests are on booking B42?” Define `getBooking` to look up the signed-in user’s own booking. In this example, user U1 booked a table for two under B42.
 
-予約 ID はモデルが質問から読み取ります。利用者 ID と権限はアプリが認証済みの利用者情報から取得し、プロパティ `context` でツールに渡します。
+The model extracts the booking ID from the question. Your app supplies the authenticated user’s ID and permissions to the tool through `context`.
 
 ```ts id=agent-get-booking
 import type { ToolContext } from '@agent-inside/core'
@@ -143,21 +143,21 @@ type Context = {
 const context: Context = { userId: 'U1', permission: 'readonly' }
 
 const getBooking = tool({
-  description: '予約 ID から人数と合計金額（ドル）を取得する',
+  description: 'Look up the guest count and total in dollars by booking ID',
   enabled: (context: Context) =>
     context.permission === 'readonly' || context.permission === 'readwrite',
   inputSchema: z.object({ bookingId: z.string() }),
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
   execute: ({ bookingId }, { context }: ToolContext<Context>) => {
     if (context.userId !== 'U1' || bookingId !== 'B42') {
-      throw new Error('予約が見つかりません')
+      throw new Error('Booking not found')
     }
     return { guests: 2, total: 100 }
   },
 })
 ```
 
-関数 `tables` と関数 `getBooking` を登録し、予約の人数を聞いてみましょう。
+Register `tables` and `getBooking`, then ask how many people are on the booking.
 
 ```ts id=agent-booking-agent
 const bookingAgent = createAgent({
@@ -165,44 +165,44 @@ const bookingAgent = createAgent({
   tools: { tables, getBooking },
 })
 
-const bookingReply = await bookingAgent.run('予約 B42 は何人ですか？', { context, storage })
+const bookingReply = await bookingAgent.run('How many guests are on booking B42?', { context, storage })
 if (bookingReply.status === 'completed') {
   console.log(bookingReply.output)
 }
 ```
 
-「予約 B42 は2人分です」と回答が返ります。このエージェントに先ほどの空席の質問も送ると、質問に応じてモデルが提案する関数と引数が変わります。
+The agent replies, “Booking B42 is for two guests.” Try the earlier availability questions with the same agent. The model proposes a different call depending on the question.
 
-| 利用者の質問 | モデルが提案する関数 | 引数 |
+| User’s question | Proposed tool | Arguments |
 | --- | --- | --- |
-| 今夜、4人で座れますか？ | `tables` | `{ guests: 4 }` |
-| 6人なら？ | `tables` | `{ guests: 6 }` |
-| 予約 B42 は何人ですか？ | `getBooking` | `{ bookingId: 'B42' }` |
+| Can you seat four tonight? | `tables` | `{ guests: 4 }` |
+| What about six? | `tables` | `{ guests: 6 }` |
+| How many guests are on booking B42? | `getBooking` | `{ bookingId: 'B42' }` |
 
-アプリ側で質問文を解析し、呼び出す関数を振り分ける必要はありません。
+Your app doesn’t have to parse each question and route it to a function.
 
-## エージェントの拡張
+## Extend the agent
 
-予約画面で選んだ「4人」を、空席照会にそのまま使うのか、質問に応じて人数を判断する材料にするのかで、値の渡し先が変わります。
+Suppose the user selects four guests on the booking screen. Should the tool always use four, or should the model interpret the question in light of that selection?
 
 <!-- text=agent-hints -->
-| プロパティ | 役割 | 予約画面での例 |
+| Property | Purpose | Booking screen example |
 | --- | --- | --- |
-| [`context`](tools.md#2-プロパティ-context-を使ってアプリの情報を渡す) | アプリが確定した値をツールに渡す | 画面で確定した4人で空席を調べる |
-| `instructions` | 判断のルールをモデルに伝える | 人数の増減は画面で選択中の人数を基準にする |
-| `ephemeral` | エージェントが今回の質問を判断するための情報をモデルに渡す | 選択中の4人をもとに「あと2人増えたら？」の人数を求める |
+| [`context`](tools.md#2-pass-app-data-through-context) | Give the tool values the app has decided | Check availability for exactly four guests |
+| `instructions` | Tell the model how to make a decision | Use the selected party size as the starting point for changes |
+| `ephemeral` | Give the model information for this question | Use the current selection of four to interpret “What if two more join us?” |
 
-### モデルに指示を与える
+### Give the model instructions
 
-プロパティ `instructions` には、アプリがモデルに守ってほしいルールを文字列で指定します。人数が分からないときの対応を決めておきましょう。
+Use `instructions` to give the model rules to follow. For example, tell it what to do when the party size is unclear.
 
 ```ts id=agent-instructions
 const instructions = [
-  '人数の増減は、予約画面で選択中の人数を基準にしてください。',
-  '照会する人数が分からない場合は、利用者に尋ねてください。',
+  'Use the party size selected on the booking screen as the starting point for changes.',
+  'If the party size is unclear, ask the user.',
 ].join('\n')
 
-const answer = await agent.run('今夜は何時に座れますか？', {
+const answer = await agent.run('What time can you seat us tonight?', {
   storage,
   instructions,
 })
@@ -211,16 +211,16 @@ if (answer.status === 'completed') {
 }
 ```
 
-> 何名様でご利用ですか？
+> How many people are in your party?
 
-この例では質問に人数が含まれておらず、画面の選択内容もモデルに渡していないので、モデルは人数を尋ねます。
+The question doesn’t specify a party size, and the model hasn’t seen the selection on the screen, so it asks.
 
-### アプリの情報をモデルに渡す
+### Give the model information from your app
 
-予約画面で4人を選んだ利用者が「今夜、あと2人増えたら何時に座れますか？」と尋ねたとします。モデルが照会人数を判断できるように、プロパティ `ephemeral` に現在の選択人数を渡します。
+A user selects four guests and asks, “What time can you seat us tonight if two more join us?” Pass the current selection in `ephemeral` so the model can work out the party size.
 
 ```ts id=agent-ephemeral
-const selected = await agent.run('今夜、あと2人増えたら何時に座れますか？', {
+const selected = await agent.run('What time can you seat us tonight if two more join us?', {
   storage,
   instructions,
   ephemeral: { guests: 4 },
@@ -230,44 +230,44 @@ if (selected.status === 'completed') {
 }
 ```
 
-> 6名様なら20時に空席があります。
+> We can seat six at 8 pm.
 
-モデルは画面で選択中の4人に2人を加え、関数 `tables` の引数として `{ guests: 6 }` を提案します。画面で選択中の人数は4人のままです。
+The model adds two to the selected four and proposes calling `tables` with `{ guests: 6 }`. The booking screen still shows four.
 
-一方、画面で確定した人数でのみ空席を照会したい場合は、人数をプロパティ `context` に含め、ツール内でその値を使います。
+If the lookup must always use the exact number confirmed on screen, include that number in `context` and read it inside the tool.
 
-SDK は `context` の中身をモデルに直接渡しません。アプリが決定する値は `context` に、モデルが判断するための情報は `ephemeral` に渡します。
+The SDK doesn’t send `context` directly to the model. Use `context` for values your app decides and `ephemeral` for information the model should interpret.
 
-### アプリにある履歴から始める
+### Start with an existing chat history
 
-例えば、既存のチャットで「今夜、4人で座れますか？」という質問に「19時と20時に空席があります」と回答したあと、次の質問から Agent Inside を使うとします。
+Suppose your app has already answered “Can you seat four tonight?” with “We have tables at 7 pm and 8 pm.” You want Agent Inside to handle the next question.
 
-まだスレッド ID がないので、最初のターンでプロパティ `prior` に過去の質問と回答をペアで渡します。
+You don’t have a thread ID yet. Pass the earlier questions and answers as pairs in `prior` on the first turn.
 
 ```ts id=agent-prior
-const seeded = await agent.run('6人なら？', {
+const seeded = await agent.run('What about six?', {
   storage,
-  prior: [['今夜、4人で座れますか？', '19時と20時に空席があります。']],
+  prior: [['Can you seat four tonight?', 'We have tables at 7 pm and 8 pm.']],
 })
 if (seeded.status === 'completed') {
   console.log(seeded.output)
 }
 ```
 
-モデルは「6人なら？」を今夜の空席についての質問と解釈し、6人なら20時に座れると回答できます。
+The model can now interpret “What about six?” as a question about tonight and answer that a table is available at 8 pm.
 
-プロパティ `prior` に渡したやり取りは、最初のターンでだけ参照されます。新しいスレッドに保存されるのは「6人なら？」とその回答からです。以降はプロパティ `prior` を省き、引数 `threadId` に最初の実行結果の `seeded.threadId` を指定します。
+The agent uses `prior` only on the first turn. The new thread starts with “What about six?” and its answer. For subsequent calls, omit `prior` and set `threadId` to `seeded.threadId` from the first result.
 
-### 画像や PDF を添付する
+### Attach images and PDFs
 
-料理の写真をもとに、店のメニューから正式な料理名を探してみましょう。メソッド `agent.run()` を呼び出すときに、プロパティ `files` に写真とメニューの PDF をまとめて渡します。
+Find the name of a dish by comparing a photo with the restaurant’s menu. Pass the photo and a PDF of the menu together in `files` when you call `agent.run()`.
 
-アプリでファイルの形式とサイズを検証し、モデルとレビュアーの両方が [添付する形式に対応していること](../reference/typescript-inputs.md#送信前にファイルへの対応を確認する) を確認します。ここでは、JPEG のバイト列を型 `Uint8Array` の変数 `photoBytes` に、メニューを型 `File` の変数 `menuPdf` に用意しています。
+Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/typescript-inputs.md#check-file-support-before-sending). Here, `photoBytes` holds JPEG data of type `Uint8Array` and `menuPdf` holds the menu with type `File`.
 
 ```ts id=agent-attachments
 const photo = { mediaType: 'image/jpeg', data: photoBytes }
 const files = [photo, menuPdf]
-const match = await agent.run('写真と一致するメニューはどれですか？', {
+const match = await agent.run('Which menu item matches the photo?', {
   storage,
   files,
 })
@@ -276,34 +276,34 @@ if (match.status === 'completed') {
 }
 ```
 
-> 写真の料理は、メニューの「マルゲリータ」に該当します。
+> The dish in the photo matches the Margherita pizza on the menu.
 
-添付ファイル自体はスレッドに保存されません。同じ会話で写真をもう一度確認したい場合は、次の質問にもファイルを添付します。
+The thread doesn’t store attachments. To ask about the photo again, attach it to the next question.
 
-### 型付きの回答を受け取る
+### Get a typed response
 
-料理名を画面の選択欄に入れるには、回答文から名前を切り出す手間がかかります。プロパティ `output` に料理名を含むスキーマを指定すると、回答から料理名を直接取り出せます。直前の呼び出しを次のように書き換えてみましょう。該当する料理がなければプロパティ `dishName` は `null` です。
+To populate a selection field with the dish name, specify a schema in `output`. You can then read the name directly from the result. Change the previous call to let `dishName` be `null` when nothing matches.
 
 ```ts id=agent-structured-output
-const dish = await agent.run('写真の料理はメニューのどれですか？ 該当しなければ名前に null を返してください。', {
+const dish = await agent.run('Which menu item matches the photo? Return null for the name if none match.', {
   storage,
   files,
   output: z.strictObject({ dishName: z.string().nullable() }),
 })
 if (dish.status === 'completed') {
-  console.log(dish.output.dishName ?? '該当なし')
+  console.log(dish.output.dishName ?? 'No match')
 }
 ```
 
-一致すれば、例えば `マルゲリータ` と表示されます。プロパティ `output` は、画像や PDF を添付しない通常のテキストの質問にも使用できます。
+For a match, you might see `Margherita`. You can also use `output` with plain text questions that have no attachments.
 
-## 用途に合わせてモデルを選ぶ
+## Choose a model for the task
 
-ここからは必要に応じて設定します。以下の例では、最初に作った空席照会のチャットを使います。接続先を変えたい場合はプロパティ `model` を、提案の確認を別のモデルに任せたい場合はプロパティ `reviewer` を指定します。
+The following settings are optional. Start with the availability agent from the beginning of this guide. Use `model` to change providers and `reviewer` to have a different model check proposals.
 
-### プロバイダーを切り替える
+### Switch providers
 
-関数 `tables` を登録したまま、モデルの接続先を変更します。Google の場合はパッケージ `@ai-sdk/google` をインストールし、環境変数 `GOOGLE_GENERATIVE_AI_API_KEY` を設定します。
+Keep `tables` registered and change the model. To use Google, install `@ai-sdk/google` and set the `GOOGLE_GENERATIVE_AI_API_KEY` environment variable.
 
 ```ts id=agent-provider
 import { google } from '@ai-sdk/google'
@@ -312,9 +312,9 @@ const gemini = google('gemini-2.5-flash')
 const alternate = createAgent({ model: gemini, tools: { tables } })
 ```
 
-### 質問の難易度でモデルを切り替える
+### Route questions by difficulty
 
-「今夜、4人で座れますか？」という照会と、予算や日程を考慮して会食の計画を立てる依頼では、必要な処理が異なります。プロパティ `model` に次の3階層を指定すると、エージェントが質問ごとにモデルを選びます。これをルーティングと呼びます。ここでは[複数のツールを使い分ける例](#複数のツールを使い分ける)の2つの関数を登録します。
+Checking availability takes less planning than organizing a dinner around schedules and budgets. Configure three tiers in `model` to let the agent choose a model for each question. This is called routing. Register [both tools from the earlier example](#let-the-model-choose-between-tools).
 
 ```ts id=agent-routing
 const routed = createAgent({
@@ -326,33 +326,33 @@ const routed = createAgent({
   tools: { tables, getBooking },
 })
 
-await routed.run('予約 B42 の人数に2人追加すると、今夜は何時に座れますか？', { context, storage })
+await routed.run('When can you seat us tonight if two more join booking B42?', { context, storage })
 ```
 
-質問を受け取ると、まず `routine` に指定したモデルが難易度を判定します。この例では `gpt-4.1-nano` が分類を担当します。分類に使うのは今回の質問文だけです。会話履歴や添付ファイル、ツールの情報は分類には使いません。
+The `routine` model, `gpt-4.1-nano` here, classifies the difficulty of each question. It sees only the current question during classification. Conversation history, attachments, and tool definitions stay out of this step.
 
-| 階層 | 想定する処理 | 質問の例 |
+| Tier | Typical task | Example question |
 | --- | --- | --- |
-| `routine` | 1つの情報を照会する | 今夜、4人で座れますか？ |
-| `reasoning` | 複数の結果を比較したり、先の結果を次の照会に使ったりする | 予約 B42 の人数に2人追加すると、今夜は何時に座れますか？ |
-| `advanced` | 複数の制約を組み合わせて計画を立てる | 参加者の希望と予算に合わせて、3日間の会食プランを考えてください。 |
+| `routine` | Look up one fact | Can you seat four tonight? |
+| `reasoning` | Compare results or use one result in a second lookup | When can you seat us tonight if two more join booking B42? |
+| `advanced` | Plan around multiple constraints | Plan three days of dinners within our budget and account for everyone’s preferences. |
 
-例えば、2つ目の質問が `reasoning` に分類された場合、次のように処理が進みます。
+Suppose the classifier assigns the second question to `reasoning`.
 
-1. `gpt-4.1-mini` が関数 `getBooking` を提案し、エージェントが予約 B42 の人数を照会します。
-2. 予約が2人分だと分かると、同じモデルが関数 `tables` に `{ guests: 4 }` を渡すよう提案します。
-3. 照会に成功すると、同じモデルが「4名様なら19時と20時に空席があります」と回答します。
+1. `gpt-4.1-mini` proposes `getBooking`, and the agent looks up the party size for booking B42.
+2. After learning that B42 is for two, the same model proposes calling `tables` with `{ guests: 4 }`.
+3. The model uses the result to reply, “We can seat four at 7 pm or 8 pm.”
 
-提案の修正が必要になると、同じターンの途中でも上位のモデルに切り替わることがあります。[モデルの選択条件](../reference/typescript-models.md#モデルの選び方)は API リファレンスで確認できます。
+If a proposal needs revision, the agent may switch to a higher tier during the same turn. See [model selection](../reference/typescript-models.md#how-the-sdk-selects-a-model) for the detailed rules.
 
-次の質問では、同じスレッドでも改めて難易度を判定します。分類のために質問ごとにモデルの呼び出しが1回増え、その分も[トークンの予算](#トークンの予算を設定する)に含まれます。
+The agent classifies each new question, even in the same thread. The extra model call counts toward the [token budget](#set-a-token-budget).
 
-### レビュアーを選ぶ
+### Choose a reviewer
 
-ルーティングを使う場合、回答を担当するモデルが切り替わっても、レビュアーは変わりません。上の例では `routine` の `gpt-4.1-nano` がレビューを担当します。関数 `createAgent()` のプロパティ `reviewer` を指定すると、その設定が優先されます。
+The reviewer stays the same when routing switches the model that answers a question. Here the `routine` model, `gpt-4.1-nano`, reviews proposals. Set `reviewer` on `createAgent()` to override that choice.
 
 <!-- text=agent-review -->
-4人の依頼にモデルが6人を提案した場合、レビュアーは実行前に却下できます。OpenAI の提案を Google に確認させるには先ほど作成した Google のモデル `gemini` を使います。
+If the user asks for four and the model proposes six, the reviewer can reject the call before it runs. Use the Google model `gemini` from above to review OpenAI’s proposals.
 
 ```ts id=agent-reviewer
 const reviewed = createAgent({
@@ -362,16 +362,16 @@ const reviewed = createAgent({
 })
 ```
 
-[プロバイダー、ルーティング、レビュー](../reference/typescript-models.md)
+[Providers, routing, and review](../reference/typescript-models.md)
 
-## エージェントの実行を管理する
+## Manage agent runs
 
-空席を1回照会するだけでも、ツールの選択、提案のレビュー、回答の生成でモデルを複数回呼び出すことがあります。まず、1つの質問にどれだけのトークンを使っているかを確認しましょう。
+Even one availability check can involve separate model calls to select a tool, review the proposal, and generate the answer. Start by measuring the tokens used for one question.
 
-### 呼び出しとトークン使用量を記録する
+### Log calls and token usage
 
 <!-- text=agent-logging -->
-関数 `createAgent()` のプロパティ `logger` に `console` を指定すると、モデルやツールの呼び出しがコンソールに記録されます。
+Pass `console` as the `logger` to `createAgent()` to log model and tool calls.
 
 ```ts id=agent-logger
 const traced = createAgent({
@@ -379,39 +379,39 @@ const traced = createAgent({
   tools: { tables },
   logger: console,
 })
-await traced.run('今夜、4人で座れますか？', { storage })
+await traced.run('Can you seat four tonight?', { storage })
 ```
 
 <!-- text=agent-log-record -->
-例えば初回の生成で320トークン、レビューと2回目の生成を含むターン全体で790トークンを使った場合、ログから次の値を読み取れます。
+Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Look for these values in the logs.
 
 ```json
 [{"event":"generate","tokens":320},{"event":"turn","operation":"run","totalTokens":790}]
 ```
 
-プロパティ `tokens` はモデルの呼び出し1回分、プロパティ `totalTokens` は質問から回答までの合計です。
+The `tokens` field counts tokens for one model call. The `totalTokens` field covers the entire turn.
 
-### トークンの予算を設定する
+### Set a token budget
 
-1つの質問に使うトークンの予算を4,000にするには、メソッド `agent.run()` を呼び出すときにプロパティ `tokenBudget` を指定します。
+To budget 4,000 tokens for one question, set `tokenBudget` when calling `agent.run()`.
 
 ```ts id=agent-token-budget
-const limited = await agent.run('今夜、4人で座れますか？', {
+const limited = await agent.run('Can you seat four tonight?', {
   storage,
   tokenBudget: 4000,
 })
 ```
 
-SDK は次にモデルを呼び出す前に使用量を確認します。例えば、すでに3,900トークン使った状態で次の呼び出しに200トークン使うと、合計は4,100になります。さらにモデルの呼び出しが必要な場合は、例外クラス `AgentError` のプロパティ `reason` が `limit`、プロパティ `limitReason` が `token_budget` となり、処理が停止します。
+The SDK checks usage before each model call. If you’ve used 3,900 tokens and the next call uses 200, the total reaches 4,100. If the agent needs another call, the SDK stops the turn and raises `AgentError` with `reason` set to `limit` and `limitReason` set to `token_budget`.
 
-### タイムアウトを設定する
+### Set a timeout
 
-回答を15秒待っても空席を確認できなかった場合は、照会を中断して利用者に知らせます。
+Stop the lookup and notify the user if the agent hasn’t responded within 15 seconds.
 
 ```ts id=agent-timeout
 const timeout = AbortSignal.timeout(15_000)
 try {
-  const reply = await agent.run('今夜、4人で座れますか？', { storage, signal: timeout })
+  const reply = await agent.run('Can you seat four tonight?', { storage, signal: timeout })
   if (reply.status === 'completed') {
     console.log(reply.output)
   }
@@ -419,25 +419,25 @@ try {
   if (error !== timeout.reason) {
     throw error
   }
-  console.warn('回答の待ち時間を超えました。')
+  console.warn('The request timed out.')
 }
 ```
 
 <!-- text=agent-timeout -->
-メソッド `AbortSignal.timeout()` に指定する時間の単位はミリ秒です。ツールから外部の API を呼び出す場合は、コールバック `execute` が受け取るプロパティ `signal` を関数 `fetch()` にも渡すと、その通信も中断できます。
+`AbortSignal.timeout()` takes milliseconds. If your tool calls an external API, pass the `signal` that `execute` receives to `fetch()` so the request can stop too.
 
-### リクエストをキャンセルする
+### Cancel a request
 
-利用者が回答を待つのをやめたときに、実行中の空席照会をキャンセルできるようにします。
+Let users cancel an availability check while they wait for an answer.
 
 ```ts id=agent-cancel
 const controller = new AbortController()
-const pending = agent.run('今夜、4人で座れますか？', {
+const pending = agent.run('Can you seat four tonight?', {
   storage,
   signal: controller.signal,
 })
 
-// 利用者がキャンセルしたとき
+// When the user cancels
 controller.abort()
 
 try {
@@ -449,20 +449,20 @@ try {
   if (!controller.signal.aborted || error !== controller.signal.reason) {
     throw error
   }
-  console.log('空席の照会を中断しました。')
+  console.log('Availability check canceled.')
 }
 ```
 
 <!-- text=agent-cancel -->
-メソッド `controller.abort()` を呼ぶと、プロパティ `signal` を通じてエージェントに中断が通知されます。`await pending` では中断理由が例外として送出されます。
+Calling `controller.abort()` signals the agent through `signal`. The expression `await pending` throws the reason for the cancellation.
 
-予約の変更など、すでに始まった書き込みはキャンセルしても続きます。再送する前に[元の操作を確認](approval.md#承認後に応答が届かなかった場合)してください。
+A write that has already started, such as a booking change, can still complete. [Check the original operation](approval.md#recover-when-no-response-arrives-after-approval) before retrying.
 
-[ブラウザにキャンセルボタンを追加する](../examples/http.md#キャンセルボタンを追加する)
+[Add a cancel button in the browser](../examples/http.md#add-a-cancel-button)
 
-### 停止したターンに対処する
+### Handle a stopped turn
 
-例えば、最初の空席照会に失敗したまま「6人なら？」と送ると、前の質問を参照できないことがあります。[エージェントの実行例](#エージェントを実行する) の `for` 文を次のように書き換え、処理が停止したら次の質問を送る前に原因を確認します。
+If the first lookup fails, the model may lack the context to interpret “What about six?” Update the `for` loop in [Run the agent](#run-the-agent) to check why the turn stopped before sending another question.
 
 ```ts id=agent-errors
 import { AgentError } from '@agent-inside/core'
@@ -493,17 +493,17 @@ for (const message of messages) {
 }
 ```
 
-| 例外クラス `AgentError` のプロパティ `reason` | アプリでの対応 |
+| `reason` on `AgentError` | What your app should do |
 | --- | --- |
-| `thread_conflict` | 最新の履歴を表示します。復元できない場合は利用者のアクセス権とスレッド ID を確認します。 |
-| `limit` | プロパティ `limitReason` が `request_size` なら入力を短くし、`token_budget` なら予算を変える前に使用量を確認します。 |
+| `thread_conflict` | Show the latest history. If you can’t retrieve it, check the user’s access and the thread ID. |
+| `limit` | If `limitReason` is `request_size`, shorten the input. For `token_budget`, inspect usage before changing the budget. |
 
-どちらの場合も、同じ質問をそのまま自動で再送しないでください。
+In either case, avoid automatically resending the same question.
 
-## まとめ
+## Summary
 
-関数 `tables` を変更せずに、会話の履歴をもとに「6人なら？」という質問に答えられるようになりました。予約画面で4人を選択したまま「あと2人増えたら？」と聞いても、同じ6人分の空席を調べられます。
+The agent can now answer “What about six?” using conversation history. With four guests selected on screen, “What if two more join us?” triggers the same lookup for six. Neither case requires a change to `tables`.
 
-同じツールを使いながら、質問の難易度に応じてモデルを切り替えたり、実行時間やトークンの使用量を管理したりすることもできます。
+You can also route questions by difficulty and manage execution time and token usage while keeping the same tools.
 
-サーバーの再起動後も会話を続ける方法については、[ストレージ](storage.md)を参照してください。
+To continue conversations across server restarts, see [Storage](storage.md).

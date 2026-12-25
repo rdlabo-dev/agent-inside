@@ -14,13 +14,13 @@ test('Python API names and text overrides survive edits to TypeScript prose', t 
   mkdirSync(join(cwd, 'docs/python'));
   const source = join(cwd, 'docs/typescript/README.md');
   const edited = readFileSync(source, 'utf8')
-    .replace('関数 `createAgent()`', '`createAgent()` 関数')
+    .replace('`createAgent()`', 'the constructor `createAgent()`')
     .replace(/(<!-- text=readme-api-key -->\n).+/, '$1New TypeScript instructions');
   writeFileSync(source, edited);
   const generate = () => execFileSync(process.execPath, [resolve('scripts/guides.mjs')], { cwd, stdio: 'pipe' });
   generate();
   const result = readFileSync(join(cwd, 'docs/python/README.md'), 'utf8');
-  assert.match(result, /`Agent` クラス/);
+  assert.match(result, /the constructor `Agent`/);
   assert.match(result, /`AsyncOpenAI`/);
   assert.doesNotMatch(result, /createAgent|New TypeScript instructions|<!-- text=/);
 

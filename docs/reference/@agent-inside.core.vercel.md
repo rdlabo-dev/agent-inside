@@ -6,7 +6,7 @@
 
 # @agent-inside/core/vercel
 
-## 関数
+## Functions
 
 ### vercelDecisions()
 
@@ -14,14 +14,14 @@
 function vercelDecisions(key: string): DecisionProvider;
 ```
 
-Vercel AI Gateway のキーを使って提案をレビューします。
+Use a Vercel AI Gateway key to review proposals.
 
-#### 引数
+#### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `key` | `string` |
 
-#### 戻り値
+#### Returns
 
 [`DecisionProvider`](@agent-inside.core.md#decisionprovider)

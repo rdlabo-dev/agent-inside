@@ -1,31 +1,31 @@
-# ベンチマーク
+# Benchmarks
 
-利用者が「青」を「赤」に訂正し、アシスタントが赤の正しい在庫数を答えました。その途中で、青の在庫まで調べていなかったでしょうか。
+A user corrects “blue” to “red” and the assistant gives the correct stock count for red. Did it also look up blue along the way?
 
-## シナリオによる検証
+## Scripted scenarios
 
-[Promptfoo の回帰テスト](../../CONTRIBUTING.md#scripted-regressions)では、回答と照会の順序を個別に検証します。
+The [Promptfoo regression tests](../../CONTRIBUTING.md#scripted-regressions) check the answer and the sequence of lookups independently.
 
-| ケース | 期待する呼び出し |
+| Scenario | Expected calls |
 | --- | --- |
-| 利用者が赤を指定 | 赤を1回照会 |
-| 色の指定がない | 利用者が色を指定するまで照会しない |
-| 赤への訂正後にモデルが青を提案 | 青を却下し、赤を照会 |
+| The user specifies red | Look up red once |
+| The user omits the color | Wait for the user to specify a color before looking up stock |
+| The model proposes blue after the user corrects it to red | Reject blue and look up red |
 
-応答とトークン数はあらかじめ設定した値です。既知の誤りにハーネスがどう対処するかを確認できます。モデルが誤る頻度は測れません。
+The scripts supply fixed responses and token counts. They show how the harness handles known errors. They cannot tell you how often a model makes those errors.
 
 ## τ-bench text-v1
 
-実測では、実行手順を独自に組み、公式の評価器を使って Vercel AI SDK、τ-bench 標準エージェント、Agent Inside に同じタスクを実行させます。ツールのレビューの効果を切り分けるには、すべての提案をローカルで受け入れる設定の Agent Inside と比較します。
+For live measurements, a custom runner gives the same tasks to the Vercel AI SDK, the default τ-bench agent, and Agent Inside. The official evaluator scores the results. To isolate the effect of tool review, compare Agent Inside with a configuration that accepts every proposal locally.
 
-### 結果の読み方
+### Read the results
 
-`comparison.json` で同じタスクの成功と退行を比較します。達成状況と併せてトークン使用量、経過時間、エージェントの推定費用を確認してください。欠測値は不明として扱います。シミュレーターと判定モデルの費用は別計算です。
+Compare successes and regressions on the same tasks in `comparison.json`. Consider token usage, elapsed time, and estimated agent cost alongside task completion. Treat missing measurements as unknown. Simulator and judge model costs are calculated separately.
 
-### 実行を再現する
+### Reproduce a run
 
-[バージョンを固定した環境の構築手順](../../benchmark/README.md)に従い、`npm run benchmark` で比較対象、モデル、タスク数を確認します。モデル料金が発生するのは[実測時](../../benchmark/README.md#paid-comparison)だけです。同じプロファイル内で比較し、バージョンと試行ログを保存してください。
+[Set up the pinned environment](../../benchmark/README.md), then run `npm run benchmark` to inspect the agents, models, and number of tasks. Only a [live comparison](../../benchmark/README.md#paid-comparison) incurs model charges. Compare results within the same profile and keep the versions and trial logs.
 
-### 制限
+### Limitations
 
-操作を実行するのはシミュレーターだけです。アダプターはすべての操作を照会として公開するため、利用者の承認、復旧、認可、回答のレビューは評価できません。これらは[別のテスト](../../CONTRIBUTING.md#approval-and-recovery)で検証します。
+Only the simulator performs operations. The adapter exposes every operation as a lookup, so this benchmark cannot measure user approval, recovery, authorization, or answer review. [Separate tests](../../CONTRIBUTING.md#approval-and-recovery) cover those behaviors.

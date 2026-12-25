@@ -9,20 +9,19 @@ agent = Agent(model, tools=[tables])
 ```
 
 <!-- text=agent-async -->
-以降の `await` を含む例はアプリの非同期ハンドラー内で実行します。クライアントの利用が終わったら `await client.close()` で接続を閉じます。
-ここでは、クラス `Agent` に渡す各引数の役割と、エージェントの実行方法や会話の継続方法について解説します。
+Run examples that use `await` inside your app’s async handler. Close the client with `await client.close()` when you’re done. This guide explains how to configure `Agent`, run the agent, and continue a conversation.
 
 <!-- text=agent-options -->
-| 引数 | 役割 | この例での使い方 |
+| Argument | Purpose | In this example |
 | --- | --- | --- |
-| `model` | ツールの呼び出しを提案し、結果をもとに回答を生成する | 関数 `create_openai()` で用意したモデルを指定する |
-| `tools` | エージェントが呼び出せるツールを登録する | 空席を照会する関数 `tables` を登録する |
-| `reviewer` | モデルの提案が依頼に合っているか確認するモデルを指定する | 省略すると、ここでは回答を生成するモデルが確認も担当する |
-| `version` | 保存済みの操作を再開するときに、ツールの仕様が一致するか確認する | 照会だけなので省略する。[予約変更](../../docs/python/approval.md#チャットで承認を求める) を扱う場合は指定する |
-| `logger` | モデルやツールの呼び出しを記録する | 必要に応じて[ログを有効にする](../../docs/python/agent.md#呼び出しとトークン使用量を記録する) |
+| `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
+| `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
+| `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](../../docs/python/approval.md#request-approval-in-chat) |
+| `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
 
 ```python id=agent-conversation
-messages = ["今夜、4人で座れますか？", "6人なら？"]
+messages = ["Can you seat four tonight?", "What about six?"]
 thread_id: str | None = None
 
 for message in messages:
@@ -33,10 +32,10 @@ for message in messages:
 ```
 
 <!-- text=agent-run-options -->
-| メソッド `agent.run()` に渡す引数 | この例で渡す値 |
+| Argument to `agent.run()` | Value |
 | --- | --- |
-| `storage` | 会話の保存先。2回の呼び出しで同じものを使う |
-| `thread_id` | 初回は `None`、2回目は最初の回答で受け取ったスレッド ID |
+| `storage` | The same conversation store for both calls |
+| `thread_id` | `None` on the first call, then the thread ID from the first response |
 
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
@@ -50,7 +49,7 @@ for message in messages:
 if thread_id:
     saved = await agent.restore(thread_id, storage=storage)
     for message in saved.history:
-        speaker = "利用者" if message["role"] == "user" else "エージェント"
+        speaker = "User" if message["role"] == "user" else "Agent"
         print(speaker, message["content"])
 ```
 
@@ -73,39 +72,39 @@ class Booking(TypedDict):
 
 @tool(enabled=lambda context: context.permission in ("readonly", "readwrite"))
 def get_booking(booking_id: str, *, context: Context) -> Booking:
-    """予約 ID から人数と合計金額（ドル）を取得する"""
+    """Look up the guest count and total in dollars by booking ID"""
     if context.user_id != "U1" or booking_id != "B42":
-        raise ValueError("予約が見つかりません")
+        raise ValueError("Booking not found")
     return {"guests": 2, "total": 100}
 ```
 
 ```python id=agent-booking-agent
 booking_agent = Agent(model, tools=[tables, get_booking])
-booking_reply = await booking_agent.run("予約 B42 は何人ですか？", context=context, storage=storage)
+booking_reply = await booking_agent.run("How many guests are on booking B42?", context=context, storage=storage)
 if booking_reply.status == "completed":
     print(booking_reply.output)
 ```
 
 <!-- text=agent-hints -->
-| 引数 | 役割 | 予約画面での例 |
+| Argument | Purpose | Booking screen example |
 | --- | --- | --- |
-| [`context`](../../docs/python/tools.md#2-キーワード引数-context-を使ってアプリの情報を渡す) | アプリが確定した値をツールに渡す | 画面で確定した4人で空席を調べる |
-| `instructions` | 判断のルールをモデルに伝える | 人数の増減は画面で選択中の人数を基準にする |
-| `ephemeral` | エージェントが今回の質問を判断するための情報をモデルに渡す | 選択中の4人をもとに「あと2人増えたら？」の人数を求める |
+| [`context`](../../docs/python/tools.md#2-pass-app-data-through-context) | Give the tool values the app has decided | Check availability for exactly four guests |
+| `instructions` | Tell the model how to make a decision | Use the selected party size as the starting point for changes |
+| `ephemeral` | Give the model information for this question | Use the current selection of four to interpret “What if two more join us?” |
 
 ```python id=agent-instructions
 instructions = (
-    "人数の増減は、予約画面で選択中の人数を基準にしてください。"
-    "照会する人数が分からない場合は、利用者に尋ねてください。"
+    "Use the party size selected on the booking screen as the starting point for changes. "
+    "If the party size is unclear, ask the user."
 )
-answer = await agent.run("今夜は何時に座れますか？", storage=storage, instructions=instructions)
+answer = await agent.run("What time can you seat us tonight?", storage=storage, instructions=instructions)
 if answer.status == "completed":
     print(answer.output)
 ```
 
 ```python id=agent-ephemeral
 selected = await agent.run(
-    "今夜、あと2人増えたら何時に座れますか？",
+    "What time can you seat us tonight if two more join us?",
     storage=storage, instructions=instructions, ephemeral={"guests": 4},
 )
 if selected.status == "completed":
@@ -114,8 +113,8 @@ if selected.status == "completed":
 
 ```python id=agent-prior
 seeded = await agent.run(
-    "6人なら？", storage=storage,
-    prior=[("今夜、4人で座れますか？", "19時と20時に空席があります。")],
+    "What about six?", storage=storage,
+    prior=[("Can you seat four tonight?", "We have tables at 7 pm and 8 pm.")],
 )
 if seeded.status == "completed":
     print(seeded.output)
@@ -128,7 +127,7 @@ files: list[Attachment] = [
     {"media_type": "image/jpeg", "data": photo_bytes},
     {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
 ]
-match = await agent.run("写真と一致するメニューはどれですか？", storage=storage, files=files)
+match = await agent.run("Which menu item matches the photo?", storage=storage, files=files)
 if match.status == "completed":
     print(match.output)
 ```
@@ -141,11 +140,11 @@ class MenuMatch(BaseModel):
     dish_name: str | None
 
 dish = await agent.run(
-    "写真の料理はメニューのどれですか？ 該当しなければ名前に null を返してください。",
+    "Which menu item matches the photo? Return null for the name if none match.",
     files=files, output=MenuMatch, storage=storage,
 )
 if dish.status == "completed" and isinstance(dish.output, MenuMatch):
-    print(dish.output.dish_name or "該当なし")
+    print(dish.output.dish_name or "No match")
 ```
 
 ```python id=agent-provider
@@ -155,7 +154,7 @@ from agent_inside.providers import create_google
 google_client = genai.Client().aio
 gemini = create_google(google_client)("gemini-2.5-flash")
 alternate = Agent(gemini, tools=[tables])
-answer = await alternate.run("今夜、4人で座れますか？", storage=storage)
+answer = await alternate.run("Can you seat four tonight?", storage=storage)
 ```
 
 ```python id=agent-routing
@@ -167,20 +166,20 @@ routed = Agent({
 }, tools=[tables, get_booking])
 
 await routed.run(
-    "予約 B42 の人数に2人追加すると、今夜は何時に座れますか？",
+    "When can you seat us tonight if two more join booking B42?",
     context=context, storage=storage,
 )
 ```
 
 <!-- text=agent-review -->
-4人の依頼にモデルが6人を提案した場合、レビュアーは実行前に却下できます。OpenAI の提案を Google に確認させるには先ほど作成した Google のモデル `gemini` を使います。レビューも含めて使い終えたら、`await google_client.aclose()` で接続を閉じます。
+If the user asks for four and the model proposes six, the reviewer can reject the call before it runs. Use the Google model `gemini` from above to review OpenAI’s proposals. Close the client with `await google_client.aclose()` after the last review.
 
 ```python id=agent-reviewer
 reviewed = Agent(model, reviewer=gemini, tools=[tables])
 ```
 
 <!-- text=agent-logging -->
-クラス `Agent` の引数 `logger` に、呼び出しの記録に使うロガーを渡します。ターン全体のログに加えて、モデルの呼び出しごとの `generate` イベントも確認するため、ログレベルを `DEBUG` に設定します。
+Pass a logger to `Agent` through `logger`. Set its level to `DEBUG` to capture a `generate` event for each generation as well as the summary for the entire turn.
 
 ```python id=agent-logger
 import logging
@@ -189,14 +188,14 @@ logging.basicConfig()
 logger = logging.getLogger("agent")
 logger.setLevel(logging.DEBUG)
 traced = Agent(model, tools=[tables], logger=logger)
-await traced.run("今夜、4人で座れますか？", storage=storage)
+await traced.run("Can you seat four tonight?", storage=storage)
 ```
 
 <!-- text=agent-log-record -->
-例えば初回の生成で320トークン、レビューと2回目の生成を含むターン全体で790トークンを使った場合、ログレコードの属性 `agent_inside` から次の値を読み取れます。
+Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Read these values from the `agent_inside` attribute of each log record.
 
 ```python id=agent-token-budget
-limited = await agent.run("今夜、4人で座れますか？", storage=storage, token_budget=4000)
+limited = await agent.run("Can you seat four tonight?", storage=storage, token_budget=4000)
 ```
 
 ```python id=agent-timeout
@@ -204,34 +203,34 @@ import asyncio
 
 try:
     async with asyncio.timeout(15):
-        reply = await agent.run("今夜、4人で座れますか？", storage=storage)
+        reply = await agent.run("Can you seat four tonight?", storage=storage)
         if reply.status == "completed":
             print(reply.output)
 except TimeoutError:
-    print("回答の待ち時間を超えました。")
+    print("The request timed out.")
 ```
 
 <!-- text=agent-timeout -->
-関数 `asyncio.timeout()` に秒数を指定します。タイムアウトが発生すると、`async with` の外で例外 `TimeoutError` を受け取れます。
+`asyncio.timeout()` takes seconds. Catch `TimeoutError` outside the `async with` block.
 
 ```python id=agent-cancel
 import asyncio
 
-pending = asyncio.create_task(agent.run("今夜、4人で座れますか？", storage=storage))
+pending = asyncio.create_task(agent.run("Can you seat four tonight?", storage=storage))
 
-# 利用者がキャンセルしたとき
+# When the user cancels
 pending.cancel()
 try:
     reply = await pending
     if reply.status == "completed":
         print(reply.output)
 except asyncio.CancelledError:
-    print("空席の照会を中断しました。")
+    print("Availability check canceled.")
     raise
 ```
 
 <!-- text=agent-cancel -->
-メソッド `pending.cancel()` でタスクの中断を要求します。`await pending` で受け取った例外 `asyncio.CancelledError` は、後処理を終えたら再送出します。
+Call `pending.cancel()` to request cancellation. After cleanup, re-raise the `asyncio.CancelledError` from `await pending`.
 
 ```python id=agent-errors
 from agent_inside import AgentError

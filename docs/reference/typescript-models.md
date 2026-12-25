@@ -1,66 +1,66 @@
-# モデル API リファレンス（TypeScript）
+# Model API reference (TypeScript)
 
-## `model` に渡せる値
+## What `model` accepts
 
-関数 `createAgent()` のプロパティ `model` に、プロバイダーが返すモデルを指定します。例えば `openai('gpt-4.1')` の場合、モデル名を受け取るのは関数 `openai()` です。エージェントは戻り値のメソッド `doGenerate()` を呼び出します。
+Pass the model returned by your provider as `model` to `createAgent()`. For example, in `openai('gpt-4.1')` the `openai()` function takes a model name. The agent calls `doGenerate()` on the returned object.
 
-| プロパティ | 指定できる型 |
+| Property | Accepted types |
 | --- | --- |
-| `model` | `@ai-sdk/provider` の `LanguageModelV4` または `Pick<LanguageModelV4, 'doGenerate'>` の実装。どちらも `reviewer?: DecisionProvider` を含められます。[ルーティング](#質問の難易度でモデルを切り替える)では `{ routine, reasoning, advanced }` の各キーに1つずつ指定します。 |
-| `reviewer` | 言語モデル、AI SDK の `Experimental_DecisionModelV4`、または `@agent-inside/core` の [`DecisionProvider`](typescript-model-providers.md#独自の判断プロバイダー) 関数。 |
+| `model` | A `LanguageModelV4` from `@ai-sdk/provider` or an implementation of `Pick<LanguageModelV4, 'doGenerate'>`. Both can include `reviewer?: DecisionProvider`. For [routing](#route-questions-by-difficulty), assign a model to each key in `{ routine, reasoning, advanced }`. |
+| `reviewer` | A language model, an AI SDK `Experimental_DecisionModelV4` or a [`DecisionProvider`](typescript-model-providers.md#custom-decision-providers) function from `@agent-inside/core`. |
 
-- [モデルプロバイダーの接続方法と対応機能](typescript-model-providers.md)
-- [ファイルと型付きの回答](../typescript/agent.md#画像や-pdf-を添付する)
-- [リクエストのコンテキスト](context.md)
+- [Model providers and supported features](typescript-model-providers.md)
+- [Files and typed replies](../typescript/agent.md#attach-images-and-pdfs)
+- [Request context](context.md)
 
-## 質問の難易度でモデルを切り替える
+## Route questions by difficulty
 
-プロパティ `model` には `{ routine, reasoning, advanced }` の3つのモデルをまとめて指定します。各値には[単一モデルと同じ型](#model-に渡せる値)を使います。
+Set `model` to an object containing all three models, `{ routine, reasoning, advanced }`. Each value accepts the [same types as a single model](#what-model-accepts).
 
-| 階層 | 用途 |
+| Tier | Purpose |
 | --- | --- |
-| `routine` | 質問の分類と単純な照会 |
-| `reasoning` | 複数の結果に基づく判断 |
-| `advanced` | 複数の制約を伴う計画 |
+| `routine` | Classification and simple lookups |
+| `reasoning` | Decisions based on multiple results |
+| `advanced` | Planning with multiple constraints |
 
-### モデルの選び方
+### How the SDK selects a model
 
-3階層すべてを設定すると、質問ごとに分類用の `routine` 呼び出しが1回増えます。時間がかかり、トークン予算も消費します。分類に使うのは質問文だけなので、過去の発言、ファイル、ツール、アプリの指示にある情報を見落とすことがあります。
+With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in prior messages, files, tools or app instructions.
 
-分類結果が不正な場合や、`routine` を選んだ確信度が80%未満の場合は `reasoning` を使います。
+If the classifier returns an invalid result or selects `routine` with less than 80% confidence, the SDK uses `reasoning`.
 
-選んだモデルが呼び出しを提案して回答します。照会が成功すれば同じモデルを使い、提案の修正が必要なら次の試行で1段階上げます。上限は `advanced` です。同じスレッドでも新しい質問では選び直します。承認、拒否、復元では分類しません。
+The selected model proposes calls and writes the reply. A successful lookup keeps the same model. When a proposal needs correction, the next attempt moves up one tier, stopping at `advanced`. A new question starts a fresh selection, even in the same thread. Approving, rejecting and restoring skip classification.
 
-## レビュアーを選ぶ
+## Choose a reviewer
 
-### SDK がレビュアーを選ぶ順序
+### Reviewer selection order
 
-3階層の場合、以下の `model` は `routine` を指します。履歴の圧縮も担当します。ターン中に階層が変わってもレビュアーは変わりません。
+With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.
 
-1. `createAgent` に明示した `reviewer` を最優先します。
-2. 指定がなければ、`workersProvider` のようにプロバイダーが提供する `model.reviewer` を使います。
-3. どちらもなければ `model` が自身の提案をレビューします。
+1. An explicit `reviewer` passed to `createAgent` takes precedence.
+2. Otherwise the SDK uses `model.reviewer` if the provider supplies one, as `workersProvider` does.
+3. Otherwise `model` reviews its own proposals.
 
-SDK はエージェントの作成時にレビュアーを選びます。有効な判定が返らない場合、レビュアーを切り替えずにターンを停止します。
+The SDK selects the reviewer when you create the agent. If the reviewer fails to return a valid verdict, the SDK stops the turn without switching reviewers.
 
-### `reviewer` を指定する場合
+### Override `reviewer`
 
-既定の動作を使うには `reviewer` を省きます。変更する場合は次から選びます。
+Omit `reviewer` to use the default. To override it, choose one of these alternatives.
 
-| レビュー方法 | `reviewer` の値 | 提案の評価方法 |
+| Review option | Value of `reviewer` | How it evaluates a proposal |
 | --- | --- | --- |
-| 別の言語モデル | `google('gemini-2.5-flash')` | モデルがレビューの指示を読んで判定を返します。 |
-| 判断モデル | `google.decisionModel('gemini-decision-2')` | Decisions エンドポイントが SDK の示す選択肢から1つを選びます。 |
-| 独自の判断サービス | `DecisionProvider` 関数 | アダプターがサービスの応答を SDK の基準に沿って選択肢に対応付けます。 |
+| Another language model | `google('gemini-2.5-flash')` | The model reads the review instructions and returns a verdict. |
+| Decision model | `google.decisionModel('gemini-decision-2')` | The Decisions endpoint selects one of the choices supplied by the SDK. |
+| Custom decision service | A `DecisionProvider` function | Your adapter maps the service response to a choice from the SDK’s criteria. |
 
-添付ファイルがあり、利用可能なツールがある場合は、ファイル形式に対応する言語モデルを選びます。テキスト専用の判断モデルでは提案や回答の生成前にリクエストが拒否されます。3階層の場合、分類の料金はすでに発生している可能性があります。
+For requests with attachments and available tools, choose a language model that supports the file formats. A text-only decision model causes the SDK to reject the request before generating a proposal or reply. With three tiers, you may already have incurred a classification charge.
 
-### レビューの対象
+### What the reviewer checks
 
-- ツール呼び出しでは、例えば4人の依頼に6人を提案した場合、レビュアーが引数を却下できます。SDK は呼び出しを見送り、モデルに修正や聞き返しを促します。同じ照会の再審査は1回までです。新しい照会を挟まずに却下済みの変更を再提案した場合は、利用者への確認や、不明な点の説明を促します。
-- 生成した回答では、アクションが使える場合に未実行の変更を完了と誤って報告していないかも確認します。ターンの残り予算内で修正を求められます。アクションが利用できない場合は省略します。
+- For tool calls, the reviewer can reject arguments such as six guests when the user asked for four. The SDK skips the call and asks the model to correct the proposal or seek clarification. The SDK allows only one additional review of the same lookup. If the model repeats a rejected change without a new lookup, the SDK prompts it to ask the user for clarification or explain what remains unclear.
+- When tools that can make changes are available, the reviewer also checks generated replies for false claims that a change succeeded. It can request a correction within the remaining turn budget. The SDK skips this check when no such tools are available.
 
-レビューもターンの予算を使います。レビュアーには引数の説明と、複数ツールの照会時には他の認可済み照会の名前とフィールドが見えます。レビューを通過しても利用者の[承認](../typescript/approval.md)は別途必要です。
+Review counts toward the turn budget. The reviewer sees argument descriptions and, for lookups involving multiple tools, the names and fields of other authorized lookups. A favorable verdict does not replace [user approval](../typescript/approval.md) for changes.
 
 
-[判断用エンドポイントと接続方法](typescript-model-providers.md#判断用エンドポイントへの対応)
+[Decision endpoints and provider setup](typescript-model-providers.md#decision-endpoint-support)

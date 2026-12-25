@@ -1,15 +1,15 @@
-# ブラウザーからチャットを使う
+# Chat from the browser
 
-認証付きの POST ルート1つで新しい質問、追加質問、承認または拒否、受け取れなかった応答の復元を扱います。複数のリクエストにまたがる会話にはスレッドのストレージを設定します。
+Use one authenticated POST route to ask a question, follow up, approve or reject a proposal, and recover a missed response. Configure thread storage to keep the conversation across requests.
 
 - [TypeScript](../typescript/storage.md)
 - [Python](../python/storage.md)
 
-アプリで呼び出し元を認証し、CSRF 対策を行い、読み込み前にスレッドごとのアクセス権を確認します。`context` はサーバーで構築します。
+Authenticate the caller, protect the route against CSRF, and check access to each thread before loading it. Build `context` on the server.
 
 ## TypeScript
 
-Hono のミドルウェアで認証した利用者の情報と、その利用者に限定した保存先を使います。変数 `agent` には空席照会のツールを登録したエージェントを用意します。予約変更も扱う場合は、[承認を求めるツールと契約バージョン](../typescript/approval.md#チャットで承認を求める)を同じエージェントに設定し、型 `Context` に対象の予約と利用者の権限を含めます。
+Use the user identity verified by Hono middleware and storage scoped to that user. Set up `agent` with the availability tool. To support booking changes, configure the same agent with [a tool that requires approval and a contract version](../typescript/approval.md#request-approval-in-chat). Include the booking and the user's permissions in the `Context` type.
 
 ```ts
 app.post('/chat', c => {
@@ -19,26 +19,26 @@ app.post('/chat', c => {
 })
 ```
 
-Workers ではパッケージの `workerd` 条件で Wasm の静的インポートが選ばれます。手動でバンドルする場合はこの条件を有効にし、インポートした `.wasm` をコンパイル済みモジュールとして含めます。
+On Workers, the package's `workerd` condition selects a static Wasm import. If you bundle manually, enable this condition and include the imported `.wasm` file as a compiled module.
 
 ## Python
 
-認証付きの ASGI HTTP ルートでリクエストと呼び出し元のコンテキストをエージェントに渡します。
+Pass the request and the caller's context to the agent from an authenticated ASGI HTTP route.
 
 ```python
 await agent.handle(scope, receive, send, context=context, storage=storage)
 ```
 
-JSON とストリーミング応答は [ASGI の例](../../test/app_http.py)を参照してください。
+See the [ASGI example](../../test/app_http.py) for JSON and streaming responses.
 
-## リクエストを送る
+## Send a request
 
-ブラウザーから同じ `/chat` に JSON を送ります。関数 `send()` は通信に成功したら結果をそのまま返します。回答を表示するか、判断を求めるかは呼び出し側で決めます。アプリの CSRF 対策に応じてヘッダーを追加してください。
+Send JSON from the browser to the same `/chat` route. On a successful HTTP request, `send()` returns the result unchanged. The caller decides whether to display an answer or ask for a decision. Add any headers your app uses for CSRF protection.
 
 ```js
 class ChatHttpError extends Error {
   constructor(status) {
-    super('チャットに失敗しました (' + status + ')')
+    super('Chat request failed (' + status + ')')
     this.status = status
   }
 }
@@ -57,33 +57,33 @@ async function send(body, signal) {
 }
 ```
 
-## 質問する
+## Ask a question
 
-最初の質問ではスレッド ID を省きます。回答を受け取ったら、プロパティ `threadId` を現在の会話と一緒に保持します。
+Omit the thread ID on the first question. When you receive the answer, store `threadId` with the current conversation.
 
 ```js
-const first = await send({ question: '今夜、4人で座れますか？' })
+const first = await send({ question: 'Can you seat four tonight?' })
 if (first.status === 'completed') {
-  console.log(first.output) // 19時と20時に空席があります。
+  console.log(first.output) // We have tables at 19:00 and 20:00.
 }
 ```
 
-### 会話を続ける
+### Continue the conversation
 
-追加の質問では同じ ID を送ります。新しい会話を始めるときは、もう一度 ID を省きます。
+Send the same ID with each follow-up question. Omit it again to start a new conversation.
 
 ```js
 if (first.status === 'completed' && first.threadId) {
-  const next = await send({ question: '6人なら？', threadId: first.threadId })
+  const next = await send({ question: 'What about six?', threadId: first.threadId })
   if (next.status === 'completed') {
-    console.log(next.output) // 20時に空席があります。
+    console.log(next.output) // We have a table at 20:00.
   }
 }
 ```
 
-## 変更案を承認または拒否する
+## Approve or reject a proposal
 
-予約変更を依頼すると、ステータス `pending` と変更案が返ります。ここでは対象の予約を開いている画面で、ブラウザーの入力ダイアログを使って判断を受け取ります。「承認」「拒否」以外の入力やダイアログを閉じる操作では何も送信しません。
+A request to change a booking returns a proposal with status `pending`. On the page showing the booking, use a browser prompt to collect the user's decision. If the user closes the prompt or enters anything other than “approve” or “reject”, the browser sends nothing.
 
 ```js
 function askDecision(offer) {
@@ -91,20 +91,20 @@ function askDecision(offer) {
     offer.summary,
     JSON.stringify(offer.changes, null, 2),
     ...(offer.warnings ?? []),
-    '有効期限 ' + new Date(offer.expiresAt).toLocaleString(),
-    '「承認」または「拒否」と入力してください。',
+    'Expires at ' + new Date(offer.expiresAt).toLocaleString(),
+    'Type "approve" or "reject".',
   ].join('\n')
   const answer = window.prompt(text)
-  if (answer === '承認') {
+  if (answer === 'approve') {
     return 'approve'
   }
-  if (answer === '拒否') {
+  if (answer === 'reject') {
     return 'reject'
   }
 }
 ```
 
-判断を送るときは、画面に表示した変更案の ID を使います。料金が変わって再び `pending` が返ったら、新しい内容を表示してもう一度判断を求めます。
+Send the ID of the proposal the user saw. If the price changes and the response is `pending` again, show the updated proposal and ask for a new decision.
 
 ```js
 async function review(reply) {
@@ -130,9 +130,9 @@ async function review(reply) {
 }
 ```
 
-## 応答を受け取れなかった場合
+## Recover a missed response
 
-HTTP 409 なら会話を開き直し、403 ならアクセス権を確認します。これらのエラーでは判断を再送しません。通信断やサーバーエラーで結果が分からない場合は、関数 `checkDecision()` が判断を送る前に控えたスレッド ID で元の操作を確認します。ページを閉じたあとも確認できるようにするには、スレッド ID と変更案の ID を本人のセッションに保存します。
+Reopen the conversation after HTTP 409 and check permissions after HTTP 403. Do not resend the decision in either case. If a dropped connection or server error leaves the outcome unclear, `checkDecision()` checks the original operation using the thread ID captured before sending the decision. Store the thread ID and proposal ID in the user's session to support recovery after the page closes.
 
 ```js
 async function checkDecision(threadId, actionId) {
@@ -144,36 +144,36 @@ async function checkDecision(threadId, actionId) {
   if (saved?.actionId === actionId && finalStates.includes(saved.status)) {
     return saved
   }
-  throw new Error('予約サービスで元の操作の結果を確認してください。')
+  throw new Error('Check the original operation with the booking service.')
 }
 ```
 
-復元した変更案が承認待ちなら、画面に「変更案を開く」ボタンを表示します。本人が押したときだけ、復元した変更案を関数 `review()` に渡します。結果が不明なままの場合や別の変更案の結果だった場合は、判断を再送せずに元の変更案の ID で予約サービスの実行記録を確認します。
+If the restored proposal is pending, show an “Open proposal” button. Pass the proposal to `review()` only when the user selects it. If the outcome is still unknown or the result belongs to another proposal, look up the receipt in the booking service using the original proposal ID. Do not resend the decision.
 
-ここまでの関数を使って、予約の変更を依頼してみましょう。
+Use these functions to request a booking change.
 
 ```js
-const offer = await send({ question: '予約を4人に変更してください' })
+const offer = await send({ question: 'Change my booking to four guests.' })
 const result = await review(offer)
 if (result.status === 'executed') {
-  console.log('予約を変更しました。', result.output)
+  console.log('Booking updated.', result.output)
 } else if (result.status === 'rejected' || result.status === 'not_executed') {
-  console.log('予約は変更されませんでした。', result.output)
+  console.log('Booking unchanged.', result.output)
 } else if (result.status === 'pending') {
-  console.log('承認待ちです。', result.summary)
+  console.log('Waiting for approval.', result.summary)
 } else if (result.status === 'completed') {
   console.log(result.output)
 }
 ```
 
-予約の変更を確定できるのは `executed` のときだけです。入力ダイアログを閉じた場合、変更案は `pending` のまま残ります。
+Only `executed` confirms that the booking changed. Closing the prompt leaves the proposal `pending`.
 
-## キャンセルボタンを追加する
+## Add a cancel button
 
-追加の質問を送る例を次のコードに置き換えます。質問ごとにクラス `AbortController` のインスタンスを作り、関数 `send()` の第2引数にプロパティ `signal` を渡します。
+Replace the follow-up example with the code below. Create an `AbortController` for each question and pass its `signal` as the second argument to `send()`.
 
 ```html
-<button type="button" id="cancel">キャンセル</button>
+<button type="button" id="cancel">Cancel</button>
 ```
 
 ```js
@@ -184,9 +184,9 @@ cancel.addEventListener('click', abort)
 
 try {
   if (first.status !== 'completed' || !first.threadId) {
-    throw new Error('最初の回答とスレッド ID を確認してください。')
+    throw new Error('Check the first answer and thread ID.')
   }
-  const followUp = await send({ question: '6人なら？', threadId: first.threadId }, controller.signal)
+  const followUp = await send({ question: 'What about six?', threadId: first.threadId }, controller.signal)
   if (followUp.status === 'completed') {
     console.log(followUp.output)
   }
@@ -194,12 +194,12 @@ try {
   if (!controller.signal.aborted || error.name !== 'AbortError') {
     throw error
   }
-  console.log('回答の受信を中止しました。')
+  console.log('Stopped waiting for the answer.')
 } finally {
   cancel.removeEventListener('click', abort)
 }
 ```
 
-ブラウザーで受信を中止しても、サーバーですでに開始した書き込みは続きます。予約変更などの結果が分からない場合は、再送する前に[元の操作を確認](../reference/errors.md#実行結果が不明な場合)します。
+A write that has already started on the server continues even if the browser stops listening. If the outcome of a booking change or another write is unclear, [check the original operation](../reference/errors.md#when-the-outcome-is-unknown) before retrying.
 
-[リクエスト、レスポンス、ストリーミング、制限](../reference/http.md)
+[Requests, responses, streaming, and limits](../reference/http.md)

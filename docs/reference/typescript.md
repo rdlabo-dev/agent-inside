@@ -6,7 +6,7 @@
 
 # TypeScript API
 
-## モジュール
+## Modules
 
 - [@agent-inside/auth](@agent-inside.auth.md)
 - [@agent-inside/core](@agent-inside.core.md)

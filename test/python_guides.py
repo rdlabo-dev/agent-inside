@@ -18,8 +18,8 @@ for page in Path("docs/python").glob("*.md"):
 def generate(question, *, history, **kwargs):
     if not history or "result" not in history[-1]:
         guests = 4
-        if question == "6人なら？":
-            assert history[-1]["user"] == "今夜、4人で座れますか？"
+        if question == "What about six?":
+            assert history[-1]["user"] == "Can you seat four tonight?"
             assert history[-1]["assistant"] == "19:00, 20:00"
             guests = 6
         return {"calls": [{"name": "tables", "args": {"guests": guests}}]}, 320
@@ -53,8 +53,8 @@ with (
 ):
     exec(source, {"__name__": "__main__"})
 
-output.assert_any_call("利用者", "今夜、4人で座れますか？")
-output.assert_any_call("利用者", "6人なら？")
-output.assert_any_call("エージェント", "20:00")
+output.assert_any_call("User", "Can you seat four tonight?")
+output.assert_any_call("User", "What about six?")
+output.assert_any_call("Agent", "20:00")
 assert any(e["event"] == "generate" and e["tokens"] == 320 for e in events), events
 assert any(e["event"] == "turn" and e["totalTokens"] == 790 for e in events), events

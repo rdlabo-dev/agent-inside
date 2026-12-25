@@ -1,92 +1,92 @@
-# 移行ガイド（TypeScript）
+# Migration guide (TypeScript)
 
-SDK の更新やツールの仕様変更に先立ち、[共通の移行手順](../migration.md#安全に接続先を切り替える)で承認待ちの操作と保存先の扱いを確認してください。ここでは、移行元のバージョンごとに TypeScript のコードとデータ形式の変更点を説明します。
+Before upgrading the SDK or changing a tool contract, review the [shared migration steps](../migration.md#switch-environments-safely) for pending operations and storage. This guide covers changes to TypeScript code and data formats by starting version.
 
-まず、アプリのディレクトリでインストール済みのバージョンを確認しましょう。
+Check the installed version from your app's directory.
 
 ```sh
 npm ls @agent-inside/core @agent-inside/mcp
 ```
 
-表の「更新前のバージョン」に該当する行から下へ順に確認します。例えば 0.5.0 を使っている場合は、判断を送る形式を更新し、続いて 0.6.x の保存形式と復元処理を確認します。
+Start at your installed version in the table and work down. For example, if you use 0.5.0, update how you send decisions, then check the storage and recovery changes for 0.6.x.
 
-| 更新前のバージョン | 主な変更 | 確認すること |
+| Installed version | Main change | What to verify |
 | --- | --- | --- |
-| [0.2](#02-から-03-への移行) | ツールの登録と承認 | 古い承認を新しい変更案に適用しない |
-| [0.3.0](#030-以降の変更) | アクションの識別 | デプロイ後も保存済みの操作を識別できる |
-| [0.4.0](#040-からの移行) | 会話の継続と復元 | スレッド ID で元の会話を開ける |
-| [0.5.0](#050-からの移行) | 判断の送信とエラー処理 | 画面に表示した変更案の ID を送っている |
-| [0.6.x](#06x-からの移行) | ストレージと履歴 | 新旧の保存先が分かれ、復元時に最後の回答が重複しない |
+| [0.2](#migrate-from-02-to-03) | Tool registration and approval | Old approvals never apply to new proposals |
+| [0.3.0](#changes-since-030) | Action identity | Saved operations remain identifiable after deployment |
+| [0.4.0](#migrate-from-040) | Continuing and restoring conversations | You can reopen the original conversation by thread ID |
+| [0.5.0](#migrate-from-050) | Sending decisions and handling errors | You send the ID of the proposal shown to the user |
+| [0.6.x](#migrate-from-06x) | Storage and history | Old and new stores are separate, and restoring a conversation displays the last answer only once |
 
-該当する版の変更を確認したら、[アプリのコードを更新](#アプリのコードを更新する)し、テスト用の予約で[移行後の動作を確認](#移行後の動作確認)します。
+After reviewing the changes for your version, [update your app](#update-your-app) and [verify the migration](#verify-the-migration) with a test booking.
 
-## 0.6.x からの移行
+## Migrate from 0.6.x
 
-### 新旧のスナップショットを分ける
+### Separate old and new snapshots
 
-現行の SDK は、圧縮による要約の有無にかかわらず、0.6.x のスナップショットを読み込めません。更新前に表示した変更案を新環境で作り直すと、同じ予約を二重に変更するおそれがあります。元の操作の確認には旧 SDK と元の保存先を使います。
+The current SDK cannot read 0.6.x snapshots, even those without a summary. Recreating a proposal from before the upgrade in the new environment could change the same booking twice. Check the original operation with the old SDK and original storage.
 
-### 独自のストレージ実装を更新する
+### Update custom storage
 
-[保存先のインターフェース `ThreadStorage`](../reference/typescript-storage.md#load-と-save) の非同期メソッドは、読み込み用の `load` と保存用の `save` の2つになりました。組み込みアダプターは両方を実装済みです。
+The [`ThreadStorage` interface](../reference/typescript-storage.md#load-and-save) now has two asynchronous methods, `load` and `save`. Built-in adapters already implement both.
 
-| 0.6.1 での動作 | 変更内容 |
+| Behavior in 0.6.1 | What changed |
 | --- | --- |
-| `withLock` | SDK はこのメソッドを呼びません。`save` で同時実行を制御します。 |
-| `load(key)` が既存スレッドの文字列を返す | `load(id)` は `Thread` を、存在しなければ `undefined` を返します。 |
-| `save(key, data)` が文字列を置き換える | `save(id, thread, added)` は版の確認と次の版の確定をアトミックに行います。 |
-| SDK が既定でキーに接頭辞を付ける | 独自ストレージはスレッド ID をそのまま受け取ります。アダプターで認可済みの利用者とリソースに範囲を限定します。 |
+| `withLock` | The SDK no longer calls this method. Handle concurrent updates in `save`. |
+| `load(key)` returned an existing thread as a string | `load(id)` returns a `Thread` or `undefined` if it does not exist. |
+| `save(key, data)` replaced a string | `save(id, thread, added)` checks the version and commits the next version atomically. |
+| The SDK prefixed keys by default | Custom storage receives the unmodified thread ID. Scope access to the authorized user and resource in the adapter. |
 
-0.6.0 では同じ文字列アダプターに ID がそのまま渡されていました。
+In 0.6.0, the SDK passed the unmodified ID to the same string-based adapter.
 
-受け取った版が0なら未作成の場合だけスレッドを作ります。それ以外では版の一致を求めます。`version + 1` をコミットし、成功時は `true`、競合時だけ `false` を返します。ストレージ障害は例外にします。
+For version 0, create the thread only if it does not exist. For any other version, require a match. Commit `version + 1` and return `true` on success. Return `false` only for a conflict. Throw an exception for storage failures.
 
-### 復元時の戻り値を確認する
+### Check restored results
 
-予約画面を開き直したときに、最後の回答が2回表示されていないか確認しましょう。復元した最新の回答は、すでに履歴の末尾に含まれていることがあります。
+Reopen the booking screen and check that the last answer appears only once. The latest restored answer may already be the last message in the history.
 
-| 復元方法 | 戻り値と表示方法 |
+| How you restore | What to display |
 | --- | --- |
-| メソッド `agent.restore()` | プロパティ `history` から会話を表示します。現在の結果がない場合はプロパティ `status` が `null` になります。 |
-| アクションのメソッド `restore()` | 有効なスレッドに現在の操作がない場合は `null` が返ります。 |
-| [HTTP での復元](../reference/http.md#リクエスト) | JSON と SSE のどちらにも履歴が含まれます。アクセス権を確認し、履歴がキャッシュやログに残る範囲を見直します。 |
+| `agent.restore()` | Render the conversation from `history`. If there is no current result, `status` is `null`. |
+| An action's `restore()` method | A valid thread without a current operation returns `null`. |
+| [HTTP restore](../reference/http.md#requests) | Both JSON and SSE include history. Check access permissions and review where caches and logs may retain that history. |
 
-[長い会話](../reference/context.md#長い会話)では圧縮用のモデル呼び出しが増えることがあります。
+[Long conversations](../reference/context.md#long-conversations) may require extra model calls to compress the history.
 
-## 0.5.0 からの移行
+## Migrate from 0.5.0
 
-### ターンの停止に対応する
+### Handle a stopped turn
 
-| 呼び出し方法 | 更新後の処理 |
+| Interface | How to handle a stop |
 | --- | --- |
-| TypeScript | [例外クラス `AgentError`](../reference/errors.md#ターンが停止した場合) を捕捉し、プロパティ `reason` と `limitReason` を確認する |
-| HTTP の JSON 応答 | `failed` や空の 500 応答を前提とした処理を見直し、プロパティ `error` を読む |
-| SSE | イベント `error` から停止理由を取得する |
+| TypeScript | Catch [`AgentError`](../reference/errors.md#when-a-turn-stops) and inspect `reason` and `limitReason` |
+| HTTP JSON | Read `error` instead of expecting `failed` or an empty 500 response |
+| SSE | Read the reason from the `error` event |
 
-`max_steps` と `limit` の [HTTP ステータスコード](../reference/http.md#http-ステータスコード) は 429 から 422 に変わりました。待ってから同じ要求を送る処理を外し、`max_steps` なら質問の範囲を絞ります。`limit` ならプロパティ `limitReason` が返っているか確認し、入力サイズやトークン予算を見直します。
+The [HTTP status code](../reference/http.md#http-status-codes) for `max_steps` and `limit` changed from 429 to 422. Remove automatic retries with backoff for these cases. For `max_steps`, narrow the question. For `limit`, check for `limitReason` and review the input size or token budget.
 
-### アクション ID と一緒に判断を送る
+### Send the decision with the action ID
 
-利用者が画面で確認した変更案と、その変更案に対する判断を別々のフィールドで渡すようになりました。料金が変わって新しい変更案が表示されたら、その ID で改めて判断を受け取ります。
+Send the ID of the proposal the user saw and the user's decision in separate fields. If a price change produces a new proposal, show it and collect a new decision for that ID.
 
-| 判断 | 旧形式 | 新形式 |
+| Decision | Previous format | Current format |
 | --- | --- | --- |
-| 承認 | `{ approve: id }` | `{ actionId: id, action: 'approve' }` |
-| 拒否 | `{ reject: id }` | `{ actionId: id, action: 'reject' }` |
+| Approve | `{ approve: id }` | `{ actionId: id, action: 'approve' }` |
+| Reject | `{ reject: id }` | `{ actionId: id, action: 'reject' }` |
 
-メソッド `agent.run()` またはアクション関数には、同じオブジェクトにプロパティ `context` と `storage` を加えて渡します。利用者と予約に対応した保存先を使ってください。
+When calling `agent.run()` or an action function, include `context` and `storage` in the same object. Scope storage to the user and booking.
 
-### HTTP クライアントとサーバーを同時に更新する
+### Update the HTTP client and server together
 
-[HTTP エンドポイント](../examples/http.md)の両側を同じデプロイで更新します。本文に `actionId` と `action` を送ります。旧形式の判断には HTTP 400 が返ります。MCP ホストのコールバックは引き続き真偽値を返します。
+Update both sides of the [HTTP endpoint](../examples/http.md) in one deployment. Send `actionId` and `action` in the body. Legacy decisions return HTTP 400. MCP host callbacks still return a boolean.
 
-## 0.4.0 からの移行
+## Migrate from 0.4.0
 
-### スレッドのメソッドをエージェントの呼び出しに置き換える
+### Replace thread methods with agent calls
 
-メソッド `agent.thread()` を[エージェントの呼び出し](agent.md#エージェントを実行する)に置き換えます。エージェント作成時の `storage` を削除し、`handle` を含む呼び出しごとに認証済み利用者とリソースに範囲を限定して渡します。単発の照会で `storage` を省けるのはアクション未登録の場合だけです。アクションがあれば照会を含め毎回必要です。メモリ上でも会話を続けるにはストレージを渡し、返された `threadId` を保持します。
+Replace `agent.thread()` with [calls to the agent](agent.md#run-the-agent). Remove `storage` from agent construction and pass storage scoped to the authenticated user and resource on each call, including `handle`. You can omit `storage` for a one-off lookup only if no actions are registered. With actions, every call requires storage, including lookups. To continue a conversation even in memory, pass storage and keep the returned `threadId`.
 
-| v0.4.0 | 現行版 |
+| v0.4.0 | Current SDK |
 | --- | --- |
 | `agent.thread().run(question)` | `agent.run(question, { context, storage })` |
 | `agent.thread({ id }).run(question)` | `agent.run(question, { threadId: id, context, storage })` |
@@ -94,124 +94,124 @@ npm ls @agent-inside/core @agent-inside/mcp
 | `thread.resume({ actionId, approved: false })` | `agent.run({ actionId, action: 'reject', context, storage })` |
 | `thread.restore()` | `agent.restore(id, { context, storage })` |
 
-MCP を使う場合はパッケージ `@agent-inside/core` と `@agent-inside/mcp` を一緒に更新します。
+If you use MCP, update `@agent-inside/core` and `@agent-inside/mcp` together.
 
-- メソッド `invoke()` は[ツールの直接呼び出し](README.md#1-ツールを直接呼び出す)に置き換えます。
-- メソッド `allowed()` で表示を切り替えていた箇所では、プロパティ `enabled` に渡す判定を再利用します。表示のためにツールを実行する必要はありません。
-- メソッド `run()`、`handle()`、`restore()` は未知のプロパティを受け取ると例外を投げます。`token_budget` は `tokenBudget` に、`approvalTimeout` は `approvalTimeoutMs` に置き換えます。
+- Replace `invoke()` with a [direct tool call](README.md#1-call-the-tool-directly).
+- Where you used `allowed()` to control visibility, reuse the predicate you pass to `enabled`. You can decide what to display without running the tool.
+- The methods `run()`, `handle()`, and `restore()` throw on unknown properties. Replace `token_budget` with `tokenBudget` and `approvalTimeout` with `approvalTimeoutMs`.
 
-### 保存済みの識別子と HTTP リクエストを確認する
+### Check stored IDs and HTTP requests
 
-追加質問には SDK が生成した UUID を使います。以前の独自 ID は引き継げません。初回はスレッド ID を省いて新しい会話を始め、返された UUID とアプリ側の ID の対応を記録します。以前の ID にひも付くレシートは旧環境で参照します。
+Use SDK-generated UUIDs for follow-up questions. You cannot carry over custom thread IDs. Start a conversation without a thread ID and record the mapping between the returned UUID and your app's ID. Retrieve receipts tied to older IDs in the old environment.
 
-アクション ID は内部構造に依存せず文字列として扱います。現在は76文字です。冪等性キーとレシートにはテキスト列を使い、連携先の長さ制限を確認します。承認期限を変更する前にスレッドを再開できる全ワーカーを更新します。旧ランタイムは有効期間のフィールドを拒否することがあります。
+Treat action IDs as opaque strings. They are currently 76 characters long. Use text columns for idempotency keys and receipt IDs, and check length limits in downstream systems. Update every worker that can resume a thread before changing approval timeouts. Older runtimes may reject the duration field.
 
-[HTTP](../examples/http.md) では判断の3フィールドを `actionId` と `action` に置き換えます。`status` と `output` を読み、SSE の `error` イベントを処理します。ターンログのフィルターでは `resume` を `approve` と `reject` に置き換えます。
+For [HTTP](../examples/http.md), replace the three decision fields with `actionId` and `action`. Read `status` and `output` and handle SSE `error` events. In turn log filters, replace `resume` with `approve` and `reject`.
 
-## アプリのコードを更新する
+## Update your app
 
-旧 API を使っている箇所を次の項目に沿って確認します。
+Check each place where your app uses an older API.
 
-### 結果と失敗を処理する
+### Handle results and failures
 
-従来のプロパティ `finishReason` と `actionStatus` を [プロパティ `result.status`](../reference/typescript-agent.md#async-agentrun) に置き換えます。回答は `completed`、書き込み完了はステータス `executed`、変更案の拒否はステータス `rejected` です。テキスト、型付き回答、公開用の確認文はプロパティ `output` から読みます。
+Replace `finishReason` and `actionStatus` with [`result.status`](../reference/typescript-agent.md#async-agentrun). An answer returns `completed`, a completed write returns `executed`, and a rejected proposal returns `rejected`. Read text, typed answers, and public confirmation messages from `output`.
 
-トークン数は[ターンのログ](../reference/logging.md)で確認します。ステータス `outcome_unknown` を結果として扱い、書き込みの再試行前に元のサービスを確認します。
+Check token counts in the [turn logs](../reference/logging.md). Handle `outcome_unknown` as a result and check the original service before retrying the write.
 
-### アクションを直接呼び出す
+### Call actions directly
 
-エージェントにはモデルが必須になりました。名前で指定するフォームからの提案は[フォームからの直接呼び出し](approval.md#フォームで承認を求める)に置き換えます。MCP の承認コールバックは承認待ちの結果と信頼済みのコンテキストを直接受け取ります。呼び出し元に範囲を限定したストレージファクトリーを渡します。
+Agents now require a model. Replace form proposals that select an action by name with a [direct call from the form](approval.md#request-approval-in-a-form). MCP approval callbacks receive the pending result and trusted context directly. Supply a storage factory scoped to the caller.
 
-関数、フォーム、MCP は固定のツール ID で単一のアクションを保存します。新しい MCP の変更案はサーバーのバージョンを渡し、[アクションから復元](../examples/typescript-mcp.md#応答を受け取れなかった場合)します。
+Function calls, forms, and MCP each store a single action under a stable tool ID. To [restore a new MCP proposal through the action](../examples/typescript-mcp.md#recover-a-missed-response), pass the server version.
 
-### 見積もりと承認を分ける
+### Separate quotes from approval
 
-`previewInChat` を `preview` に置き換えます。料金の質問には料金計算を共有して公開フィールドだけを返す照会を登録します。アクセス権は個別に確認します。MCP クライアントへの公開が必要な場合だけ MCP に登録します。
+Replace `previewInChat` with `preview`. For pricing questions, register a lookup that reuses the price calculation and returns only public fields. Check access to the lookup independently. Register it with MCP only if clients need it.
 
-見積もりは通常の照会として扱います。アクションが利用できる場合、SDK は照会後の生成回答についても変更完了の誤報を確認します。レビュアーが見落とす場合もあるため、保存済みの変更は完了したアクションのレシートに基づいて表示します。
+Treat a quote as a regular lookup. When actions are available, the SDK also checks generated answers after lookups for false claims that a change succeeded. The reviewer can miss a mistake, so use the completed action's receipt to display a saved change.
 
-保存済みスレッドでは認可済みツール名を確認します。同じ一覧を維持するには照会を同じ権限で `preview_<name>` として登録します。操作の意味が変わらなければアクションのツール ID と契約バージョンも維持します。
+Check the authorized tool names on saved threads. To preserve the list, register the lookup as `preview_<name>` with the same permissions. Keep the action's tool ID and contract version if the operation still means the same thing.
 
-### 承認待ちの情報を読む
+### Read pending proposals
 
-初回と条件変更時の両方で `result.status === 'pending'` を確認します。終了理由 `interrupted` と `result.interrupt`、`result.preview` は廃止されました。`toolId`、`summary`、`changes`、`warnings`、`expiresAt` は結果から直接読み、[変更案を表示して判断を求めます](approval.md#チャットで承認を求める)。
+Check `result.status === 'pending'` both on the initial request and when terms change. The SDK removed the `interrupted` finish reason, `result.interrupt`, and `result.preview`. Read `toolId`, `summary`, `changes`, `warnings`, and `expiresAt` directly from the result, then [show the proposal and ask for a decision](approval.md#request-approval-in-chat).
 
-[JSON と SSE のクライアント](../reference/http.md#承認待ち)とログフィルターをステータス `pending` に対応させます。HTTP は最上位にキャメルケースのフィールドを使います。
+Update [JSON and SSE clients](../reference/http.md#pending-approval) and log filters to handle `pending`. HTTP uses top-level camelCase fields.
 
-### アプリ側でエラーを処理する
+### Handle errors in your app
 
-ツール定義とログフィルターから `reconcile` を削除します。照会、プレビュー、承認の確認、書き込みの例外はアクションまたはメソッド `agent.run()` の呼び出し元で捕捉します。承認前にスレッド ID と `actionId` を保持します。
+Remove `reconcile` from tool definitions and log filters. Catch exceptions from lookups, previews, approval checks, and writes in the code that calls the action or `agent.run()`. Save the thread ID and `actionId` before approval.
 
-互換性のあるスナップショットなら元の登録内容でチャットのレシートを復元できます。処理権だけが保存されている場合、メソッド `restore()` はサービスを照会せずにステータス `outcome_unknown` を返します。次の変更を提案する前に[元の操作を確認](../reference/errors.md#実行結果が不明な場合)します。SDK はその書き込みを再試行しません。
+For compatible snapshots, use the original tool registration to restore chat receipts. If storage contains only a claim to execute a write, `restore()` returns `outcome_unknown` without querying the service. [Check the original operation](../reference/errors.md#when-the-outcome-is-unknown) before proposing another change. The SDK will not retry the write.
 
-### 直接呼び出すプレビューを移行する
+### Migrate direct previews
 
-アクションは既定で承認を求めます。範囲を限定した `storage` を関数やエージェントに渡します。`preview: false` はアプリが即時実行を許可した場合に信頼するホストのコードだけで設定します。関数の即時実行はスレッドに保存せず検証済みの業務結果を返します。
+Actions require approval by default. Pass scoped `storage` to the function or agent. Only trusted host code may set `preview: false`, and only when the app permits immediate execution. An immediate function call returns the validated business result without saving it to a thread.
 
-未処理のハッシュは破棄します。[関数を呼び出して](approval.md#料金が変わったときの動作を確かめる)新しい変更案を表示します。同じ経路で表示中の `actionId` を送ります。条件が変われば再度確認します。
+Discard outstanding hashes. [Call the function](approval.md#test-what-happens-when-the-price-changes) to display a new proposal. Send the displayed `actionId` through the same channel. Ask for a new decision if the terms change.
 
-## 0.3.0 以降の変更
+## Changes since 0.3.0
 
-### デプロイをまたいでアクションを識別する
+### Identify actions across deployments
 
-`preview` を使う全アクションに `id: 'booking.update'` のように固定の `id` を付けます。照会では省略できます。指定した ID はエージェントまたは MCP サーバー内で一意にします。既存のツール名は維持します。
+Give every action that uses `preview` a stable `id`, such as `id: 'booking.update'`. Lookups can omit it. IDs must be unique within the agent or MCP server. Keep existing tool names.
 
-保存済みの変更案や処理権を確保した書き込みに元のツール ID がない場合、現行の SDK は例外を送出し、設定済みのロガーにエラーコード `thread_conflict` を記録します。
+If a saved proposal or a write claimed for execution lacks the original tool ID, the current SDK raises an exception and logs `thread_conflict` when a logger is configured.
 
-### 入力検証を確認する
+### Check input validation
 
-エージェントと MCP のアクションでスキーマの変換を確認します。以前はクラスのインスタンスを返していた場合も通常の JSON データを返します。
+Check schema transformations for agent and MCP actions. Return plain JSON data even if you previously returned class instances.
 
-## 0.2 から 0.3 への移行
+## Migrate from 0.2 to 0.3
 
-ここでは 0.3 で導入された変更を起点に、0.2 のコードを現行の SDK に移す方法を説明します。末尾の[変更一覧](#その他の変更)は 0.3 当時の仕様です。
+This section starts with the changes introduced in 0.3 and shows how to move 0.2 code to the current SDK. The [list of other changes](#other-changes) describes behavior at the time of the 0.3 release.
 
-### アプリを更新する
+### Update the application
 
-[コア SDK](README.md) と利用中の [MCP・認証パッケージ](../examples/typescript-mcp.md)を一緒に更新します。公開版 SDK は Rust ランタイムを含みます。
+Update the [core SDK](README.md) and any [MCP and authentication packages](../examples/typescript-mcp.md) you use together. The published SDK includes the Rust runtime.
 
-照会から `kind: ToolKind.Read` を削除し、公開結果にプロパティ `outputSchema` を指定します。アクションの引数と必須のストレージを検査できるよう、ツールの対応表は TypeScript に型推論させます。NestJS では既存の認証付きルートに [HTTP ハンドラー](../examples/http.md)を設置します。
+Remove `kind: ToolKind.Read` from lookups and specify `outputSchema` for public results. Let TypeScript infer the tool map so it can check action arguments and storage requirements. In NestJS, mount the [HTTP handler](../examples/http.md) on an existing authenticated route.
 
-MCP ではプロパティ `enabled` を明示し、業務サービスでも権限を再確認します。発行者を切り替える前に旧トークンエンドポイントを廃止し、不要な許可とトークンを失効させます。新しいリソースには改めて認可を求めます。
+For MCP, set `enabled` explicitly and recheck permissions in the business service. Before switching issuers, retire the old token endpoint and revoke unused grants and tokens. Obtain fresh authorization for the new resource.
 
-### モデルのルーティングを移行する
+### Migrate model routing
 
-0.3 では自動ルーティングが廃止されました。現行の SDK では、プロパティ `model` に[3つのモデル](agent.md#質問の難易度でモデルを切り替える)を渡すと質問ごとに振り分けます。
-レビュアーを固定するにはプロパティ `reviewer` を指定します。
+Version 0.3 removed automatic routing. In the current SDK, pass [three models](agent.md#route-questions-by-difficulty) to `model` to route each question.
+To use a fixed reviewer, specify `reviewer`.
 
-### Chat Completions の接続先を維持する
+### Keep your Chat Completions endpoint
 
-既存の URL、API キー、モデル ID を再利用します。会話を始める前に接続設定を変更します。
+Reuse your URL, API key, and model ID. Update the connection settings before starting a conversation.
 
-`@agent-inside/core/provider` の関数 `openAICompatible` を置き換えます。パッケージ `@ai-sdk/openai` から関数 `createOpenAI` をインポートし、`createOpenAI({ baseURL, apiKey }).chat(id)` を[モデル](agent.md#用途に合わせてモデルを選ぶ)として渡します。
+Replace `openAICompatible` from `@agent-inside/core/provider`. Import `createOpenAI` from `@ai-sdk/openai` and pass `createOpenAI({ baseURL, apiKey }).chat(id)` as the [model](agent.md#choose-a-model-for-the-task).
 
-### 承認を伴う書き込みを移行する
+### Migrate writes that require approval
 
-変更も照会と一緒にオブジェクト `tools` に登録します。エージェントの各アクションにはプレビューが必要です。エージェントに契約の `version` を設定し、毎回永続化できる `storage` を渡します。[利用者の承認](approval.md)は明示的に受け取ります。
+Register changes alongside lookups in `tools`. Every agent action requires a preview. Set the contract `version` on the agent and pass persistent `storage` on every call. Obtain explicit [user approval](approval.md).
 
-`kind: ToolKind.Action` と `approval` を削除します。`result.status === 'pending'` なら判断にプロパティ `result.actionId` を使います。実行時は `idempotencyKey` を `actionId` に、確定時は `expectedVersion` をプロパティ `revision` に置き換えます。
+Remove `kind: ToolKind.Action` and `approval`. When `result.status === 'pending'`, use `result.actionId` for the decision. Replace `idempotencyKey` with `actionId` during execution and `expectedVersion` with `revision` at commit time.
 
-変更の確認や復旧には[スレッドを開き直します](approval.md#承認後に応答が届かなかった場合)。0.2 の判断を 0.3 のアクションに適用してはいけません。
+[Reopen the thread](approval.md#recover-when-no-response-arrives-after-approval) to verify or recover the change. Never apply a 0.2 decision to a 0.3 action.
 
-### その他の変更
+### Other changes
 
-| 以前の動作 | 0.3 での動作 |
+| Previous behavior | Behavior in 0.3 |
 | --- | --- |
-| チャットと再開用の HTTP ハンドラー | 質問、判断、復旧を[1つの認証付きエンドポイント](../examples/http.md)で処理。 |
-| 個別の認証や個人トークンの保存 | ホストの検証済み本人情報または既存の OAuth 発行者を再利用。トークン管理は不要。 |
-| 型付きの回答と添付ファイル | ターンごとに[ファイルと出力スキーマ](agent.md#画像や-pdf-を添付する)を渡し、アップロードの上限はアプリで設定。 |
-| 長く続く会話 | [スレッド](storage.md#保存形式を選ぶ)は直近の対話を上限内で保持。自動要約なし。 |
-| 結果の自動分割 | 業務サービスから1ページずつ返し、ツールでカーソルを宣言。 |
-| トレース専用パッケージ | 進捗コールバックと報告されたトークン使用量を利用。エクスポーターの同梱なし。 |
-| フレームワークとデプロイの例 | [サーバーレスの NestJS](../../examples/typescript/serverless-nestjs/) のほか、[テスト](../../test)と [Playground](../../playground) にサービス、HTTP、SQL、MCP の実行例があります。 |
+| Separate HTTP handlers for chat and resume | [One authenticated endpoint](../examples/http.md) handles questions, decisions, and recovery. |
+| Separate authentication or storage of personal tokens | Reuse the host's verified identity or existing OAuth issuer without managing tokens separately. |
+| Typed answers and attachments | Pass [files and an output schema](agent.md#attach-images-and-pdfs) per turn and enforce upload limits in the app. |
+| Long conversations | [Threads](storage.md#choose-a-storage-format) retain a bounded set of recent exchanges without automatic summarization. |
+| Automatic result pagination | Return one page at a time from the business service and declare a cursor on the tool. |
+| Dedicated tracing package | Use the progress callback and reported token counts. No exporter is bundled. |
+| Framework and deployment examples | See [serverless NestJS](../../examples/typescript/serverless-nestjs/), plus runnable service, HTTP, SQL, and MCP examples in [tests](../../test) and the [Playground](../../playground). |
 
-旧版との連携は [0.2.0 のソース](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0)を参照してください。
+See the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0) for legacy integrations.
 
-## 移行後の動作確認
+## Verify the migration
 
-本番の接続先を切り替える前に、テスト用の予約で次の操作を試しましょう。
+Try the following with a test booking before switching production traffic.
 
-1. [空席を照会する](tools.md#1-モデルを使わずにテストする)。4人なら19時と20時、6人なら20時だけが返ります。
-2. [会話を開き直す](agent.md#会話を取り出す)。同じ利用者には質問と回答が順に表示され、別の利用者からはその会話を参照できないことを確認します。
-3. [承認前に料金を変更する](approval.md#料金が変わったら再度確認する)。200ドルの変更案への承認では書き込みが発生せず、220ドルの変更案に改めて承認すると1回だけ保存されます。
-4. [確定時の応答が届かなかった場合](approval.md#承認後に応答が届かなかった場合)を試します。同じ変更を再送せず、元の操作の結果を確認できれば完了です。
+1. [Check availability](tools.md#1-test-without-a-model). For four guests, expect 19:00 and 20:00. For six, expect only 20:00.
+2. [Reopen the conversation](agent.md#retrieve-a-conversation). The same user should see the question and answer in order. A different user should have no access.
+3. [Change the price before approval](approval.md#ask-again-when-the-price-changes). Approving the $200 proposal should leave the booking unchanged. Approving the new $220 proposal should update it exactly once.
+4. [Simulate a missed response after committing the change](approval.md#recover-when-no-response-arrives-after-approval). Verify the original outcome without resending the change.

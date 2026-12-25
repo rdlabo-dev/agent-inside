@@ -6,7 +6,7 @@
 
 # @agent-inside/core/openrouter
 
-## 関数
+## Functions
 
 ### openRouterJev()
 
@@ -14,15 +14,15 @@
 function openRouterJev(decisions: object): DecisionProvider;
 ```
 
-Jev のレビューに OpenRouter Decisions クライアントを使います。
+Use an OpenRouter Decisions client for Jev reviews.
 
-#### 引数
+#### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `decisions` | \{ `create`(`input`: \{ `decisionsV1Request`: `object` & `object`; \}, `options?`: \{ `signal`: `AbortSignal`; \}): `Promise`\<\{ `answers`: `unknown`; `truncated?`: `boolean`; `usage`: \{ `inputTokens`: `number`; `outputTokens`: `number`; \}; \}\>; \} |
 | `decisions.create` | (`input`: `object`, `options?`: `object`) => `Promise`\<\{ `answers`: `unknown`; `truncated?`: `boolean`; `usage`: \{ `inputTokens`: `number`; `outputTokens`: `number`; \}; \}\> |
 
-#### 戻り値
+#### Returns
 
 [`DecisionProvider`](@agent-inside.core.md#decisionprovider)

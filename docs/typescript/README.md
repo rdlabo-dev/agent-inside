@@ -1,19 +1,19 @@
-# クイックスタート（TypeScript）
+# Quick start (TypeScript)
 
-「今夜、4人で座れますか？」に答える関数 `tables` を一度定義し、アプリ、チャット、MCP から使ってみましょう。
+Define `tables` once to answer “Can you seat four tonight?” and use it in your app, chat, and MCP.
 
-## インストール
+## Install
 
 <!-- text=readme-dependencies -->
-Agent Inside と Zod をインストールします。
+Install Agent Inside and Zod.
 
 ```sh id=quickstart-install-core
 npm install @agent-inside/core zod
 ```
 
-## ツールを定義する
+## Define a tool
 
-関数 `tool()` を使って、人数に応じて今夜の空き時間を返す関数 `tables` を定義します。
+Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
 
 ```ts id=quickstart-define-tables
 import { memoryStorage, tool } from '@agent-inside/core'
@@ -22,7 +22,7 @@ import { z } from 'zod'
 const storage = memoryStorage()
 
 const tables = tool({
-  description: '今夜の空席を調べる',
+  description: 'Check table availability tonight',
   enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
@@ -30,51 +30,51 @@ const tables = tool({
 })
 ```
 
-## ツールを活用する
-### 1. ツールを直接呼び出す
+## Use the tool
+### 1. Call the tool directly
 
-関数 `tables` を呼び出して、4人で座れる時間を調べます。
+Call `tables` to find out when a party of four can get a table.
 
 ```ts id=quickstart-call-tables
 const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-### 2. チャットでツールを使う
+### 2. Use the tool in chat
 
-関数 `createAgent()` に OpenAI のモデルと関数 `tables` を渡し、同じ質問をチャットで試します。モデルの呼び出しには料金がかかる場合があります。
+Pass an OpenAI model and `tables` to `createAgent()` to ask the same question in chat. Your provider may charge for model calls.
 
 ```sh id=quickstart-install-openai
 npm install @ai-sdk/openai
 ```
 
-[OpenAI の管理画面](https://platform.openai.com/api-keys)で API キーを取得し、環境変数 `OPENAI_API_KEY` に設定します。
+[Create an OpenAI API key](https://platform.openai.com/api-keys) and set the `OPENAI_API_KEY` environment variable.
 
 ```sh
-export OPENAI_API_KEY='取得した API キー'
+export OPENAI_API_KEY='your-api-key'
 ```
 
 <!-- text=readme-api-key -->
-関数 `openai()` は、この環境変数から API キーを自動的に読み取ります。
+The `openai()` function reads the key from this variable automatically.
 
 ```ts id=quickstart-chat
 import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
 const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
-const reply = await agent.run('今夜、4人で座れますか？', { storage })
+const reply = await agent.run('Can you seat four tonight?', { storage })
 if (reply.status === 'completed') {
   console.log(reply.output)
 }
 ```
 
-回答例
+Example response
 
-> 19時と20時に空席があります。
+> We have tables at 7 pm and 8 pm.
 
-### 3. MCP でツールを公開する
+### 3. Expose the tool over MCP
 
-関数 `createMcpServer()` に関数 `tables` を渡すと、MCP に対応した外部の AI アプリケーションからも空席を確認できます。サーバー側にモデルや API キーは不要です。
+Pass `tables` to `createMcpServer()` so external AI apps that support MCP can check availability. The server needs no model or API key.
 
 ```sh id=quickstart-install-mcp
 npm install @agent-inside/mcp
@@ -91,18 +91,18 @@ const server = createMcpServer({
 ```
 
 <!-- text=readme-serve-mcp -->
-ルート `/mcp` に、MCP サーバーのメソッド `server.handle()` を呼び出すハンドラー `request => server.handle(request)` を割り当てます。[MCP クライアントから呼び出して](../examples/typescript-mcp.md#ツールを呼び出す)、4人なら `19:00` と `20:00` が返ることを確認しましょう。
+Mount the handler `request => server.handle(request)` at `/mcp`. [Call the tool from an MCP client](../examples/typescript-mcp.md#call-the-tool) and check that a party of four gets `19:00` and `20:00`.
 
-## まとめ
+## Summary
 
-アプリ、チャット、MCP で同じ関数 `tables` を使うため、空席の判定条件が変わっても修正は1か所で済みます。
+Your app, chat agent, and MCP server all call the same `tables` function. When availability rules change, you only need to update them in one place.
 
-### さらに詳しく
+### Learn more
 
-| やりたいこと | ガイド |
+| Goal | Guide |
 | --- | --- |
-| 既存の関数を再利用し、利用者ごとにアクセス権限を設定する | [ツール](tools.md) |
-| アプリに AI チャットを組み込む | [エージェント](agent.md) |
-| 会話の履歴や実行状態をデータベースに保存する | [ストレージ](storage.md) |
-| ツールを実行する前に利用者の承認を求める | [承認](approval.md) |
-| MCP サーバーへのアクセスを制御する | [MCP の認証と認可](authorization.md) |
+| Reuse existing functions and control access per user | [Tools](tools.md) |
+| Add AI chat to your app | [Agents](agent.md) |
+| Save conversation history and execution state in a database | [Storage](storage.md) |
+| Ask for approval before running a tool | [Approval](approval.md) |
+| Control access to your MCP server | [MCP authentication and authorization](authorization.md) |

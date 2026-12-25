@@ -1,35 +1,35 @@
-# モデルプロバイダー（Python）
+# Model providers (Python)
 
-クラス `Agent` の引数 `model` にはプロバイダーが返すモデルを、引数 `reviewer` には必要に応じてレビュー用のオブジェクトを渡します。[モデルの要件とレビュアーの選択順序](python-models.md)は Core の仕様を参照してください。
+In `Agent`, pass the model returned by your provider as `model`. Optionally pass a separate review object as `reviewer`. See the Core reference for [model requirements and reviewer selection order](python-models.md).
 
-## プロバイダーを作成する
+## Create a provider
 
-プロバイダー用の関数は `agent_inside.providers` にあります。
+The provider helpers live in `agent_inside.providers`.
 
-| 呼び出し | 必要な入力 | 戻り値 |
+| Call | Required input | Return value |
 | --- | --- | --- |
-| `create_openai(client)` | 非同期 OpenAI クライアント | チャットと `decision_model(model)` に対応するプロバイダー。 |
-| `create_google(client)` | 非同期 Google クライアント | チャットと `decision_model(model)` に対応するプロバイダー。 |
-| `chat(create, model=...)` | Chat Completions の呼び出し用関数とモデル ID | チャットアダプター。 |
-| `decision(resource, model=...)` | Decisions リソースとモデル ID | 選択式のレビュアー。 |
+| `create_openai(client)` | Async OpenAI client | Provider with chat and `decision_model(model)`. |
+| `create_google(client)` | Async Google client | Provider with chat and `decision_model(model)`. |
+| `chat(create, model=...)` | Chat Completions callable and model ID | Chat adapter. |
+| `decision(resource, model=...)` | Decisions resource and model ID | Choice reviewer. |
 
-## 接続先を切り替える
+## Switch providers
 
-表の `id` には接続先で使うモデル ID を指定します。
+Replace `id` with the model ID used by your provider.
 
-| プロバイダー | 接続方法 |
+| Provider | How to connect |
 | --- | --- |
 | OpenAI | `create_openai(client)(id)` |
-| Anthropic | [互換エンドポイント](https://platform.claude.com/docs/en/api/openai-sdk) |
+| Anthropic | [Compatible endpoint](https://platform.claude.com/docs/en/api/openai-sdk) |
 | Google | `create_google(gemini)(id)` |
 | OpenRouter | `base_url="https://openrouter.ai/api/v1"` |
-| Vercel | 設定済みの Chat Completions クライアントを使用 |
-| Workers AI | [Workers AI のアカウント別エンドポイント](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
+| Vercel | A configured Chat Completions client |
+| Workers AI | [Account-specific Workers AI endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
 | LiteLLM | `chat(acompletion, model=id)` |
 
-関数 `create_openai(client)` は Chat Completions を使います。互換エンドポイントでは先にクライアントのベース URL と API キーを設定します。
+The `create_openai(client)` function uses Chat Completions. For compatible endpoints, configure the client’s base URL and API key first.
 
-同じアダプターを別の Chat Completions サービスに接続するには、クライアントの作成時に API のルート URL を渡します。
+To connect the same adapter to another Chat Completions service, pass the API root URL when creating the client.
 
 ```python
 import os
@@ -40,60 +40,60 @@ client = AsyncOpenAI(base_url=os.environ["CHAT_BASE_URL"], api_key=os.environ["C
 model = create_openai(client)(os.environ["CHAT_MODEL"])
 ```
 
-使用後はクライアントを閉じます。
+Close the client when you finish using it.
 
-### エンドポイントの対応状況を確認する
+### Check endpoint capabilities
 
-接続先で関数呼び出しとレビューの応答を検証します。型付き回答には JSON Schema への対応も必要です。ファイル形式、使用量、キャンセルも接続先ごとに確認します。チャット互換でも Decisions エンドポイントがあるとは限りません。
+Verify function calls and review responses on your endpoint. Typed replies also require JSON Schema support. Check file formats, usage reporting and cancellation for each endpoint. Chat compatibility does not guarantee a Decisions endpoint.
 
-[トランスポートのテスト](../../test/providers.py)では公式 SDK とローカルの応答を使います。
+The [transport tests](../../test/providers.py) use official SDKs with local responses.
 
-## 判断用エンドポイントへの対応
+## Decision endpoint support
 
-Vercel AI Gateway など OpenAI 互換の Decisions エンドポイントには `create_openai(client).decision_model(id)` を使います。キャンセルに対応するには非同期クライアントを使います。
+Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation.
 
-## 独自の接続
+## Custom providers
 
-### API キーなしでプロバイダーを試す
+### Try a provider without an API key
 
-このオフラインの例ではプロバイダーのアカウントなしで SDK を試せます。決まった質問1つに答え、提案のレビューはすべて辞退します。
+This offline example works without a provider account. It answers one fixed question and declines all proposal reviews.
 
 ```python
 from agent_inside import Agent, memory_storage
 
 class Hours:
     async def generate(self, question, *, tools, system, history, output=None, files=()):
-        if question != "閉店は何時ですか？" or tools or output or files:
+        if question != "When do you close?" or tools or output or files:
             return None, 0
-        return {"text": "20時に閉店します。"}, 0
+        return {"text": "We close at 8 PM."}, 0
 
     async def review(self, question, proposal, *, system, history, description, files=()):
         return None, 0
 
 storage = memory_storage()
-answer = await Agent(Hours()).run("閉店は何時ですか？", storage=storage)
-assert answer.status == "completed" and answer.output == "20時に閉店します。"
+answer = await Agent(Hours()).run("When do you close?", storage=storage)
+assert answer.status == "completed" and answer.output == "We close at 8 PM."
 ```
 
-### `generate` と `review` を実装する
+### Implement `generate` and `review`
 
-| 引数 | 使用箇所 | 意味 |
+| Argument | Used by | Meaning |
 | --- | --- | --- |
-| `question` | 両方 | 現在の利用者の発言。 |
-| `system` | 両方 | 今回の呼び出しへの指示。 |
-| `history` | 両方 | 順序を保った会話とツールの結果。 |
-| `files` | 両方、任意 | [添付ファイル](../python/agent.md#画像や-pdf-を添付する)。既定は空。 |
-| `tools` | `generate` | 利用できるツール定義。 |
-| `output` | `generate`、任意 | 指定した回答スキーマ。通常のテキストでは省略。 |
-| `proposal` | `review` | 評価する候補。 |
-| `description` | `review` | レビュー用の説明。 |
-| `brief`, `verdict_request` | 拡張レビュー | 対応していれば追加のコンテキストと判定指示。 |
+| `question` | Both | Current user message. |
+| `system` | Both | Instructions for this call. |
+| `history` | Both | Ordered conversation and tool results. |
+| `files` | Both, optional | [Attachments](../python/agent.md#attach-images-and-pdfs), empty by default. |
+| `tools` | `generate` | Available tool definitions. |
+| `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
+| `proposal` | `review` | Candidate to evaluate. |
+| `description` | `review` | Description supplied for review. |
+| `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
 
-実際に接続する場合、該当する呼び出しごとにシステム指示、質問、履歴、[ファイル](../python/agent.md#画像や-pdf-を添付する)を転送します。非公開のアプリ情報はモデルへのリクエストに含めません。
+When connecting to a real provider, forward the system instructions, question, history and [files](../python/agent.md#attach-images-and-pdfs) on each applicable call. Keep private app data out of model requests.
 
-| メソッド | 返す内容 |
+| Method | Return value |
 | --- | --- |
-| `generate` | `{"text": "..."}` または `{"calls": [{"name": "tables", "args": {"guests": 4}}]}`。渡されたツールだけを提示します。`output` があれば、そのスキーマに沿った JSON を `text` に入れます。 |
-| `review` | 提案と説明に対して `system` が求める判定。レビュー失敗時は `None` を返します。提案が認められても必要な利用者の承認は省けません。 |
+| `generate` | `{"text": "..."}` or `{"calls": [{"name": "tables", "args": {"guests": 4}}]}`. Advertise only the supplied tools. If `output` is present, put the JSON matching that schema in `text`. |
+| `review` | The verdict requested by `system` for the proposal and its description. Return `None` if the review failed. An accepted proposal still needs any required human approval. |
 
-各戻り値と呼び出しの総トークン数を組にして返します。不明なら `None` を使います。予算指定時に必要な使用量が得られないとターンは停止します。非同期クライアントではタスクのキャンセルを伝播させます。[プロバイダーのテスト例](../../test/model.py)を参照してください。
+Return each value paired with the total tokens for that call. Use `None` for unknown usage. A budgeted turn stops if required usage is unavailable. Let task cancellation propagate through your async client. See [scripted provider cases](../../test/model.py).

@@ -1,38 +1,38 @@
-# 1つのツールを3通りの方法で使う
+# One tool, three ways to use it
 
-予約サービスは営業時間、人数、既存の予約を考慮して空席を判定しています。チャットや MCP でも同じ規則を使うにはどうすればよいでしょうか。
+Your booking service checks opening hours, party size, and existing bookings to find available tables. How can chat and MCP follow the same rules?
 
-## 共通にできる処理
+## What you can share
 
-空席を照会するツール `tables` に、何を調べるのか、人数としてどんな値を受け付けるのか、どんな結果を返すのかを定義します。人数が4人なら、どこから呼び出しても予約サービスが同じ規則で4人分の席を探します。
+Define what the `tables` tool looks up, which guest counts it accepts, and what it returns. For a party of four, the booking service applies the same rules to find seats for four regardless of who calls the tool.
 
-## 引数を渡すのは誰か
+## Who supplies the arguments?
 
 ```mermaid
 flowchart TD
-    UI["アプリのコード"] -->|直接呼び出し| T["tables"]
-    Chat["チャットモデル"] -->|呼び出しの提案| H["エージェントハーネス"]
-    H -->|レビュー済みの呼び出し| T
-    Client["MCP クライアント"] -->|ツール呼び出し| S["MCP サーバー"]
+    UI["App code"] -->|Direct call| T["tables"]
+    Chat["Chat model"] -->|Proposed call| H["Agent harness"]
+    H -->|Reviewed call| T
+    Client["MCP client"] -->|Tool call| S["MCP server"]
     S --> T
-    T --> V["予約サービス"]
+    T --> V["Booking service"]
 ```
 
-| 呼び出し元 | `guests` の指定方法 | 照会のタイミング |
+| Caller | How it supplies `guests` | When the lookup runs |
 | --- | --- | --- |
-| アプリ | フォームに入力された人数をコードから渡す | コードが `tables` を呼び出したとき |
-| アプリ内チャット | 「4人で座れますか？」からモデルが `4` を読み取る | [ハーネス](agent-loop.md)が提案された呼び出しを認めたとき |
-| MCP | クライアントが `{"guests": 4}` を送る | サーバーが認可済みのツール呼び出しを受け取ったとき |
+| App | Code passes the guest count from a form | When the code calls `tables` |
+| In-app chat | The model extracts `4` from “Can you seat four tonight?” | When the [harness](agent-loop.md) accepts the proposed call |
+| MCP | The client sends `{"guests": 4}` | When the server receives an authorized tool call |
 
-## 変更を伴う場合
+## When a tool makes changes
 
-例えば、予約を2人から4人に変更すると、合計が100ドルから200ドルになります。変更後の料金を計算する処理と、承認された条件で予約を更新する処理は、どの画面でも共通です。
+Suppose changing a booking from two to four guests raises the total from $100 to $200. Every interface can use the same logic to calculate the new price and update the booking on the approved terms.
 
-フォームなら確認画面に、チャットなら会話の中に変更案を表示できます。MCP ではホストが本人に確認します。どの入口でも、同じツールに承認を求める処理を定義しておけば、利用者が判断するまで予約を変更せずに待てます。
+A form can show the proposal on a confirmation screen. Chat can show it in the conversation. With MCP, the host asks the user. Define the approval requirement on the tool once and the booking stays unchanged until the user decides, whichever interface they use.
 
-## アプリが引き受ける処理
+## What the app handles
 
-個人の予約を扱う場合、アプリは呼び出し元を特定し、対象の予約にアクセスできるかを確認します。返すフィールドはツールで制御します。MCP エンドポイントの設置と[保護](../README.md#mcp)はアプリが担当します。
+For personal bookings, the app identifies the caller and checks whether they can access the requested booking. The tool controls which fields to return. The app also hosts and [protects](../README.md#mcp) the MCP endpoint.
 
-- [TypeScript のツール API](../typescript/tools.md)
-- [Python のツール API](../python/tools.md)
+- [TypeScript tools](../typescript/tools.md)
+- [Python tools](../python/tools.md)

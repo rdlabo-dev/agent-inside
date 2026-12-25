@@ -5,29 +5,29 @@ storage = memory_storage()
 ```
 
 <!-- text=storage-conversation -->
-「今夜、4人で座れますか？」に続けて、同じ会話（スレッド）で「6人なら？」と質問します。[クイックスタート](../../docs/python/README.md#2-チャットでツールを使う)の関数 `main()` で、`reply = await agent.run(...)` から `print(reply.output)` までを次のコードに置き換えてください。`async with` の中で変数 `agent` を定義した行と同じ深さにインデントします。
+Ask “Can you seat four tonight?” and then “What about six?” in the same conversation, or thread. In the [quick start](../../docs/python/README.md#2-use-the-tool-in-chat), find `main()` and replace the lines from `reply = await agent.run(...)` through `print(reply.output)` with the code below. Keep it inside the `async with` block, indented to the same level as the line that defines `agent`.
 
 <!-- text=storage-redis -->
-Redis と Valkey のどちらでも、関数 [`redis_storage()`](../../examples/storage/README.md#redis-and-valkey) を使います。変数 `client` には接続済みの非同期クライアント（`redis.asyncio`）を用意し、引数 `prefix` には認証済みの利用者 ID を含めます。
+Use [`redis_storage()`](../../examples/storage/README.md#redis-and-valkey) for both Redis and Valkey. Pass a connected asynchronous client (`redis.asyncio`) as `client` and include the authenticated user’s ID in `prefix`.
 
 ```diff id=storage-redis
 - from agent_inside import memory_storage
 + from agent_inside.redis import redis_storage
 
 - storage = memory_storage()
-+ user_id = "U1"  # 認証済みの利用者 ID
++ user_id = "U1"  # Authenticated user ID
 + storage = redis_storage(client, prefix=f"user:{user_id}")
 ```
 
 <!-- text=storage-save -->
-| 引数 | 内容 |
+| Argument | Value |
 | --- | --- |
-| `thread_id` | スレッド ID の `T1` |
-| `thread` | 更新後の実行状態とメッセージ4件を含むスレッド。キー `version` の値は保存前の1 |
-| `added` | メッセージ ID が3と4の「6人なら？」とその回答 |
+| `thread_id` | Thread ID `T1` |
+| `thread` | The updated execution state and all four messages. The `version` key still holds the previous version, 1 |
+| `added` | Messages 3 and 4, “What about six?” and its answer |
 
 <!-- text=storage-sqlite -->
-[ファイル `sqlite_store.py`](../../examples/storage/sqlite_store.py) と [`messages.py`](../../examples/storage/messages.py) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
+Place [`sqlite_store.py`](../../examples/storage/sqlite_store.py) and [`messages.py`](../../examples/storage/messages.py) next to your application code and import the store as shown below.
 
 ```diff id=storage-sqlite
 - from agent_inside import memory_storage
@@ -36,9 +36,9 @@ Redis と Valkey のどちらでも、関数 [`redis_storage()`](../../examples/
 
 - storage = memory_storage()
 + db = sqlite3.connect("chat.sqlite", autocommit=True)
-+ user_id = "U1"  # 認証済みの利用者 ID
++ user_id = "U1"  # Authenticated user ID
 + storage = SQLiteStorage(db, user_id)
 ```
 
 <!-- text=storage-sqlite-owner -->
-クラス `SQLiteStorage` で作成した保存先では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
+The `SQLiteStorage` instance reads and writes only rows that match both the user ID and the thread ID.

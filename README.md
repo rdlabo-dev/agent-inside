@@ -146,12 +146,12 @@ flowchart TD
 
 See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
 [collect approval](docs/typescript/approval.md) and how to
-[recover a lost reply](docs/reference/errors.md#実行結果が不明な場合).
+[recover a lost reply](docs/reference/errors.md#when-the-outcome-is-unknown).
 
 ## Documentation
 
 - [Developer guide](docs/README.md)
-- [Models and structured output](docs/README.md#ガイド)
+- [Models and structured output](docs/README.md#guides)
 - [MCP and authorization](docs/README.md#mcp)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)

@@ -6,7 +6,7 @@
 
 # @agent-inside/auth
 
-## 関数
+## Functions
 
 ### protectMcp()
 
@@ -14,19 +14,19 @@
 function protectMcp(options: object, handle: (request: Request, identity: Omit<AuthInfo, "token">) => Promise<Response>): (request: Request) => Promise<Response>;
 ```
 
-公開 MCP URL と RFC 9728 のメタデータパスに設置します。
+Mount at the public MCP URL and its RFC 9728 metadata path.
 
-#### 引数
+#### Parameters
 
-| 引数 | 型 | 説明 |
+| Parameter | Type | Description |
 | ------ | ------ | ------ |
-| `options` | \{ `issuer`: `URL`; `resource`: `URL`; `scopes?`: `string`[]; `verifier`: `OAuthTokenVerifier`; \} | 公開リソース、発行者、トークン検証器、必須スコープ。 |
+| `options` | \{ `issuer`: `URL`; `resource`: `URL`; `scopes?`: `string`[]; `verifier`: `OAuthTokenVerifier`; \} | Public resource, issuer, token verifier and required scopes. |
 | `options.issuer` | `URL` | - |
 | `options.resource` | `URL` | - |
 | `options.scopes?` | `string`[] | - |
 | `options.verifier` | `OAuthTokenVerifier` | - |
-| `handle` | (`request`: `Request`, `identity`: `Omit`\<`AuthInfo`, `"token"`\>) => `Promise`\<`Response`\> | 生の Bearer トークンを除いた検証済みの本人情報を受け取ります。 |
+| `handle` | (`request`: `Request`, `identity`: `Omit`\<`AuthInfo`, `"token"`\>) => `Promise`\<`Response`\> | Receive the verified identity without the raw bearer token. |
 
-#### 戻り値
+#### Returns
 
 (`request`: `Request`) => `Promise`\<`Response`\>

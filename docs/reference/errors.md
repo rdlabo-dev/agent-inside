@@ -1,44 +1,44 @@
-# エラーとキャンセル
+# Errors and cancellation
 
-ツールの例外は SDK の呼び出し元で捕捉します。照会や初回のプレビューに加え、承認時のプレビュー再計算や書き込みでも例外が発生します。再試行するかはアプリが判断します。
+Catch tool exceptions where your app calls the SDK. Lookups, the initial preview, recalculating a preview at approval time and writes can all throw. The app decides whether to retry.
 
-## ターンが停止した場合
+## When a turn stops
 
-`@agent-inside/core` または `agent_inside` の `AgentError` を捕捉して `reason` を確認します。例外メッセージには開発者向けの対処方法が含まれます。文言は変わるため、分岐にはフィールドを使います。アプリの例外とキャンセルは別に伝播します。`outcome_unknown` が返ったら元の書き込みを確認してください。
+Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reason`. Exception messages provide guidance for developers. Their wording can change, so branch on the fields. Application exceptions and cancellation propagate separately. If you receive `outcome_unknown`, check the original write.
 
-| 例外のフィールド | 型 | 取得できる条件 |
+| Exception field | Type | Availability |
 | --- | --- | --- |
-| `reason` | 文字列 | 常に取得可能。次の表を参照。 |
-| `limitReason`（Python では `limit_reason`） | 文字列 | `limit` の詳細（任意）。`request_size` または `token_budget`。 |
+| `reason` | string | Always. Use the table below. |
+| `limitReason` (Python `limit_reason`) | string | Optional detail for `limit`, either `request_size` or `token_budget`. |
 
-| 理由 | 対処方法 |
+| Reason | Recovery |
 | --- | --- |
-| `thread_conflict` | 呼び出し元の権限範囲とスレッド ID を確認します。同時保存も競合の原因です。予約を変更する場合は再度判断する前に最新の変更案やレシートを復元します。 |
-| `limit` | `limitReason`（Python は `limit_reason`）があれば確認し、[リクエストの縮小や予算の調整](context.md#制限)を行います。 |
-| `max_steps` | 質問を絞るか照会回数を減らします。同じリクエストでは再びステップ上限に達する可能性があります。 |
-| `error` | ターンのログ、プロバイダーの応答、出力スキーマを確認します。書き込まれた可能性があれば再試行前に確認します。 |
+| `thread_conflict` | Check the caller’s access scope and thread ID. Concurrent saves can also cause a conflict. For a booking change, restore the latest proposal or receipt before asking for another decision. |
+| `limit` | Inspect `limitReason` (Python `limit_reason`) when present. [Reduce the request or adjust the budget](context.md#limits). |
+| `max_steps` | Narrow the question or reduce the number of lookups. Repeating the same request can hit the same step cap. |
+| `error` | Inspect the turn log, provider response and output schema. Verify any possible write before retrying. |
 
-## キャンセル
+## Cancellation
 
-TypeScript では `AbortSignal` でリクエストを中止し、Python ではタスクをキャンセルします。非同期の照会やプレビューではシグナルを引き渡すか `asyncio.CancelledError` を伝播させます。同期処理は途中で中断できません。
+Abort the TypeScript request with an `AbortSignal` or cancel the Python task. Async reads and previews should pass the signal through or let `asyncio.CancelledError` propagate. Synchronous work cannot be interrupted mid-call.
 
-ランタイムは承認済みの書き込みと、エージェントや MCP 経由の即時書き込みで処理権を確保します。確保前にキャンセルすれば実行されません。確保の保存中なら保存結果を確定し、実行を中止できた場合は `not_executed` を記録します。実行開始後は接続が切れても処理を続け、レシートの保存を試みます。スレッド ID があれば復元して結果を確認できます。
+The runtime claims approved writes and immediate writes made through an agent or MCP. Cancelling before the runtime claims the write prevents execution. If cancellation arrives during claim storage, the runtime settles the claim and records `not_executed` when the write was stopped. Once the runtime dispatches a claimed write, it continues execution and attempts to save the receipt even if the caller disconnects. If you have the thread ID, restore the thread to check the outcome.
 
-`preview: false` または `preview=False` でアクション関数を直接呼び出す場合は処理権を確保しません。キャンセルで呼び出しが中断される場合があり、SDK にレシートは残りません。再試行前にアプリのリクエスト ID でサービスに確認してください。
+Calling an action function directly with `preview: false` or `preview=False` skips the claim. Cancellation can interrupt the call, and the SDK stores no receipt. Check the service with your app request ID before retrying.
 
-## 実行結果が不明な場合
+## When the outcome is unknown
 
-ステータス `outcome_unknown` は、SDK が書き込みを開始する前にスレッドを保存し、その後の実行結果を確認できない場合に返ります。例外クラス `AgentError` のプロパティ `reason` とは区別してください。
+The SDK returns the status `outcome_unknown` when it saved the thread before starting a write but cannot confirm the outcome. Handle this as a result status, separately from `AgentError.reason`.
 
-承認した変更案の ID で元のサービスに問い合わせます。レシートが見つからない場合や、予約人数が希望人数と一致する場合も、それだけでは元の変更が確定したかを判断できません。
+Ask the original service to look up the approved proposal by ID. A missing receipt leaves the outcome uncertain. Even a guest count matching the request does not prove that the original write succeeded.
 
-- 確定済みならレシートを表示し、予約を再読み込みします。
-- 元の書き込みが今後も確定しないとサービスが保証できれば、改めて承認を求められます。
-- 判断できない場合は再送を保留し、担当者に調査を依頼します。新しいスレッドで再送すると別の変更案の ID が発行され、二重に更新されるおそれがあります。
+- If the service confirms the write, show the receipt and reload the booking.
+- If the service guarantees that the original write can never commit, you can ask for approval again.
+- If the outcome remains uncertain, hold off on resubmitting and ask an operator to investigate. Resubmitting in a new thread creates a new proposal ID and risks applying the change twice.
 
-同じ判断を再送すると、直近の結果が返る場合があります。古い判断や逆の判断で書き込みは実行されません。次のターンが保存されると直近の判断は置き換わるため、元の変更案の ID と照合してください。
+Resending the same decision may return the latest result. Stale or conflicting decisions cannot trigger a write. Saving the next turn replaces the latest decision, so compare the returned ID with the original proposal ID.
 
-復元したステータスごとの対応は各言語の承認ガイドを参照してください。
+See the approval guides for how to handle each restored status.
 
-- [TypeScript](../typescript/approval.md#承認後に応答が届かなかった場合)
-- [Python](../python/approval.md#承認後に応答が届かなかった場合)
+- [TypeScript](../typescript/approval.md#recover-when-no-response-arrives-after-approval)
+- [Python](../python/approval.md#recover-when-no-response-arrives-after-approval)

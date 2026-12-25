@@ -18,21 +18,21 @@ booking = Booking(id="B42", guests=2, total=100, price=50)
 ```
 
 <!-- text=approval-quote -->
-まず、変更後の料金を計算する関数 `quote()` を用意します。戻り値の辞書には次の3つのキーを含めます。
+First, define `quote()` to calculate the new total. It returns a dictionary with three keys.
 
 <!-- text=approval-fields -->
-| キー | 役割 |
+| Key | Purpose |
 | --- | --- |
-| `summary` | 確認画面に表示する変更案の概要 |
-| `changes` | 利用者に提示する変更前後の人数と料金 |
-| `revision` | 予約 ID と変更前後の人数と料金を組み合わせた文字列。同じ人数と料金の別の予約を区別できる |
+| `summary` | A short description of the proposal for the confirmation dialog |
+| `changes` | The guest count and price before and after the proposed change |
+| `revision` | A string combining the booking ID with the old and new guest counts and totals. The ID distinguishes bookings with identical guest counts and prices |
 
 ```python id=approval-quote
 def quote(booking: Booking, guests: int):
     total = guests * booking.price
     return {
         "revision": f"{booking.id}:{booking.guests}:{booking.total}:{guests}:{total}",
-        "summary": f"今夜の予約 {booking.id} を変更しますか？",
+        "summary": f"Change booking {booking.id} for tonight?",
         "changes": {
             "guests": {"before": booking.guests, "after": guests},
             "total": {"before": booking.total, "after": total},
@@ -49,7 +49,7 @@ print(json.dumps(quote(booking, 4), ensure_ascii=False, indent=2))
 ```json id=approval-quote-result
 {
   "revision": "B42:2:100:4:200",
-  "summary": "今夜の予約 B42 を変更しますか？",
+  "summary": "Change booking B42 for tonight?",
   "changes": {
     "guests": { "before": 2, "after": 4 },
     "total": { "before": 100, "after": 200 }
@@ -58,7 +58,7 @@ print(json.dumps(quote(booking, 4), ensure_ascii=False, indent=2))
 ```
 
 <!-- text=approval-dialog -->
-冒頭の確認画面に表示する質問はキー `summary` から、人数と合計金額はキー `changes` から取得します。
+The opening dialog gets its question from the `summary` key and its guest counts and totals from `changes`.
 
 ```python id=approval-update-booking
 from typing import Annotated, TypedDict
@@ -79,20 +79,20 @@ class Conflict(TypedDict):
 
 @tool(id="booking.update", enabled=lambda context: context.permission == "readwrite", preview=preview)
 def update_booking(guests: Guests, *, context: Context, revision: str, action_id: str) -> Receipt | Conflict:
-    """予約人数を変更する"""
+    """Change the guest count on a booking."""
     if not action_id or context.permission != "readwrite":
-        raise PermissionError("承認と変更権限が必要です")
+        raise PermissionError("Approval and write access required")
     booking = context.booking
     current = quote(booking, guests)
     if revision != current["revision"]:
         return {"status": "version_conflict"}
     booking.guests = guests
     booking.total = current["changes"]["total"]["after"]
-    return {"status": "completed", "text": f"{guests}人で予約しました。合計は{booking.total}ドルです。"}
+    return {"status": "completed", "text": f"Guest count updated to {guests}. The total is ${booking.total}."}
 ```
 
 <!-- text=approval-test -->
-利用者が新しい料金を承認するまで予約が変更されないことを、テストで確認します。以下の `await` を含む例は非同期関数の中で実行します。
+Use assertions to verify that the booking stays unchanged until the user approves the new price. Run the examples with `await` inside an async function.
 
 ```python id=approval-test-permissions
 storage = memory_storage()
@@ -102,7 +102,7 @@ try:
 except PermissionError:
     pass
 else:
-    raise AssertionError("閲覧権限だけで変更を依頼できてしまいました")
+    raise AssertionError("A read-only user was able to request a change")
 assert (booking.guests, booking.total) == (2, 100)
 ```
 
@@ -111,7 +111,7 @@ context: Context = Context(booking, "readwrite")
 initial = await update_booking(4, context=context, storage=storage)
 assert initial.status == "pending"
 assert (booking.guests, booking.total) == (2, 100)
-print(initial.changes)  # 合計 100ドル → 200ドル
+print(initial.changes)  # Total $100 → $200
 ```
 
 ```python id=approval-reprice
@@ -122,7 +122,7 @@ revised = await update_booking(
 assert revised.status == "pending"
 assert revised.action_id != initial.action_id
 assert (booking.guests, booking.total) == (2, 100)
-print(revised.changes)  # 合計 100ドル → 220ドル
+print(revised.changes)  # Total $100 → $220
 ```
 
 ```python id=approval-approve
@@ -148,13 +148,13 @@ guests = 4
 
 offer = await update_booking(guests, context=context, storage=storage)
 if not offer.thread_id:
-    raise ValueError("スレッドがありません")
+    raise ValueError("Missing thread ID")
 ```
 
 ```python id=approval-form-decision
 if offer.status == "pending":
     if submitted_action_id != offer.action_id or not isinstance(approved, bool):
-        raise ValueError("現在の変更案を確認してください")
+        raise ValueError("Review the current proposal")
     decision = await update_booking(
         action_id=offer.action_id, action="approve" if approved else "reject",
         context=context, storage=storage,
@@ -174,7 +174,7 @@ context: Context = Context(booking, "readwrite")
 client = AsyncOpenAI()
 model = create_openai(client)("gpt-4.1")
 agent = Agent(model, tools=[update_booking], version="booking-v1")
-chat_result = await agent.run("予約を4人に変更してください。", context=context, storage=storage)
+chat_result = await agent.run("Change my booking to four guests.", context=context, storage=storage)
 ```
 
 ```python id=approval-chat-decide
@@ -213,7 +213,7 @@ def create_booking_server(storage_for, approve, authenticated_guest):
 ```
 
 <!-- text=approval-server -->
-関数 `create_booking_server()` にこの2つの関数と、認証済みのリクエストから型 `Context` の値を返す関数 `authenticated_guest` を渡します。関数 `approve` はキーワード引数 `offer` と `context` を受け取ります。
+Pass both functions to `create_booking_server()` along with `authenticated_guest`, a function that returns a `Context` for each authenticated request. The `approve` callback receives `offer` and `context` as keyword arguments.
 
 ```python id=approval-mcp-review
 async def review_booking(thread_id: str, context: Context, storage_for, confirm_offer):
@@ -235,10 +235,10 @@ if offer.status == "pending":
         action_id=offer.action_id, action="reject", context=context, storage=storage,
     )
     if discarded.status != "rejected":
-        raise RuntimeError("元のスレッドを復元してください")
+        raise RuntimeError("Restore the original thread")
     offer = await update_booking(edited_guests, context=context, storage=storage)
     if not offer.thread_id:
-        raise ValueError("スレッドがありません")
+        raise ValueError("Missing thread ID")
 ```
 
 ```python id=approval-restore
@@ -253,7 +253,7 @@ if pending_offer.status == "pending":
 ```
 
 <!-- text=approval-receipt -->
-利用者に表示する確認文は、関数本体が返す辞書のキー `text` に設定し、キー `status` に `completed` を指定します。両方を出力スキーマに含めます。確認文は会話にも残るため、非公開の情報を含めないでください。
+In the dictionary returned by the function, set `text` to the confirmation message and `status` to `completed`. Include both keys in the output schema. The confirmation stays in the conversation, so keep private details out of it.
 
 ```python id=approval-recover
 saved = await update_booking.restore(thread_id, context=context, storage=storage)
@@ -261,7 +261,7 @@ print(saved.status)
 ```
 
 <!-- text=approval-expiry -->
-変更案が期限切れになると、メソッド `update_booking.restore()` が返す結果の属性 `status` が `None` になることがあります。実行結果が確認できない場合は、[元の操作を調べます](../../docs/python/approval.md#結果が不明な操作を確認する)。
+After a proposal expires, `update_booking.restore()` may return a result with `status` set to `None`. If the outcome is unclear, [check the original operation](../../docs/python/approval.md#check-an-operation-with-an-unknown-outcome).
 
 <!-- text=approval-summary -->
-関数 `update_booking` にプレビューと更新処理をまとめたことで、フォーム、AI チャット、MCP サーバーのどこから予約を変更しても、同じ方法で料金を計算し、承認された条件を確認できるようになりました。
+With the preview and update logic defined on `update_booking`, forms, AI chat and MCP all use the same pricing logic and check the same approved terms.

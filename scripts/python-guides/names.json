@@ -56,39 +56,15 @@
     "tool()": "@tool",
     "tokenBudget": "token_budget",
     "approvalTimeoutMs": "approval_timeout_ms",
-    "execute": "関数本体"
+    "execute": "the function body"
   },
   "words": {
-    "（TypeScript）": "（Python）",
     "../reference/typescript-": "../reference/python-",
     "../examples/typescript-": "../examples/python-",
     "&scenario=reapproval": "&scenario=reapproval&sdk=py",
-    "インターフェース": "プロトコル",
-    "空の配列": "空のリスト",
     "../../examples/storage/mysql.ts": "../../examples/storage/mysql_store.py",
     "../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts": "../../examples/storage/postgres_store.py",
-    "../../test/auth.mjs": "../../test/mcp_change.py"
-  },
-  "labels": {
-    "createAgent()": "クラス",
-    "tool()": "デコレーター",
-    "context": "キーワード引数",
-    "approvalTimeoutMs": "キーワード引数",
-    "enabled": "引数",
-    "guests": "引数",
-    "files": "引数",
-    "prior": "引数",
-    "instructions": "引数",
-    "ephemeral": "引数",
-    "tokenBudget": "引数",
-    "reviewer": "引数",
-    "output": "引数",
-    "model": "引数",
-    "id": "引数",
-    "version": "引数",
-    "role": "キー",
-    "content": "キー",
-    "thread.messages": "リスト",
-    "revision": "キー"
+    "../../test/auth.mjs": "../../test/mcp_change.py",
+    "(TypeScript)": "(Python)"
   }
 }

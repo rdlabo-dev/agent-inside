@@ -6,36 +6,36 @@
 
 # @agent-inside/mcp
 
-## 関数
+## Functions
 
 ### createMcpServer()
 
-#### 呼び出しシグネチャ
+#### Call Signature
 
 ```ts
 function createMcpServer<T extends Catalog<never>, C extends object = object>(options: object & InferredOptions<C, NoInfer<ToolServices<T>>>): object;
 ```
 
-サーバー名、バージョン、ツールを渡します。認証済みの呼び出し元の情報で `handle(request, { context })` を呼びます。
-サーバーはツールから共通のコンテキストを推論し、ストレージファクトリーと承認コールバックにも同じものを渡します。
-照会専用サーバーにはストレージも承認コールバックも不要です。アクションには呼び出し元ごとの `storage(context)` と、
-利用者の選択を真偽値で返す非同期の `approve(offer)` を渡します。即時実行だけの場合は
-`preview: false` を設定し、`approve` を省きます。任意の `logger` で診断情報を受け取れます。
+Pass a server name, version and tools. Call `handle(request, { context })` with the authenticated caller.
+The server infers one context from the tools. The storage factory and approval callback receive that same context.
+Read-only servers need no storage or approval callback. For actions, supply `storage(context)` for each caller
+and an async `approve(offer)` that returns the user's choice as a boolean. For immediate changes only,
+set `preview: false` and omit `approve`. An optional `logger` receives diagnostics.
 
-##### 型パラメーター
+##### Type Parameters
 
-| 型パラメーター | 既定の型 |
+| Type Parameter | Default type |
 | ------ | ------ |
 | `T` *extends* `Catalog`\<`never`\> | - |
 | `C` *extends* `object` | `object` |
 
-##### 引数
+##### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `options` | `object` & `InferredOptions`\<`C`, `NoInfer`\<[`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>\> |
 
-##### 戻り値
+##### Returns
 
 ###### handle()
 
@@ -43,14 +43,14 @@ function createMcpServer<T extends Catalog<never>, C extends object = object>(op
 handle(request: Request, ...access: RunAccess<ServerContext<C, ToolServices<T>>, object>): Promise<Response>;
 ```
 
-###### 引数
+###### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `request` | `Request` |
 | ...`access` | `RunAccess`\<`ServerContext`\<`C`, [`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>, `object`\> |
 
-###### 戻り値
+###### Returns
 
 `Promise`\<`Response`\>
 
@@ -60,40 +60,40 @@ handle(request: Request, ...access: RunAccess<ServerContext<C, ToolServices<T>>,
 register(server: McpServer, ...access: RunAccess<ServerContext<C, ToolServices<T>>, object>): McpServer;
 ```
 
-トランスポートに接続する前に、呼び出し元に範囲を限定したサーバーを関連付けます。
+Bind a caller-scoped server before it connects to its transport.
 
-###### 引数
+###### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `server` | `McpServer` |
 | ...`access` | `RunAccess`\<`ServerContext`\<`C`, [`ToolServices`](@agent-inside.core.md#toolservices)\<`T`\>\>, `object`\> |
 
-###### 戻り値
+###### Returns
 
 `McpServer`
 
-#### 呼び出しシグネチャ
+#### Call Signature
 
 ```ts
 function createMcpServer<C extends object = object>(options: ServerOptions<C>): object;
 ```
 
-登録とリクエストで共通のホストコンテキストを使います。
+Use a shared host context for registration and requests.
 
-##### 型パラメーター
+##### Type Parameters
 
-| 型パラメーター | 既定の型 |
+| Type Parameter | Default type |
 | ------ | ------ |
 | `C` *extends* `object` | `object` |
 
-##### 引数
+##### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `options` | `ServerOptions`\<`C`\> |
 
-##### 戻り値
+##### Returns
 
 ###### handle()
 
@@ -101,14 +101,14 @@ function createMcpServer<C extends object = object>(options: ServerOptions<C>): 
 handle(request: Request, ...access: RunAccess<C, object>): Promise<Response>;
 ```
 
-###### 引数
+###### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `request` | `Request` |
 | ...`access` | `RunAccess`\<`C`, `object`\> |
 
-###### 戻り値
+###### Returns
 
 `Promise`\<`Response`\>
 
@@ -118,15 +118,15 @@ handle(request: Request, ...access: RunAccess<C, object>): Promise<Response>;
 register(server: McpServer, ...access: RunAccess<C, object>): McpServer;
 ```
 
-トランスポートに接続する前に、呼び出し元に範囲を限定したサーバーを関連付けます。
+Bind a caller-scoped server before it connects to its transport.
 
-###### 引数
+###### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `server` | `McpServer` |
 | ...`access` | `RunAccess`\<`C`, `object`\> |
 
-###### 戻り値
+###### Returns
 
 `McpServer`

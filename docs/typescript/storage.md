@@ -1,6 +1,6 @@
-# ストレージ（TypeScript）
+# Storage (TypeScript)
 
-関数 `memoryStorage()` を使って、メモリ上に会話の保存先を用意します。
+Call `memoryStorage()` to create an in-memory store for conversations.
 
 ```ts id=storage-memory
 import { memoryStorage } from '@agent-inside/core'
@@ -8,13 +8,13 @@ import { memoryStorage } from '@agent-inside/core'
 const storage = memoryStorage()
 ```
 
-Agent Inside は、このストレージに会話の履歴やエージェントの実行状態を保存します。
+Agent Inside saves the conversation history and the agent’s execution state in this store.
 
 <!-- text=storage-conversation -->
-例えば、[空席を照会するエージェント](README.md#2-チャットでツールを使う)に「今夜、4人で座れますか？」と質問し、同じ会話（スレッド）で「6人なら？」と続けてみましょう。
+Ask the [availability agent](README.md#2-use-the-tool-in-chat) “Can you seat four tonight?” and then “What about six?” in the same conversation, or thread.
 
 ```ts id=storage-conversation
-const messages = ['今夜、4人で座れますか？', '6人なら？']
+const messages = ['Can you seat four tonight?', 'What about six?']
 
 let threadId: string | undefined
 
@@ -31,82 +31,82 @@ for (const message of messages) {
 }
 ```
 
-2回目の質問でエージェントが今夜の空席についての話だと判断できたのは、前の質問と回答がストレージに保存されていたからです。
+The agent understands that “What about six?” refers to availability tonight because the store holds the first question and answer.
 
-質問から回答までのやり取りをターンと呼びます。ここでは、この2回のターンを例に、ストレージの仕組みと、アプリの要件に応じた保存先や保存形式の選び方を解説します。
+Each exchange from question to answer is a turn. We’ll use these two turns to see how storage works and how to choose a storage format and a backend for your app.
 
-## ストレージの基本構成
+## How storage works
 
-冒頭の例でメソッド `agent.run()` に渡している変数 `storage` は、インターフェース [`ThreadStorage`](../reference/typescript-storage.md#threadstorage) を実装したオブジェクトです。
+The `storage` object passed to `agent.run()` implements [`ThreadStorage`](../reference/typescript-storage.md#threadstorage).
 
-このインターフェースを実装していれば、保存先や保存形式を変更してもメソッド `agent.run()` の呼び出し方は変わりません。
+You can switch storage formats and backends without changing how you call `agent.run()` as long as the new store implements the same two methods.
 
-| 非同期メソッド | 役割 | 完了時に受け取る値 |
+| Async method | What it does | Return value |
 | --- | --- | --- |
-| `load(id)` | スレッド ID をもとに会話の履歴と実行状態を読み込む | 型 `Thread` の値。スレッドがなければ `undefined` |
-| `save(id, thread, added)` | スレッドの状態と新しいメッセージをまとめて保存する | 保存できたら `true`、更新が競合したら `false` |
+| `load(id)` | Reads the conversation history and execution state for a thread ID | A `Thread`, or `undefined` if the thread doesn’t exist |
+| `save(id, thread, added)` | Saves the thread state and new messages together | `true` on success, `false` on a write conflict |
 
-どちらのメソッドも SDK が自動で呼び出します。冒頭の例では、SDK が最初の質問と回答をメソッド `save()` で保存します。「6人なら？」という質問を受け取ると、メソッド `load()` で同じスレッドを読み込み、回答後にメソッド `save()` で更新します。
+The SDK calls both methods for you. It saves the first question and answer with `save()`. When the user asks “What about six?”, it calls `load()` to read the same thread, then `save()` to update it after answering.
 
-スレッドのバージョンは、保存に成功するたびに1ずつ増えます。この例では最初の回答後に1、次の回答後に2になります。
+Each successful save increments the thread version by one. The version is 1 after the first answer and 2 after the second.
 
-プロパティ `context` に利用者 ID を指定しても、読み書きできるスレッドは自動では制限されません。アプリ側で利用者のアクセス権を確認し、読み書きできる範囲を制限してください。
+Passing a user ID in `context` doesn’t restrict access to threads. Your app must check the user’s permissions and limit which threads they can read and write.
 
-## 保存形式を選ぶ
+## Choose a storage format
 
-会話が長くなると、SDK は[古いやり取りを要約してモデルに渡す履歴を圧縮する](../reference/context.md#長い会話)ことがあります。例えば、冒頭の「今夜、4人で座れますか？」が要約されたあとも、アプリのチャット画面には元の質問をそのまま表示したい場合があります。
+As a conversation grows, the SDK may [summarize older exchanges to compress the history it sends to the model](../reference/context.md#long-conversations). Your chat UI may still need to display the original question, “Can you seat four tonight?”
 
-圧縮後も過去の発言を原文のまま残す必要があるかどうかで、保存形式を選びます。
+Choose a format based on whether you need the original messages after compression.
 
-| 保存形式 | 保存する単位 | 履歴を圧縮したあと |
+| Format | Unit of storage | After compression |
 | --- | --- | --- |
-| [スナップショット](#スレッドのスナップショットを保存する) | スレッド全体を1件として保存する | 最新の状態で上書きすると、要約された発言の原文は失われる |
-| [正規化](#スレッドとメッセージを正規化して保存する) | スレッドの状態と個々のメッセージを別々に保存する | メッセージを追記しておけば、要約された発言の原文も検索できる |
+| [Snapshot](#save-thread-snapshots) | One record per thread | Overwriting the snapshot removes the original text of summarized messages |
+| [Normalized records](#normalize-threads-and-messages) | Separate records for thread state and individual messages | Appending messages preserves the original text for search |
 
-どちらの形式でも、メソッド `load()` は型 `Thread` の値を返します。例えば SQLite では、スナップショットを1行に保存する方法と、正規化して複数のテーブルに保存する方法のどちらも選べます。
+In both cases, `load()` returns a `Thread`. In SQLite, for example, you can save a snapshot in a single row or normalize the data across multiple tables.
 
-### スレッドのスナップショットを保存する
+### Save thread snapshots
 
-会話の継続が目的なら、メソッド `save()` の引数 `thread` に含まれる実行状態とメッセージをまとめて保存します。この時点のスレッド全体をスナップショットと呼びます。新しいメッセージも含まれているので、引数 `added` を別に保存する必要はありません。
+To continue a conversation, save the execution state and messages together as they appear in the `thread` argument to `save()`. This snapshot captures the entire thread at that point. It already includes the new messages, so you can skip saving `added` separately.
 
-実行環境に合わせて、スナップショットの保存先を選びます。
+Choose a snapshot store for your environment.
 
-| 関数 | 保存先 | 主な用途 |
+| Function | Backend | Typical use |
 | --- | --- | --- |
-| [`memoryStorage()`](#メモリに保存する) | メモリ | ローカル開発やテスト |
-| [`redisStorage()`](#redis--valkey-に保存する) | Redis / Valkey | 複数のサーバーで会話を共有するアプリ |
-| [`durableStorage()`](#cloudflare-durable-objects-に保存する) | Cloudflare Durable Objects | Durable Object 内でエージェントを実行するアプリ <!-- feature=storage-durable-objects --> |
-| [`webStorage()`](#ブラウザーの-indexeddb-に保存する) | IndexedDB | ブラウザー上で完結するデモ <!-- feature=storage-indexeddb --> |
+| [`memoryStorage()`](#store-conversations-in-memory) | Memory | Local development and tests |
+| [`redisStorage()`](#store-conversations-in-redis-or-valkey) | Redis / Valkey | Sharing conversations across servers |
+| [`durableStorage()`](#store-conversations-in-cloudflare-durable-objects) | Cloudflare Durable Objects | Running an agent inside a Durable Object <!-- feature=storage-durable-objects --> |
+| [`webStorage()`](#store-conversations-in-the-browser-with-indexeddb) | IndexedDB | Browser-only demos <!-- feature=storage-indexeddb --> |
 
-#### メモリに保存する
+#### Store conversations in memory
 
-関数 `memoryStorage()` を呼び出すたびに、メモリ上に新しい保存先が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
+Each call to `memoryStorage()` creates a new store. To continue a conversation, reuse the same instance for subsequent questions.
 
-プロセスが終了すると、メモリ上の会話は失われます。サーバーレス環境など、リクエストごとに異なるプロセスで実行される可能性がある場合は、Redis などの共有できる保存先を使います。
+In-memory conversations disappear when the process exits. If different processes may handle successive requests, as in a serverless app, use a shared store such as Redis.
 
-#### Redis / Valkey に保存する
+#### Store conversations in Redis or Valkey
 
 <!-- text=storage-redis -->
-Redis と Valkey のどちらでも、関数 [`redisStorage()`](../../examples/storage/README.md#redis-and-valkey) を使います。変数 `client` には接続済みのクライアントを用意し、プロパティ `prefix` には認証済みの利用者 ID を含めます。
+Use [`redisStorage()`](../../examples/storage/README.md#redis-and-valkey) for both Redis and Valkey. Pass a connected client as `client` and include the authenticated user’s ID in `prefix`.
 
 ```diff id=storage-redis
 - import { memoryStorage } from '@agent-inside/core'
 + import { redisStorage } from '@agent-inside/core/redis'
 
 - const storage = memoryStorage()
-+ const userId = 'U1' // 認証済みの利用者 ID
++ const userId = 'U1' // Authenticated user ID
 + const storage = redisStorage(client, { prefix: `user:${userId}` })
 ```
 
-利用者 U1 の場合、キーは `user:U1:<スレッド ID>` になります。サーバー A で4人の空席を照会したあと、サーバー B で同じ接頭辞とスレッド ID を使って「6人なら？」と質問すると、先ほどの会話を引き継げます。
+For user U1, the key is `user:U1:<thread ID>`. If server A handles the question about a table for four, server B can answer “What about six?” using the same prefix and thread ID.
 
-メモリ上の会話は新しい保存先に自動で移行されません。Redis / Valkey の再起動後も会話を残す場合は、永続化の設定を確認してください。
+Switching stores doesn’t migrate conversations from memory. Check your Redis or Valkey persistence settings if conversations need to survive a restart.
 
-#### Cloudflare Durable Objects に保存する
+#### Store conversations in Cloudflare Durable Objects
 
 <!-- feature=storage-durable-objects -->
 
-Durable Object の中でエージェントを実行する場合は、関数 [`durableStorage()`](../../examples/storage/README.md#cloudflare-durable-objects) に、そのオブジェクトの保存先を渡します。変数 `ctx` は Durable Object のコンストラクターが受け取る第1引数です。
+If the agent runs inside a Durable Object, pass the object’s storage to [`durableStorage()`](../../examples/storage/README.md#cloudflare-durable-objects). The first argument to the Durable Object constructor is `ctx`.
 
 ```diff id=storage-durable-objects
 - import { memoryStorage } from '@agent-inside/core'
@@ -116,15 +116,15 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 + const storage = durableStorage(ctx.storage)
 ```
 
-例えば、利用者ごとに Durable Object を割り当てる場合、最初の「今夜、4人で座れますか？」も、続く「6人なら？」も同じ Durable Object に送ります。
+For example, if you assign one Durable Object per user, send both “Can you seat four tonight?” and “What about six?” to that user’s object.
 
-関数 `durableStorage()` は、スレッドのバージョンの照合と更新を1つのトランザクションで行います。Cloudflare Workers KV はこの処理に必要な整合性を保証できないため、保存先に指定できません。
+`durableStorage()` checks and updates the thread version in a single transaction. Cloudflare Workers KV lacks the consistency guarantees this operation requires.
 
-#### ブラウザーの IndexedDB に保存する
+#### Store conversations in the browser with IndexedDB
 
 <!-- feature=storage-indexeddb -->
 
-ブラウザーで動かすデモで、ページを再読み込みしたあとも会話を残したい場合は、関数 [`webStorage()`](../../examples/storage/README.md#browser-demos) を使います。
+Use [`webStorage()`](../../examples/storage/README.md#browser-demos) to keep conversations across page reloads in a browser demo.
 
 ```diff id=storage-indexeddb
 - import { memoryStorage } from '@agent-inside/core'
@@ -134,83 +134,83 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 + const storage = webStorage({ prefix: 'restaurant-demo' })
 ```
 
-同じブラウザーで同じオリジンのページを開き、同じ接頭辞とスレッド ID を指定すると、別のタブからも会話を続けられます。
+To continue the conversation in another tab, open a page on the same origin in the same browser and use the same prefix and thread ID.
 
-ブラウザーに保存したデータは利用者が書き換えられます。デモには架空の予約データを使い、予約の変更も模擬処理に限定してください。
+Users can edit data in browser storage. Use fictional bookings and simulate updates in demos.
 
-### スレッドとメッセージを正規化して保存する
+### Normalize threads and messages
 
-例えば予約アプリでは、利用者ごとに会話を一覧表示する場合と、予約ごとに過去のやり取りを表示する場合で、スレッドに紐づける情報が変わります。
+A booking app that lists conversations by user needs different information on each thread than one that groups conversations by booking.
 
-テーブルやカラムはアプリの要件や既存のデータ構造に合わせて設計するため、SDK には正規化用の共通の保存関数はありません。アプリ側で、設計したテーブルに合わせてインターフェース `ThreadStorage` を実装します。
+Your app’s requirements and existing data model determine the tables and columns. The SDK leaves that schema to you. Implement `ThreadStorage` against your own tables.
 
-冒頭の2回のターンを終えた時点で、[SQLite の実装例](#sqlite-での実装例)にどのようなレコードが残るかを見てみましょう。ここではスレッド ID を `T1` と略し、一部のカラムを省略しています。
+Here’s what the [SQLite example](#sqlite-example) stores after the two turns above. We’ve shortened the thread ID to `T1` and omitted some columns for clarity.
 
-テーブル `agent_inside_threads` には、利用者 U1 のスレッドが1件あります。まだ履歴を圧縮していないので、カラム `compression` は `NULL` です。
+The `agent_inside_threads` table has one row for user U1. The SDK hasn’t compressed the history yet, so `compression` is `NULL`.
 
 | thread_id | user_id | version | compression |
 | --- | --- | ---: | --- |
 | T1 | U1 | 2 | `NULL` |
 
-テーブル `agent_inside_messages` には、同じスレッド ID を持つメッセージが4件あります。カラム `added_version` は、そのメッセージが追加されたときのスレッドのバージョンです。
+The `agent_inside_messages` table has four rows with the same thread ID. The `added_version` column records the thread version in which each message first appeared.
 
 | thread_id | message_id | role | content | added_version |
 | --- | ---: | --- | --- | ---: |
-| T1 | 1 | user | 今夜、4人で座れますか？ | 1 |
-| T1 | 2 | assistant | 19時と20時に空席があります。 | 1 |
-| T1 | 3 | user | 6人なら？ | 2 |
-| T1 | 4 | assistant | 6名様なら20時に空席があります。 | 2 |
+| T1 | 1 | user | Can you seat four tonight? | 1 |
+| T1 | 2 | assistant | We have tables at 7 pm and 8 pm. | 1 |
+| T1 | 3 | user | What about six? | 2 |
+| T1 | 4 | assistant | We can seat six at 8 pm. | 2 |
 
-#### インターフェース `ThreadStorage` を実装する
+#### Implement `ThreadStorage`
 
-「6人なら？」と質問したときの読み書きを追ってみましょう。
+Follow the reads and writes for “What about six?”
 
-メソッド `load()` は、スレッド T1 の実行状態とバージョン1で有効なメッセージを読み込みます。この時点では、メッセージ ID が1と2の質問と回答だけが[型 `Thread` の値](../reference/typescript-storage.md#スレッドのフィールド)に含まれます。
+`load()` reads the execution state of thread T1 and the messages active at version 1. At this point, the [`Thread`](../reference/typescript-storage.md#thread-fields) contains only messages 1 and 2, the original question and answer.
 
-回答が生成されると、SDK は次の引数でメソッド `save()` を呼び出します。
+Once the agent has an answer, the SDK calls `save()` with these arguments.
 
 <!-- text=storage-save -->
-| 引数 | 内容 |
+| Argument | Value |
 | --- | --- |
-| `id` | スレッド ID の `T1` |
-| `thread` | 更新後の実行状態とメッセージ4件を含むスレッド。プロパティ `version` は保存前の1 |
-| `added` | メッセージ ID が3と4の「6人なら？」とその回答 |
+| `id` | Thread ID `T1` |
+| `thread` | The updated execution state and all four messages. The `version` field still holds the previous version, 1 |
+| `added` | Messages 3 and 4, “What about six?” and its answer |
 
-プロパティ `thread.messages` の4件をすべて追加しようとすると、最初の2件のメッセージ ID が既存の行と重複します。スレッドのバージョンを2に進め、引数 `added` の2件だけを追加すると、先ほどの表の状態になります。
+Inserting all four messages from `thread.messages` would duplicate the first two message IDs. Increment the thread version to 2 and insert only the two messages in `added` to get the rows shown above.
 
-古い発言が要約されてプロパティ `thread.messages` から外れたら、カラム `removed_version` にそのときのバージョンを記録します。メソッド `load()` ではその発言を読み込み対象から外し、アプリからは引き続き原文を検索できます。
+When compression removes a message from `thread.messages`, record that version in `removed_version`. This lets `load()` exclude the message while your app can still search its original text.
 
-#### 同時更新による競合を防ぐ
+#### Prevent conflicting updates
 
-2つのリクエストが同じスレッドのバージョン1を読み込んだとします。先に保存したリクエストがバージョンを2に進めると、もう一方はバージョン1の内容をもとに更新しようとします。
+Suppose two requests read version 1 of the same thread. The first request to save advances the version to 2. The other request still has an update based on version 1.
 
-古い情報で上書きしないように、メソッド `save()` ではバージョンの照合と更新、メッセージの追加を1つのトランザクションで行います。
+To prevent stale writes, `save()` must check and update the version and insert the new messages in one transaction.
 
-- 初回は、受け取ったバージョンが0で、スレッドがまだ存在しない場合だけ作成します。
-- 更新時は、保存済みのバージョンと受け取ったバージョンが一致する場合だけ更新します。
-- 保存に成功したらバージョンを1つ進めてコミットし、`true` を返します。競合したら何も書き込まずに `false` を返します。
+- Create a thread only if the incoming version is 0 and the thread doesn’t exist yet.
+- Update an existing thread only if the stored version matches the incoming version.
+- On success, increment the version, commit and return `true`. On conflict, return `false` without writing anything.
 
-この例では、後から保存しようとしたリクエストでメソッド `agent.run()` が例外 `AgentError` を投げ、プロパティ `reason` が `thread_conflict` になります。[最新の状態を確認](agent.md#停止したターンに対処する)してから次の操作を決めます。ストレージの障害は、メソッド `save()` から例外として呼び出し元に伝えます。
+In this example, `agent.run()` raises an `AgentError` with `reason` set to `thread_conflict` for the second request. [Check the latest state](agent.md#handle-a-stopped-turn) before deciding what to do next. If the storage backend itself fails, propagate the exception from `save()`.
 
-#### メッセージが増えない場合も保存する
+#### Save even when there are no new messages
 
-利用者が「予約を4人に変更してください」と新しい会話を始めます。最初の承認前に料金が200ドルから220ドルに上がり、利用者は新しい変更案を承認します。SDK はメソッド `save()` を4回呼び出します。
+A user starts a new conversation with “Change my booking to four guests.” The price rises from $200 to $220 before the first approval, and the user approves the revised proposal. The SDK calls `save()` four times.
 
-| 保存のタイミング | 保存前のバージョン | `thread.messages` の ID | `added` の ID | 保存後のバージョン |
+| When the SDK saves | Version before | IDs in `thread.messages` | IDs in `added` | Version after |
 | --- | ---: | --- | --- | ---: |
-| 200ドルの変更案を表示 | 0 | [1] | [1] | 1 |
-| 改定後の220ドルの変更案を表示 | 1 | [1] | [] | 2 |
-| 承認後、予約を更新するリクエストを1つに確定 | 2 | [1] | [] | 3 |
-| 予約の更新結果を記録 | 3 | [1, 2] | [2] | 4 |
+| Present the $200 proposal | 0 | [1] | [1] | 1 |
+| Present the revised $220 proposal | 1 | [1] | [] | 2 |
+| After approval, select a single request to update the booking | 2 | [1] | [] | 3 |
+| Record the outcome of the booking update | 3 | [1, 2] | [2] | 4 |
 
-2回目と3回目は、引数 `added` が空でもスレッドの状態とバージョンを更新します。ここで保存を省くと、変更後の料金や、どのリクエストが予約を更新するかが記録されません。
+The second and third saves update the thread state and version even though `added` is empty. Skipping either save would lose the revised price or the record of which request can update the booking.
 
-#### SQLite での実装例
+#### SQLite example
 
-[MySQL](../../examples/storage/mysql.ts) や [PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts) でも、アプリのテーブルに合わせてメソッド `load()` と `save()` を実装します。ここでは SQLite を例に、正規化した保存先に切り替えてみましょう。
+The [MySQL](../../examples/storage/mysql.ts) and [PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts) examples implement `load()` and `save()` against application tables. Here’s how to switch to a normalized store using SQLite.
 
 <!-- text=storage-sqlite -->
-[ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
+Place [`sqlite.ts`](../../examples/storage/sqlite.ts) next to your application code and import it as shown below.
 
 ```diff id=storage-sqlite
 - import { memoryStorage } from '@agent-inside/core'
@@ -219,19 +219,19 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 
 - const storage = memoryStorage()
 + const db = new DatabaseSync('chat.sqlite')
-+ const userId = 'U1' // 認証済みの利用者 ID
++ const userId = 'U1' // Authenticated user ID
 + const storage = sqliteStorage(db, userId)
 ```
 
 <!-- text=storage-sqlite-owner -->
-関数 `sqliteStorage()` が返す保存先では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
+The store returned by `sqliteStorage()` reads and writes only rows that match both the user ID and the thread ID.
 
-冒頭の例を実行したあと、メソッド `db.close()` で接続を閉じてみましょう。同じファイルを開き直し、同じ利用者 ID で保存先を作ると、メソッド `load()` に先ほどのスレッド ID を渡して4件のメッセージを読み込めます。
+Run the opening example, then call `db.close()`. Reopen the same file, create a store for the same user ID and pass the original thread ID to `load()`. You’ll get all four messages back.
 
-[SQLite の実装例でスレッドとメッセージの保存方法を見る](../examples/typescript-storage.md)
+[See how the SQLite example stores threads and messages](../examples/typescript-storage.md)
 
-## まとめ
+## Summary
 
-会話を続けるには、SDK が提供する関数でスレッドのスナップショットを保存できます。履歴の圧縮後も過去の発言を検索したい場合は、スレッドとメッセージを正規化して保存します。
+Use a built-in snapshot store to continue a conversation. Normalize threads and messages if you need to search the original messages after compression.
 
-ストレージには会話の履歴に加えて、エージェントの実行状態も保存されます。[予約の変更に利用者の承認を求める場合](approval.md)は、利用者がアプリを閉じても、保存した変更案を取り出して処理を再開できます。
+Storage also preserves the agent’s execution state. When you [ask for approval to change a booking](approval.md), the user can close the app and return later to review the saved proposal.

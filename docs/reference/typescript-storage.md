@@ -1,45 +1,45 @@
-# ストレージ API リファレンス（TypeScript）
+# Storage API reference (TypeScript)
 
-## `restore` の戻り値
+## What `restore` returns
 
-メソッド `agent.restore()` の第1引数には保存したスレッド ID を、第2引数には元の会話と同じ範囲の保存先を渡します。ツールが利用者情報を必要とする場合は、最新の権限を含めたプロパティ `context` も指定します。ツールの登録名と契約バージョンは維持してください。
+Pass the saved thread ID as the first argument to `agent.restore()`. In the second argument, provide storage scoped to the original conversation. If the tools need user information, include `context` with current permissions. Keep the registered tool names and contract version unchanged.
 
-メソッド `agent.restore()` はモデルやツールを呼び出さずに保存済みのスレッドを読みます。
+The `agent.restore()` method reads the saved thread without calling a model or tool.
 
-- `history` には保持したメッセージが順番に入ります。各要素は `role`（`user` または `assistant`）とテキストの `content` を持ちます。
-- `status` などの[結果フィールド](typescript-agent.md#結果)は最後に保存したターンを表します。承認待ちの変更案はメッセージとは別です。解決するまで利用者の質問が最後のメッセージになります。
-- 変更案が期限切れか回答が大きすぎて保持できなかった場合、`status` は `null` です。保持したメッセージは表示できます。
+- `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`.
+- `status` and the other [result fields](typescript-agent.md#result) describe the latest saved turn. A pending proposal is separate from the messages. The guest’s question is the last message until the proposal is resolved.
+- If the proposal expired or the reply was too large to retain, `status` is `null`. You can still display the retained messages.
 
 ## ThreadStorage
 
-[組み込みのストレージアダプター](typescript-storage-adapters.md)は、スレッド全体をスナップショットとして保存します。独自の保存先を使う場合も、次の読み書きの仕様に従います。
+The [built-in storage adapters](typescript-storage-adapters.md) save a snapshot of the entire thread. Custom storage implementations follow the same read and write contract.
 
-[SDK の型定義](../../sdk/typescript/core/src/types.ts)には非同期メソッドが2つあります。ストレージごとにリクエストの[認可範囲](../typescript/storage.md#ストレージの基本構成)を設定します。SDK は両メソッドにスレッド ID をそのまま渡します。
+The [SDK types](../../sdk/typescript/core/src/types.ts) define two asynchronous methods. Bind each storage instance to the [authorized scope](../typescript/storage.md#how-storage-works) for the request. The SDK passes the raw thread ID to both methods.
 
-### `load` と `save`
+### `load` and `save`
 
 ```ts
 import type { ThreadStorage, Thread, Message } from '@agent-inside/core'
 ```
 
-| メソッド | 戻り値 |
+| Method | Return value |
 | --- | --- |
 | `load(id: string)` | `Promise<Thread \| undefined>` |
 | `save(id: string, thread: Thread, added: Message[])` | `Promise<boolean>` |
 
-- `load` は確定済みの[スレッド](#スレッドのフィールド)を1件返します。存在しなければ `undefined` を返します。
-- `save` は版の確認とスレッドの書き込みをアトミックに行います。版が0なら未作成の場合だけ作成し、それ以外は保存済みの版との一致を求めます。`version + 1` を保存し、コミット後に `true` を返します。
-- 版が競合したら書き込まずに `false` を返します。ストレージ障害は例外にします。
+- `load` returns one committed [thread](#thread-fields) or `undefined` if the thread does not exist.
+- `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `true` after commit.
+- On a version conflict, write nothing and return `false`. Raise an exception on storage failure.
 
-## スレッドのフィールド
+## Thread fields
 
-| フィールド | 保存する内容 |
+| Field | What to store |
 | --- | --- |
-| `state` | 内部の実行状態。文字列をそのまま保存します。 |
-| `messages` | 現在有効なメッセージの原文を順番に保持します。各要素は数値の `messageId`、`user` または `assistant` の `role`、テキストの `content` を持ちます。ID はスレッド内で増加し、欠番もあります。 |
-| `compression` | 任意の要約情報。対象の最後の回答の `messageId`、要約 `summary`、目標リスト `goals` を含みます。各目標は文字列 `goal` と制約リスト `constraints` を持ちます。省略時は古い要約を消去します。 |
-| `version` | 確定した保存の回数。保存時には書き込み前の期待バージョンを示し、初期値は0です。 |
+| `state` | Opaque execution state. Preserve the string exactly. |
+| `messages` | Retain current messages verbatim and in order. Each message has a numeric `messageId`, a `role` of `user` or `assistant` and text `content`. IDs increase within the thread and can have gaps. |
+| `compression` | Optional notes with the last covered assistant `messageId`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
+| `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
 
-スレッドの `version` は保存回数です。ツールの契約を識別するエージェントの `version` とは独立しています。
+The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 
-[スレッドとメッセージを SQL で保存する](../examples/typescript-storage.md)
+[Save a thread and its messages in SQL](../examples/typescript-storage.md)

@@ -1,49 +1,49 @@
-# モデルプロバイダー（TypeScript）
+# Model providers (TypeScript)
 
-関数 `createAgent()` のプロパティ `model` にはプロバイダーが返す言語モデルを、プロパティ `reviewer` には必要に応じてレビュー用のモデルや関数を渡します。[モデルの型とレビュアーの選択順序](typescript-models.md)は Core の仕様を参照してください。
+In `createAgent()`, set `model` to the language model returned by the provider. Optionally pass a review model or function as `reviewer`. See the Core reference for [model types and reviewer selection order](typescript-models.md).
 
-## 接続先を切り替える
+## Switch providers
 
-表の `id` には接続先で使うモデル ID を指定します。
+Replace `id` with the model ID used by your provider.
 
-| プロバイダー | 接続方法 |
+| Provider | How to connect |
 | --- | --- |
-| OpenAI | `@ai-sdk/openai` の `openai(id)` |
-| Anthropic | `@ai-sdk/anthropic` の `anthropic(id)` |
-| Google | `@ai-sdk/google` の `google(id)` |
-| OpenRouter | `@openrouter/ai-sdk-provider` の [`createOpenRouter({ apiKey })(id)`](../../playground/run.js) |
-| Vercel | `ai` の `gateway(id)` |
-| Workers AI | `@ai-sdk/openai` の `createOpenAI({ baseURL, apiKey }).chat(id)` |
-| LiteLLM | `createOpenAI({ baseURL, apiKey }).chat(id)` で互換エンドポイントを指定 |
+| OpenAI | `openai(id)` from `@ai-sdk/openai` |
+| Anthropic | `anthropic(id)` from `@ai-sdk/anthropic` |
+| Google | `google(id)` from `@ai-sdk/google` |
+| OpenRouter | [`createOpenRouter({ apiKey })(id)`](../../playground/run.js) from `@openrouter/ai-sdk-provider` |
+| Vercel | `gateway(id)` from `ai` |
+| Workers AI | `createOpenAI({ baseURL, apiKey }).chat(id)` from `@ai-sdk/openai` |
+| LiteLLM | Point `createOpenAI({ baseURL, apiKey }).chat(id)` at the compatible endpoint |
 
-`openai(id)` は Responses API を使います。Chat Completions のエンドポイントには `openai.chat(id)` を使います。
+`openai(id)` uses the Responses API. Use `openai.chat(id)` for Chat Completions endpoints.
 
-### エンドポイントの対応状況を確認する
+### Check endpoint capabilities
 
-選んだ接続先でツール呼び出し、ファイル形式、型付き回答への対応を確認します。[トランスポートのテスト](../../test/providers.mjs)では公式 SDK とローカルの応答を使います。
+Verify support for tool calls, file formats and typed replies on your endpoint. The [transport tests](../../test/providers.mjs) use official SDKs with local responses.
 
-## 判断用エンドポイントへの対応
+## Decision endpoint support
 
-TypeScript では OpenAI、Google、AI Gateway など、選択式の質問に対応し元の判断結果を取得できる AI SDK v4 の判断モデルを使えます。Claude には通常の言語モデルを使います。
+TypeScript supports AI SDK v4 decision models that handle multiple-choice questions and expose the raw decision, including OpenAI, Google and AI Gateway. Use a regular language model for Claude.
 
-既存の判断サービスには次のアダプターも `reviewer` として使えます。
+You can also pass these adapters for existing decision services as `reviewer`.
 
-| インポート元 | `reviewer` に渡す値 |
+| Import from | Value of `reviewer` |
 | --- | --- |
-| `@agent-inside/core/openrouter` | OpenRouter SDK v1 の Decisions リソースを使う `openRouterJev(client.decisions)` |
+| `@agent-inside/core/openrouter` | `openRouterJev(client.decisions)` with the OpenRouter SDK v1 Decisions resource |
 | `@agent-inside/core/vercel` | `vercelDecisions(gatewayKey)` |
 | `@agent-inside/core/cloudflare` | `workersJev(env.AI, gatewayId)` |
 
-Workers AI Responses アダプターには Workers AI バインディング、設定済みゲートウェイ、`@ai-sdk/openai` を使います。`@agent-inside/core/cloudflare` から `workersProvider` をインポートし、`workersProvider(env.AI, gatewayId, 'gpt-4.1')` を `model` に渡します。生成は OpenAI、レビューは Workers Jev が担当します。
+The Workers AI Responses adapter requires a Workers AI binding, a configured gateway and `@ai-sdk/openai`. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. OpenAI handles generation and Workers Jev handles review.
 
-## 独自の判断プロバイダー
+## Custom decision providers
 
-型 [`DecisionProvider`](@agent-inside.core.md#decisionprovider) の関数は入力オブジェクトと任意の `AbortSignal` を受け取り、判定を含む Promise を返します。
+A [`DecisionProvider`](@agent-inside.core.md#decisionprovider) function accepts an input object and an optional `AbortSignal` and returns a promise that resolves to the decision.
 
-| フィールド | 型 | 入出力 | 意味 |
+| Field | Type | Direction | Meaning |
 | --- | --- | --- | --- |
-| `instructions` | 文字列 | 入力 | レビューの指示。 |
-| `messages` | LanguageModelV4Prompt | 入力 | レビュー対象の会話。 |
-| `criteria` | 文字列のレコード | 入力 | 選択肢と判断基準。 |
-| `choice` | 文字列または `null` | 出力 | 選択したキーまたは判定不能を示す値。 |
-| `tokens` | 数値 | 任意の出力 | 今回のレビューの総使用量。 |
+| `instructions` | string | Input | Review instructions. |
+| `messages` | LanguageModelV4Prompt | Input | Conversation to review. |
+| `criteria` | Record of strings | Input | Allowed choices and their criteria. |
+| `choice` | string or `null` | Output | Selected key or an inconclusive result. |
+| `tokens` | number | Optional output | Total usage for this review. |

@@ -1,23 +1,23 @@
-# 入出力 API リファレンス（Python）
+# Input and output API reference (Python)
 
-## 不正な回答や承認待ちの扱い
+## Invalid answers and pending approval
 
-回答を使う前に[承認待ち](python-agent.md#結果)か確認します。不正な回答は残りの予算内で回答だけを一度生成し直し、不正なまま保存することはありません。形式が正しくても内容の正しさは保証されません。レシートは再生成せずサービスから直接受け取ります。
+Check for [pending approval](python-agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
 
-## 添付ファイルのフィールド
+## Attachment fields
 
-各 [`Attachment`](../reference/python.md#attachment) 辞書には次のフィールドを指定できます。
+Each [`Attachment`](../reference/python.md#attachment) dictionary accepts these fields.
 
-| プロパティ | 型 | 必須 | 既定値 | 説明 |
+| Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `media_type` | 文字列 | はい | — | MIME タイプ。 |
-| `data` | bytes | はい | — | ファイルの内容。 |
-| `filename` | 文字列 | いいえ | なし | 指定時は空白のみ不可。 |
+| `media_type` | string | Yes | — | MIME type. |
+| `data` | bytes | Yes | — | File contents. |
+| `filename` | string | No | None | Nonblank when present. |
 
-## 送信前にファイルへの対応を確認する
+## Check file support before sending
 
-SDK を呼ぶ前にアプリでファイル数、サイズ、内容を制限します。モデルとレビュアーが全形式に対応しているか確認してください。Chat Completions アダプターは画像、WAV、MP3、PDF を、Google アダプターはバイト列をインラインで送信します。プロバイダーの制限も適用されます。
+Limit file count, size and content in your app before calling the SDK. Check that both the model and reviewer support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF files inline. The Google adapter sends inline bytes. Provider limits also apply.
 
-## 会話に残る情報
+## What stays in the conversation
 
-今回のターンでは生成とレビューの推論ごとにファイルを渡します。スレッドには対話が保存され、ファイルから推測した内容が含まれることがあります。添付ファイル自体は保存されないため、必要なときに再度渡します。JSON のチャットエンドポイントはテキスト専用です。
+The SDK sends files with each generation and review call in this turn. The thread stores the conversation, which may include details inferred from the files. Send the files again when needed because the SDK does not store attachments. The JSON chat endpoint accepts text only.

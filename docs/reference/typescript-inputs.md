@@ -1,25 +1,25 @@
-# 入出力 API リファレンス（TypeScript）
+# Input and output API reference (TypeScript)
 
-## 不正な回答や承認待ちの扱い
+## Invalid answers and pending approval
 
-[結果のステータス](typescript-agent.md#結果) が `completed` の場合に、プロパティ `output` から回答を読み取ります。`pending` なら変更案を表示して利用者の判断を待ちます。
+When the [result status](typescript-agent.md#result) is `completed`, read the answer from `output`. For `pending`, show the proposal and wait for the user’s decision.
 
-指定したスキーマに回答が合わない場合、SDK は残りの予算内で回答だけを一度生成し直します。不正な回答は保存しません。形式が正しくても、内容が正しいとは限りません。予約の変更を確認する際は、サービスが発行したレシートを使います。
+If the answer fails schema validation, the SDK retries once within the remaining budget, asking only for an answer. It never saves invalid answers. A valid shape cannot establish factual accuracy. Use the service’s receipt to confirm a booking change.
 
-## 添付ファイルのフィールド
+## Attachment fields
 
-プロパティ `files` には、[写真とメニューの例](../typescript/agent.md#画像や-pdf-を添付する) のように、型 `File` の値や次のプロパティを持つオブジェクトを配列にして渡します。
+Pass an array of `File` values or objects with the following properties in `files`. See the [photo and menu example](../typescript/agent.md#attach-images-and-pdfs).
 
-| プロパティ | 型 | 必須 | 既定値 | 説明 |
+| Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `mediaType` | 文字列 | はい | — | MIME タイプ。 |
-| `data` | Uint8Array | はい | — | ファイルの内容。 |
-| `filename` | 文字列 | いいえ | ファイルの場合は `File.name` | 指定時は空白のみ不可。 |
+| `mediaType` | string | Yes | — | MIME type. |
+| `data` | Uint8Array | Yes | — | File contents. |
+| `filename` | string | No | `File.name` for files | Nonblank when present. |
 
-## 送信前にファイルへの対応を確認する
+## Check file support before sending
 
-SDK を呼ぶ前にアプリでファイル数、サイズ、内容を制限します。モデルとレビュアーが全形式に対応しているか確認してください。添付時に AI SDK が未対応機能の警告を出した場合、ファイルが欠落している可能性があるためターンを停止します。
+Limit file count, size and content in your app before calling the SDK. Check that both the model and reviewer support every format. If the AI SDK warns about an unsupported feature when sending attachments, the turn stops because a file may be missing.
 
-## 会話に残る情報
+## What stays in the conversation
 
-今回のターンでは生成とレビューの推論ごとにファイルを渡します。スレッドには対話が保存され、ファイルから推測した内容が含まれることがあります。添付ファイル自体は保存されないため、必要なときに再度渡します。JSON のチャットエンドポイントはテキスト専用です。
+The SDK sends files with each generation and review call in this turn. The thread stores the conversation, which may include details inferred from the files. Send the files again when needed because the SDK does not store attachments. The JSON chat endpoint accepts text only.

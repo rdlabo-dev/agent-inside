@@ -42,7 +42,7 @@ PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
 
 ### Application journeys
 
-Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/typescript/approval.md#予約サービスに変更を保存する) in a real application.
+Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/typescript/approval.md#save-changes-in-a-booking-service) in a real application.
 
 For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` with a trusted module exporting a default model and a spending limit enforced by your provider or adapter. This sends synthetic Japanese requests to the model. The same assertions check the approved quantity, saved record, stale decisions and cross-store isolation. The offline suite uses scripted responses and measures no model accuracy.
 
@@ -53,7 +53,7 @@ For external evaluation, follow the [τ-bench setup](benchmark/README.md).
 Edit the quick start and the five feature guides in [docs/typescript](docs/typescript). Run `npm run guides` to regenerate [docs/python](docs/python) and commit the results. Edit each migration guide separately.
 
 - Give language-specific code fences a stable `id=`, for example `diff id=agent-progress`. Provide the Python version with the same ID in [scripts/python-guides](scripts/python-guides). Use `reuse` in [names.json](scripts/python-guides/names.json) for identical examples. Unmarked SQL, JSON and shell blocks are shared.
-- Map inline API names in `terms`, their Japanese labels in `labels` and shared terminology or links in `words`. Keep sentences out of the dictionary.
+- Map inline API names in `terms` and shared terminology or links in `words`. Keep sentences out of the dictionary.
 - For a language-specific paragraph, list or table, put `<!-- text=agent-timeout -->` on its own line immediately above the block in both guides' sources. Use a unique, stable ID. A blank line ends the block. Write relative links from the Python source file. The generator adjusts links into `docs` for the output page.
 - For an unsupported feature, add its ID to `exclude` and put `<!-- feature=ID -->` after its heading and in any corresponding table row. See [storage](docs/typescript/storage.md).
 

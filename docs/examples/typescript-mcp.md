@@ -1,10 +1,10 @@
-# MCP サーバーとクライアント（TypeScript）
+# MCP server and client (TypeScript)
 
-## ローカルサーバーを起動する
+## Start a local server
 
-[クイックスタート](../typescript/README.md#3-mcp-でツールを公開する) の関数 `tables` をローカルの MCP サーバーで公開し、クライアントから直接呼び出します。モデルや API キーは使いません。
+Expose the `tables` function from the [quick start](../typescript/README.md#3-expose-the-tool-over-mcp) on a local MCP server and call it directly from a client. You can try this without a model or API key.
 
-すでにクイックスタートで変数 `server` を用意した場合は、[サーバーを起動する手順](#ローカルでリクエストを受け付ける) に進んでください。新しいファイルで試す場合は、次のパッケージとコードを使います。
+If you already created `server` in the quick start, skip to [accepting local requests](#accept-local-requests). To start in a new file, use the packages and code below.
 
 ```sh
 npm install @agent-inside/core @agent-inside/mcp zod
@@ -16,7 +16,7 @@ import { tool } from '@agent-inside/core'
 import { z } from 'zod'
 
 const tables = tool({
-  description: '今夜の空席を調べる',
+  description: 'Check table availability tonight',
   enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
@@ -30,9 +30,9 @@ const server = createMcpServer({
 })
 ```
 
-### ローカルでリクエストを受け付ける
+### Accept local requests
 
-Node.js で HTTP リクエストを受け取るためにパッケージ `@hono/node-server` を追加します。
+Install `@hono/node-server` to receive HTTP requests in Node.js.
 
 ```sh
 npm install @hono/node-server
@@ -44,52 +44,52 @@ import { serve } from '@hono/node-server'
 serve({ hostname: '127.0.0.1', port: 8000, fetch: request => server.handle(request) })
 ```
 
-このファイルを `server.ts` として保存し、TypeScript を直接実行できる Node.js で `node server.ts` を実行します。サーバーはローカルのポート 8000 でリクエストを待ち受けます。
+Save the file as `server.ts`. Use a version of Node.js that can run TypeScript directly and run `node server.ts`. The server listens locally on port 8000.
 
-## ツールを呼び出す
+## Call the tool
 
-Streamable HTTP に対応した MCP クライアントで `http://127.0.0.1:8000/mcp` に接続します。メソッド `tools/list` でツール名 `tables` を確認したら、メソッド `tools/call` で次の入力を試します。
+Connect to `http://127.0.0.1:8000/mcp` with an MCP client that supports Streamable HTTP. Check that `tools/list` includes `tables`, then try these inputs with `tools/call`.
 
-| 引数 | 空き時間 |
+| Arguments | Available times |
 | --- | --- |
 | `{"guests": 4}` | `["19:00", "20:00"]` |
 | `{"guests": 6}` | `["20:00"]` |
 | `{"guests": 7}` | `[]` |
 
-表は空き時間の配列を示しています。クライアントが応答を `{ "result": [...] }` の形で表示する場合は、プロパティ `result` の中身を確認してください。
+The table shows the array of available times. If your client displays a response like `{ "result": [...] }`, check the `result` field.
 
-非公開データを扱う場合は、リクエストごとに[アクセス権を確認](../typescript/tools.md#3-プロパティ-enabled-でアクセスを制御する)します。
+For private data, [check access](../typescript/tools.md#3-control-access-with-enabled) on every request.
 
-## 既存のサーバーにツールを追加する
+## Add tools to an existing server
 
-すでに MCP サーバーを運用している場合は、接続を開始する前にメソッド `server.register()` を呼び出します。変数 `existingMcpServer` は既存のクラス `McpServer` のインスタンスです。認証、レート制限、オリジンの確認、リソース、プロンプトはホストが管理します。
+If you already run an MCP server, call `server.register()` with your existing `McpServer` instance, here named `existingMcpServer`, before opening the connection. The host manages authentication, rate limits, origin checks, resources, and prompts.
 
 ```ts
 server.register(existingMcpServer)
 ```
 
-認可範囲ごとに登録します。登録時に表示するツールを選び、呼び出すたびに権限を再確認します。範囲が変わったら登録し直します。ホスト標準のツールと重複しない名前を使ってください。アクションのストレージファクトリーにも同じ信頼済みのコンテキストが渡ります。
+Register tools separately for each authorization scope. Registration determines which tools appear, and each call rechecks permissions. Register again when the scope changes. Choose names that do not conflict with the host's built-in tools. The storage factory for actions receives the same trusted context.
 
-## リクエストを認証する
+## Authenticate requests
 
-非公開のサーバーでは [OAuth を設定して呼び出し元を検証](../typescript/authorization.md#oauth-で-mcp-サーバーを保護する)し、サービスで予約の所有者を確認します。
+On a private server, [configure OAuth to verify the caller](../typescript/authorization.md#protect-the-mcp-server-with-oauth) and have the booking service check ownership.
 
-## ホストで変更を承認する
+## Approve changes in the host
 
-[承認を求めるツール](../typescript/approval.md#mcp-で承認を求める)では、ホストが確認画面を開く前に、利用者と予約に対応する次の情報を記録します。
+For [a tool that requires approval](../typescript/approval.md#request-approval-over-mcp), the host records these values for the user and booking before opening the confirmation screen.
 
-| 記録する値 | 応答を受け取れなかったときの用途 |
+| Value to record | How to use it if the response never arrives |
 | --- | --- |
-| `toolId` とサーバーの `version` | 元のツールと同じ仕様で操作を復元する |
-| `threadId` | 利用者と予約に対応する保存先から元の操作を取り出す |
-| `actionId` | 画面に表示した変更案と実行結果を照合する |
+| `toolId` and the server's `version` | Restore the operation using the original tool contract |
+| `threadId` | Retrieve the original operation from storage scoped to the user and booking |
+| `actionId` | Match the execution result to the proposal shown to the user |
 
-### 応答を受け取れなかった場合
+### Recover a missed response
 
-`tools/call` を再送すると、同じ予約に別の変更案が作られるおそれがあります。本人と予約へのアクセス権を再確認し、記録したスレッド ID で元の操作を復元します。
+Resending `tools/call` could create another proposal for the same booking. Verify the user's identity and access to the booking again, then restore the original operation using the recorded thread ID.
 
-- 変更案が承認待ちなら、[最新の変更案を開いて判断を受け取ります](../typescript/approval.md#条件が変わったときに再承認を求める)。
-- 実行済みなら変更案の ID を照合し、該当するレシートを表示します。
-- 結果が不明な場合や ID が一致しない場合は、再送を保留して予約サービスに元の変更案の ID で問い合わせます。
+- If approval is pending, [open the latest proposal and ask for a decision](../typescript/approval.md#request-approval-again-when-the-terms-change).
+- If the operation ran, verify the proposal ID and display the matching receipt.
+- If the outcome is unknown or the IDs differ, hold off on retrying and query the booking service with the original proposal ID.
 
-[MCP サーバーのプロパティとアクセス規則](../reference/typescript-mcp.md)
+[MCP server properties and access rules](../reference/typescript-mcp.md)

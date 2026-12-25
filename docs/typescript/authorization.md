@@ -1,28 +1,28 @@
-# MCP の認証と認可（TypeScript）
+# MCP authentication and authorization (TypeScript)
 
-MCP サーバーで空席と予約の両方を照会できるようにします。空席はサーバーに接続できる全員に、予約は予約した本人だけに公開します。
+Let anyone who can connect to your MCP server check availability, but restrict booking details to the person who made the booking.
 
-MCP クライアントから「予約 B42 は何人ですか？」と聞かれたとき、サーバーはどのように利用者を特定し、アクセス権を確認すればよいでしょうか。
+When an MCP client asks “How many guests are on booking B42?”, how does the server identify the user and check their access?
 
-## 認証と認可の基本構成
+## How authentication and authorization work
 
-リクエストを送った利用者が誰かを確かめるのが認証です。その利用者にどの操作を許可するかを決めるのが認可です。
+Authentication establishes who sent a request. Authorization determines what that user can do.
 
-| 確認すること | 確認する場所 | 予約 B42 の例 |
+| Question | Where to check | Example for booking B42 |
 | --- | --- | --- |
-| 誰からの依頼か | アプリの認証基盤 | 認証済みの識別子から利用者 U1 を特定する |
-| 予約を照会できるか | ツールのプロパティ `enabled` | U1 に予約の閲覧権限があるか確認する |
-| この予約を見せてよいか | ツールのコールバック `execute` | 予約 B42 の所有者が U1 か確認する |
+| Who is asking? | Your app’s authentication system | Map the verified identity to user U1 |
+| Can this user look up bookings? | `enabled` | Check whether U1 has permission to read bookings |
+| Can this user see this booking? | `execute` | Check whether U1 owns booking B42 |
 
-すでにアプリでリクエストを認証している場合は、認証済みの利用者情報をツールに渡すところまでで実装できます。OAuth のアクセストークンを受け取る場合は、同じ処理の前に[トークンの検証](#oauth-で-mcp-サーバーを保護する)を加えます。
+If your app already authenticates requests, you can pass the verified user information directly to your tools. If you accept OAuth access tokens, [verify the token](#protect-the-mcp-server-with-oauth) first.
 
-## 認証済みの利用者情報をツールに渡す
+## Pass authenticated user information to tools
 
-### 利用者を特定する
+### Identify the user
 
-[空席を照会する関数 `tables`](README.md#ツールを定義する)はそのまま使い、MCP サーバーの作成部分を置き換えます。
+Keep the [`tables` tool for checking availability](README.md#define-a-tool) and replace the code that creates the MCP server.
 
-関数 `resolveGuest()` は、アプリが信頼する認証基盤で検証済みの識別子を受け取り、利用者 ID と現在の権限を返します。ここでは、アプリの利用者データベースの代わりに3人分のデータを用意します。
+`resolveGuest()` takes an identifier verified by an authentication system your app trusts and returns the user’s ID and current permissions. Here, three sample users stand in for your user database.
 
 ```ts id=authorization-resolve-guest
 type Context = {
@@ -41,9 +41,9 @@ function resolveGuest(subject: unknown): Context | undefined {
 }
 ```
 
-### 利用できるツールを制限する
+### Restrict which tools a user can call
 
-予約を照会する関数 `getBooking` には、閲覧権限があるときだけ `true` を返す関数 `canRead` をプロパティ `enabled` に指定します。
+For the `getBooking` tool, set `enabled` to `canRead`. This function returns `true` only when the user can read bookings.
 
 ```ts id=authorization-can-read
 function canRead(context: Context) {
@@ -51,11 +51,11 @@ function canRead(context: Context) {
 }
 ```
 
-利用者 U3 の場合、MCP のメソッド `tools/list` に表示されるのは関数 `tables` だけです。メソッド `tools/call` で関数 `getBooking` を直接指定しても実行できません。
+For user U3, `tools/list` shows only `tables`. Even a direct request for `getBooking` through `tools/call` cannot run the tool.
 
-### 予約の所有者を確認する
+### Check who owns the booking
 
-利用者 U1 と U2 はどちらも閲覧権限を持っています。本人の予約だけを返すために、クライアントが指定した予約 ID と、サーバーが特定した利用者 ID の両方で予約を検索します。
+Both U1 and U2 have permission to read bookings. To return only the current user’s bookings, look up each booking by both the booking ID supplied by the client and the user ID established by the server.
 
 ```ts id=authorization-get-booking
 import type { ToolContext } from '@agent-inside/core'
@@ -64,14 +64,14 @@ import { createMcpServer } from '@agent-inside/mcp'
 const bookings = [{ id: 'B42', userId: 'U1', guests: 2, total: 100 }]
 
 const getBooking = tool({
-  description: '本人の予約の人数と合計金額（ドル）を確認する',
+  description: 'Look up the guest count and total in dollars by booking ID',
   enabled: canRead,
   inputSchema: z.object({ bookingId: z.string() }),
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
   execute({ bookingId }, { context }: ToolContext<Context>) {
     const booking = bookings.find(b => b.id === bookingId && b.userId === context.userId)
     if (!booking) {
-      throw new Error('予約が見つかりません')
+      throw new Error('Booking not found')
     }
     return { guests: booking.guests, total: booking.total }
   },
@@ -82,7 +82,7 @@ const server = createMcpServer({ name: 'restaurant', version: '1', tools })
 ```
 
 <!-- text=authorization-middleware -->
-アプリの認証処理を通過したリクエストごとに、関数 `handleAuthenticated()` にリクエストと検証済みの識別子を渡します。利用者 ID や権限をツールの引数から受け取ると、呼び出し元が別の利用者を指定できてしまいます。
+After your app authenticates each request, pass the request and the verified identifier to `handleAuthenticated()`. Accepting the user ID or permissions as tool arguments would let callers impersonate someone else.
 
 ```ts id=authorization-authenticated-request
 async function handleAuthenticated(request: Request, subject: unknown) {
@@ -94,40 +94,40 @@ async function handleAuthenticated(request: Request, subject: unknown) {
 }
 ```
 
-識別子が `guest-1` なら、予約 B42 は2人分で合計100ドルだと分かります。`guest-2` で同じ予約を指定すると、該当する予約が見つからず、人数も料金も返りません。
+With `guest-1`, the lookup returns a booking for two guests with a total of $100. With `guest-2`, the same booking ID yields no match, so the caller learns neither the guest count nor the price.
 
-## OAuth で MCP サーバーを保護する
+## Protect the MCP server with OAuth
 
 <!-- text=authorization-install -->
-外部の AI アプリケーションからアクセストークンを受け取る場合は、パッケージ `@agent-inside/auth` の関数 `protectMcp()` を使います。
+Use `protectMcp()` from `@agent-inside/auth` to accept access tokens from external AI applications.
 
 ```sh id=authorization-install-auth
 npm install @agent-inside/auth
 ```
 
-### アクセストークンを検証する
+### Verify the access token
 
-トークンの検証はアプリの認証基盤に合わせて実装します。ここでは、アプリのモジュール `./auth` がインターフェース `OAuthTokenVerifier` を実装したオブジェクト `verifier` を公開しているとします。
+Implement token verification using your app’s authentication system. This example assumes that your `./auth` module exports a `verifier` object that implements `OAuthTokenVerifier`.
 
 <!-- text=authorization-verifier -->
-メソッド `verifier.verifyAccessToken(token)` は Bearer トークンを受け取り、署名検証またはイントロスペクションを行います。信頼する発行者と有効期限を確認し、無効なトークンは拒否します。検証に成功した場合の戻り値を見てみましょう。
+`verifier.verifyAccessToken(token)` verifies the bearer token’s signature or uses token introspection. It checks that the issuer is trusted and the token hasn’t expired, and rejects invalid tokens. On success it returns the following fields.
 
 <!-- text=authorization-claims -->
-| プロパティ | この例で返す値 |
+| Field | Example value |
 | --- | --- |
-| `token` | 検証したアクセストークン |
-| `clientId` | 外部の AI アプリケーションのクライアント ID |
-| `resource` | トークンの対象を表す `new URL('https://example.org/mcp')` |
-| `scopes` | 付与されたスコープ `['booking']` |
-| `expiresAt` | 有効期限を表す UNIX 時刻（秒） |
-| `extra` | 検証済みの利用者の識別子を含む `{ sub: 'guest-1' }` |
+| `token` | The verified access token |
+| `clientId` | The external AI application’s client ID |
+| `resource` | The token’s target resource, `new URL('https://example.org/mcp')` |
+| `scopes` | The granted scopes, `['booking']` |
+| `expiresAt` | The expiration time in Unix seconds |
+| `extra` | The verified user identifier in `{ sub: 'guest-1' }` |
 
-対象のリソースやスコープは検証結果から取得します。トークンに対象を示す `audience` がない場合は、期待する URL で補わずに拒否してください。
+Read the resource and scopes from the verification result. If the token lacks an `audience`, reject it. Never fill in the expected URL on the caller’s behalf.
 
-### 認証済みの利用者情報を取得する
+### Identify the authenticated user
 
 <!-- text=authorization-scopes -->
-関数 `protectMcp()` はトークンの対象と必要なスコープを照合し、生のトークンを除いた検証結果をハンドラーに渡します。プロパティ `clientId` はクライアントを識別する値です。利用者の特定には、検証器が `extra.sub` に格納した値を使います。
+`protectMcp()` checks the token’s target resource and required scopes, then strips the raw token before passing the verification result to the handler. `clientId` identifies the client application. To identify the user, use the value the verifier stored in `extra.sub`.
 
 ```ts id=authorization-protect-mcp
 import { protectMcp } from '@agent-inside/auth'
@@ -143,42 +143,42 @@ const fetch = protectMcp({
 })
 ```
 
-### MCP サーバーに接続する
+### Connect to the MCP server
 
 <!-- text=authorization-resource -->
-MCP クライアントの接続先にプロパティ `resource` と同じ URL を指定します。クライアントは認可サーバーから取得したアクセストークンを `Authorization` ヘッダーに付けてリクエストを送ります。トークンをツールの引数や会話履歴、モデルの入力に含めないでください。
+Point your MCP client at the URL you set in `resource`. The client obtains an access token from the authorization server and sends it in the `Authorization` header. Keep the token out of tool arguments, conversation history and model inputs.
 
-この例のスコープ `booking` はエンドポイント全体に必要です。空席照会を認証なしでも公開する場合は、関数 `tables` だけを登録したサーバーを別の URL に割り当てます。
+In this example, the entire endpoint requires the `booking` scope. To allow availability checks without authentication, expose a separate server at another URL with only `tables` registered.
 
-## 公開 URL を設定する
+## Configure the public URL
 
 <!-- text=authorization-paths -->
-変数 `fetch` に代入したハンドラーに、次の2つのパスを割り当てます。
+Route both paths to the handler assigned to `fetch`.
 
-- `/mcp` で MCP リクエストを受け付けます。
-- `/.well-known/oauth-protected-resource/mcp` でリソースと認可サーバーの情報を返します。
+- `/mcp` accepts MCP requests.
+- `/.well-known/oauth-protected-resource/mcp` returns metadata about the resource and its authorization server.
 
 <!-- text=authorization-host -->
-関数 `protectMcp()` はリクエスト URL を公開 URL と照合します。プロキシ経由では信頼できる公開オリジンからリクエスト URL を組み立て、元の `Origin` ヘッダーを維持します。リクエストの頻度や入力サイズはアプリ側で制限します。
+`protectMcp()` checks the request URL against the public URL. Behind a proxy, reconstruct the request URL using a trusted public origin and preserve the original `Origin` header. Enforce rate limits and input size limits in your app.
 
-## デプロイ後の動作を確認する
+## Verify the deployment
 
-MCP クライアントで接続先を `https://example.org/mcp` に設定し、利用者を切り替えてみましょう。メソッド `tools/list` で一覧を取得し、メソッド `tools/call` で関数 `getBooking` に `{ "bookingId": "B42" }` を渡します。
+Point an MCP client at `https://example.org/mcp` and switch between users. List tools with `tools/list`, then use `tools/call` to pass `{ "bookingId": "B42" }` to `getBooking`.
 
 <!-- text=authorization-checks -->
-| 確認項目 | 期待する結果 |
+| Check | Expected result |
 | --- | --- |
-| メタデータのパスを GET で取得する | 公開リソースと認可サーバーの URL が返る |
-| トークンがない、または別のリソース向け | 401 |
-| 有効なトークンにスコープ `booking` がない | 403 |
-| 有効なトークンでも利用者を特定できない | 403 |
-| 認証済みのリクエストに別のオリジンの `Origin` ヘッダーがある | 403 |
-| U1 が予約 B42 を照会する | 2人、合計100ドル |
-| U2 が予約 B42 を照会する | ツールエラーになり、予約情報は返らない |
-| U3 がツール一覧を取得する | 関数 `tables` だけが表示される |
+| Send a GET request to the metadata path | The public resource URL and authorization server URL |
+| Omit the token or send a token for a different resource | 401 |
+| Send a valid token without the `booking` scope | 403 |
+| Send a valid token that maps to no known user | 403 |
+| Send an authenticated request with a different origin in the `Origin` header | 403 |
+| U1 looks up B42 | Two guests, $100 total |
+| U2 looks up B42 | A tool error with no booking details |
+| U3 lists tools | Only `tables` appears |
 
-[トークンの検証とメタデータのテスト](../../test/auth.mjs)も参照してください。
+See the [token verification and metadata tests](../../test/auth.mjs).
 
-## まとめ
+## Summary
 
-MCP サーバーでは、認証済みの利用者情報をプロパティ `context` でツールに渡します。関数 `getBooking` で閲覧権限と予約の所有者を確認することで、既存の認証基盤を使う場合も OAuth を使う場合も、本人の予約だけを照会できるようになりました。
+The MCP server passes authenticated user information to tools through `context`. Whether your app authenticates requests directly or accepts OAuth tokens, `getBooking` checks read access and ownership so users can only see their own bookings.

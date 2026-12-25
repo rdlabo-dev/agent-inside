@@ -1,43 +1,43 @@
-# ストレージ API リファレンス（Python）
+# Storage API reference (Python)
 
-## `restore` の戻り値
+## What `restore` returns
 
-保存した `thread_id` と同じ範囲の `storage`、最新の認証済み `context` を渡します。ツールの登録名と契約バージョンを維持します。`agent.restore` はモデルやツールを呼び出さずに保存済みスレッドを読みます。
+Pass the saved `thread_id` with the same scoped `storage` and fresh authenticated `context`. Keep the same registered tool names and contract version. `agent.restore` reads the saved thread without calling the model or executing a tool.
 
-- `history` には保持したメッセージが順番に入ります。各要素は `role`（`user` または `assistant`）とテキストの `content` を持ちます。
-- `status` などの[結果フィールド](python-agent.md#結果)は最後に保存したターンを表します。承認待ちの変更案はメッセージとは別です。解決するまで利用者の質問が最後のメッセージになります。
-- 変更案が期限切れか回答が大きすぎて保持できなかった場合、`status` は `None` です。保持したメッセージは表示できます。
+- `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`.
+- `status` and the other [result fields](python-agent.md#result) describe the latest saved turn. A pending proposal is separate from the messages. The guest’s question is the last message until the proposal is resolved.
+- If the proposal expired or the reply was too large to retain, `status` is `None`. You can still display the retained messages.
 
 ## ThreadStorage
 
-[組み込みのストレージアダプター](python-storage-adapters.md)は、スレッド全体をスナップショットとして保存します。独自の保存先を使う場合も、次の読み書きの仕様に従います。
+The [built-in storage adapters](python-storage-adapters.md) save a snapshot of the entire thread. Custom storage implementations follow the same read and write contract.
 
-[SDK の型定義](../../sdk/python/agent_inside/_types.py)には非同期メソッドが2つあります。ストレージごとにリクエストの[認可範囲](../python/storage.md#ストレージの基本構成)を設定します。SDK は両メソッドにスレッド ID をそのまま渡します。
+The [SDK types](../../sdk/python/agent_inside/_types.py) define two asynchronous methods. Bind each storage instance to the [authorized scope](../python/storage.md#how-storage-works) for the request. The SDK passes the raw thread ID to both methods.
 
-### `load` と `save`
+### `load` and `save`
 
 ```python
 from agent_inside import ThreadStorage, Thread, Message
 ```
 
-| 非同期メソッド | await 時の戻り値 |
+| Async method | Result when awaited |
 | --- | --- |
 | `load(thread_id: str, /)` | `Thread \| None` |
 | `save(thread_id: str, thread: Thread, added: list[Message], /)` | `bool` |
 
-- `load` は確定済みの[スレッド](#スレッドのフィールド)を1件返します。存在しなければ `None` を返します。
-- `save` は版の確認とスレッドの書き込みをアトミックに行います。版が0なら未作成の場合だけ作成し、それ以外は保存済みの版との一致を求めます。`version + 1` を保存し、コミット後に `True` を返します。
-- 版が競合したら書き込まずに `False` を返します。ストレージ障害は例外にします。
+- `load` returns one committed [thread](#thread-fields) or `None` if the thread does not exist.
+- `save` checks the version and writes the thread atomically. At version zero, create only if absent. Otherwise, require the stored version to match. Store `version + 1` and return `True` after commit.
+- On a version conflict, write nothing and return `False`. Raise an exception on storage failure.
 
-## スレッドのフィールド
+## Thread fields
 
-| フィールド | 保存する内容 |
+| Field | What to store |
 | --- | --- |
-| `state` | 内部の実行状態。文字列をそのまま保存します。 |
-| `messages` | 現在有効なメッセージの原文を順番に保持します。各要素は数値の `message_id`、`user` または `assistant` の `role`、テキストの `content` を持ちます。ID はスレッド内で増加し、欠番もあります。 |
-| `compression` | 任意の要約情報。対象の最後の回答の `message_id`、要約 `summary`、目標リスト `goals` を含みます。各目標は文字列 `goal` と制約リスト `constraints` を持ちます。省略時は古い要約を消去します。 |
-| `version` | 確定した保存の回数。保存時には書き込み前の期待バージョンを示し、初期値は0です。 |
+| `state` | Opaque execution state. Preserve the string exactly. |
+| `messages` | Retain current messages verbatim and in order. Each message has a numeric `message_id`, a `role` of `user` or `assistant` and text `content`. IDs increase within the thread and can have gaps. |
+| `compression` | Optional notes with the last covered assistant `message_id`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
+| `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
 
-スレッドの `version` は保存回数です。ツールの契約を識別するエージェントの `version` とは独立しています。
+The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 
-[スレッドとメッセージを SQL で保存する](../python/storage.md#sqlite-での実装例)
+[Save a thread and its messages in SQL](../python/storage.md#sqlite-example)

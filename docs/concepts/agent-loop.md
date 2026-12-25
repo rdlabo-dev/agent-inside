@@ -1,43 +1,43 @@
-# エージェントハーネス
+# The agent harness
 
-「4人で夕食を取るといくらですか？」と「予約を4人に変更してください」。どちらの質問からも `{ "guests": 4 }` という入力を作れます。入力スキーマの検証はどちらも通りますが、変更を依頼しているのは後者だけです。
+“How much would it cost for four?” and “Change my booking to four guests” can both produce the input `{ "guests": 4 }`. Both pass schema validation. Only the second request asks for a change.
 
-エージェントハーネスは、モデルに何を伝え、提案されたツールをいつ実行し、どこで処理を止めるかを制御します。アプリ内のチャットから予約を変更するまでには、次の2つの判断があります。
+The agent harness controls what the model sees, when a proposed tool call runs, and when to stop. Changing a booking through in-app chat involves two decisions.
 
-| 判断する人や仕組み | 確認すること |
+| Who decides | Question |
 | --- | --- |
-| レビュアー | モデルが提案した操作は利用者の依頼に合っているか |
-| 利用者 | 提示された人数や料金で予約を変更してよいか |
+| Reviewer | Does the operation the model proposed match the user's request? |
+| User | Should the booking change to the proposed number of guests at the quoted price? |
 
-通常、レビュアーを別に指定しない場合は、提案したモデル自身が依頼と操作を照合します。ツールを直接呼び出す場合や MCP 経由で利用する場合には、Agent Inside のチャットのレビューは入りません。
+Unless you specify a reviewer, the model that proposed the call usually reviews it against the request. Direct calls and MCP calls bypass the Agent Inside chat reviewer.
 
-## ツール呼び出しのレビュー
+## Reviewing a tool call
 
-「4人で夕食を取るといくらですか？」に対して、モデルが予約人数の変更を提案したとします。人数は合っていますが、利用者が知りたいのは料金です。予約を変更する権限がある人でも、料金を聞くだけのことはあります。
+Suppose the model proposes changing the guest count in response to “How much would it cost for four?” The number is correct, but the user asked for a price. Even someone with permission to change the booking may just want a quote.
 
-そこで、ハーネスはツールを呼び出す前に、会話の内容と提案された操作をレビュアーに照合させます。提案が却下されると、モデルは料金を照会するツールを選び直したり、依頼が曖昧なら利用者に聞き返したりできます。
+Before calling the tool, the harness asks the reviewer to compare the proposed operation with the conversation. If the reviewer rejects the proposal, the model can choose a pricing tool or ask the user to clarify an ambiguous request.
 
-## 利用者による承認
+## Asking for user approval
 
-では「予約を4人に変更してください」という依頼ならどうでしょうか。レビュアーが予約変更を妥当と判断しても、利用者はまだ変更後の料金を知りません。
+Now consider “Change my booking to four guests.” The reviewer may agree that the user requested a change, but the user has yet to see the new price.
 
-承認を求めるツールでは、ハーネスが変更案を保存し、利用者の判断を待ちます。
+For a tool that requires approval, the harness saves the proposal and waits for the user's decision.
 
 ```mermaid
 flowchart TD
-    Offer["4人分の最新の合計を表示"] --> Choice{"利用者の判断"}
-    Choice -->|拒否| Stop["元の予約を維持"]
-    Choice -->|承認| Check{"条件は同じか"}
-    Check -->|はい| Save["アプリが権限と条件を確認して更新"]
-    Check -->|条件変更| Offer
+    Offer["Show the current total for four"] --> Choice{"User decision"}
+    Choice -->|Reject| Stop["Keep the original booking"]
+    Choice -->|Approve| Check{"Do the terms still match?"}
+    Check -->|Yes| Save["App checks permissions and terms before updating"]
+    Check -->|Terms changed| Offer
 ```
 
-例えば、合計200ドルの変更案を表示している間に料金が220ドルに変われば、人数が同じでも改めて判断を求めます。承認を受けて変更を確定するときに、モデルを呼び出す必要はありません。
+If the total rises from $200 to $220 while the user is reading the proposal, the harness asks again even though the guest count stayed the same. Committing the approved change requires no further model call.
 
-## レビューで確認できることと限界
+## What a review can establish
 
-レビュアーも判断を誤ることがあります。予約の所有者や空席状況はアプリが確認し、変更を保存する直前にも権限と条件を確かめます。
+A reviewer can make mistakes. The app verifies booking ownership and availability and rechecks permissions and conditions immediately before saving a change.
 
-見積もりから「合計は200ドルです」と答えられても、「予約を変更しました」とは言えません。変更を扱うエージェントでは回答もレビューしますが、実際に予約が更新されたかどうかは[予約サービスの実行記録](../reference/errors.md#実行結果が不明な場合)で確認します。
+A quote supports the answer “The total is $200.” It cannot establish that the booking changed. Agents that handle changes also review answers. To verify that the update actually happened, check the [booking service's receipt](../reference/errors.md#when-the-outcome-is-unknown).
 
-レビューには時間とトークンがかかり、正しい提案を却下する場合もあります。[ベンチマーク](benchmarks.md)では、利用者の目的を達成できたかと、そこにかかったコストを合わせて評価します。
+Reviews take time and tokens and can reject valid proposals. The [benchmarks](benchmarks.md) measure both task success and what it cost to achieve it.

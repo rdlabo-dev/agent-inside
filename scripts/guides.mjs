@@ -5,7 +5,7 @@ function read(path) {
 }
 
 const dir = 'scripts/python-guides';
-const { exclude, terms, labels, words, reuse } = JSON.parse(read(dir + '/names.json'));
+const { exclude, terms, words, reuse } = JSON.parse(read(dir + '/names.json'));
 const pages = ['README', 'tools', 'agent', 'storage', 'approval', 'authorization'];
 const fragment = /^```([^\n`]+)\n[\s\S]*?^```$|^<!-- text=([\w-]+) -->\n(.+(?:\n.+)*)/gm;
 
@@ -36,7 +36,7 @@ for (const page of pages) {
   }
 }
 
-// Match API names independently of the surrounding Japanese word order.
+// Match API names independently of the surrounding prose.
 const keys = Object.keys(words).sort((a, b) => b.length - a.length);
 const pattern = new RegExp(keys.map(key => key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|'), 'g');
 
@@ -46,15 +46,11 @@ function translate(text) {
       usedTerms.add(key);
       return words[key];
     })
-    .replace(/(?:(関数|コールバック|プロパティ) )?`([^`\n]+)`( 関数)?/g, (match, prefix, name, suffix) => {
-      if (!Object.hasOwn(terms, name) && !Object.hasOwn(labels, name)) return match;
+    .replace(/`([^`\n]+)`/g, (match, name) => {
+      if (!Object.hasOwn(terms, name)) return match;
       usedTerms.add(name);
-      if (name === 'execute') return terms[name];
-      const value = '`' + (terms[name] ?? name) + '`';
-      const label = labels[name];
-      return (prefix ? (label ?? prefix) + ' ' : '') + value + (suffix ? ' ' + (label ?? '関数') : '');
-    })
-    .replace(/(?<=\p{Letter}) (?=関数本体)|(?<=関数本体) (?=\p{Letter})/gu, '');
+      return name === 'execute' ? terms[name] : '`' + terms[name] + '`';
+    });
 }
 
 // A feature marker applies to one table row or to the heading directly above it and its subsections.
@@ -106,7 +102,7 @@ const output = pages.map(page => [page, generate(page)]);
 for (const id of blocks.keys()) {
   if (!usedBlocks.has(id)) throw new Error('Unused Python block: ' + id);
 }
-for (const key of [...keys, ...Object.keys(terms), ...Object.keys(labels)]) {
+for (const key of [...keys, ...Object.keys(terms)]) {
   if (!usedTerms.has(key)) throw new Error('Unused Python mapping: ' + key);
 }
 for (const id of Object.keys(reuse)) {

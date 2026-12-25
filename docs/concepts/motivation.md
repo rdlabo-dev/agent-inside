@@ -1,19 +1,19 @@
-# 開発のきっかけ
+# Why I built Agent Inside
 
-2024年3月、私が開発・運営するアプリ winecode で、ワインのラベルの読み取りに LLM を使い始めました。写真を送るとワインの情報が返ってきます。プロンプトを少し調整するだけで実現できました。
+In March 2024, I started using a large language model to read wine labels in winecode, an app I build and run. Send a photo and you get the details of the wine. All it took was a little work on the prompt.
 
-自然言語でもユーザにアプリを操作してもらいたい。そう思って、次にチャット機能を追加しようとしました。
+I wanted people to be able to use the app in their own words, too. So I set out to add chat.
 
-ところが、すでに REST API として提供している機能を、LLM 向けに「ツール」という形式で別途用意する必要があることを知りました。
+That was when I learned I'd have to take features I already offered through a REST API and expose them again as “tools” for the model.
 
-しかも、ツールを用意しても、期待どおりに選んでくれるとは限りません。精度を上げるには、性能のいいモデルを使うだけでは足りず、「エージェントハーネス」まで自分で組まないといけない？！
+Even then, the model wouldn't always pick the right tool. A better model could only get me so far. Did I really have to build my own agent harness, too?
 
-そうこうしているうちに、Muse のような AI アシスタントが使われ始め、MCP に対応する必要性も一気に高まりました。
+Meanwhile, people were starting to use AI assistants like Muse, and suddenly I needed to support MCP.
 
-これもまた別途用意しないといけない？
+Was I going to have to build it all a third time?
 
-アプリから操作しても、チャットから操作しても、MCP から操作しても、やっていることは同じです。入口が変わるだけなら、処理もテストもすべて使い回したい。せっかくハーネスを作るなら、私が開発・運営する他のアプリでも使い回したい！
+Whether someone uses the app, chat, or MCP, the underlying operation is the same. I wanted to reuse the code and the tests across all three. And if I was going to build a harness, I wanted to use it in the other apps I build and run, too.
 
-それが Agent Inside を作ったきっかけです。
+That's why I built Agent Inside.
 
-Agent Inside では、 [ツールを一度定義する](tools.md) と、アプリから直接呼び出すことも、AI チャットや MCP から利用することもできます。また、モデルが提案した操作がユーザの依頼に合っているかを確認する [エージェントハーネス](agent-loop.md) も組み込まれています。
+With Agent Inside, you can [define a tool once](tools.md) and call it directly from your app, from AI chat, or over MCP. A built-in [agent harness](agent-loop.md) checks whether the operation the model proposes matches what the user asked for.

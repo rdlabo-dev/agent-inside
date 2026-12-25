@@ -1,17 +1,17 @@
 <!-- text=tools-overview -->
-ここでは、デコレーター `@tool` と関数の型注釈の役割と、ツールの拡張方法やテスト方法について解説します。
+This guide covers the `@tool` decorator, function annotations, and how to extend and test a tool.
 
 <!-- text=tools-schema -->
-SDK は関数の型注釈から入出力のスキーマを作ります。引数 `guests` に指定した型 `PositiveInt` は、正の整数を表す Pydantic の型です。
+The SDK builds input and output schemas from type annotations. The `guests` parameter uses Pydantic's `PositiveInt` type to require a positive integer.
 
 <!-- text=tools-definition -->
-| 定義する場所 | 役割 | 関数 `tables` での例 |
+| Definition | Purpose | Example in `tables` |
 | --- | --- | --- |
-| docstring | AI チャットや MCP クライアントにツールの用途を伝える | 「今夜の空席を調べる」と説明する |
-| `enabled` | 真偽値または関数で利用条件を指定する | `True` を指定し、誰でも空席を調べられるようにする |
-| 引数の型注釈 | 実行前に引数を検証する | 人数を表す引数 `guests` が正の整数かを確認する |
-| 戻り値の型注釈 | 戻り値を検証する | 空き時間が文字列のリストかを確認する。空席がない場合の `[]` も有効 |
-| 関数本体 | 検証済みの引数を受け取って処理を実行する | 4人なら `19:00` と `20:00`、6人なら `20:00` だけを返す |
+| Docstring | Tell chat models and MCP clients what the tool does | “Check table availability tonight” |
+| `enabled` | Set availability with a boolean or function | `True` lets anyone check availability |
+| Parameter annotation | Validate arguments before execution | Require a positive integer for `guests` |
+| Return annotation | Validate the return value | Expect a list of time strings. An empty list `[]` is valid when no tables are available |
+| Function body | Run the operation with validated arguments | Return `19:00` and `20:00` for four guests, or just `20:00` for six |
 
 ```python id=tools-find-tables
 def find_tables(guests: int) -> list[str]:
@@ -43,7 +43,7 @@ context: Context = Context("U1", "readonly")
 - @tool(enabled=True)
 + @tool(enabled=lambda context: context.permission in ("readonly", "readwrite"))
   def tables(guests: PositiveInt) -> list[str]:
-      """今夜の空席を調べる"""
+      """Check table availability tonight"""
       return find_tables(guests)
 ```
 
@@ -63,7 +63,7 @@ try:
 except ValidationError:
     pass
 else:
-    raise AssertionError("0人で照会できてしまいました")
+    raise AssertionError("The tool accepted a party size of zero")
 ```
 
 ```python id=tools-test-permissions
@@ -76,11 +76,11 @@ try:
 except PermissionError:
     pass
 else:
-    raise AssertionError("権限のない利用者が照会できてしまいました")
+    raise AssertionError("The tool allowed a lookup without read access")
 ```
 
 <!-- text=tools-ownership -->
-引数 `enabled` で閲覧権限を確認し、関数本体で予約の所有者を確認します。キーワード専用引数 `context` にはアプリが認証した利用者の情報が入り、ツールの入力スキーマには含まれません。
+Check read access in `enabled` and booking ownership in the function body. The keyword-only parameter `context` carries the authenticated user's details and stays out of the tool's input schema.
 
 ```python id=tools-get-booking
 from typing import TypedDict
@@ -91,9 +91,9 @@ class Booking(TypedDict):
 
 @tool(enabled=lambda context: context.permission in ("readonly", "readwrite"))
 def get_booking(booking_id: str, *, context: Context) -> Booking:
-    """予約 ID から人数と合計金額（ドル）を取得する"""
+    """Look up the guest count and total in dollars by booking ID"""
     if context.user_id != "U1" or booking_id != "B42":
-        raise ValueError("予約が見つかりません")
+        raise ValueError("Booking not found")
     return {"guests": 2, "total": 100}
 ```
 
@@ -102,7 +102,7 @@ tools = [tables, get_booking]
 ```
 
 <!-- text=tools-register -->
-変数 `tools` をクラス `Agent` や関数 `create_mcp_server()` に渡すと、複数のツールを登録できます。ここでは、チャット用のモデル `model` と、認証済みのリクエストから型 `Context` の値を返す関数 `authenticated_guest` を使います。
+Pass `tools` to `Agent` or `create_mcp_server()` to register both tools. This example assumes a chat model named `model` and an `authenticated_guest` function that returns a `Context` for an authenticated request.
 
 ```python id=tools-register-tools
 from agent_inside import Agent
@@ -116,5 +116,5 @@ app = create_mcp_server(
 ```
 
 <!-- text=tools-context -->
-- AI チャットではメソッド `agent.run()` にキーワード引数 `context` と `storage` を渡します。
-- MCP では引数 `context` に指定した関数 `authenticated_guest` がリクエストごとに認証済みの利用者情報を返します。
+- For chat, pass `context` and `storage` as keyword arguments to `agent.run()`.
+- For MCP, the `authenticated_guest` function supplied as `context` returns the authenticated user's details for each request.

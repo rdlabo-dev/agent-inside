@@ -1,30 +1,30 @@
-# 保存済みのスレッドを移行する
+# Migrate saved threads
 
-## 安全に接続先を切り替える
+## Switch environments safely
 
-まず、新旧の保存形式とツールの仕様をそれぞれ確認します。どちらにも互換性があり、[同じ利用者が同じツールにアクセスできる場合](#保存形式に互換性がある場合)は、契約バージョンを維持して履歴や承認待ちの変更案を引き継げます。
+Compare the old and new storage formats and tool contracts. If both are compatible and [the same users still have access to the same tools](#compatible-storage-formats), keep the contract version to carry over history and pending proposals.
 
-保存形式に互換性がない場合や、ツールの入力の意味や更新条件が変わる場合は、次の手順で切り替えます。
+If the storage formats are incompatible, or if the meaning of a tool input or the conditions for an update change, follow these steps.
 
-1. 旧環境で新しい変更依頼の受け付けを停止します。すでに提示した変更案への判断は旧環境で受け付けます。
-2. 承認待ちの変更案は、利用者の判断を受けて処理を終えるか、有効期限が切れるまで待ちます。以前の承認は新しい仕様のツールに流用しません。
-3. 実行結果が不明な操作は、変更案の ID で予約サービスにレシートを問い合わせます。書き込みが始まっていれば、承認期限が切れたあとも確認が必要です。競合が起きただけでは書き込みの失敗を断定できません。
-4. 新しい仕様には別の契約バージョンを設定します。保存形式に互換性がなければ、新旧の環境で保存先やキーの接頭辞を分けます。
-5. 新環境でテスト用の予約を使い、アクセス権、承認、拒否、復旧を確認してから接続先を切り替えます。
+1. Stop accepting new change requests in the old environment. Continue accepting decisions there for proposals already shown to users.
+2. Wait for users to decide on pending proposals and finish processing those decisions, or let the proposals expire. Never reuse a previous approval with a changed tool contract.
+3. For each operation with an unknown outcome, look up the receipt in the booking service by proposal ID. If a write started, check its outcome even after approval expires. A conflict alone cannot establish that the write failed.
+4. Assign a new contract version to the changed tool specification. For incompatible storage formats, use separate stores or key prefixes for the two environments.
+5. Test access controls, approval, rejection, and recovery with a test booking in the new environment before switching traffic.
 
-### 保存形式に互換性がある場合
+### Compatible storage formats
 
-履歴とレシートの再表示には、所有者の範囲、認可済みツール名、契約バージョンを維持します。承認待ちの変更案と処理権を確保した書き込みには元のツール ID も必要です。不一致ならプレビュー、実行、復元の前に停止します。SDK は例外を送出し、設定済みのロガーに `thread_conflict` を記録します。形式が正しいリクエストの競合には HTTP 409 または SSE のエラーイベントを返します。
+To display history and receipts again, preserve the owner scope, authorized tool names, and contract version. Pending proposals and writes already claimed for execution also require the original tool ID. On a mismatch, the SDK stops before preview, execution, or recovery. It raises an exception and logs `thread_conflict` if a logger is configured. For a well-formed request that conflicts, the HTTP handler returns HTTP 409 or an SSE error event.
 
-### 保存形式に互換性がない場合
+### Incompatible storage formats
 
-現行 SDK は v0.6.1 の文字列スナップショット、以前のチャットスレッド、移行期の `{state, version}` レコードを復元できません。自動変換もありません。独自のスレッド ID を使う場合も含め、これらの復旧には旧 SDK と元のストレージを使います。不明なツール ID を現在のツール一覧から推測しないでください。
+The current SDK cannot restore v0.6.1 string snapshots, earlier chat threads, or transitional `{state, version}` records. There is no automatic conversion. Use the old SDK and original storage to recover these records, including those with custom thread IDs. Never guess a missing tool ID from the current tool list.
 
-新環境では認証済みの利用者と対象のリソースに保存先を限定します。新しい会話には SDK が生成した UUID を使います。HTTP では UUID 以外のスレッド ID と旧形式の判断リクエストに 400 を返します。
+In the new environment, scope storage to the authenticated user and target resource. Use SDK-generated UUIDs for new conversations. The HTTP handler returns 400 for non-UUID thread IDs and legacy decision requests.
 
-切り戻す場合は、まず新環境での書き込みを停止し、結果が不明な操作を確認します。旧環境の保存先には旧コードだけでアクセスします。
+To roll back, first stop writes in the new environment and check any operations with unknown outcomes. Access the old store only with the old code.
 
-## SDK ごとの変更点
+## Changes by SDK
 
 - [TypeScript](typescript/migration.md)
 - [Python](python/migration.md)

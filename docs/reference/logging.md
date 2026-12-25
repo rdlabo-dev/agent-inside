@@ -1,6 +1,6 @@
-# ログ
+# Logging
 
-既存のロガーを渡すと、実行したツール、レビューの判断、各ステップの所要時間を確認できます。省略すると SDK の診断ログは無効になります。
+Pass an existing logger to see which tools ran, what the reviewer decided and how long each step took. The SDK disables diagnostic logging by default.
 
 ```ts
 const agent = createAgent({ model, tools, logger: console })
@@ -12,27 +12,27 @@ import logging
 agent = Agent(model, tools=tools, logger=logging.getLogger("agent"))
 ```
 
-TypeScript は `debug`、`info`（NestJS は `log`）、`warn`、`error` にオブジェクトを1つ渡します。Pino や Winston も使えます。Python は読みやすいメッセージと `record.agent_inside` の構造化フィールドを渡します。レベルと出力先はアプリで設定します。単独の Python スクリプトなら `logging.basicConfig(level=logging.DEBUG)` を使えます。stdio トランスポートでは標準出力にログを出さないでください。
+TypeScript sends one object to `debug`, `info` (or `log` for NestJS), `warn` or `error`. You can also pass a Pino or Winston instance. Python sends a readable message with structured fields on `record.agent_inside`. Configure levels and destinations in your app. For example, use `logging.basicConfig(level=logging.DEBUG)` in a standalone Python script. Keep logs off stdout when using a stdio transport.
 
-個別の呼び出しには debug を有効にします。完了・承認待ちは info、`outcome_unknown` など他の停止は warning、エラーは error です。以下のフィールド名は両 SDK で共通です。
+Enable debug for individual calls. Completed and pending turns use info. Other stops such as `outcome_unknown` use warning. Errors use error. Both SDKs use the field names below.
 
-| フィールド | 型 | 記録される条件と内容 |
+| Field | Type | When and what the SDK records |
 | --- | --- | --- |
-| `message` | 文字列 | TypeScript のログ項目。Python は可読メッセージを別に記録。 |
-| `event` | 文字列 | 常に記録。`generate`、`tool.review`、`answer.review`、`read`、`preview`、`execute`、`turn` のいずれか。 |
-| `durationMs` | 数値 | イベントごとの経過時間。 |
-| `operation` | 文字列 | ターンの操作。`run`、`propose`、`approve`、`reject`、`restore` のいずれか。 |
-| `tool` | 文字列 | 取得できた場合のツール名。 |
-| `verdict` | 文字列 | 取得できた場合のレビュー結果。 |
-| `tokens` | 数値 | モデル呼び出しで報告された使用量。 |
-| `totalTokens` | 数値 | 判明している場合のターン全体の使用量。 |
-| `finishReason` | 文字列 | `completed`、`pending`、`outcome_unknown` または[停止理由](errors.md#ターンが停止した場合)。 |
-| `actionStatus` | 文字列 | 保存済みレシートの状態。`completed`、`declined`、`not_executed` のいずれか。 |
-| `limitReason` | 文字列 | 判明している場合の[上限の詳細](context.md#制限)。 |
-| `failed` | 真偽値 | 呼び出しで例外が発生。終了理由がない場合もあります。 |
+| `message` | string | TypeScript entry. Python logs the readable message separately. |
+| `event` | string | Always. `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute` or `turn`. |
+| `durationMs` | number | Elapsed time for each event. |
+| `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
+| `tool` | string | Tool name when available. |
+| `verdict` | string | Review decision when available. |
+| `tokens` | number | Reported usage for a model call. |
+| `totalTokens` | number | Turn usage when known. |
+| `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](errors.md#when-a-turn-stops). |
+| `actionStatus` | string | Stored receipt status, one of `completed`, `declined` or `not_executed`. |
+| `limitReason` | string | [Specific limit](context.md#limits) when known. |
+| `failed` | Boolean | A call threw. A finish reason may be absent. |
 
-`execute` イベントはコールバックの実行時間を測ります。業務上の結果はレシートで確認します。ターンが完了していても、アクションは拒否されていることがあります。
+An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action.
 
-MCP の照会とアクションには `createMcpServer`、`create_mcp_server`、`register_tools` に同じオプションを渡します。直接呼び出しの診断は別です。TypeScript は呼び出しオプションにロガーを渡し、Python は agent_inside.tools ロガーの DEBUG を有効にします。ツール名は固定し、個人情報を含めません。プロンプト、引数、出力、例外メッセージ、スレッドやアクションの ID は記録されません。アプリ独自のログにもスレッド ID や変更案の ID を出力しないでください。
+Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions. Keep thread IDs and proposal IDs out of your app’s own logs as well.
 
-圧縮（`compress`）、生成（`generate`）、レビュー（`review`）、照会（`read`）の画面更新には `onProgress` または `on_progress` を使います。進捗コールバックで例外が発生すると操作は中断されます。ロガーの障害は SDK が隔離するため進捗通知に影響しません。
+Use `onProgress` or `on_progress` for UI updates during compression (`compress`), generation (`generate`), review (`review`) and lookups (`read`). An exception in a progress callback interrupts the operation. The SDK isolates logger failures so they do not affect progress updates.

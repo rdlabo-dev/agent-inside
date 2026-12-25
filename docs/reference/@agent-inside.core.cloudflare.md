@@ -6,7 +6,7 @@
 
 # @agent-inside/core/cloudflare
 
-## 関数
+## Functions
 
 ### workersJev()
 
@@ -14,16 +14,16 @@
 function workersJev(ai: Binding<"typesafe/jev-1.14.0">, gatewayId: string): DecisionProvider;
 ```
 
-Workers AI のバインディングとゲートウェイ経由で提案をレビューします。
+Review proposals through a Workers AI binding and gateway.
 
-#### 引数
+#### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `ai` | `Binding`\<`"typesafe/jev-1.14.0"`\> |
 | `gatewayId` | `string` |
 
-#### 戻り値
+#### Returns
 
 [`DecisionProvider`](@agent-inside.core.md#decisionprovider)
 
@@ -39,16 +39,16 @@ function workersProvider(
 ): Pick<LanguageModelV4, "doGenerate"> & object;
 ```
 
-同じ Workers AI ゲートウェイ経由で OpenAI モデルが回答を生成し、Jev がレビューします。
+Generate replies with an OpenAI model and review them with Jev through the same Workers AI gateway.
 
-#### 引数
+#### Parameters
 
-| 引数 | 型 |
+| Parameter | Type |
 | ------ | ------ |
 | `ai` | `Binding`\<`"typesafe/jev-1.14.0"`\> & `Binding`\<`` `openai/${string}` ``\> |
 | `gatewayId` | `string` |
 | `model` | `string` |
 
-#### 戻り値
+#### Returns
 
 `Pick`\<`LanguageModelV4`, `"doGenerate"`\> & `object`

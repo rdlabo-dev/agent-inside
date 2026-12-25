@@ -1,53 +1,57 @@
-# コンテキストと制限
+# Context and limits
 
-| フィールド | 渡す内容 | モデルとレビュアーに見えるか |
+| Field | What to pass | Visible to the model and reviewer? |
 | --- | --- | --- |
-| `context` | アプリが確定した値や権限、ツールが使うサービス | ツールが返さない限り見えない |
-| `ephemeral` | 選択中の人数など、今回の質問に対するモデルの判断材料 | はい |
-| `instructions` | 「日本円で見積もる」など信頼できる指示 | はい |
-| `prior` | `agent.run` に渡す過去の質問と回答の組 | はい |
+| `context` | Services and permissions for the current caller | No, unless your tool returns them |
+| `ephemeral` | Public facts for this turn, such as the selected venue | Yes |
+| `instructions` | Trusted rules such as “Quote in JPY” | Yes |
+| `prior` | Previous question and answer pairs for `agent.run` | Yes |
 
-具体的な使い分けは、[TypeScript の画面情報の例](../typescript/agent.md#アプリの情報をモデルに渡す)と [Python のアクセス制御の例](../python/tools.md#2-キーワード引数-context-を使ってアプリの情報を渡す)を参照してください。
+See the [TypeScript example for sharing screen state](../typescript/agent.md#give-the-model-information-from-your-app) and the [Python example for controlling access](../python/tools.md#2-pass-app-data-through-context).
 
-## 会話履歴
+## Conversation history
 
-アプリで管理する履歴は `[["夕食は？", "何名様ですか？"]]` のように `prior` で渡します。[HTTP](http.md) ではスレッド ID で履歴を引き継ぎます。`handle` を呼ぶ際にサーバーで `context`、`instructions`、`ephemeral` を設定します。
+Pass history managed by your app through `prior`, for example `[["Dinner tonight?", "For how many people?"]]`. Over [HTTP](http.md), use a thread ID to continue a conversation. Set `context`, `instructions` and `ephemeral` on the server when calling `handle`.
 
-これらのフィールド自体は会話履歴に保存されません。ただし、モデルが見た情報は回答や呼び出しの提案に再び現れることがあります。
+The SDK does not store these fields in conversation history. Information visible to the model may reappear in replies or proposed calls.
 
-最新のターンで履歴の上限を超えても、SDK は新しいメッセージを全文保存します。`restore()` は質問と回答の組を新しい順に16 KiB に収まるだけ選び、古い順に返します。サイズは各メッセージの `role` と `content` を含む空白を省いた UTF-8 の JSON 配列で測ります。短い会話なら多くのターンを保持できます。上限は配列に適用され、HTTP 応答全体には適用されません。ツールの結果やカーソルは自動で引き継がれません。例外は最新のアクションのレシートです。質問を削除しても履歴が16 KiB を超える場合でも、レシートを残せます。承認待ちの変更案は別に保存します。同じツールを使える場合でも、ストレージは利用者とリソースごとに限定してください。照会後にモデルが変更成功と誤って答えることもあるため、重要な事実はサービスで再確認します。
+The SDK saves new messages in full even if the latest turn exceeds the history limit. Starting with the most recent question and answer, `restore()` selects as many complete pairs as fit in 16 KiB and returns them in chronological order. The SDK measures the compact UTF-8 JSON array containing each message’s `role` and `content`. Shorter messages leave room for more turns. The limit applies to that array alone, excluding the rest of the HTTP response.
 
-プロパティ `prior` で渡した履歴、添付ファイル、ツールの実行記録、承認条件の照合に使う非公開の値は個別のメッセージとして復元されません。型付きで受け取った回答も、復元時にはテキストになります。
+Tool results and cursors do not carry over automatically. The latest receipt for a change is an exception. The SDK can retain the receipt even if dropping the question still leaves more than 16 KiB of history. It stores pending proposals separately.
 
-### 長い会話
+Scope storage to the user and resource even when different users can access the same tools. A model may mistakenly report a successful change after a lookup. Verify important facts with the service.
 
-次の通常の質問を受けた時点で、SDK は直近のメッセージと既存の要約が合計16 KiB を超えるか確認します。最新の一組を残して古い対話を要約できる場合、回答の生成前に同じモデルに要約を依頼します。モデル呼び出しが1回増え、進捗イベント `compress` が発生します。承認、拒否、復元、トークン予算を明示した呼び出しでは圧縮しません。
+History supplied through `prior`, attachments, tool traces and private values used to verify approval conditions do not appear as separate messages in restored history. Typed replies come back as text.
 
-次の保存時に要約と新しいターンを一緒に確定します。圧縮中にキャンセルしても前回の回答は残ります。プロバイダーの障害や不正な要約があれば直近の原文を使います。同時に保存すると通常どおり `thread_conflict` が発生します。
+### Long conversations
 
-圧縮リクエストには古い対話と既存の要約を含めます。直近の対話は8 KiB を目安に原文で残します。古い一組だけで8 KiB を超えることもあります。指示や JSON のエスケープを含むシリアライズ後の上限は他のモデル呼び出しと同じ64 KiB です。超えたターンでは圧縮しません。
+At the start of the next ordinary question, the SDK checks whether recent messages and previous notes exceed 16 KiB. If older pairs can be summarized while keeping the latest pair, it asks the same model for notes before generating the reply. This adds one model call and emits a `compress` progress event. Approval, rejection, restore and calls with an explicit token budget skip compression.
 
-要約は未検証のアシスタント発言として生成時だけ渡されます。背景、未達の目標、制約をまとめたもので、原文より長く残ることがあります。独立したレビューを受けないため、誤解を招く指示を繰り返したり提案に影響したりする可能性があります。レビュアーには保持している対話の原文を渡します。重要な情報が要約にしか残っていないときは再度質問が必要な場合があります。要約は同意や書き込みの証拠には使えません。復元時も HTTP 経由でも履歴として返されません。
+The next save commits the notes together with the new turn. A cancellation during compression leaves the previous answer intact. A provider failure or invalid notes fall back to recent originals. A concurrent commit causes the usual `thread_conflict`.
 
-要約を生成するターンでは、レビュアーはまだ原文を参照できます。そのターンの確定後は、要約済みのメッセージが保存スレッドと `restore()` の結果から外れます。古いメッセージを残す場合は [SQL アーカイブ](../../examples/storage/README.md#your-own-repository)を使い、アプリの保管・削除方針を適用します。
+The compression request includes older exchanges and any existing notes. The SDK aims to retain about 8 KiB of recent messages verbatim. A single older pair can exceed 8 KiB. The serialized request, including instructions and JSON escaping, has the same 64 KiB limit as other model calls. The SDK skips compression for the turn if the request exceeds that limit.
 
-## ページ分割
+The SDK sends notes as unverified assistant messages during generation only. They summarize background, outstanding goals and constraints and can outlast the original messages. They receive no independent review, so they can repeat misleading instructions or influence proposals. The reviewer receives retained originals. If important details survive only in the notes, the agent may need to ask again. Notes cannot establish consent or prove that a write succeeded. Neither restore nor HTTP returns them in history.
 
-件数や合計はアプリで計算します。一覧の閲覧には公開結果のスキーマで `{ items, nextCursor }` を返す通常の照会ツールを使います。カーソルと各ページのアクセス権はアプリで検証します。
+The reviewer can still see retained originals during the turn that generates the notes. Once that turn commits, the saved thread and `restore()` exclude messages covered by the notes. A [SQL archive](../../examples/storage/README.md#your-own-repository) can retain older messages outside that window. Apply your own retention and deletion policy to the archive.
+
+## Pagination
+
+Calculate counts and totals in the app. To browse a list, define a lookup tool that returns `{ items, nextCursor }` in its public output schema. Validate the cursor and check access to each page in the app.
 
 - [TypeScript](../../test/agent.mjs)
 - [Python](../../test/agent.py)
 
-1ターンの生成は最大5回です。修正がなければ4ページを読み取っても回答用に1回残ります。最後の生成では認可済みの変更だけを提示します。それでも照会を求めた場合はレビューや実行の前に `max_steps` で停止します。変更の提案はレビューと承認用プレビューに進めます。過去の会話を追加する前のランタイムコマンドはシリアライズ後に16 KiB 以内である必要があり、根拠が増えると先に `limit` に達することもあります。
+A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before prior conversation is attached.
 
-## 制限
+## Limits
 
-画面情報と過去の会話は合計16 KiB 以内に収めます。指示を含むガイダンスはシリアライズ後に64 KiB までです。ツール定義を含むモデルリクエスト全体も添付前に64 KiB 以内に収めます。
+Keep screen state and previous conversation history within 16 KiB combined. Serialized guidance, including instructions, can take up to 64 KiB. The entire model request, including tool definitions, must also fit in 64 KiB before adding attachments.
 
-[`AgentError`](errors.md#ターンが停止した場合) の理由が `limit` なら、TypeScript は `limitReason`、Python は `limit_reason` を確認します。どちらの SDK も取得できれば `limitReason` と `totalTokens` を記録します。
+For an [`AgentError`](errors.md#when-a-turn-stops) with reason `limit`, check `limitReason` in TypeScript or `limit_reason` in Python. Both SDKs also log `limitReason` and `totalTokens` when available.
 
-| 理由 | 確認すること |
+| Reason | What to check |
 | --- | --- |
-| `request_size` | 質問は16 KiB 以内にします。シリアライズしたガイダンスと各モデルリクエストにはそれぞれ64 KiB の上限があります。指示、履歴、ツール定義を短くし、大きな結果はページに分けます。最初のリクエストが収まってもレビューや次の生成で超えることがあります。 |
-| `token_budget` | 設定した予算と生成・レビューの合計使用量を確認します。予算指定時は使用量が欠落または不正な場合も推論を停止します。 |
-| 指定なし | 上記の根拠やコンテキストの個別上限などでは、詳細な理由なしで `limit` が記録されます。 |
+| `request_size` | Keep the question within 16 KiB. The 64 KiB cap applies separately to serialized guidance and to each model request. Trim instructions, history or tool definitions. Page large results. A review or the next generation can exceed the limit even when the first request fits. |
+| `token_budget` | Check the configured budget and usage across generation and review. Missing or invalid counts also stop budgeted inference. |
+| Absent | Other limits, such as the separate evidence and context caps above, still log `limit` without a reason. |
