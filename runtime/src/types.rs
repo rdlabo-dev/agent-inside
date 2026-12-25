@@ -27,27 +27,6 @@ pub(super) struct Classification {
     pub(super) confidence: f64,
 }
 
-pub(super) struct RoutingPolicy {
-    pub(super) routine_confidence: f64,
-    pub(super) instructions: &'static str,
-}
-
-pub(super) struct CompressionPolicy {
-    pub(super) history_bytes: usize,
-    pub(super) retain_bytes: usize,
-    pub(super) response_bytes: usize,
-    pub(super) summary_bytes: usize,
-    pub(super) total_bytes: usize,
-    pub(super) text_bytes: usize,
-    pub(super) goals: usize,
-    pub(super) constraints: usize,
-}
-
-pub(super) struct TurnPolicy {
-    pub(super) routing: RoutingPolicy,
-    pub(super) compression: CompressionPolicy,
-}
-
 #[derive(Clone, Copy, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum ClassificationOutcome {

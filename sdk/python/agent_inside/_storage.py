@@ -4,30 +4,6 @@ from copy import deepcopy
 from ._types import Message, Thread, ThreadStorage
 
 
-def _json_compatible(value, depth=0):
-    if depth > 32:
-        return False
-    if type(value) is str:
-        return not any(0xD800 <= ord(char) <= 0xDFFF for char in value)
-    if value is None or type(value) in (bool, float):
-        return True
-    if type(value) is int:
-        return -(2**63) <= value < 2**64
-    if type(value) is list:
-        return all(_json_compatible(entry, depth + 1) for entry in value)
-    if type(value) is dict:
-        return all(_json_compatible(key) and _json_compatible(entry, depth + 1) for key, entry in value.items())
-    return False
-
-
-def _compression_object(value):
-    try:
-        decoded = json.loads(json.dumps(value, allow_nan=False, separators=(",", ":")))
-    except (TypeError, ValueError, RecursionError):
-        return None
-    return decoded if type(decoded) is dict and _json_compatible(decoded) else None
-
-
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],
@@ -87,18 +63,21 @@ class Conversation:
         self.version = row["version"]
         wire = to_wire(row)
         if "compression" in wire:
-            compression = _compression_object(wire["compression"])
-            if compression is None:
-                del wire["compression"]
-            else:
-                wire["compression"] = compression
+            notes = wire.pop("compression")
+            try:
+                wire["compressionJson"] = json.dumps(notes, allow_nan=False, separators=(",", ":"))
+            except (TypeError, ValueError, RecursionError):
+                pass  # Optional notes must not prevent recovery.
         return {**wire, "state": json.loads(row["state"])}
 
     async def save(self, value: dict) -> bool:
         if self.version == 2**53 - 1:
             raise ValueError("Thread version exhausted")
         state = json.dumps(value["state"], allow_nan=False, separators=(",", ":"))
-        thread = from_wire({**value, "state": state, "version": self.version})
+        row = {**value, "state": state, "version": self.version}
+        if "compressionJson" in row:
+            row["compression"] = json.loads(row.pop("compressionJson"))
+        thread = from_wire(row)
         messages = thread["messages"]
         committed = await self.storage.save(self.thread_id, thread, messages[len(messages) - value["added"] :])
         if type(committed) is not bool:

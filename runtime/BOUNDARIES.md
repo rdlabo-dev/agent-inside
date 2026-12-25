@@ -32,6 +32,10 @@ the shared runtime can make it from facts the host already has.
   messages since the last committed save. Bindings pass that suffix to
   storage alongside the thread and advance the version only on success.
   Key/value snapshots and SQL archives use the same contract.
+  Storage sees a notes object. Only the private `saved` and `save` payloads
+  carry it as `compressionJson` so Rust can parse it independently. If notes
+  cannot be encoded or decoded, omit them. Invalid execution state still
+  blocks recovery.
 - For a decision, use `Turn.action_thread(actionId, action)` to validate the decision and locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
   Rust checks the full offer ID against the loaded snapshot. Restore by thread ID without dispatching a write.

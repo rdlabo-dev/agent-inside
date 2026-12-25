@@ -52,6 +52,7 @@ async def check_compression():
     assert json.loads(prompts[-2][-1]["content"])["dialogue"][0] == ["Topic 0".ljust(335, "."), "OK"]
     row = await storage.load(thread_id)
     assert row["messages"][-1]["message_id"] == 84 and row["version"] == 42
+    assert "compressionJson" not in row
     assert row["compression"] == {"message_id": 42, "version": 1, **notes}
     assert [event["compressionOutcome"] for event in entries if event["event"] == "compression"] == ["accepted"]
     assert any(event["event"] == "generate" and event.get("purpose") == "compress" for event in entries)
@@ -73,6 +74,7 @@ async def check_compression():
         (supported, True),
         (legacy, True),
         (future, False),
+        (json.dumps({"messageId": 42, "version": 1, **notes}), False),
         ({**supported, "version": 0}, False),
         (null_version, False),
         (incomplete, False),

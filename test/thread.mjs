@@ -253,6 +253,7 @@ assert.equal(
 );
 assert.equal(compressed.version, 43);
 assert.ok(!compressed.state.includes('terrace'));
+assert.ok(!('compressionJson' in compressed));
 // A malformed summary must not block recovery or reach generation.
 const invalid = structuredClone(compressed);
 invalid.compression.goals[0].constraints = 'invalid';
@@ -302,16 +303,25 @@ for (const extension of [{ huge: 9007199254740992 }, { fraction: 0.1 }, { kept: 
   assert.equal(writes.at(-1).compression, undefined);
   assert.ok(!JSON.stringify(lastPrompt).includes('terrace'));
 }
+// A store cannot supply an internal wire field or turn serialized text into trusted notes.
+for (const compression of [undefined, JSON.stringify(compressed.compression)]) {
+  const row = { ...compressed, compression, compressionJson: JSON.stringify(compressed.compression) };
+  const storage = { load: async () => row, save: async () => true };
+  assert.equal((await longChat.run('Check', { ...options, storage })).output, 'OK');
+  assert.ok(!JSON.stringify(lastPrompt).includes('terrace'));
+}
 // Malformed optional metadata must not block recovery of the retained originals.
 const deep = { nested: [] };
 for (let i = 0, node = deep.nested; i < 130; i++) {
   node.push([]);
   node = node[0];
 }
+const cycle = {};
+cycle.self = cycle;
 const hiddenCycle = { kept: true };
 hiddenCycle.self = hiddenCycle;
 hiddenCycle.toJSON = () => ({ kept: true });
-for (const extra of [1n, '\ud800', deep, NaN, Infinity, hiddenCycle]) {
+for (const extra of [1n, '\ud800', deep, NaN, Infinity, cycle, hiddenCycle]) {
   const hostile = structuredClone(compressed);
   hostile.compression = { ...hostile.compression, future: extra };
   const hostileStorage = { load: async () => hostile, save: async () => true };
