@@ -72,9 +72,7 @@ async def exercise(storage, scope, file):
     row = await load(first.thread_id)
     compression = row["compression"]
     assert type(compression) is dict
-    if isinstance(compression, str):
-        compression = json.loads(compression)
-    assert compression.get("message_id", compression.get("messageId")) == 2 and compression["summary"] == "Earlier"
+    assert compression["message_id"] == 2 and compression["summary"] == "Earlier"
     assert [m["message_id"] for m in row["messages"]] == [3, 4, 5, 6]
     restored = await chat.restore(first.thread_id, storage=storage)
     assert restored.output == "Updated chat"
@@ -104,14 +102,14 @@ def read_json_scalar(text):
     return stored if isinstance(stored, str) else text
 
 
-async def preserve_in_node(file, scope, key, raw_future):
+async def preserve_in_node(file, scope, key, expected):
     child = await asyncio.create_subprocess_exec(
         "node",
         str(Path(__file__).with_name("preserve.mjs")),
         file,
         scope,
         key,
-        raw_future,
+        expected,
     )
     try:
         await asyncio.wait_for(child.communicate(), 15)
