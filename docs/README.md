@@ -82,11 +82,6 @@
 - [TypeScript](reference/typescript.md)
 - [Python](reference/python.md)
 
-#### 動作環境
-
-- **TypeScript** のサンプルは Node.js 24 でテストしています。
-- **Python** の wheel は標準の CPython 3.12 以降に対応しています。対象は Linux（glibc 2.17 以降、x86-64 または arm64）、macOS（arm64）、Windows（x86-64）です。
-
 ## 実装例
 
 - [Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
@@ -116,3 +111,15 @@
 - [保存済みのスレッドを移行する](migration.md)
 - [TypeScript](typescript/migration.md)
 - [Python](python/migration.md)
+
+## Support
+
+- TypeScript
+  - SDK は ES モジュール（ESM）として配布しています。
+  - エージェントの実行には WebAssembly が必要です。
+- Python
+  - 標準の CPython 3.12 以降に対応しています。
+  - wheel の配布対象
+    - Linux（glibc 2.17 以降、x86-64 または arm64）
+    - macOS 11 以降（arm64）
+    - Windows（x86-64）
