@@ -28,9 +28,31 @@ const latest = tags.find(tag => stable.test(tag)) ?? current;
 if (retry) {
   if (request !== current || request !== latest || !tags.includes(request))
     throw new Error('Retry requires the current version and a matching latest stable tag.');
-  execFileSync('gh', ['workflow', 'run', 'release.yml', '--ref', 'main', '-f', 'tag=v' + request], {
-    stdio: 'inherit',
-  });
+  // PyPI accepts only tag refs. Reuse the push run, even if main has moved on.
+  const tag = 'v' + request;
+  const commit = git('ls-remote', 'origin', 'refs/tags/' + tag + '^{}').split('\t')[0];
+  if (!commit) throw new Error('Expected an annotated release tag: ' + tag);
+  const runs = execFileSync(
+    'gh',
+    [
+      'run',
+      'list',
+      '--workflow',
+      'release.yml',
+      '--event',
+      'push',
+      '--commit',
+      commit,
+      '--json',
+      'databaseId,headBranch,status,conclusion',
+    ],
+    { encoding: 'utf8' },
+  );
+  const run = JSON.parse(runs).find(row => row.headBranch === tag);
+  if (!run) throw new Error('No release run for ' + tag + ' at ' + commit);
+  if (run.status !== 'completed' || !['failure', 'cancelled', 'timed_out'].includes(run.conclusion))
+    throw new Error('Cannot retry ' + tag + ': ' + (run.conclusion || run.status));
+  execFileSync('gh', ['run', 'rerun', String(run.databaseId), '--failed'], { stdio: 'inherit' });
   process.exit(0);
 }
 const baseline = latest.split('.').map(Number);
