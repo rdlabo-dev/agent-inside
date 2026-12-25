@@ -23,6 +23,7 @@ export type ServerOptions<C extends object, S extends object = object, Required 
   instructions?: string;
   extensions?: McpServerOptions['extensions'];
   streaming?: boolean;
+  requestStateKey?: Uint8Array | string;
   cacheHints?: McpServerOptions['cacheHints'];
   subscriptions?: ServerEventBus;
   configure?: (server: McpServer) => void;

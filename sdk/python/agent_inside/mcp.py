@@ -12,6 +12,7 @@ from mcp.server import Extension, MCPServer, Server
 from mcp.server.caching import CacheableMethod, CacheHint
 from mcp.server.context import ServerRequestContext
 from mcp.server.extension import compose_tool_call_handler
+from mcp.server.request_state import RequestStateBoundary, RequestStateSecurity
 from mcp.server.subscriptions import ListenHandler, SubscriptionBus
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.server.validation import wants_sampling_tools
@@ -112,6 +113,7 @@ def create_mcp_server(
     instructions: str | None = None,
     extensions: list[Extension] | None = None,
     streaming: bool = False,
+    request_state_key: bytes | str | None = None,
     cache_hints: dict[CacheableMethod, CacheHint] | None = None,
     subscriptions: SubscriptionBus | None = None,
     configure: Callable[[MCPServer], None] | None = None,
@@ -154,17 +156,24 @@ def create_mcp_server(
         instructions=instructions,
         cache_hints=cache_hints,
     )
+    security = (
+        RequestStateSecurity.ephemeral()
+        if request_state_key is None
+        else RequestStateSecurity(keys=[request_state_key])
+    )
     native = None
     if configure is not None or extensions:
         native = _ConfiguredServer(
             **config,
             extensions=extensions,
+            request_state_security=security,
             subscriptions=subscriptions if subscriptions is not None else False,
             log_level=None,
         )
         server = native.prepare(configure, tools)
     else:
         server = Server(**config)
+        server.middleware.append(RequestStateBoundary(security, default_audience=name))
     _install_tools(
         server,
         native=native,

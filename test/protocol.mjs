@@ -201,6 +201,57 @@ async function probe(options, capabilities = {}, progress = false) {
   if (progress) body.params._meta.progressToken = 1;
   return app.handle(new Request(url, { method: 'POST', headers: cases.request.headers, body: JSON.stringify(body) }));
 }
+// Echo state only to the issuing server or a replica with the same key.
+{
+  const seen = [];
+  function create(requestStateKey, configure, name = cases.serverInfo.name) {
+    return createMcpServer({
+      ...cases.serverInfo,
+      name,
+      requestStateKey,
+      configure,
+      tools: { region: lookup(z.string(), 'East') },
+      toolOptions: {
+        region: {
+          requestInput(req) {
+            const state = req.requestState();
+            seen.push(state);
+            if (state === undefined) return { resultType: 'input_required', requestState: 'step-1' };
+          },
+        },
+      },
+    });
+  }
+
+  async function exchange(server, requestState, args = {}) {
+    const body = structuredClone(cases.request.body);
+    body.params.arguments = args;
+    if (requestState !== undefined) body.params.requestState = requestState;
+    const response = await server.handle(
+      new Request(url, { method: 'POST', headers: cases.request.headers, body: JSON.stringify(body) }),
+    );
+    return response.json();
+  }
+
+  for (const configure of [undefined, () => {}]) {
+    const first = create(undefined, configure);
+    const { requestState } = (await exchange(first)).result;
+    assert.ok(requestState && requestState !== 'step-1');
+    assert.equal((await exchange(first, requestState)).result.structuredContent, 'East');
+    assert.equal((await exchange(first, requestState + 'x')).error.code, -32602);
+    assert.equal((await exchange(first, requestState, { other: true })).error.code, -32602);
+    assert.equal((await exchange(create(), requestState)).error.code, -32602);
+    assert.deepEqual(seen.splice(0), [undefined, 'step-1']);
+  }
+  const key = crypto.getRandomValues(new Uint8Array(32));
+  const { requestState } = (await exchange(create(key))).result;
+  const replica = create(key, () => {});
+  assert.equal((await exchange(replica, requestState)).result.structuredContent, 'East');
+  const other = create(key, undefined, 'other');
+  assert.equal((await exchange(other, requestState)).error.code, -32602);
+  assert.throws(() => create('short'), RangeError);
+  assert.deepEqual(seen, [undefined, 'step-1']);
+}
 for (const [caps, input] of cases.inputs) {
   const options = {
     toolOptions: {

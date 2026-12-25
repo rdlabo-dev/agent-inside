@@ -1,6 +1,8 @@
 import asyncio
 import json
 import logging
+import secrets
+from contextlib import AsyncExitStack
 from functools import partial
 from pathlib import Path
 from typing import Annotated, TypedDict
@@ -90,6 +92,65 @@ async def check_subscription(app, bus, *, tools_only=False):
     await asyncio.wait_for(app(scope, queue.get, send), 5)
     change = "notifications/tools/list_changed" if tools_only else "notifications/resources/updated"
     assert methods == ["notifications/subscriptions/acknowledged", change]
+
+
+async def check_request_state():
+    seen = []
+
+    async def ask(ctx):
+        state = ctx.params.get("requestState")
+        seen.append(state)
+        if state is None:
+            return types.InputRequiredResult(request_state="step-1")
+        return None
+
+    def create(key=None, configure=None, name="demo"):
+        return create_mcp_server(
+            name,
+            version="1",
+            tools=[listing],
+            tool_options={"listing": {"request_input": ask}},
+            allowed_hosts=["demo.test"],
+            configure=configure,
+            request_state_key=key,
+        )
+
+    clients = {}
+
+    async def exchange(app, state=None, **arguments):
+        request = cases["request"]
+        params = {**request["body"]["params"], "name": "listing", "arguments": arguments}
+        if state is not None:
+            params["requestState"] = state
+        if app not in clients:
+            await stack.enter_async_context(app.router.lifespan_context(app))
+            clients[app] = await stack.enter_async_context(httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)))
+        response = await clients[app].post(
+            url, headers={**request["headers"], "Mcp-Name": "listing"}, json={**request["body"], "params": params}
+        )
+        return response.json()
+
+    def configure(server):
+        pass
+
+    async with AsyncExitStack() as stack:
+        for setup in (None, configure):
+            first = create(configure=setup)
+            state = (await exchange(first))["result"]["requestState"]
+            assert state and state != "step-1"
+            assert (await exchange(first, state))["result"]["structuredContent"] == cases["results"]["listing"]
+            assert (await exchange(first, state + "x"))["error"]["code"] == -32602
+            assert (await exchange(first, state, other=True))["error"]["code"] == -32602
+            assert (await exchange(create(), state))["error"]["code"] == -32602
+            assert seen == [None, "step-1"]
+            seen.clear()
+        key = secrets.token_bytes(32)
+        state = (await exchange(create(key)))["result"]["requestState"]
+        replica = create(key, configure)
+        assert (await exchange(replica, state))["result"]["structuredContent"] == cases["results"]["listing"]
+        other = create(key, name="other")
+        assert (await exchange(other, state))["error"]["code"] == -32602
+        assert seen == [None, "step-1"]
 
 
 async def check_exchange():
@@ -450,6 +511,7 @@ async def chat():
         assert not effects
 
 
+asyncio.run(check_request_state())
 asyncio.run(check_exchange())
 asyncio.run(mcp())
 asyncio.run(chat())

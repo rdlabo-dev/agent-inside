@@ -27,6 +27,7 @@ The [tool that updates a booking](../typescript/approval.md#ask-for-approval-bef
 | `extensions` | List | No | — | Install extensions from the official SDK. |
 | `subscriptions` | Event bus | No | — | Publish changes to listening clients through a shared bus. |
 | `cacheHints` | Map by method | No | — | Set freshness and sharing hints for cacheable results. |
+| `requestStateKey` | `Uint8Array` or string | No | Random per server instance | Share a secret across replicas that handle the same input request. |
 | `streaming` | Boolean | No | `false` | Set to `true` to allow intermediate notifications over SSE on MCP 2026-07-28. Simple calls may return JSON. The default sends only the final result. Subscription streams always use SSE. |
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | When a tool defines `preview` | None | Resolve the current context to [thread storage](../typescript/storage.md). |
@@ -53,6 +54,14 @@ const toolOptions = {
 - `title`, `icons`, `annotations` and `_meta` describe the tool in `tools/list`. Agent Inside derives `readOnlyHint` from the tool and rejects conflicting values. Annotations never grant access.
 - `requestInput` receives the official SDK’s `mcpReq` before execution. Return an `InputRequiredResult` to request roots, sampling or elicitation. Return `undefined` to proceed. Treat replies and echoed state as untrusted. Only the host’s `approve` callback can approve a pending change.
 - `content` receives a copy of the validated result. Return MCP content blocks such as text, images, audio, resource links or embedded resources. The original result remains available as `structuredContent`. If rendering throws, the client receives the default JSON text and the result of the operation.
+
+## Protect request state
+
+When a [multi-round request](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) returns `requestState`, `handle()` protects it automatically. The TypeScript SDK signs the state. Clients can read it, so keep secrets out of it. Read the verified value with `req.requestState()`. The signature does not establish the caller’s identity. Recheck access on every round.
+
+State expires after 10 minutes. A changed value, target or argument results in `-32602` before the tool runs. To continue across restarts or replicas, use the same server name and supply the same secret in `requestStateKey` (at least 32 random bytes). The two SDKs use different wire formats, so route all rounds to the same language.
+
+`register()` uses the existing server’s policy. Configure its `requestState.verify` hook and mint outgoing state with the corresponding codec.
 
 ## Add server capabilities
 

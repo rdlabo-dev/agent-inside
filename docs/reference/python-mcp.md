@@ -27,6 +27,7 @@ The [tool that updates a booking](../python/approval.md#ask-for-approval-before-
 | `extensions` | List | No | — | Install extensions from the official SDK. |
 | `subscriptions` | Event bus | No | — | Publish changes to listening clients through a shared bus. |
 | `cache_hints` | Map by method | No | — | Set freshness and sharing hints for cacheable results. |
+| `request_state_key` | `bytes` or `str` | No | Random per server instance | Share a secret across replicas that handle the same input request. |
 | `streaming` | Boolean | No | `False` | Set to `True` to allow intermediate notifications over SSE on MCP 2026-07-28. Simple calls may return JSON. For long calls, the Python SDK may switch to SSE to send keepalive pings even without notifications. The default sends only the final result. Subscription streams always use SSE. |
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | Actions | None | Map current context to [thread storage](../python/storage.md). |
@@ -59,6 +60,14 @@ tool_options = {
 - `title`, `icons`, `annotations` and `_meta` describe the tool in `tools/list`. Agent Inside derives `readOnlyHint` from the tool and rejects conflicting values. Annotations never grant access.
 - `request_input` receives the official server request context before execution. Return an `InputRequiredResult` to request roots, sampling or elicitation. Return `None` to proceed. Treat replies and echoed state as untrusted. Only the host’s `approve` callback can approve a pending change.
 - `content` receives a copy of the validated result. Return MCP content blocks such as text, images, audio, resource links or embedded resources. The original result remains available as `structuredContent`. If rendering throws, the client receives the default JSON text and the result of the operation.
+
+## Protect request state
+
+When a [multi-round request](https://modelcontextprotocol.io/specification/2026-07-28/basic/patterns/mrtr) returns `requestState`, `create_mcp_server()` protects it automatically. The Python SDK encrypts and authenticates the state. Read the verified value with `ctx.params.get("requestState")`. Recheck the caller’s permissions on every round.
+
+State expires after 10 minutes. A changed value, target or argument results in `-32602` before the tool runs. To continue across restarts or replicas, use the same server name and supply the same secret in `request_state_key` (at least 32 random bytes). The two SDKs use different wire formats, so route all rounds to the same language.
+
+For an existing server passed to `register_tools()`, install the official `RequestStateBoundary` middleware on the host.
 
 ## Add server capabilities
 

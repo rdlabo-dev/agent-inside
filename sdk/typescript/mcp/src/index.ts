@@ -2,6 +2,7 @@ import type { Access, Read, Action, ToolServices } from '@agent-inside/core';
 import type { Catalog, InferredOptions, ServerOptions, ServerContext, Server } from './types.js';
 import {
   createMcpHandler,
+  createRequestStateCodec,
   fromJsonSchema,
   isSpecType,
   type JsonSchemaType,
@@ -16,6 +17,17 @@ const validator = new CfWorkerJsonSchemaValidator();
 // Core keeps tool handlers off the callable's public method list.
 const handlers: keyof Action<never> & symbol = Symbol.for('@agent-inside/core/tool-handlers') as keyof Action<never> &
   symbol;
+
+// JSON object order can change when a client sends the next round.
+function sortObjectKeys(_key: string, value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const fields = value as Record<string, unknown>;
+  return Object.fromEntries(
+    Object.keys(fields)
+      .sort()
+      .map(key => [key, fields[key]]),
+  );
+}
 
 function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output') {
   const converter = schema['~standard'].jsonSchema;
@@ -59,10 +71,17 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
     'instructions',
     'extensions',
     'streaming',
+    'requestStateKey',
     'toolOptions',
   ];
   if (Object.keys(options).some(key => !Object.hasOwn(info, key) && !allowed.includes(key)))
     throw new TypeError('Unexpected MCP option');
+  const key = options.requestStateKey;
+  if (key !== undefined && typeof key !== 'string' && !(key instanceof Uint8Array))
+    throw new TypeError('Expected a request state key');
+  if (key !== undefined && (typeof key === 'string' ? new TextEncoder().encode(key) : key).length < 32)
+    throw new RangeError('Expected at least 32 bytes for requestStateKey');
+  let stateKey = key instanceof Uint8Array ? new Uint8Array(key) : key;
   const ids = Object.values(tools).flatMap(tool => (tool.id ? [tool.id] : []));
   if (new Set(ids).size !== ids.length) throw new TypeError('Duplicate tool id');
   const settings = new Map(Object.entries(options.toolOptions ?? {}));
@@ -190,16 +209,34 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
       return createMcpHandler(
         ({ era }) => {
           const listChanged = era === 'modern' && !!options.subscriptions;
-          const server = mount(
-            new McpServer(info, {
-              instructions: options.instructions,
-              extensions: options.extensions,
-              cacheHints: options.cacheHints,
-              capabilities: { tools: { listChanged } },
-            }),
-            access?.context as C,
-            request.signal,
-          );
+          // Each HTTP request gets its own McpServer. Only the key spans rounds.
+          let binding: unknown;
+          const codec = createRequestStateCodec<string>({
+            key: (stateKey ??= crypto.getRandomValues(new Uint8Array(32))),
+            bind: () => JSON.stringify(binding, sortObjectKeys),
+          });
+          const server = new McpServer(info, {
+            requestState: { verify: codec.verify },
+            instructions: options.instructions,
+            extensions: options.extensions,
+            cacheHints: options.cacheHints,
+            capabilities: { tools: { listChanged } },
+          });
+          for (const method of ['tools/call', 'prompts/get', 'resources/read']) {
+            server.server.use(method, async (message, ctx, next) => {
+              const params = message.params;
+              binding = [
+                name,
+                method,
+                method === 'resources/read' ? params?.uri : params?.name,
+                params?.arguments ?? {},
+              ];
+              const result = await next(message, ctx);
+              if (result.resultType !== 'input_required' || typeof result.requestState !== 'string') return result;
+              return { ...result, requestState: await codec.mint(result.requestState, ctx) };
+            });
+          }
+          mount(server, access?.context as C, request.signal);
           const { resources, prompts } = server.server.getCapabilities();
           if (resources) server.server.registerCapabilities({ resources: { listChanged, subscribe: listChanged } });
           if (prompts) server.server.registerCapabilities({ prompts: { listChanged } });
