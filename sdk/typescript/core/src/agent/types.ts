@@ -27,9 +27,6 @@ type RequiredStore<T> = [T] extends [never] ? unknown : HasKnownAction<T> extend
 type Question<T, O extends ObjectSchema> = Controls<O> &
   ((RequiredStore<T> & { threadId?: never }) | (Store & { threadId?: string | undefined }));
 
-type StreamQuestion<T, O extends ObjectSchema> = Omit<Controls<O>, 'onProgress'> &
-  ((RequiredStore<T> & { threadId?: never }) | (Store & { threadId?: string | undefined }));
-
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
   restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Restored>;
   run<O extends ObjectSchema>(
@@ -39,7 +36,7 @@ export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & 
   run(question: string, ...options: RunAccess<C, Question<T, never>>): Promise<Result>;
   stream<O extends ObjectSchema>(
     question: string,
-    ...options: RunAccess<C, StreamQuestion<T, O> & { output: O }>
+    ...options: RunAccess<C, Question<T, O> & { output: O }>
   ): StreamResult<Output<O>>;
-  stream(question: string, ...options: RunAccess<C, StreamQuestion<T, never>>): StreamResult;
+  stream(question: string, ...options: RunAccess<C, Question<T, never>>): StreamResult;
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);

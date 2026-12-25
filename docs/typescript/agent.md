@@ -85,17 +85,21 @@ A turn starts when the user sends a message and ends when the agent responds. Th
 
 ### Track the agent loop
 
-Add an `onProgress` callback to `agent.run()` to see how the agent works through each question.
+Use `agent.stream()` instead of `agent.run()` to observe progress stages, authorized tool descriptions, and safe live text deltas as the agent works through each question.
 
 ```diff id=agent-progress
-  const reply = await agent.run(message, {
-    storage,
-    threadId,
-+   onProgress: stage => console.log(message, stage),
-  })
+- const reply = await agent.run(message, {
+-   storage,
+-   threadId,
+- })
++ const streamed = agent.stream(message, { storage, threadId })
++ for await (const event of streamed.stream) {
++   if (event.type === 'progress') console.log(message, event.stage, event.description ?? '')
++ }
++ const reply = await streamed.result
 ```
 
-The callback prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
+The loop prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
 
 | Stage | What the agent does |
 | --- | --- |

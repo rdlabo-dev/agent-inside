@@ -23,7 +23,6 @@ Pass the question as the first argument and an object containing any of the foll
 | `ephemeral` | JSON object | No | None | Give the model [facts to consider](../typescript/agent.md#give-the-model-information-from-your-app) for this question. |
 | `files` | [Attachments](../typescript/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |
 | `output` | Object schema | No | Text | Request a [typed reply](../typescript/agent.md#get-a-typed-response). |
-| `onProgress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
 | `tokenBudget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
 | `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
 | `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per proposal. |

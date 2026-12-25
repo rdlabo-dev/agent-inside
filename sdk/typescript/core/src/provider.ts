@@ -167,15 +167,16 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
           typeof provider.doStream === 'function'
         ) {
           const allowText = Boolean(cmd.stream && observer.onText && !output);
-          return consumeStream(
-            provider.doStream({ ...options, abortSignal: signal }),
-            cmd,
-            visible,
-            files.length > 0,
-            allowText,
-            observer,
-            signal,
-          );
+          signal?.throwIfAborted();
+          let opened: Awaited<ReturnType<LanguageModelV4['doStream']>> | undefined;
+          try {
+            opened = await provider.doStream({ ...options, abortSignal: signal });
+          } catch (error) {
+            if (!(error instanceof Error) || error.message !== 'Not implemented') throw error;
+          }
+          if (opened) {
+            return consumeStream(opened, cmd, visible, files.length > 0, allowText, observer, signal);
+          }
         }
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
@@ -188,7 +189,7 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
 }
 
 async function consumeStream(
-  pending: ReturnType<LanguageModelV4['doStream']>,
+  opened: Awaited<ReturnType<LanguageModelV4['doStream']>>,
   cmd: Extract<Inference, { generate: string }>,
   visible: Catalog,
   hasFiles: boolean,
@@ -197,7 +198,7 @@ async function consumeStream(
   signal?: AbortSignal,
 ) {
   signal?.throwIfAborted();
-  const { stream } = await pending;
+  const { stream } = opened;
   const reader = stream.getReader();
   const encoder = new TextEncoder();
   let warnings: SharedV4Warning[] = [];

@@ -85,6 +85,7 @@ async def check() -> None:
             assert_type(ev["stage"], ProgressStage)
     await streamed.stream.aclose()
     assert_type(await streamed.result, Result[str])
+    await agent.run("Hello", on_progress=lambda _: None)  # type: ignore[call-arg]
     agent.stream("Hello", on_progress=lambda _: None)  # type: ignore[call-arg]
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
     Agent(model, storage=storage)  # type: ignore[call-arg]

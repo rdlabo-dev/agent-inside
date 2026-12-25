@@ -61,6 +61,8 @@ for await (const event of streamed.stream) {
   }
 }
 await streamed.result;
+// @ts-expect-error run does not accept onProgress
+reader.run('What about six?', { onProgress() {} });
 // @ts-expect-error stream does not accept onProgress
 reader.stream('What about six?', { onProgress() {} });
 const savedChat = await reader.restore(threadId, { storage });

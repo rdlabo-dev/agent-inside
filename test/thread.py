@@ -74,16 +74,17 @@ async def check_compression():
     assert recovered.history[0]["content"] == "b" * 9000
     assert recovered.output == "Saved"
 
-    # A host callback failure must not be mistaken for a model failure.
+    # Cancelling a stream during compression leaves the saved thread untouched.
     first = await agent.run("a" * 9000, storage=storage)
     await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage)
 
-    def progress(event):
-        if event == "compress":
-            raise RuntimeError("Host stopped")
-
-    with TestCase().assertRaisesRegex(RuntimeError, "Host stopped"):
-        await agent.run("next", thread_id=first.thread_id, storage=storage, on_progress=progress)
+    streamed = agent.stream("next", thread_id=first.thread_id, storage=storage)
+    try:
+        async for event in streamed.stream:
+            if event["type"] == "progress" and event["stage"] == "compress":
+                break
+    finally:
+        await streamed.stream.aclose()
     saved = await agent.restore(first.thread_id, storage=storage)
     assert saved.history[0]["content"] == "b" * 9000
     assert saved.output == "OK"

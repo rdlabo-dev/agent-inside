@@ -113,14 +113,17 @@ class Session:
                     storage=self.store,
                 )
             else:
-                reply = await self.agent.run(
+                streamed = self.agent.stream(
                     question,
                     thread_id=self.thread_id,
                     context=self.booking,
                     storage=self.store,
                     token_budget=0 if self.call.get("exhausted") else 12000,
-                    on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
                 )
+                async for event in streamed.stream:
+                    if event["type"] == "progress":
+                        self.trace["events"].append(dict(type=event["stage"] + ".started"))
+                reply = await streamed.result
             self.thread_id = reply.thread_id or self.thread_id
         except AgentError as error:
             if error.reason != "limit":

@@ -47,8 +47,7 @@ const accessKeys = ['context', 'storage'];
 const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
 // Shared run options may include private attachments and schemas. HTTP never forwards them.
 const handleKeys = [...httpKeys, 'files', 'output'];
-const streamKeys = [...handleKeys, 'signal', 'threadId'];
-const runKeys = [...streamKeys, 'onProgress'];
+const runKeys = [...handleKeys, 'signal', 'threadId'];
 
 export function checkOptions(options: object | undefined, allowed: string[]) {
   if (!options) return;
@@ -120,10 +119,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
-    const { tokenBudget, onProgress, output: answer, approvalTimeoutMs } = controls;
+    const { tokenBudget, output: answer, approvalTimeoutMs } = controls;
     let emitted = false;
     const progress = (stage: ProgressStage, description?: string) => {
-      onProgress?.(stage);
       observer?.onProgress?.(stage, description);
     };
     const reset = () => {
@@ -483,11 +481,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         },
       );
     },
-    stream(question: string, ...[options]: RunAccess<C, Omit<Controls, 'onProgress'> & { threadId?: string }>) {
+    stream(question: string, ...[options]: RunAccess<C, Controls & { threadId?: string }>) {
       if (typeof question !== 'string') throw new TypeError('Expected a question');
       if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
         throw new TypeError('A decision cannot include a question');
-      checkOptions(options, streamKeys);
+      checkOptions(options, runKeys);
       const context = options?.context as C;
       if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
         throw new TypeError('Inherited thread ID');

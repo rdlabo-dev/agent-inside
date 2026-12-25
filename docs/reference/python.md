@@ -27,7 +27,6 @@ Pass a question and optional thread_id with scoped storage to continue a convers
 Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
 Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
-The on_progress option is deprecated; use agent.stream() to observe progress stages, tool descriptions, and live text.
 
 ```text
 agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, **options)
@@ -173,7 +172,6 @@ action: Literal['approve', 'reject']
 preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None
-on_progress: Callable[[str], None] | None
 output: type[T] | None
 files: Sequence[Attachment]
 instructions: str | None

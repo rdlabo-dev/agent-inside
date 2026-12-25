@@ -39,10 +39,11 @@ for message in messages:
 
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
-+     reply = await agent.run(
-+         message, storage=storage, thread_id=thread_id,
-+         on_progress=lambda stage: print(message, stage),
-+     )
++     streamed = agent.stream(message, storage=storage, thread_id=thread_id)
++     async for event in streamed.stream:
++         if event["type"] == "progress":
++             print(message, event["stage"], event.get("description", ""))
++     reply = await streamed.result
 ```
 
 ```python id=agent-restore

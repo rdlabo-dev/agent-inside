@@ -178,6 +178,6 @@ Replace `actions` and `contract_version` with `tools` and `version`. Use a saved
 | Typed answers and attachments | Pass [files and an output schema](agent.md#attach-images-and-pdfs) per turn and enforce upload limits in the app. |
 | Long conversations | [Threads](agent.md#run-the-agent) retain a bounded set of recent exchanges without automatic summarization. |
 | Automatic result pagination | Return one page at a time from the business service and declare a cursor on the tool. |
-| Tracing | Use `on_progress` and reported token counts. No exporter is bundled. |
+| Tracing | Use `agent.stream()` progress events and reported token counts. No exporter is bundled. |
 
 See the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0) for legacy integrations.

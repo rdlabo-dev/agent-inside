@@ -1,6 +1,7 @@
 """Adapt client-owned chat and decision connections."""
 
 import contextlib
+import inspect
 import json
 from base64 import b64encode
 from collections.abc import Callable
@@ -137,6 +138,12 @@ def _chat(create, model, *, openai):
         except (ValueError, TypeError):
             return None, tokens
 
+    try:
+        _params = inspect.signature(create).parameters
+        _can_stream = "stream" in _params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in _params.values())
+    except (TypeError, ValueError):
+        _can_stream = True
+
     class Chat(ReviewAdapter):
         async def generate(self, question, *, tools, system, history, output=None, files=()):
             options = _build_options(tools, output)
@@ -146,6 +153,10 @@ def _chat(create, model, *, openai):
         async def generate_stream(
             self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
         ):
+            if not _can_stream:
+                return await self.generate(
+                    question, tools=tools, system=system, history=history, output=output, files=files
+                )
             options = _build_options(tools, output)
             rows, user = messages(system, question, history)
             payload = dict(model=model, messages=rows, **options)

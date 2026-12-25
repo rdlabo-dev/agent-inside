@@ -24,7 +24,6 @@ Pass the question followed by any keyword arguments. See [context and history](c
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](../python/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |
 | `output` | Python type | No | Text | Request a [typed reply](../python/agent.md#get-a-typed-response). |
-| `on_progress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
 | `token_budget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per proposal. |
