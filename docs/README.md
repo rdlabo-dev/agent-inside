@@ -40,7 +40,7 @@
   - [TypeScript](reference/typescript-mcp.md)
   - [Python](reference/python-mcp.md)
 - OAuth の設定
-  - [TypeScript](typescript/authorization.md#oauth)
+  - [TypeScript](typescript/authorization.md#oauth-で-mcp-サーバーを保護する)
   - [Python](python/authorization.md#oauth)
 
 ### HTTP

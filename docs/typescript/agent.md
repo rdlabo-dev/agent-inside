@@ -1,6 +1,6 @@
 # エージェント（TypeScript）
 
-Agent Inside のチャットエージェントには、最初から[ハーネス](../concepts/agent-loop.md)が組み込まれています。
+[クイックスタート](README.md#2-チャットでツールを使う)で作成した Agent Inside のチャットエージェントには、最初から[ハーネス](../concepts/agent-loop.md)が組み込まれています。
 
 ハーネスとは、AI モデルがツールを利用しながら、与えられたタスクを完了するまでの一連の処理を制御する仕組みです。例えば、「今夜、4人で座れますか？」という問い合わせに対して、エージェントは次のように処理を進めます。
 
@@ -19,7 +19,7 @@ import { openai } from '@ai-sdk/openai'
 
 const agent = createAgent({
   model: openai('gpt-4.1'),
-  tools: { tables, getBooking },
+  tools: { tables },
 })
 ```
 
@@ -27,12 +27,10 @@ const agent = createAgent({
 
 ## エージェントの基本構成
 
-冒頭の例では、[ツールのページ](tools.md#複数のツールを利用する) で定義した関数 `tables` と、本人の予約を照会する関数 `getBooking` を登録しています。
-
 | プロパティ | 役割 | この例での使い方 |
 | --- | --- | --- |
 | `model` | ツールの呼び出しを提案し、結果をもとに回答を生成する | 関数 `openai()` が返すモデルを指定する |
-| `tools` | エージェントが呼び出せるツールを名前と関数の組で登録する | 空席照会と予約照会を同じチャットで使えるようにする |
+| `tools` | エージェントが呼び出せるツールを名前と関数の組で登録する | 空席を照会する関数 `tables` を登録する |
 | `reviewer` | モデルの提案が依頼に合っているか確認するモデルを指定する | 省略すると、ここでは回答を生成するモデルが確認も担当する |
 | `version` | 保存済みの操作を再開するときに、ツールの仕様が一致するか確認する | 照会だけなので省略する。[予約変更](approval.md#チャットで承認を求める) を扱う場合は指定する |
 | `logger` | モデルやツールの呼び出しを記録する | 必要に応じて[ログを有効にする](#呼び出しとトークン使用量を記録する) |
@@ -60,7 +58,6 @@ let threadId: string | undefined
 
 for (const message of messages) {
   const reply = await agent.run(message, {
-    context,
     storage,
     threadId,
   })
@@ -80,19 +77,8 @@ for (const message of messages) {
 
 | メソッド `agent.run()` の第2引数 | この例で渡す値 |
 | --- | --- |
-| `context` | [型 `Context` で定義した利用者情報](tools.md#2-プロパティ-context-を使ってアプリの情報を渡す)。利用者 U1 の権限は `readonly` |
 | `storage` | [クイックスタートで用意した保存先](README.md#ツールを定義する)。2回の呼び出しで同じものを使う |
 | `threadId` | 初回は `undefined`、2回目は最初の回答で受け取ったスレッド ID |
-
-質問の内容が変わると、モデルが呼び出すツールも変わります。例えば、配列 `messages` に「予約 B42 は何人ですか？」を追加すると、3つ目の質問では予約を照会する関数 `getBooking` が選ばれます。
-
-| 利用者の質問 | モデルが提案する関数 | 引数 |
-| --- | --- | --- |
-| 今夜、4人で座れますか？ | `tables` | `{ guests: 4 }` |
-| 6人なら？ | `tables` | `{ guests: 6 }` |
-| 予約 B42 は何人ですか？ | `getBooking` | `{ bookingId: 'B42' }` |
-
-アプリ側で質問文を解析し、呼び出す関数を振り分ける必要はありません。
 
 ### エージェントループの進捗を確認する
 
@@ -100,7 +86,6 @@ for (const message of messages) {
 
 ```diff
   const reply = await agent.run(message, {
-    context,
     storage,
     threadId,
 +   onProgress: stage => console.log(message, stage),
@@ -124,7 +109,7 @@ for (const message of messages) {
 
 ```ts
 if (threadId) {
-  const { history } = await agent.restore(threadId, { context, storage })
+  const { history } = await agent.restore(threadId, { storage })
   for (const message of history) {
     const speaker = message.role === 'user' ? '利用者' : 'エージェント'
     console.log(speaker, message.content)
@@ -137,6 +122,61 @@ if (threadId) {
 メソッド `agent.restore()` はモデルやツールを呼び出しません。表示される空席情報は、質問した時点のものです。
 
 会話を続けるだけなら、メソッド `agent.run()` に同じ保存先とスレッド ID を渡すと、履歴が自動で読み込まれます。
+
+### 複数のツールを使い分ける
+
+同じチャットで「予約 B42 は何人ですか？」にも答えられるようにします。ここでは、ログイン中の利用者 U1 が2人分の席を確保した予約 B42 を例に、本人の予約を照会する関数 `getBooking` を定義します。
+
+予約 ID はモデルが質問から読み取ります。利用者 ID と権限はアプリが認証済みの利用者情報から取得し、プロパティ `context` でツールに渡します。
+
+```ts
+import type { ToolContext } from '@agent-inside/core'
+
+type Context = {
+  userId: string
+  permission: 'none' | 'readonly' | 'readwrite'
+}
+
+const context: Context = { userId: 'U1', permission: 'readonly' }
+
+const getBooking = tool({
+  description: '予約 ID から人数と合計金額（ドル）を取得する',
+  enabled: (context: Context) =>
+    context.permission === 'readonly' || context.permission === 'readwrite',
+  inputSchema: z.object({ bookingId: z.string() }),
+  outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  execute: ({ bookingId }, { context }: ToolContext<Context>) => {
+    if (context.userId !== 'U1' || bookingId !== 'B42') {
+      throw new Error('予約が見つかりません')
+    }
+    return { guests: 2, total: 100 }
+  },
+})
+```
+
+関数 `tables` と関数 `getBooking` を登録し、予約の人数を聞いてみましょう。
+
+```ts
+const bookingAgent = createAgent({
+  model: openai('gpt-4.1'),
+  tools: { tables, getBooking },
+})
+
+const bookingReply = await bookingAgent.run('予約 B42 は何人ですか？', { context, storage })
+if (bookingReply.status === 'completed') {
+  console.log(bookingReply.output)
+}
+```
+
+「予約 B42 は2人分です」と回答が返ります。このエージェントに先ほどの空席の質問も送ると、質問に応じてモデルが提案する関数と引数が変わります。
+
+| 利用者の質問 | モデルが提案する関数 | 引数 |
+| --- | --- | --- |
+| 今夜、4人で座れますか？ | `tables` | `{ guests: 4 }` |
+| 6人なら？ | `tables` | `{ guests: 6 }` |
+| 予約 B42 は何人ですか？ | `getBooking` | `{ bookingId: 'B42' }` |
+
+アプリ側で質問文を解析し、呼び出す関数を振り分ける必要はありません。
 
 ## エージェントの拡張
 
@@ -159,7 +199,6 @@ const instructions = [
 ].join('\n')
 
 const answer = await agent.run('今夜は何時に座れますか？', {
-  context,
   storage,
   instructions,
 })
@@ -178,7 +217,6 @@ if (answer.status === 'completed') {
 
 ```ts
 const selected = await agent.run('今夜、あと2人増えたら何時に座れますか？', {
-  context,
   storage,
   instructions,
   ephemeral: { guests: 4 },
@@ -204,7 +242,6 @@ SDK は `context` の中身をモデルに直接渡しません。アプリが�
 
 ```ts
 const seeded = await agent.run('6人なら？', {
-  context,
   storage,
   prior: [['今夜、4人で座れますか？', '19時と20時に空席があります。']],
 })
@@ -227,7 +264,6 @@ if (seeded.status === 'completed') {
 const photo = { mediaType: 'image/jpeg', data: photoBytes }
 const files = [photo, menuPdf]
 const match = await agent.run('写真と一致するメニューはどれですか？', {
-  context,
   storage,
   files,
 })
@@ -246,7 +282,6 @@ if (match.status === 'completed') {
 
 ```ts
 const dish = await agent.run('写真の料理はメニューのどれですか？ 該当しなければ名前に null を返してください。', {
-  context,
   storage,
   files,
   output: z.strictObject({ dishName: z.string().nullable() }),
@@ -264,18 +299,18 @@ if (dish.status === 'completed') {
 
 ### プロバイダーを切り替える
 
-登録した2つのツールはそのままで接続先を変更します。Google の場合はパッケージ `@ai-sdk/google` をインストールし、環境変数 `GOOGLE_GENERATIVE_AI_API_KEY` を設定します。
+関数 `tables` を登録したまま、モデルの接続先を変更します。Google の場合はパッケージ `@ai-sdk/google` をインストールし、環境変数 `GOOGLE_GENERATIVE_AI_API_KEY` を設定します。
 
 ```ts
 import { google } from '@ai-sdk/google'
 
 const gemini = google('gemini-2.5-flash')
-const alternate = createAgent({ model: gemini, tools: { tables, getBooking } })
+const alternate = createAgent({ model: gemini, tools: { tables } })
 ```
 
 ### 質問の難易度でモデルを切り替える
 
-「今夜、4人で座れますか？」という照会と、予算や日程を考慮して会食の計画を立てる依頼では、必要な処理が異なります。プロパティ `model` に次の3階層を指定すると、エージェントが質問ごとにモデルを選びます。これをルーティングと呼びます。
+「今夜、4人で座れますか？」という照会と、予算や日程を考慮して会食の計画を立てる依頼では、必要な処理が異なります。プロパティ `model` に次の3階層を指定すると、エージェントが質問ごとにモデルを選びます。これをルーティングと呼びます。ここでは[複数のツールを使い分ける例](#複数のツールを使い分ける)の2つの関数を登録します。
 
 ```ts
 const routed = createAgent({
@@ -286,6 +321,8 @@ const routed = createAgent({
   },
   tools: { tables, getBooking },
 })
+
+await routed.run('予約 B42 の人数に2人追加すると、今夜は何時に座れますか？', { context, storage })
 ```
 
 質問を受け取ると、まず `routine` に指定したモデルが難易度を判定します。この例では `gpt-4.1-nano` が分類を担当します。分類に使うのは今回の質問文だけです。会話履歴や添付ファイル、ツールの情報は分類には使いません。
@@ -318,7 +355,7 @@ const routed = createAgent({
 const reviewed = createAgent({
   model: openai('gpt-4.1'),
   reviewer: gemini,
-  tools: { tables, getBooking },
+  tools: { tables },
 })
 ```
 
@@ -335,10 +372,10 @@ const reviewed = createAgent({
 ```ts
 const traced = createAgent({
   model: openai('gpt-4.1'),
-  tools: { tables, getBooking },
+  tools: { tables },
   logger: console,
 })
-await traced.run('今夜、4人で座れますか？', { context, storage })
+await traced.run('今夜、4人で座れますか？', { storage })
 ```
 
 例えば初回の生成で320トークン、レビューと2回目の生成を含むターン全体で790トークンを使った場合、ログから次の値を読み取れます。
@@ -355,7 +392,6 @@ await traced.run('今夜、4人で座れますか？', { context, storage })
 
 ```ts
 const limited = await agent.run('今夜、4人で座れますか？', {
-  context,
   storage,
   tokenBudget: 4000,
 })
@@ -370,7 +406,7 @@ SDK は次にモデルを呼び出す前に使用量を確認します。例え�
 ```ts
 const timeout = AbortSignal.timeout(15_000)
 try {
-  const reply = await agent.run('今夜、4人で座れますか？', { context, storage, signal: timeout })
+  const reply = await agent.run('今夜、4人で座れますか？', { storage, signal: timeout })
   if (reply.status === 'completed') {
     console.log(reply.output)
   }
@@ -391,7 +427,6 @@ try {
 ```ts
 const controller = new AbortController()
 const pending = agent.run('今夜、4人で座れますか？', {
-  context,
   storage,
   signal: controller.signal,
 })
@@ -427,7 +462,7 @@ import { AgentError } from '@agent-inside/core'
 
 for (const message of messages) {
   try {
-    const reply = await agent.run(message, { context, storage, threadId })
+    const reply = await agent.run(message, { storage, threadId })
     threadId = reply.threadId
 
     if (reply.status === 'completed') {
@@ -439,7 +474,7 @@ for (const message of messages) {
     }
 
     if (error.reason === 'thread_conflict' && threadId) {
-      const saved = await agent.restore(threadId, { context, storage })
+      const saved = await agent.restore(threadId, { storage })
       console.log(saved.history)
     } else if (error.reason === 'limit') {
       console.warn(error.limitReason)
@@ -474,6 +509,4 @@ Agent Inside では、アプリで利用しているツールと AI モデルを
 
 また、ツールの実装を維持したまま、用途に応じてモデルやレビュアーを変更したり、タイムアウトやトークンの予算を設定したりすることもできます。
 
-ここまでの例では、会話をメモリに保存していました。サーバーが再起動したあとも、同じスレッド ID で会話を続けるにはどうすればよいでしょうか。
-
-次は、[ストレージに保存される情報と、保存先を変更する方法](storage.md)を見てみましょう。
+サーバーの再起動後も会話を続ける方法については、[ストレージ](storage.md)を参照してください。

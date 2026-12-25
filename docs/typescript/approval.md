@@ -22,7 +22,7 @@ Agent Inside では、ツールを実行する前に処理を中断し、利用�
 
 ## ツールの実行前に承認を求める
 
-[ツールのページ](tools.md)では、コールバック `execute` にツールの処理を定義しました。Agent Inside では、コールバック `preview` を追加すると、`execute` を呼び出す前に利用者の承認を求めることができます。
+[クイックスタート](README.md#ツールを定義する)では、コールバック `execute` にツールの処理を定義しました。Agent Inside では、コールバック `preview` を追加すると、`execute` を呼び出す前に利用者の承認を求めることができます。
 
 今回は、予約人数を変更するツールを次の2つのコールバックで実装します。
 
@@ -213,7 +213,9 @@ assert.equal(booking.total, 100)
 
 ここまで直接呼び出していた関数 `updateBooking` は、[既存のフォーム](#フォームで承認を求める)、[AI チャット](#チャットで承認を求める)、[MCP サーバー](#mcp-で承認を求める)からそのまま利用できます。
 
-変更後の料金の計算と、承認された条件の確認はすでにツールに実装しました。ここからは、それぞれの画面で変更案を表示し、利用者の判断をツールに渡す方法を見ていきます。各例は、2人で100ドルの予約がある状態から始めます。
+変更後の料金の計算と、承認された条件の確認はすでにツールに実装しました。ここからは、それぞれの画面で変更案を表示し、利用者の判断をツールに渡す方法を見ていきます。
+
+各例は[関数 `updateBooking` の定義](#ツールの実行前に承認を求める)から個別に試せます。料金変更のテストで更新した値は引き継がず、1人50ドルで2人分、合計100ドルの予約から始めます。
 
 ### 確認ダイアログを作る
 
@@ -221,12 +223,15 @@ assert.equal(booking.total, 100)
 
 200ドルの変更案を表示している間に料金が220ドルになった場合、どの情報が変わるでしょうか。
 
-| プロパティ | 識別するもの | 料金が変わったとき |
+| プロパティ | 定義する場所または取得元 | 識別するもの |
 | --- | --- | --- |
-| `id` | ツール | 関数 `updateBooking` の ID は `booking.update` のまま |
-| `threadId` | 一連の会話や操作 | 同じ予約変更の依頼なので変わらない |
-| `actionId` | 利用者に提示する個々の変更案 | 220ドルの変更案には SDK が新しい ID を発行する |
-| `revision` | 変更案を作成した時点の条件 | 関数 `quote()` が設定する文字列が `[2,100,4,200]` から `[2,100,4,220]` に変わる |
+| `id` | 関数 `tool()` の定義 | ツール。この例では `booking.update` |
+| `toolId` | 承認待ちの結果 | 変更案を作成したツール |
+| `threadId` | 実行結果 | 予約変更の依頼から完了までの一連の操作 |
+| `actionId` | 承認待ちの結果 | 利用者に提示する個々の変更案 |
+| `revision` | コールバック `preview` の戻り値と `execute` の第2引数 | 利用者が承認する人数や料金などの条件 |
+
+料金が変わっても、対象のツールとスレッドは同じです。SDK は220ドルの変更案に新しい `actionId` を発行します。関数 `quote()` が返す `revision` も `[2,100,4,200]` から `[2,100,4,220]` に変わりますが、この値はダイアログに渡す承認待ちの結果には含まれません。
 
 アプリはダイアログを開く前に、スレッド ID と表示する変更案の ID を利用者のセッションに保存します。ダイアログを閉じただけなら、変更案は承認待ちのままです。
 
@@ -237,6 +242,12 @@ assert.equal(booking.total, 100)
 フォームの「変更内容を確認する」ボタンを押したら、入力した人数を変数 `guests` に取り出して関数 `updateBooking` に渡します。承認や拒否の際に関数 `updateBooking` に渡すオブジェクトは、サーバー側で組み立てます。モデルの出力やリクエスト本文をそのまま渡してはいけません。
 
 ```ts
+import { memoryStorage } from '@agent-inside/core'
+
+const storage = memoryStorage()
+const context: Context = { booking, permission: 'readwrite' }
+const guests = 4
+
 let offer = await updateBooking({ guests }, { context, storage })
 if (!offer.threadId) {
   throw new Error('スレッドがありません')
@@ -264,14 +275,16 @@ if (offer.status === 'pending') {
 
 ### チャットで承認を求める
 
-[エージェントの例](agent.md#エージェントの基本構成)と同じモデルに、関数 `updateBooking` を登録します。コールバック `preview` を持つツールを登録するときは、関数 `createAgent()` のプロパティ `version` が必須です。
+[クイックスタート](README.md#2-チャットでツールを使う)と同じモデルに、関数 `updateBooking` を登録します。コールバック `preview` を持つツールを登録するときは、関数 `createAgent()` のプロパティ `version` が必須です。
 
 ここではツールの仕様を識別する値として `booking-v1` を指定します。SDK は承認時に、変更案を作成したときと同じ仕様のツールを使っているかを確認します。スレッドのバージョンは保存するたびに増え、プロパティ `revision` は見積もりの条件に応じて変わります。ツールの仕様が同じ間は、プロパティ `version` を `booking-v1` に保ちます。
 
 ```ts
-import { createAgent } from '@agent-inside/core'
+import { createAgent, memoryStorage } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
+const storage = memoryStorage()
+const context: Context = { booking, permission: 'readwrite' }
 const agent = createAgent({
   model: openai('gpt-4.1'),
   tools: { updateBooking },
@@ -339,7 +352,7 @@ MCP サーバーが利用者に判断を求めるのは、1回のツール呼び
 
 ```ts
 import { createMcpServer } from '@agent-inside/mcp'
-import type { ThreadStorage } from '@agent-inside/core'
+import type { Result, ThreadStorage } from '@agent-inside/core'
 
 type BookingOffer = Extract<Result, { status: 'pending' }> & {
   threadId: string

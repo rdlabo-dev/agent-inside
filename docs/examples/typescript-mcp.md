@@ -72,7 +72,7 @@ server.register(existingMcpServer)
 
 ## リクエストを認証する
 
-非公開のサーバーでは [OAuth を設定して呼び出し元を検証](../typescript/authorization.md#oauth)し、サービスで予約の所有者を確認します。
+非公開のサーバーでは [OAuth を設定して呼び出し元を検証](../typescript/authorization.md#oauth-で-mcp-サーバーを保護する)し、サービスで予約の所有者を確認します。
 
 ## ホストで変更を承認する
 

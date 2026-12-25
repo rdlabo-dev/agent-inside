@@ -1,40 +1,132 @@
 # MCP の認証と認可（TypeScript）
 
-[ツールのページ](tools.md#複数のツールを利用する)では、利用者 U1 が予約 B42 の人数と料金を確認できるようにしました。MCP クライアントから同じ予約を照会するとき、サーバーはどのように利用者を特定するのでしょうか。
+[クイックスタート](README.md#3-mcp-でツールを公開する)では、MCP サーバーを通じて、外部の AI アプリケーションから空席を確認できるようにしました。
 
-利用者の本人確認はアプリの認証基盤が担います。MCP サーバーでは、アクセストークンを検証し、認証済みの利用者がどの予約を参照できるかをアプリの権限情報から判断します。
+空席情報は誰にでも公開できますが、予約の人数や料金は予約した本人にだけ見せたい情報です。MCP クライアントから「予約 B42 は何人ですか？」と聞かれたとき、サーバーはどのように利用者を特定し、アクセス権を確認すればよいでしょうか。
 
-## ホストの責務
+## 認証と認可の基本構成
 
-すでにアプリ側でリクエストを認証し、アクセス権を確認している場合は、リクエストごとに最新の権限を取得し、[型 `Context`](tools.md#2-プロパティ-context-を使ってアプリの情報を渡す) の値をメソッド `server.handle()` に渡します。
+リクエストを送った利用者が誰かを確かめるのが認証です。その利用者にどの操作を許可するかを決めるのが認可です。
 
-関数 `getBooking` のプロパティ `enabled` は予約の閲覧権限を確認し、コールバック `execute` は予約の所有者を確認します。予約 ID を知っているだけでは他の利用者の予約を照会できません。
+| 確認すること | 確認する場所 | 予約 B42 の例 |
+| --- | --- | --- |
+| 誰からの依頼か | アプリの認証基盤 | 認証済みの識別子から利用者 U1 を特定する |
+| 予約を照会できるか | ツールのプロパティ `enabled` | U1 に予約の閲覧権限があるか確認する |
+| この予約を見せてよいか | ツールのコールバック `execute` | 予約 B42 の所有者が U1 か確認する |
 
-## OAuth
+すでにアプリでリクエストを認証している場合は、認証済みの利用者情報をツールに渡すところまでで実装できます。OAuth のアクセストークンを受け取る場合は、同じ処理の前に[トークンの検証](#oauth-で-mcp-サーバーを保護する)を加えます。
 
-OAuth で [MCP サーバー](../examples/typescript-mcp.md)を保護する場合は、パッケージ `@agent-inside/auth` の関数 `protectMcp()` を使います。
+## 認証済みの利用者情報をツールに渡す
+
+### 利用者を特定する
+
+[クイックスタートで定義した関数 `tables`](README.md#ツールを定義する)を残し、MCP サーバーの作成部分を置き換えます。
+
+関数 `resolveGuest()` は、アプリが信頼する認証基盤で検証済みの識別子を受け取り、利用者 ID と現在の権限を返します。ここでは、アプリの利用者データベースの代わりに3人分のデータを用意します。
+
+```ts
+type Context = {
+  userId: string
+  permission: 'none' | 'readonly' | 'readwrite'
+}
+
+const guests = new Map<string, Context>([
+  ['guest-1', { userId: 'U1', permission: 'readonly' }],
+  ['guest-2', { userId: 'U2', permission: 'readonly' }],
+  ['guest-3', { userId: 'U3', permission: 'none' }],
+])
+
+function resolveGuest(subject: unknown): Context | undefined {
+  return typeof subject === 'string' ? guests.get(subject) : undefined
+}
+```
+
+### 利用できるツールを制限する
+
+予約を照会する関数 `getBooking` には、閲覧権限があるときだけ `true` を返す関数 `canRead` をプロパティ `enabled` に指定します。
+
+```ts
+function canRead(context: Context) {
+  return context.permission === 'readonly' || context.permission === 'readwrite'
+}
+```
+
+利用者 U3 の場合、MCP のメソッド `tools/list` に表示されるのは関数 `tables` だけです。メソッド `tools/call` で関数 `getBooking` を直接指定しても実行できません。
+
+### 予約の所有者を確認する
+
+利用者 U1 と U2 はどちらも予約を照会できます。そこで、コールバック `execute` では、クライアントが指定した予約 ID と、サーバーが特定した利用者 ID の両方で予約を検索します。
+
+```ts
+import type { ToolContext } from '@agent-inside/core'
+import { createMcpServer } from '@agent-inside/mcp'
+
+const bookings = [{ id: 'B42', userId: 'U1', guests: 2, total: 100 }]
+
+const getBooking = tool({
+  description: '本人の予約の人数と合計金額（ドル）を確認する',
+  enabled: canRead,
+  inputSchema: z.object({ bookingId: z.string() }),
+  outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  execute({ bookingId }, { context }: ToolContext<Context>) {
+    const booking = bookings.find(b => b.id === bookingId && b.userId === context.userId)
+    if (!booking) {
+      throw new Error('予約が見つかりません')
+    }
+    return { guests: booking.guests, total: booking.total }
+  },
+})
+
+const tools = { tables, getBooking }
+const server = createMcpServer({ name: 'restaurant', version: '1', tools })
+```
+
+アプリの認証処理を通過したリクエストごとに、関数 `handleAuthenticated()` にリクエストと検証済みの識別子を渡します。利用者 ID や権限をツールの引数から受け取ると、呼び出し元が別の利用者を指定できてしまいます。
+
+```ts
+async function handleAuthenticated(request: Request, subject: unknown) {
+  const context: Context | undefined = resolveGuest(subject)
+  if (!context) {
+    return new Response(null, { status: 403 })
+  }
+  return server.handle(request, { context })
+}
+```
+
+識別子が `guest-1` なら、予約 B42 の照会結果は `{ guests: 2, total: 100 }` です。`guest-2` で同じ予約を指定すると、該当する予約が見つからず、人数も料金も返りません。
+
+## OAuth で MCP サーバーを保護する
+
+外部の AI アプリケーションからアクセストークンを受け取る場合は、パッケージ `@agent-inside/auth` の関数 `protectMcp()` を使います。
 
 ```sh
 npm install @agent-inside/auth
 ```
 
-関数 `protectMcp()` の第1引数には、公開するエンドポイントとトークンの検証方法を指定します。
+### アクセストークンを検証する
 
-| プロパティ | 型 | 必須 | 既定値 | 説明 |
-| --- | --- | --- | --- | --- |
-| `resource` | URL | はい | — | 公開する HTTPS の MCP エンドポイント。 |
-| `issuer` | URL | はい | — | 信頼する HTTPS 認可サーバー。 |
-| `verifier` | OAuthTokenVerifier | はい | — | Bearer トークンを検証するオブジェクト。 |
-| `scopes` | string[] | いいえ | `[]` | アクセスに必要なスコープ。 |
+トークンの検証はアプリの認証基盤に合わせて実装します。ここでは、アプリのモジュール `./auth` がインターフェース `OAuthTokenVerifier` を実装したオブジェクト `verifier` を公開しているとします。
 
-アプリ側でトークンの検証を担当するオブジェクト `verifier` と、検証済みの情報から利用者と権限を取得する関数 `resolveGuest()` を用意します。ここでは、[ツールのページ](tools.md#複数のツールを利用する)で定義した型 `Context` とオブジェクト `tools` を使います。
+メソッド `verifier.verifyAccessToken(token)` は Bearer トークンを受け取り、署名検証またはイントロスペクションを行います。信頼する発行者と有効期限を確認し、無効なトークンは拒否します。検証に成功した場合の戻り値を見てみましょう。
+
+| プロパティ | この例で返す値 |
+| --- | --- |
+| `token` | 検証したアクセストークン |
+| `clientId` | 外部の AI アプリケーションのクライアント ID |
+| `resource` | トークンの対象を表す `new URL('https://example.org/mcp')` |
+| `scopes` | 付与されたスコープ `['booking']` |
+| `expiresAt` | 有効期限を表す UNIX 時刻（秒） |
+| `extra` | 検証済みの利用者の識別子を含む `{ sub: 'guest-1' }` |
+
+対象のリソースやスコープは検証結果から取得します。トークンに対象を示す `audience` がない場合は、期待する URL で補わずに拒否してください。
+
+### 認証済みの利用者情報を取得する
+
+関数 `protectMcp()` は、トークンの対象と必要なスコープを照合し、生のトークンを除いた検証結果を第2引数のハンドラーに渡します。プロパティ `clientId` はクライアントを識別する値です。利用者の特定には、検証器が `extra.sub` に格納した値を使います。
 
 ```ts
 import { protectMcp } from '@agent-inside/auth'
-import { createMcpServer } from '@agent-inside/mcp'
-import { resolveGuest, verifier } from './auth'
-
-const server = createMcpServer({ name: 'restaurant', version: '1', tools })
+import { verifier } from './auth'
 
 const fetch = protectMcp({
   resource: new URL('https://example.org/mcp'),
@@ -42,30 +134,42 @@ const fetch = protectMcp({
   verifier,
   scopes: ['booking'],
 }, async (request, identity) => {
-  const context: Context = await resolveGuest(identity)
-  return server.handle(request, { context })
+  return handleAuthenticated(request, identity.extra?.sub)
 })
 ```
 
-検証器 `verifier` は署名検証またはイントロスペクションを行い、発行者と有効期限を確認します。トークンから取得したリソースとスコープを返し、対象を示す `audience` が欠けている場合に期待値で補わないでください。MCP SDK がリソースと必須スコープを照合します。
+### MCP サーバーに接続する
 
-第2引数のハンドラーには、生のトークンを除いた本人情報が引数 `identity` に渡されます。利用者を特定できない場合は個人の予約へのアクセスを拒否します。トークンはツールの引数や会話履歴、モデルの入力に含めません。
+MCP クライアントの接続先にプロパティ `resource` と同じ URL を指定します。クライアントは認可サーバーから取得したアクセストークンを `Authorization` ヘッダーに付けてリクエストを送ります。トークンをツールの引数や会話履歴、モデルの入力に含めないでください。
+
+この例のスコープ `booking` はエンドポイント全体に必要です。関数 `tables` だけを認証なしでも公開する場合は、[クイックスタートのサーバー](README.md#3-mcp-でツールを公開する)を別の URL に割り当てます。
 
 ## 公開 URL を設定する
 
-変数 `fetch` に代入したハンドラーに、公開 URL の `/mcp` とメタデータのパスを割り当てます。関数 `protectMcp()` はリクエスト URL をプロパティ `resource` と照合します。プロキシ経由では信頼できる公開オリジンから Fetch の URL を組み立て、元の `Origin` ヘッダーを維持します。
+変数 `fetch` に代入したハンドラーに、次の2つのパスを割り当てます。
 
-公開時はホスト側でリクエストの頻度と入力を検証し、ツールの出力には利用者に公開できるフィールドだけを含めます。
+- `/mcp` で MCP リクエストを受け付けます。
+- `/.well-known/oauth-protected-resource/mcp` でリソースと認可サーバーの情報を返します。
 
-## デプロイ後の確認
+関数 `protectMcp()` はリクエスト URL を公開 URL と照合します。プロキシ経由では信頼できる公開オリジンからリクエスト URL を組み立て、元の `Origin` ヘッダーを維持します。リクエストの頻度や入力サイズはアプリ側で制限します。
 
-| 確認項目 | 期待する応答 |
+## デプロイ後の動作を確認する
+
+MCP クライアントで接続先を `https://example.org/mcp` に設定し、利用者を切り替えてみましょう。メソッド `tools/list` で一覧を取得し、メソッド `tools/call` で関数 `getBooking` に `{ "bookingId": "B42" }` を渡します。
+
+| 確認項目 | 期待する結果 |
 | --- | --- |
-| `/.well-known/oauth-protected-resource/mcp` | 公開 MCP リソースのメタデータ |
-| 別の audience 向けのトークン | 401 |
-| 有効だが予約スコープのないトークン | 403 |
-
-| 許可されていない Origin | 403 |
-| 予約の閲覧権限がない利用者 | ツール一覧に関数 `getBooking` が表示されず、直接指定しても実行できない |
+| メタデータのパスを GET で取得する | 公開リソースと認可サーバーの URL が返る |
+| トークンがない、または別のリソース向け | 401 |
+| 有効なトークンにスコープ `booking` がない | 403 |
+| 有効なトークンでも利用者を特定できない | 403 |
+| 認証済みのリクエストに別のオリジンの `Origin` ヘッダーがある | 403 |
+| U1 が予約 B42 を照会する | 2人、合計100ドル |
+| U2 が予約 B42 を照会する | ツールエラーになり、予約情報は返らない |
+| U3 がツール一覧を取得する | 関数 `tables` だけが表示される |
 
 [トークンの検証とメタデータのテスト](../../test/auth.mjs)も参照してください。
+
+## まとめ
+
+MCP サーバーでは、認証済みの利用者情報をプロパティ `context` でツールに渡します。関数 `getBooking` で閲覧権限と予約の所有者を確認することで、既存の認証基盤を使う場合も OAuth を使う場合も、本人の予約だけを照会できるようになりました。

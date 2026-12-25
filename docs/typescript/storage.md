@@ -1,6 +1,16 @@
 # ストレージ（TypeScript）
 
-[エージェントの実行例](agent.md#エージェントを実行する)では、「今夜、4人で座れますか？」に続けて「6人なら？」と質問しました。
+[クイックスタート](README.md#ツールを定義する)では、関数 `memoryStorage()` を使って、メモリ上にストレージを用意しました。
+
+```ts
+import { memoryStorage } from '@agent-inside/core'
+
+const storage = memoryStorage()
+```
+
+Agent Inside は、このストレージに会話の履歴やエージェントの実行状態を保存します。
+
+例えば、[クイックスタートで作成したエージェント](README.md#2-チャットでツールを使う)に「今夜、4人で座れますか？」と質問し、同じ会話（スレッド）で「6人なら？」と続けてみましょう。
 
 ```ts
 const messages = ['今夜、4人で座れますか？', '6人なら？']
@@ -9,7 +19,6 @@ let threadId: string | undefined
 
 for (const message of messages) {
   const reply = await agent.run(message, {
-    context,
     storage,
     threadId,
   })
@@ -23,7 +32,7 @@ for (const message of messages) {
 
 2回目の質問でエージェントが今夜の空席についての話だと判断できたのは、前の質問と回答がストレージに保存されていたからです。
 
-ここでは、この2回のターンを例に、ストレージの仕組みと、アプリの要件に応じた保存先や保存形式の選び方を解説します。
+質問から回答までのやり取りをターンと呼びます。ここでは、この2回のターンを例に、ストレージの仕組みと、アプリの要件に応じた保存先や保存形式の選び方を解説します。
 
 ## ストレージの基本構成
 
@@ -72,12 +81,6 @@ SDK には、スナップショットを保存するための関数が4つあり
 
 クイックスタートで使った関数 `memoryStorage()` は、内部でスレッド ID をキーとする `Map` を作成します。
 
-```ts
-import { memoryStorage } from '@agent-inside/core'
-
-const storage = memoryStorage()
-```
-
 関数 `memoryStorage()` を呼び出すたびに、新しい `Map` が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
 
 プロセスが終了すると、メモリ上の会話は失われます。サーバーレス環境など、リクエストごとに異なるプロセスで実行される可能性がある場合は、Redis などの共有できる保存先を使います。
@@ -91,7 +94,8 @@ Redis と Valkey のどちらでも、関数 [`redisStorage()`](../../examples/s
 + import { redisStorage } from '@agent-inside/core/redis'
 
 - const storage = memoryStorage()
-+ const storage = redisStorage(client, { prefix: `user:${context.userId}` })
++ const userId = 'U1' // 認証済みの利用者 ID
++ const storage = redisStorage(client, { prefix: `user:${userId}` })
 ```
 
 利用者 U1 の場合、キーは `user:U1:<スレッド ID>` になります。サーバー A で4人の空席を照会したあと、サーバー B で同じ接頭辞とスレッド ID を使って「6人なら？」と質問すると、先ほどの会話を引き継げます。
@@ -265,10 +269,11 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
 
 - const storage = memoryStorage()
 + const db = new DatabaseSync('chat.sqlite')
-+ const storage = sqliteStorage(db, context.userId)
++ const userId = 'U1' // 認証済みの利用者 ID
++ const storage = sqliteStorage(db, userId)
 ```
 
-関数 `sqliteStorage()` の第2引数には、[型 `Context`](tools.md#2-プロパティ-context-を使ってアプリの情報を渡す) の変数 `context` から認証済みの利用者 ID を渡します。この実装では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
+関数 `sqliteStorage()` の第2引数には、認証済みの利用者 ID を渡します。この実装では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
 
 冒頭の例を実行したあと、メソッド `db.close()` で接続を閉じてみましょう。同じファイルを開き直し、同じ利用者 ID で保存先を作ると、メソッド `load()` に先ほどのスレッド ID を渡して4件のメッセージを読み込めます。
 
@@ -280,6 +285,4 @@ Agent Inside では、インターフェース `ThreadStorage` を通じて会�
 
 会話を続けるには、SDK が提供する関数でスレッドのスナップショットを保存できます。圧縮後も過去の発言を検索したい場合は、アプリのテーブルに合わせてインターフェース `ThreadStorage` を実装し、メッセージの原文を残します。
 
-例えば、予約の変更に利用者の承認が必要な場合、エージェントは変更内容を提示したところで処理を中断し、利用者の承認を受けてから処理を再開できます。
-
-次は、[利用者の承認を受けてから予約を変更する方法](approval.md)を解説します。
+[予約を変更する前に利用者の承認を求める場合](approval.md)は、変更案もストレージに保存されます。利用者の判断を待つ間にアプリを閉じても、同じ保存先から変更案を取り出して処理を再開できます。
