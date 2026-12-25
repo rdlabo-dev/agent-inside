@@ -96,13 +96,18 @@ export function createSession(id, provider) {
     try {
       result = call.actionId
         ? await agent.run({ actionId: call.actionId, action: call.approved ? 'approve' : 'reject', ...access })
-        : await agent.run(question, {
-            threadId,
-            ...access,
-            tokenBudget: call.exhausted ? 0 : 12000,
-            signal: AbortSignal.timeout(limits.timeoutMs),
-            onProgress: stage => trace.events.push({ type: stage + '.started' }),
-          });
+        : await (async () => {
+            const reply = agent.stream(question, {
+              threadId,
+              ...access,
+              tokenBudget: call.exhausted ? 0 : 12000,
+              signal: AbortSignal.timeout(limits.timeoutMs),
+            });
+            for await (const event of reply.stream) {
+              if (event.type === 'progress') trace.events.push({ type: event.stage + '.started' });
+            }
+            return reply.result;
+          })();
     } catch (error) {
       if (!(error instanceof AgentError) || error.reason !== 'limit') throw error;
     }

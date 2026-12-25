@@ -3,7 +3,7 @@
 import asyncio
 import json
 
-from ._types import _Stop
+from ._types import _Stop, _StreamObserver
 
 
 def wire(result, restoring):
@@ -88,6 +88,18 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
     item = json.loads(request)
     queue = asyncio.Queue()
 
+    observer = (
+        _StreamObserver(
+            on_progress=lambda stage, description=None: queue.put_nowait(
+                ("progress", {"stage": stage, "description": description} if description else stage)
+            ),
+            on_text=lambda text: queue.put_nowait(("text", text)),
+            on_reset=lambda: queue.put_nowait(("reset", None)),
+        )
+        if stream
+        else None
+    )
+
     async def dispatch():
         if "error" in item:
             return item
@@ -98,7 +110,7 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
                 context=context,
                 storage=storage,
                 **controls,
-                on_progress=queue.put_nowait if stream else None,
+                _observer=observer,
             )
         elif "restore" in item:
             result = await agent._restore(item["threadId"], context=context, storage=storage)
@@ -127,15 +139,23 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
     event = None
     try:
         while not task.done() or not queue.empty():
+            while not queue.empty():
+                if disconnect.done():
+                    return
+                name, payload = queue.get_nowait()
+                await emit(name, payload)
+            if task.done():
+                break
             event = asyncio.create_task(queue.get())
             done, _ = await asyncio.wait([task, disconnect, event], return_when=asyncio.FIRST_COMPLETED)
             if disconnect in done:
                 return
             if event in done:
-                await emit("progress", event.result())
+                name, payload = event.result()
+                await emit(name, payload)
             else:
                 event.cancel()
-                break
+                event = None
         try:
             data = await task
         except Exception:

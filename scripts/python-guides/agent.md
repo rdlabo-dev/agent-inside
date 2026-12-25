@@ -39,11 +39,19 @@ for message in messages:
 
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
-+     reply = await agent.run(
-+         message, storage=storage, thread_id=thread_id,
-+         on_progress=lambda stage: print(message, stage),
-+     )
++     streamed = agent.stream(message, storage=storage, thread_id=thread_id)
++     draft = ""
++     async for event in streamed.stream:
++         if event["type"] == "progress":
++             print(message, event["stage"], event.get("description", ""))
++             continue
++         draft = "" if event["type"] == "reset" else draft + event["text"]
++         print(draft)
++     reply = await streamed.result
 ```
+
+<!-- text=agent-stream-close -->
+Call `await streamed.close()` if you stop consuming events before the stream finishes. It cancels the turn and waits for cleanup. Unlike TypeScript, breaking out of `async for` does not close a retained Python stream iterator, so use `close()` for early exit.
 
 ```python id=agent-restore
 if thread_id:

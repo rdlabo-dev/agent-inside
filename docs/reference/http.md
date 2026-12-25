@@ -94,19 +94,24 @@ A [stopped turn](errors.md#when-a-turn-stops) returns a JSON object. Examples ar
 
 ## Streaming
 
-Send `Accept: text/event-stream` for progress updates and a final reply. The handler respects `Accept` weights and defaults to JSON. A simple exchange can look like this.
+Send `Accept: text/event-stream` for progress updates, live text chunks and a final reply. The handler respects `Accept` weights and defaults to JSON. A simple exchange can look like this.
 
 ```text
 event: progress
 data: "generate"
 
+event: text
+data: "19:00"
+
 event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-When the SDK [summarizes previous turns](context.md#long-conversations), it emits a `compress` progress event before `generate`.
+Progress stages are `compress` (when the SDK [summarizes previous turns](context.md#long-conversations)), `generate`, `tool` (while the model selects or builds a tool call), `review`, `read` and `preview`. For `tool`, `read` and `preview`, when the authorized tool has a description, `event: progress` sends `{"stage":"tool","description":"..."}` instead of a bare string.
 
-Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
+Live `text` chunks stream only for steps that do not require an answer review (read-only or tool-free turns without a structured `output` schema). HTTP requests reject attachment fields; in the direct SDK streaming API, answers with attachments buffer because a provider can reject unsupported files only when it finishes. If the model emits preamble text before starting a tool call, or stops early, the handler sends `event: reset` (`data: null`) so the client clears the draft before `progress: "tool"` or the terminal event. Turns with authorized actions buffer answer text until `answer.review` passes and deliver the verified reply in `event: result`.
+
+Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above and is always authoritative over earlier `text` chunks. An `error` event carries the same error object as JSON, including the limit reason when available.
 
 Disconnecting stops the client from waiting. In Fetch and ASGI, cancellation before execution can prevent a write. Once execution starts, the server continues through receipt storage. A process crash or storage failure can leave the outcome uncertain. [Recover the original write](errors.md#when-the-outcome-is-unknown) before proposing another change.
 

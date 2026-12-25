@@ -149,6 +149,7 @@ export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>]
 export type ModelTool = {
   read: boolean;
   description: string;
+  label?: string;
   inputSchema: ObjectSchema;
   outputSchema: () => unknown;
 };
@@ -236,6 +237,28 @@ export type Attachment = { mediaType: string; data: Uint8Array; filename?: strin
 
 export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
 
+/** A stage reported while a turn is running. */
+export type ProgressStage = 'compress' | 'generate' | 'tool' | 'review' | 'read' | 'preview';
+
+/** An event emitted while streaming a turn. */
+export type StreamEvent =
+  { type: 'progress'; stage: ProgressStage; description?: string } | { type: 'text'; text: string } | { type: 'reset' };
+
+/** A live turn stream paired with the authoritative final result. */
+export type StreamResult<T = string> = {
+  stream: AsyncIterable<StreamEvent>;
+  result: Promise<Result<T>>;
+  /** Cancel the underlying turn and wait for cleanup when stopping early. */
+  close: () => Promise<void>;
+};
+
+export type StreamObserver = {
+  onProgress?: (stage: ProgressStage, description?: string) => void;
+  onTool?: (toolName?: string) => void;
+  onText?: (delta: string) => void;
+  onReset?: () => void;
+};
+
 export type Inference = (
   | {
       generate: string;
@@ -245,6 +268,7 @@ export type Inference = (
       tier?: keyof ModelTiers;
       answerOnly?: boolean;
       actionsOnly?: boolean;
+      stream?: boolean;
     }
   | {
       review: string;
@@ -304,7 +328,6 @@ export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
   Cancellation & {
     files?: readonly (Attachment | Blob)[];
     output?: O;
-    onProgress?: (stage: string) => void;
   };
 
 export type Command = {

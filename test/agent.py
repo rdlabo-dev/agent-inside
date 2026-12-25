@@ -45,13 +45,18 @@ def page(cursor: Annotated[str, Field(description="Opaque page token")]) -> Page
 
 async def check(case):
     calls.clear()
+    generates = 0
     context = Item(allowed=case.get("allowed", True))
 
     def create(*, model, messages, tools=None):
+        nonlocal generates
         step = case["steps"].pop(0)
         if "tiers" in case:
             assert model == case["tiers"].pop(0)
-        if events[-1] == "generate":
+        is_review = not tools and '"proposal"' in messages[1]["content"]
+        is_generate = not isinstance(step, dict) and not is_review
+        if is_generate:
+            generates += 1
             assert messages[1]["content"] == case["question"]
         assert "privateNote" not in json.dumps(messages)
         if isinstance(step, dict):
@@ -60,7 +65,7 @@ async def check(case):
         elif step == "$answerOnly":
             assert not tools
             step = case["text"]
-        elif events[-1] == "generate" and events.count("generate") == 5:
+        elif is_generate and generates == 5:
             assert not tools
         elif tools:
             assert any(t["function"]["name"] == "booking" for t in tools) == context.allowed
@@ -120,13 +125,16 @@ async def check(case):
         model = {tier: chat(create, model=tier) for tier in ("routine", "reasoning", "advanced")}
     agent = Agent(model, logger=logger, tools=[tables, booking, page, party, warehouse])
     try:
-        result = await agent.run(
+        streamed = agent.stream(
             case["question"],
             context=context,
-            on_progress=events.append,
             token_budget=case.get("tokenBudget"),
             instructions="a" * case["instructionBytes"] if "instructionBytes" in case else None,
         )
+        async for event in streamed.stream:
+            if event["type"] == "progress":
+                events.append(event["stage"])
+        result = await streamed.result
     except PermissionError:
         assert case["stop"] == "denied"
     except AgentError as exc:
@@ -212,31 +220,27 @@ asyncio.run(invalid_usage())
 async def observation():
     events = []
 
-    def record(stage):
-        events.append(stage)
-        raise OSError("export failed")
-
-    def observe(stage):
-        try:
-            record(stage)
-        except OSError:
-            pass
-
     def fail(*args, **kwargs):
         raise RuntimeError("model failed")
 
     model = Item(generate=lambda *args, **kwargs: {"text": "ok"})
     agent = Agent(model)
-    assert (await agent.run("Hello", on_progress=observe)).output == "ok"
+    streamed = agent.stream("Hello")
+    async for event in streamed.stream:
+        if event["type"] == "progress":
+            events.append(event["stage"])
+    assert (await streamed.result).output == "ok"
     assert events == ["generate"]
-    for callback, message in [(record, "export failed"), (observe, "model failed")]:
-        try:
-            await agent.run("Hello", on_progress=callback)
-        except (RuntimeError, OSError) as error:
-            assert str(error) == message
-        else:
-            raise AssertionError("Error swallowed")
-        model.generate = fail
+    model.generate = fail
+    failed = agent.stream("Hello")
+    async for _ in failed.stream:
+        pass
+    try:
+        await failed.result
+    except RuntimeError as error:
+        assert str(error) == "model failed"
+    else:
+        raise AssertionError("Error swallowed")
 
 
 asyncio.run(observation())

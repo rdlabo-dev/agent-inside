@@ -32,6 +32,14 @@ Set approval_timeout_ms to a positive whole number of milliseconds per offer (de
 agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, **options)
 ```
 
+### `agent.stream`
+
+Stream live turn events alongside the authoritative final result.
+
+```text
+agent.stream(question: str, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, **options)
+```
+
 ### `async agent.handle`
 
 Serve an ASGI chat request using context from the host.
@@ -80,6 +88,11 @@ Original text with a stable, increasing ID within this thread.
 - `role: Literal['user', 'assistant']`
 - `content: str`
 
+### `ProgressStage`
+
+A stage reported while a turn is running.
+
+
 ### `Restored`
 
 Saved chat messages and the latest result. Each history item has role and content.
@@ -92,6 +105,19 @@ Check status before reading output. A pending offer includes action_id, tool_id,
 changes, expires_at and optional warnings. Only executed confirms a write.
 For outcome_unknown, verify the original operation with the service before retrying.
 
+
+### `StreamEvent`
+
+An event emitted while streaming a turn.
+
+
+### `StreamResult`
+
+A live turn stream paired with the authoritative final result. Call close when stopping early; it cancels the turn and waits for cleanup.
+
+```text
+StreamResult(stream: AsyncIterator[StreamEvent], result: Awaitable[Result[T]], close: Callable[[], Awaitable[None]])
+```
 
 ### `Thread`
 
@@ -139,19 +165,23 @@ Wrap a read or change. Chat and MCP require a nonblank docstring. Changes reques
 tool(*, id=None, enabled=None, preview=None)
 ```
 
-## Keyword options for `agent.run`
+## Question options for `agent.run` and `agent.stream`
 
 ```python
-action_id: str
-action: Literal['approve', 'reject']
 preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None
-on_progress: Callable[[str], None] | None
 output: type[T] | None
 files: Sequence[Attachment]
 instructions: str | None
 ephemeral: dict[str, Any] | None
+```
+
+## Decision options for `agent.run` only
+
+```python
+action_id: str
+action: Literal['approve', 'reject']
 ```
 
 ## `agent_inside.mcp`

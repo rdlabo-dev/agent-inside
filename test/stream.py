@@ -1,0 +1,771 @@
+import asyncio
+import json
+from types import SimpleNamespace
+
+from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside.providers import chat, create_google, create_openai
+from pydantic import BaseModel
+
+
+def _openai_chunk(*, content=None, tool_calls=None, finish_reason=None, total_tokens=None):
+    delta = SimpleNamespace(content=content, tool_calls=tool_calls, refusal=None)
+    choice = SimpleNamespace(delta=delta, finish_reason=finish_reason)
+    usage = SimpleNamespace(total_tokens=total_tokens) if total_tokens is not None else None
+    return SimpleNamespace(
+        choices=[choice] if (content is not None or tool_calls or finish_reason) else [], usage=usage
+    )
+
+
+def _openai_tc(index, *, name=None, arguments=None):
+    return SimpleNamespace(index=index, function=SimpleNamespace(name=name, arguments=arguments))
+
+
+def _openai_reply(*, text=None, total_tokens=10):
+    msg = SimpleNamespace(content=text, tool_calls=None, refusal=None)
+    choice = SimpleNamespace(message=msg, finish_reason="stop")
+    return SimpleNamespace(choices=[choice], usage=SimpleNamespace(total_tokens=total_tokens))
+
+
+async def _aiter(items):
+    for item in items:
+        yield item
+
+
+def _scripted_openai(steps, *, on_call=None):
+    queue = list(steps)
+
+    async def create(**payload):
+        if on_call:
+            on_call(payload)
+        next_item = queue.pop(0)
+        if callable(next_item):
+            return await next_item(payload)
+        return next_item
+
+    client = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=create)))
+    return create_openai(client)("gpt-test")
+
+
+@tool()
+def tables(guests: int, *, context=None) -> list[str]:
+    """List open tables for the party size."""
+    return ["19:00", "20:00"]
+
+
+def _parse_sse(raw: bytes):
+    frames = []
+    for block in raw.decode().strip().split("\n\n"):
+        if not block:
+            continue
+        event = None
+        data = None
+        for line in block.split("\n"):
+            if line.startswith("event: "):
+                event = line[7:]
+            elif line.startswith("data: "):
+                data = json.loads(line[6:])
+        frames.append({"event": event, "data": data})
+    return frames
+
+
+async def _asgi_sse(agent, body, *, context=None, storage=None):
+    raw = json.dumps(body).encode()
+    sent_body = False
+    status = None
+    chunks = []
+
+    async def receive():
+        nonlocal sent_body
+        if not sent_body:
+            sent_body = True
+            return {"type": "http.request", "body": raw, "more_body": False}
+        await asyncio.sleep(10)
+        return {"type": "http.disconnect"}
+
+    async def send(packet):
+        nonlocal status
+        if packet["type"] == "http.response.start":
+            status = packet["status"]
+        elif packet["type"] == "http.response.body":
+            chunks.append(packet.get("body", b""))
+
+    scope = {
+        "type": "http",
+        "method": "POST",
+        "headers": [(b"content-type", b"application/json"), (b"accept", b"text/event-stream")],
+    }
+    await agent.handle(scope, receive, send, context=context, storage=storage)
+    return status, _parse_sse(b"".join(chunks))
+
+
+async def main():
+    # 1. Live text streaming for stateless chat (OpenAI provider + include_usage)
+    seen_payloads = []
+    model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content="Tables open at "),
+                    _openai_chunk(content="19:00 and 20:00.", finish_reason="stop"),
+                    _openai_chunk(total_tokens=10),
+                ]
+            )
+        ],
+        on_call=seen_payloads.append,
+    )
+    agent = Agent(model)
+    reply = agent.stream("Any tables tonight?")
+    events = [event async for event in reply.stream]
+    res = await reply.result
+    assert res.status == "completed"
+    assert res.output == "Tables open at 19:00 and 20:00."
+    assert seen_payloads[0]["stream"] is True
+    assert seen_payloads[0]["stream_options"] == {"include_usage": True}
+    assert events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Tables open at "},
+        {"type": "text", "text": "19:00 and 20:00."},
+    ]
+
+    # 2. Tool selection progress + preamble reset + tool_calls chunk merging
+    model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content="Let me check..."),
+                    _openai_chunk(tool_calls=[_openai_tc(0, name="tables", arguments='{"gue')]),
+                    _openai_chunk(tool_calls=[_openai_tc(0, arguments='sts":4}')], finish_reason="tool_calls"),
+                    _openai_chunk(total_tokens=10),
+                ]
+            ),
+            _openai_reply(text="accept"),  # review uses non-stream generate
+            _aiter(
+                [
+                    _openai_chunk(content="19:00 "),
+                    _openai_chunk(content="is open.", finish_reason="stop"),
+                    _openai_chunk(total_tokens=10),
+                ]
+            ),
+        ]
+    )
+    agent = Agent(model, tools=[tables])
+    reply = agent.stream("Any table for 4?", context={"guest": "Ada"})
+    events = [event async for event in reply.stream]
+    res = await reply.result
+    assert res.status == "completed"
+    assert res.output == "19:00 is open."
+    assert events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Let me check..."},
+        {"type": "reset"},
+        {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "review"},
+        {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "19:00 "},
+        {"type": "text", "text": "is open."},
+    ]
+
+    # 3. Action-registered agent: answer review buffers text; action proposal emits tool + preview
+    def preview_book(guests: int, *, context):
+        return {"summary": f"Book for {guests}", "changes": {"guests": guests}, "revision": "r1"}
+
+    @tool(id="booking.create", preview=preview_book)
+    def book(guests: int, *, context, revision: str, action_id: str) -> dict:
+        """Create a booking."""
+        return {"booked": True}
+
+    storage = memory_storage()
+    model_a = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content="We are open "),
+                    _openai_chunk(content="until 22:00.", finish_reason="stop"),
+                    _openai_chunk(total_tokens=10),
+                ]
+            ),
+            _openai_reply(text="accept"),  # answer.review
+        ]
+    )
+    agent_a = Agent(model_a, tools=[book], version="1")
+    reply_a = agent_a.stream("When do you close?", context={}, storage=storage)
+    events_a = [event async for event in reply_a.stream]
+    res_a = await reply_a.result
+    assert res_a.status == "completed"
+    assert res_a.output == "We are open until 22:00."
+    assert events_a == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "review"},
+    ]
+
+    model_b = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="book", arguments='{"guests":4}')], finish_reason="tool_calls"
+                    ),
+                    _openai_chunk(total_tokens=10),
+                ]
+            ),
+            _openai_reply(text="accept"),  # tool.review
+        ]
+    )
+    agent_b = Agent(model_b, tools=[book], version="1")
+    reply_b = agent_b.stream("Book a table for 4", context={}, storage=storage)
+    events_b = [event async for event in reply_b.stream]
+    res_b = await reply_b.result
+    assert res_b.status == "pending"
+    assert events_b == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool", "description": "Create a booking."},
+        {"type": "progress", "stage": "review"},
+        {"type": "progress", "stage": "preview", "description": "Create a booking."},
+    ]
+
+    # 4. Structured output never streams text
+    class Count(BaseModel):
+        count: int
+
+    model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content='{"count":2}', finish_reason="stop"),
+                    _openai_chunk(total_tokens=6),
+                ]
+            )
+        ]
+    )
+    agent = Agent(model)
+    reply = agent.stream("Count", output=Count)
+    events = [event async for event in reply.stream]
+    res = await reply.result
+    assert res.status == "completed"
+    assert res.output == Count(count=2)
+    assert events == [{"type": "progress", "stage": "generate"}]
+
+    # 4b. Attachment answers buffer until the provider finish is authoritative
+    file_model = _scripted_openai([_aiter([_openai_chunk(content="A menu match.", finish_reason="stop")])])
+    file_reply = Agent(file_model).stream("Which dish matches?", files=[{"media_type": "image/jpeg", "data": b"1"}])
+    file_events = [event async for event in file_reply.stream]
+    file_res = await file_reply.result
+    assert file_res.output == "A menu match."
+    assert file_events == [{"type": "progress", "stage": "generate"}]
+
+    # 4c. Successful provider streams are closed explicitly
+    class TrackedStream:
+        def __init__(self):
+            self.chunks = iter([_openai_chunk(content="Done", finish_reason="stop")])
+            self.closed = False
+
+        def __aiter__(self):
+            return self
+
+        async def __anext__(self):
+            try:
+                return next(self.chunks)
+            except StopIteration:
+                raise StopAsyncIteration
+
+        async def aclose(self):
+            self.closed = True
+
+    tracked = TrackedStream()
+    tracked_reply = Agent(_scripted_openai([tracked])).stream("Hello")
+    assert (await tracked_reply.result).output == "Done"
+    assert tracked.closed
+
+    # 4d. Cancelling while a successful provider stream closes still cancels the turn
+    class SlowCloseStream(TrackedStream):
+        def __init__(self):
+            super().__init__()
+            self.close_started = asyncio.Event()
+
+        async def aclose(self):
+            self.close_started.set()
+            await asyncio.Event().wait()
+
+    slow_close = SlowCloseStream()
+    slow_reply = Agent(_scripted_openai([slow_close])).stream("Hello")
+    await asyncio.wait_for(slow_close.close_started.wait(), timeout=3)
+    await slow_reply.close()
+    try:
+        await slow_reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
+
+    # 5. Fallback for non-streaming custom model and non-streaming chat() callback
+    class BufferedModel:
+        async def generate(self, question, *, tools, system, history, output=None, files=()):
+            return {"text": "Buffered reply"}, 5
+
+        async def review(self, *args, **kwargs):
+            return "ok", 2
+
+    agent = Agent(BufferedModel())
+    reply = agent.stream("Hi")
+    events = [event async for event in reply.stream]
+    res = await reply.result
+    assert res.status == "completed"
+    assert res.output == "Buffered reply"
+    assert events == [{"type": "progress", "stage": "generate"}]
+
+    async def non_stream_create(**payload):
+        return _openai_reply(text="Fallback chat")
+
+    agent = Agent(chat(non_stream_create, model="m"))
+    reply = agent.stream("Hi")
+    events = [event async for event in reply.stream]
+    res = await reply.result
+    assert res.status == "completed"
+    assert res.output == "Fallback chat"
+    assert events == [{"type": "progress", "stage": "generate"}]
+
+    # 6. 16 KiB limit stop emits reset and raises AgentError('limit')
+    big = "a" * (9 * 1024)
+    model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content=big),
+                    _openai_chunk(content=big, finish_reason="stop"),
+                ]
+            )
+        ]
+    )
+    agent = Agent(model)
+    reply = agent.stream("Write a lot")
+    events = [event async for event in reply.stream]
+    try:
+        await reply.result
+        raise AssertionError("Expected AgentError")
+    except AgentError as err:
+        assert err.reason == "limit"
+    assert events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": big},
+        {"type": "reset"},
+    ]
+
+    # 7. ASGI SSE emits progress, text, reset, result
+    model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content="Checking..."),
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="tables", arguments='{"guests":2}')], finish_reason="tool_calls"
+                    ),
+                    _openai_chunk(total_tokens=6),
+                ]
+            ),
+            _openai_reply(text="accept"),
+            _aiter(
+                [
+                    _openai_chunk(content="20:00 open.", finish_reason="stop"),
+                    _openai_chunk(total_tokens=6),
+                ]
+            ),
+        ]
+    )
+    agent = Agent(model, tools=[tables])
+    status, frames = await _asgi_sse(agent, {"question": "Table for 2?"}, context={"guest": "Ada"})
+    assert status == 200
+    assert frames == [
+        {"event": "progress", "data": "generate"},
+        {"event": "text", "data": "Checking..."},
+        {"event": "reset", "data": None},
+        {"event": "progress", "data": {"stage": "tool", "description": "List open tables for the party size."}},
+        {"event": "progress", "data": "review"},
+        {"event": "progress", "data": {"stage": "read", "description": "List open tables for the party size."}},
+        {"event": "progress", "data": "generate"},
+        {"event": "text", "data": "20:00 open."},
+        {"event": "result", "data": {"status": "completed", "output": "20:00 open."}},
+    ]
+
+    # 8. Early break + close cancels in-flight stream
+    cancelled = False
+
+    async def slow_stream(_payload):
+        nonlocal cancelled
+        try:
+            yield _openai_chunk(content="Partial")
+            await asyncio.sleep(10)
+        except asyncio.CancelledError:
+            cancelled = True
+            raise
+
+    class TrackingStorage:
+        def __init__(self):
+            self.inner = memory_storage()
+            self.saves = 0
+
+        async def load(self, key):
+            return await self.inner.load(key)
+
+        async def save(self, key, thread, added):
+            self.saves += 1
+            return await self.inner.save(key, thread, added)
+
+    model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
+    agent = Agent(model)
+    abort_storage = TrackingStorage()
+    reply = agent.stream("Hello", storage=abort_storage)
+    received = []
+    try:
+        async for event in reply.stream:
+            received.append(event)
+            if event["type"] == "text":
+                break
+    finally:
+        await reply.close()
+    try:
+        await reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
+    assert cancelled is True
+    assert abort_storage.saves == 0
+    assert received == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Partial"},
+    ]
+
+    class HangingModel:
+        def __init__(self):
+            self.started = asyncio.Event()
+            self.cleanup_started = asyncio.Event()
+            self.release_cleanup = asyncio.Event()
+
+        async def generate(self, question, *, tools, system, history, output=None, files=()):
+            self.started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cleanup_started.set()
+                await self.release_cleanup.wait()
+                raise
+
+    hanging_model = HangingModel()
+    hanging_reply = Agent(hanging_model).stream("Hello")
+    await asyncio.wait_for(hanging_model.started.wait(), timeout=3)
+    hanging_close = asyncio.create_task(hanging_reply.close())
+    await asyncio.wait_for(hanging_model.cleanup_started.wait(), timeout=3)
+    hanging_close.cancel()
+    try:
+        await hanging_close
+        raise AssertionError("Expected close cancellation")
+    except asyncio.CancelledError:
+        pass
+    hanging_model.release_cleanup.set()
+    try:
+        await hanging_reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
+
+    # Closing before the first iteration cancels the turn deterministically.
+    pre_model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
+    pre_storage = TrackingStorage()
+    pre_reply = Agent(pre_model).stream("Hello", storage=pre_storage)
+    await pre_reply.close()
+    try:
+        await pre_reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
+    assert pre_storage.saves == 0
+
+    # Cancellation before the producer starts must still terminate iteration.
+    early = Agent(pre_model).stream("Hello")
+    try:
+        await asyncio.wait_for(early.result, timeout=0)
+        raise AssertionError("Expected timeout")
+    except TimeoutError:
+        pass
+    assert await asyncio.wait_for(anext(early.stream, None), timeout=1) is None
+
+    # An interrupted generation must never save a partial answer or dispatch a write.
+    for reason in (None, "tool_calls"):
+        store = TrackingStorage()
+        chunks = [_openai_chunk(content="Partial", finish_reason=reason)]
+        reply = Agent(_scripted_openai([_aiter(chunks)]), tools=[tables]).stream("Table for 4?", storage=store)
+        events = [ev async for ev in reply.stream]
+        try:
+            await reply.result
+            raise AssertionError("Accepted an incomplete answer")
+        except RuntimeError as exc:
+            assert "Incomplete model stream" in str(exc)
+        assert events[-1] == {"type": "reset"}
+        assert store.saves == 0
+
+    writes = 0
+
+    @tool(id="booking.create", preview=preview_book)
+    def reserve(guests: int) -> int:
+        """Book a table."""
+        nonlocal writes
+        writes += 1
+        return writes
+
+    chunks = [_openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])]
+    model = _scripted_openai([_aiter(chunks), _openai_reply(text="accept")])
+    reply = Agent(model, tools=[reserve], version="1").stream(
+        "Book a table for 4", storage=memory_storage(), preview=False
+    )
+    try:
+        await reply.result
+        raise AssertionError("Accepted an incomplete tool call")
+    except RuntimeError as exc:
+        assert "Incomplete model stream" in str(exc)
+    assert writes == 0
+
+    # Classification is internal. Show only the actual generation.
+    model = _scripted_openai(
+        [
+            _openai_reply(text='{"tier":"routine","confidence":0.9}'),
+            _aiter([_openai_chunk(content="Hello", finish_reason="stop")]),
+        ]
+    )
+    reply = Agent({tier: model for tier in ("routine", "reasoning", "advanced")}).stream("Hi")
+    assert [event async for event in reply.stream] == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Hello"},
+    ]
+    assert (await reply.result).output == "Hello"
+
+    # 8b. Split tool name and index=None still resolve authorized tool description, and unauthorized tool does not leak
+    split_model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(content="Checking..."),
+                    _openai_chunk(tool_calls=[_openai_tc(None, name="tab", arguments="")]),
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(None, name="les", arguments='{"guests":2}')], finish_reason="tool_calls"
+                    ),
+                ]
+            ),
+            _openai_reply(text="accept"),
+            _aiter([_openai_chunk(content="19:00 open.", finish_reason="stop")]),
+        ]
+    )
+    split_reply = Agent(split_model, tools=[tables]).stream("Any tables?")
+    split_events = [event async for event in split_reply.stream]
+    split_res = await split_reply.result
+    assert split_res.status == "completed"
+    assert split_res.output == "19:00 open."
+    assert split_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Checking..."},
+        {"type": "reset"},
+        {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "review"},
+        {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "19:00 open."},
+    ]
+
+    @tool(enabled=lambda _ctx: False)
+    def secret_tool() -> dict[str, bool]:
+        """Secret admin tool."""
+        return {"ok": True}
+
+    unauth_model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="secret_tool", arguments="{}")], finish_reason="tool_calls"
+                    )
+                ]
+            ),
+            _aiter([_openai_chunk(content="Not allowed.", finish_reason="stop")]),
+        ]
+    )
+    unauth_reply = Agent(unauth_model, tools=[secret_tool]).stream("Run secret")
+    unauth_events = [event async for event in unauth_reply.stream]
+    unauth_res = await unauth_reply.result
+    assert unauth_res.status == "completed"
+    assert unauth_res.output == "Not allowed."
+    assert unauth_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool"},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Not allowed."},
+    ]
+
+    ws_model = _scripted_openai(
+        [
+            _aiter([_openai_chunk(content="   ", finish_reason="stop")]),
+            _aiter([_openai_chunk(content="Recovered.", finish_reason="stop")]),
+        ]
+    )
+    ws_reply = Agent(ws_model).stream("Hello")
+    ws_events = [event async for event in ws_reply.stream]
+    ws_res = await ws_reply.result
+    assert ws_res.status == "completed"
+    assert ws_res.output == "Recovered."
+    assert ws_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "   "},
+        {"type": "reset"},
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Recovered."},
+    ]
+
+    # 8c. Mid-stream provider error resets streamed text, raises, and does not persist
+    async def failing_stream(_payload):
+        yield _openai_chunk(content="Partial")
+        raise RuntimeError("stream boom")
+
+    err_storage = TrackingStorage()
+    err_model = _scripted_openai([lambda p: asyncio.sleep(0, result=failing_stream(p))])
+    err_reply = Agent(err_model).stream("Hello", storage=err_storage)
+    err_events = [event async for event in err_reply.stream]
+    try:
+        await err_reply.result
+        raise AssertionError("Expected RuntimeError")
+    except RuntimeError as exc:
+        assert "stream boom" in str(exc)
+    assert err_storage.saves == 0
+    assert err_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Partial"},
+        {"type": "reset"},
+    ]
+
+    # 8d. Access revocation during provider streaming gates descriptions and text disclosure
+    @tool(enabled=lambda context: context["allowed"])
+    def gated_tables(guests: int) -> list[str]:
+        """List open tables for the party size."""
+        return ["19:00"]
+
+    access = {"allowed": True}
+
+    async def revoke_tool_stream(_payload):
+        access["allowed"] = False
+        yield _openai_chunk(
+            tool_calls=[_openai_tc(0, name="gated_tables", arguments='{"guests":2}')], finish_reason="tool_calls"
+        )
+
+    revoke_model = _scripted_openai([lambda p: asyncio.sleep(0, result=revoke_tool_stream(p))])
+    revoked = Agent(revoke_model, tools=[gated_tables]).stream("Table for 2?", context=access)
+    revoked_events = [event async for event in revoked.stream]
+    try:
+        await revoked.result
+        raise AssertionError("Expected access denial")
+    except PermissionError as exc:
+        assert "Access denied" in str(exc)
+    assert revoked_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool"},
+    ]
+
+    text_access = {"allowed": True}
+
+    async def revoke_text_stream(_payload):
+        text_access["allowed"] = False
+        yield _openai_chunk(content="19:00 open.", finish_reason="stop")
+
+    revoke_text_model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="gated_tables", arguments='{"guests":2}')],
+                        finish_reason="tool_calls",
+                    )
+                ]
+            ),
+            _openai_reply(text="accept"),
+            lambda p: asyncio.sleep(0, result=revoke_text_stream(p)),
+        ]
+    )
+    text_reply = Agent(revoke_text_model, tools=[gated_tables]).stream("Table for 2?", context=text_access)
+    text_events = [event async for event in text_reply.stream]
+    try:
+        await text_reply.result
+        raise AssertionError("Expected access denial")
+    except PermissionError as exc:
+        assert "Access denied" in str(exc)
+    assert text_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "review"},
+        {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
+        {"type": "progress", "stage": "generate"},
+    ]
+
+    # 9. Missing usage with token_budget stops with token_budget
+    model = _scripted_openai(
+        [
+            _aiter(
+                [
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, name="tables", arguments='{"guests":2}')], finish_reason="tool_calls"
+                    ),
+                ]
+            )
+        ]
+    )
+    agent = Agent(model, tools=[tables])
+    reply = agent.stream("Table for 2?", context={"guest": "Ada"}, token_budget=1000)
+    _ = [event async for event in reply.stream]
+    try:
+        await reply.result
+        raise AssertionError("Expected AgentError")
+    except AgentError as err:
+        assert err.reason == "limit"
+        assert err.limit_reason == "token_budget"
+
+    # 10. Gemini provider streaming excludes thought parts and streams text
+    def _gemini_chunk(parts, *, finish_reason=None, total_tokens=None):
+        cand = SimpleNamespace(content=SimpleNamespace(parts=parts), finish_reason=finish_reason)
+        usage = SimpleNamespace(total_token_count=total_tokens) if total_tokens is not None else None
+        return SimpleNamespace(candidates=[cand], prompt_feedback=None, usage_metadata=usage)
+
+    async def generate_content_stream(**payload):
+        return _aiter(
+            [
+                _gemini_chunk([SimpleNamespace(thought=True, text="secret reasoning", function_call=None)]),
+                _gemini_chunk([SimpleNamespace(thought=False, text="Hello ", function_call=None)]),
+                _gemini_chunk(
+                    [SimpleNamespace(thought=False, text="world!", function_call=None)],
+                    finish_reason="STOP",
+                    total_tokens=8,
+                ),
+            ]
+        )
+
+    google_client = SimpleNamespace(
+        models=SimpleNamespace(generate_content_stream=generate_content_stream),
+        decisions=None,
+    )
+    g_agent = Agent(create_google(google_client)("gemini-test"))
+    g_reply = g_agent.stream("Greet me")
+    g_events = [event async for event in g_reply.stream]
+    g_res = await g_reply.result
+    assert g_res.status == "completed"
+    assert g_res.output == "Hello world!"
+    assert g_events == [
+        {"type": "progress", "stage": "generate"},
+        {"type": "text", "text": "Hello "},
+        {"type": "text", "text": "world!"},
+    ]
+
+    async def truncated(**payload):
+        return _aiter([_gemini_chunk([SimpleNamespace(thought=False, text="Partial", function_call=None)])])
+
+    google_client.models.generate_content_stream = truncated
+    status, frames = await _asgi_sse(g_agent, {"question": "Hello"})
+    assert status == 200
+    assert [frame["event"] for frame in frames] == ["progress", "text", "reset", "error"]
+
+    print("Python streaming tests passed")
+
+
+asyncio.run(main())

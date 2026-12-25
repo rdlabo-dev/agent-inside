@@ -146,19 +146,34 @@ async def check_compression():
     assert recovered.history[0]["content"] == "b" * 9000
     assert recovered.output == "Saved"
 
-    # A host callback failure must not be mistaken for a model failure.
-    first = await agent.run("a" * 9000, storage=storage)
-    await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage)
+    # Cancelling a stream during compression leaves the saved thread untouched.
+    stream_started = asyncio.Event()
 
-    def progress(event):
-        if event == "compress":
-            raise RuntimeError("Host stopped")
+    async def wait_for_stream_cancel(*, model, messages):
+        if messages[-1]["content"].startswith("{"):
+            stream_started.set()
+            await asyncio.Event().wait()
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="Blocked", tool_calls=[]))])
 
-    with TestCase().assertRaisesRegex(RuntimeError, "Host stopped"):
-        await agent.run("next", thread_id=first.thread_id, storage=storage, on_progress=progress)
-    saved = await agent.restore(first.thread_id, storage=storage)
+    blocked = Agent(chat(wait_for_stream_cancel, model="offline"))
+    first = await blocked.run("a" * 9000, storage=storage)
+    await blocked.run("b" * 9000, thread_id=first.thread_id, storage=storage)
+    before = await storage.load(first.thread_id)
+
+    streamed = blocked.stream("next", thread_id=first.thread_id, storage=storage)
+    try:
+        async for event in streamed.stream:
+            if event["type"] == "progress" and event["stage"] == "compress":
+                await asyncio.wait_for(stream_started.wait(), timeout=3)
+                break
+    finally:
+        await streamed.close()
+    with TestCase().assertRaises(asyncio.CancelledError):
+        await streamed.result
+    assert await storage.load(first.thread_id) == before
+    saved = await blocked.restore(first.thread_id, storage=storage)
     assert saved.history[0]["content"] == "b" * 9000
-    assert saved.output == "OK"
+    assert saved.output == "Blocked"
 
 
 async def compression_outcomes():

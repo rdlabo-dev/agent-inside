@@ -114,6 +114,10 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
       ['arguments', 'accept', 'accept'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
+    const eventTypes = first.events.map(e => e.type);
+    const readStarted = eventTypes.indexOf('read.started');
+    assert.ok(readStarted >= 0);
+    assert.ok(readStarted < eventTypes.indexOf('tool.completed'));
     assert.equal(first.usage.total_tokens, 24);
     assert.equal(first.events.at(-1).totalTokens, 24);
     assert.ok(first.events.at(-1).durationMs >= 0);

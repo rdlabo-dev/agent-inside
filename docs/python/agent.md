@@ -77,26 +77,36 @@ A turn starts when the user sends a message and ends when the agent responds. Th
 
 ### Track the agent loop
 
-Add an `on_progress` callback to `agent.run()` to see how the agent works through each question.
+Call `agent.stream()` to follow a question through the agent loop. The stream reports progress and can also show the user a draft as the model writes it.
 
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
-+     reply = await agent.run(
-+         message, storage=storage, thread_id=thread_id,
-+         on_progress=lambda stage: print(message, stage),
-+     )
++     streamed = agent.stream(message, storage=storage, thread_id=thread_id)
++     draft = ""
++     async for event in streamed.stream:
++         if event["type"] == "progress":
++             print(message, event["stage"], event.get("description", ""))
++             continue
++         draft = "" if event["type"] == "reset" else draft + event["text"]
++         print(draft)
++     reply = await streamed.result
 ```
 
-The callback prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
+Append each `text` chunk to the draft. If the model starts a tool call after writing a preamble, `reset` clears that draft. Replace it with the final result when the turn finishes. If the turn fails, discard the draft.
+
+For “What about six?”, a single call to `tables` produces this sequence.
 
 | Stage | What the agent does |
 | --- | --- |
 | `generate` | Send the question and available tools to the model and ask for the next step |
+| `tool` | Stream or build the selected tool call |
 | `review` | Check that the proposed operation matches the user’s request |
 | `read` | Call `tables` to check availability |
 | `generate` | Send the result to the model and ask for an answer |
 
 During the first `generate` stage, the model proposes calling `tables` with `guests=6`. During the second, it turns `['20:00']` into a reply.
+
+Call `await streamed.close()` if you stop consuming events before the stream finishes. It cancels the turn and waits for cleanup. Unlike TypeScript, breaking out of `async for` does not close a retained Python stream iterator, so use `close()` for early exit.
 
 ### Retrieve a conversation
 

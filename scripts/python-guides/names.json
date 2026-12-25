@@ -14,7 +14,6 @@
     "redisStorage()": "redis_storage()",
     "createMcpServer()": "create_mcp_server()",
     "threadId": "thread_id",
-    "onProgress": "on_progress",
     "dishName": "dish_name",
     "limitReason": "limit_reason",
     "updateBooking": "update_booking",

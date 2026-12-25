@@ -22,6 +22,10 @@ import type {
   Controls,
   Command,
   AgentOptions,
+  ProgressStage,
+  StreamEvent,
+  StreamObserver,
+  StreamResult,
 } from './types.js';
 
 async function attachment(file: Attachment | Blob): Promise<Attachment> {
@@ -43,7 +47,7 @@ const accessKeys = ['context', 'storage'];
 const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
 // Shared run options may include private attachments and schemas. HTTP never forwards them.
 const handleKeys = [...httpKeys, 'files', 'output'];
-const runKeys = [...handleKeys, 'signal', 'onProgress', 'threadId'];
+const runKeys = [...handleKeys, 'signal', 'threadId'];
 
 export function checkOptions(options: object | undefined, allowed: string[]) {
   if (!options) return;
@@ -111,10 +115,38 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number; preview?: boolean };
       save: (row: NonNullable<Command['save']>) => Promise<boolean>;
     },
+    observer?: StreamObserver,
   ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     let total: number | undefined = 0;
-    const { tokenBudget, onProgress, output: answer, approvalTimeoutMs } = controls;
+    const { tokenBudget, output: answer, approvalTimeoutMs } = controls;
+    let emitted = false;
+    const progress = (stage: ProgressStage, description?: string) => {
+      observer?.onProgress?.(stage, description);
+    };
+    const reset = () => {
+      if (!emitted) return;
+      emitted = false;
+      observer?.onReset?.();
+    };
+    const toolProgress = (stage: ProgressStage, toolName?: string) => {
+      const entry = toolName ? catalog.get(toolName) : undefined;
+      const description = entry && entry.tool[handlers].allowed(context) ? entry.label : undefined;
+      progress(stage, description);
+    };
+    const streamObserver: StreamObserver | undefined = observer
+      ? {
+          onTool: toolName => toolProgress('tool', toolName),
+          onText: observer.onText
+            ? delta => {
+                checkAccess();
+                emitted = true;
+                observer.onText!(delta);
+              }
+            : undefined,
+          onReset: () => reset(),
+        }
+      : undefined;
     if (session && !previewOption(controls)) session.open.preview = false;
     if (approvalTimeoutMs !== undefined) {
       if (
@@ -135,8 +167,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
+    const disclosedTools = new Set<string>();
     function checkAccess() {
-      if (session && JSON.stringify(names(context)) !== JSON.stringify(session.open.tools))
+      const current = names(context);
+      if (
+        session
+          ? JSON.stringify(current) !== JSON.stringify(session.open.tools)
+          : [...disclosedTools].some(name => !current.includes(name))
+      )
         throw new Error('Access denied');
     }
 
@@ -161,7 +199,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             if (cmd.compressionOutcome)
               emit(logger, 'debug', now, { event: 'compression', compressionOutcome: cmd.compressionOutcome });
           }
-          if (cmd.save && !(await session!.save(cmd.save))) return { stop: 'thread_conflict' };
+          if (cmd.save && !(await session!.save(cmd.save))) {
+            reset();
+            return { stop: 'thread_conflict' };
+          }
           if ('claim' in cmd) {
             // Settle the durable claim even if the client disconnected while saving it.
             input = { saved: true, now: Date.now(), cancelled: signal?.aborted };
@@ -181,6 +222,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             const call = 'preview' in cmd ? cmd.preview : cmd.prepare;
             const handler = action(call.name, context);
             if ('preview' in cmd) {
+              toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
                 handler.prepare(checked ?? call.args, context, signal),
               );
@@ -212,11 +254,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
+            reset();
             const { stop, limitReason } = cmd;
             return stop === 'outcome_unknown' ? { ...restored, status: stop } : { stop, limitReason };
           }
           if ('read' in cmd) {
-            onProgress?.('read');
+            toolProgress('read', cmd.read.name);
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
@@ -228,6 +271,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           const visible = new Map(
             'generate' in cmd && cmd.answerOnly ? [] : visibleTools(context, 'generate' in cmd && cmd.actionsOnly),
           );
+          if ('generate' in cmd && !cmd.compress && !cmd.classify)
+            for (const [name] of visible) disclosedTools.add(name);
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
           if (!connection) throw new Error('Unexpected inference');
@@ -253,7 +298,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
-          onProgress?.(compress ? 'compress' : 'generate' in cmd ? 'generate' : 'review');
+          if (!classify) progress(compress ? 'compress' : 'generate' in cmd ? 'generate' : 'review');
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
           const review =
@@ -266,7 +311,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
                       : { event: 'answer.review' as const },
                 }
               : undefined;
-          const reply = await request.send(signal).catch(error => {
+          const reply = await request.send(signal, streamObserver).catch(error => {
             if (!compress) throw error;
             signal?.throwIfAborted();
             return { response: null, tokens: undefined, unavailable: true };
@@ -344,12 +389,19 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       if (logger) finish(logger, start, operation, result, total);
       return result;
     } catch (error) {
+      reset();
       emit(logger, 'error', start, { event: 'turn', operation, failed: true, totalTokens: total });
       throw error;
     }
   }
 
-  async function dispatch(id: string | undefined, operation: Operation, context: C, controls: Controls = {}) {
+  async function dispatch(
+    id: string | undefined,
+    operation: Operation,
+    context: C,
+    controls: Controls = {},
+    observer?: StreamObserver,
+  ) {
     const question = operation.op === 'run' ? operation.question : '';
     const row = await conversation(id, controls.storage);
     const { saved, fresh, save } = row;
@@ -373,7 +425,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       now: Date.now(),
       nextId: crypto.randomUUID(),
     };
-    const result = await drive(question, context, controls, { open, save });
+    const result = await drive(question, context, controls, { open, save }, observer);
     return row.persisted && result && !('stop' in result) ? { ...result, threadId: row.id } : result;
   }
 
@@ -399,6 +451,26 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       signal: input.signal,
       storage: input.storage,
     });
+  }
+
+  function startQuestion(
+    question: string,
+    options: (Controls & Partial<Store> & { threadId?: string; context?: C }) | undefined,
+    observer?: StreamObserver,
+    signal?: AbortSignal,
+  ) {
+    if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
+      throw new TypeError('A decision cannot include a question');
+    checkOptions(options, runKeys);
+    const context = options?.context as C;
+    if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
+      throw new TypeError('Inherited thread ID');
+    const threadId = options?.threadId;
+    if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
+    const controls: (Controls & Partial<Store>) | undefined = signal ? { ...options, signal } : options;
+    if (threadId !== undefined || actions.size || options?.storage)
+      return dispatch(threadId, { op: 'run', question }, context, controls, observer);
+    return drive(question, context, controls, undefined, observer);
   }
 
   return {
@@ -436,7 +508,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       return serve(
         request,
         { model: !!model, storage: !!selected, actions: actions.size > 0 },
-        async (input, signal, onProgress) => {
+        async (input, signal, observer) => {
           const access = { storage: options?.storage, signal };
           if ('question' in input) {
             const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
@@ -447,16 +519,64 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               tokenBudget,
               approvalTimeoutMs,
               ...access,
-              onProgress,
             };
-            if (!selected) return drive(input.question, context, controls);
-            return dispatch(input.threadId, { op: 'run', question: input.question }, context, controls);
+            if (!selected) return drive(input.question, context, controls, undefined, observer);
+            return dispatch(input.threadId, { op: 'run', question: input.question }, context, controls, observer);
           }
           if ('restore' in input)
             return dispatch(input.threadId, { op: 'restore', conversation: !!model }, context, access);
           return decide({ ...input, context, ...access });
         },
       );
+    },
+    stream(question: string, ...[options]: RunAccess<C, Controls & { threadId?: string }>) {
+      if (typeof question !== 'string') throw new TypeError('Expected a question');
+      const cancel = new AbortController();
+      const signal = options?.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
+      const queue: StreamEvent[] = [];
+      const waiting: ((item: IteratorResult<StreamEvent>) => void)[] = [];
+      let closed = false;
+      const finish = () => {
+        closed = true;
+        for (const resolve of waiting.splice(0)) resolve({ value: undefined, done: true });
+      };
+      const push = (event: StreamEvent) => {
+        if (closed) return;
+        const resolve = waiting.shift();
+        if (resolve) resolve({ value: event, done: false });
+        else queue.push(event);
+      };
+      const observer: StreamObserver = {
+        onProgress: (stage, description) =>
+          push(description ? { type: 'progress', stage, description } : { type: 'progress', stage }),
+        onText: text => push({ type: 'text', text }),
+        onReset: () => push({ type: 'reset' }),
+      };
+      const turn = startQuestion(question, options, observer, signal);
+      const settled = turn.finally(finish).then(result);
+      // Avoid an unhandled rejection if the caller consumes the stream before awaiting result.
+      settled.catch(() => {});
+      const close = async () => {
+        finish();
+        cancel.abort();
+        await turn.catch(() => undefined);
+      };
+      const iterable: AsyncIterable<StreamEvent> = {
+        [Symbol.asyncIterator]() {
+          return {
+            async next() {
+              if (queue.length) return { value: queue.shift()!, done: false };
+              if (closed) return { value: undefined, done: true };
+              return new Promise<IteratorResult<StreamEvent>>(resolve => waiting.push(resolve));
+            },
+            async return() {
+              await close();
+              return { value: undefined, done: true };
+            },
+          };
+        },
+      };
+      return { stream: iterable, result: settled, close } as StreamResult<unknown>;
     },
     async run(
       input: string | (DecisionInput & Store & { context?: C }),
@@ -467,17 +587,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           throw new TypeError('Expected decision options only');
         return result(await decide(input));
       }
-      if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
-        throw new TypeError('A decision cannot include a question');
-      checkOptions(options, runKeys);
-      const context = options?.context as C;
-      if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
-        throw new TypeError('Inherited thread ID');
-      const threadId = options?.threadId;
-      if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
-      if (threadId !== undefined || actions.size || options?.storage)
-        return dispatch(threadId, { op: 'run', question: input }, context, options).then(result);
-      return drive(input, context, options).then(result);
+      return startQuestion(input, options).then(result);
     },
   };
 }

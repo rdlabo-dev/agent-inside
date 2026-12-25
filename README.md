@@ -114,7 +114,7 @@ For changes, [define an action](docs/typescript/approval.md). If the terms chang
 | | [AI SDK 7.1](https://vercel.com/blog/ai-sdk-7-1) | [MCP TypeScript SDK 2.5](https://github.com/modelcontextprotocol/typescript-sdk/releases/tag/v2.5.0) | [Mastra](https://mastra.ai/docs/agents/human-in-the-loop) | **Agent Inside** |
 | --- | :---: | :---: | :---: | :---: |
 | Agent loop | ✅ | — | ✅ | ✅ |
-| Live text streaming | ✅ | — | ✅ | — |
+| Live text streaming | ✅ | — | ✅ | ✅ |
 | MCP support | Client | Client & server | Client & server | Server |
 | Tool authorization across chat and MCP | — | — | [FGA](https://mastra.ai/docs/auth/fga) (EE) | ✅ |
 | Model review of intent before chat tool calls | — | — | — | ✅ |

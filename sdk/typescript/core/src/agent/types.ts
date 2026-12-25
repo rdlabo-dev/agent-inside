@@ -4,6 +4,7 @@ import type {
   HasKnownAction,
   Result,
   Restored,
+  StreamResult,
   Cancellation,
   DecisionInput,
   Store,
@@ -33,4 +34,9 @@ export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & 
     ...options: RunAccess<C, Question<T, O> & { output: O }>
   ): Promise<Result<Output<O>>>;
   run(question: string, ...options: RunAccess<C, Question<T, never>>): Promise<Result>;
+  stream<O extends ObjectSchema>(
+    question: string,
+    ...options: RunAccess<C, Question<T, O> & { output: O }>
+  ): StreamResult<Output<O>>;
+  stream(question: string, ...options: RunAccess<C, Question<T, never>>): StreamResult;
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);

@@ -40,6 +40,10 @@ def check(path):
         for item in statement.names
         if item.asname
     }
+    # A subclass of a local TypedDict is itself a type declaration.
+    for statement in tree.body:
+        if isinstance(statement, ast.ClassDef) and any(name(base, aliases) == "TypedDict" for base in statement.bases):
+            aliases[statement.name] = "TypedDict"
     if path.name != "_types.py":
         for node in ast.walk(tree):
             if declaration(node, aliases):

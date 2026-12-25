@@ -38,7 +38,15 @@ server.handle(request, { context: { allowed: true } });
 server.handle(request);
 
 import { bookingTools } from './booking.ts';
-import type { Compression, Read, ThreadStorage, ToolServices } from '@agent-inside/core';
+import type {
+  Compression,
+  ProgressStage,
+  Read,
+  StreamEvent,
+  StreamResult,
+  ThreadStorage,
+  ToolServices,
+} from '@agent-inside/core';
 const storage: ThreadStorage = memoryStorage();
 const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
 compressionNotes.goals.map(goal => goal.goal);
@@ -56,6 +64,20 @@ const _saved: Promise<boolean> = storage.save(
 const reader = createAgent({ model });
 const threadId = 'thread';
 reader.run('What about six?', { threadId, storage });
+const streamed: StreamResult = reader.stream('What about six?', { threadId, storage });
+for await (const event of streamed.stream) {
+  const _ev: StreamEvent = event;
+  if (_ev.type === 'progress') {
+    const _stage: ProgressStage = _ev.stage;
+    void _stage;
+  }
+}
+await streamed.close();
+await streamed.result;
+// @ts-expect-error run does not accept onProgress
+reader.run('What about six?', { onProgress() {} });
+// @ts-expect-error stream does not accept onProgress
+reader.stream('What about six?', { onProgress() {} });
 const savedChat = await reader.restore(threadId, { storage });
 const _message: { role: 'user' | 'assistant'; content: string } = savedChat.history[0];
 // @ts-expect-error restore always requires scoped storage

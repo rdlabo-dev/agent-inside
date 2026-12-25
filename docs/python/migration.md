@@ -2,6 +2,12 @@
 
 Start with your installed version. If you persist threads, check the storage format changes before switching environments.
 
+## Migrate from 0.7.x
+
+If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `on_progress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
+
+If you consume [HTTP event streams](../reference/http.md#streaming), handle both a stage string and an object with `stage` and `description` in `progress` events. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+
 ## Migrate from 0.6.x
 
 ### Continue conversations with a thread ID
@@ -178,6 +184,6 @@ Replace `actions` and `contract_version` with `tools` and `version`. Use a saved
 | Typed answers and attachments | Pass [files and an output schema](agent.md#attach-images-and-pdfs) per turn and enforce upload limits in the app. |
 | Long conversations | [Threads](agent.md#run-the-agent) retain a bounded set of recent exchanges without automatic summarization. |
 | Automatic result pagination | Return one page at a time from the business service and declare a cursor on the tool. |
-| Tracing | Use `on_progress` and reported token counts. No exporter is bundled. |
+| Tracing | Use `agent.stream()` progress events and reported token counts. No exporter is bundled. |
 
 See the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0) for legacy integrations.

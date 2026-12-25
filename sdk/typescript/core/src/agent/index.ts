@@ -37,6 +37,6 @@ export function createAgent<C extends object = object>(options: AgentOptions<C>)
   // Never silently discard a host's review provider or storage, including class members.
   if ('decide' in options || 'decide' in model) throw new TypeError('Use reviewer instead of decide');
   if ('storage' in options) throw new TypeError('Pass storage on each request');
-  const { run, handle, restore } = runtime(options);
-  return { run, handle, restore };
+  const { run, stream, handle, restore } = runtime(options);
+  return { run, stream, handle, restore };
 }

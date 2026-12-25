@@ -11,6 +11,7 @@ class Turn:
     catalog = staticmethod(wasm.Turn.catalog)
     review_context = staticmethod(wasm.Turn.review_context)
     describe = staticmethod(wasm.Turn.describe)
+    text_limit = staticmethod(wasm.Turn.text_limit)
     limit_reason = staticmethod(wasm.Turn.limit_reason)
 
     @staticmethod

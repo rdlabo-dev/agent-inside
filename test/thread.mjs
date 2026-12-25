@@ -231,7 +231,11 @@ assert.ok(Buffer.byteLength(JSON.stringify(reopened.history)) <= 16 * 1024);
 assert.equal(reopened.history[0].content, topic(2));
 assert.ok(!JSON.stringify(reopened).includes('terrace'));
 const stages = [];
-await longChat.run(topic(42), { ...options, onProgress: stage => stages.push(stage) });
+const compressedReply = longChat.stream(topic(42), options);
+for await (const event of compressedReply.stream) {
+  if (event.type === 'progress') stages.push(event.stage);
+}
+await compressedReply.result;
 assert.deepEqual(stages, ['compress', 'generate']);
 assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
 const compressed = await options.storage.load(options.threadId);

@@ -17,8 +17,15 @@ Start at your installed version in the table and work down. For example, if you 
 | [0.4.0](#migrate-from-040) | Continuing and restoring conversations | You can reopen the original conversation by thread ID |
 | [0.5.0](#migrate-from-050) | Sending decisions and handling errors | You send the ID of the proposal shown to the user |
 | [0.6.x](#migrate-from-06x) | Storage and history | Old and new stores are separate, and restoring a conversation displays the last answer only once |
+| [0.7.x](#migrate-from-07x) | Live progress | The UI handles progress events and awaits the final result |
 
 After reviewing the changes for your version, [update your app](#update-your-app) and [verify the migration](#verify-the-migration) with a test booking.
+
+## Migrate from 0.7.x
+
+If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `onProgress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
+
+If you consume [HTTP event streams](../reference/http.md#streaming), handle both a stage string and an object with `stage` and `description` in `progress` events. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
 
 ## Migrate from 0.6.x
 
@@ -211,7 +218,7 @@ Remove `kind: ToolKind.Action` and `approval`. When `result.status === 'pending'
 | Typed answers and attachments | Pass [files and an output schema](agent.md#attach-images-and-pdfs) per turn and enforce upload limits in the app. |
 | Long conversations | [Threads](storage.md#choose-a-storage-format) retain a bounded set of recent exchanges without automatic summarization. |
 | Automatic result pagination | Return one page at a time from the business service and declare a cursor on the tool. |
-| Dedicated tracing package | Use the progress callback and reported token counts. No exporter is bundled. |
+| Dedicated tracing package | Use progress events and reported token counts. No exporter is bundled. |
 | Framework and deployment examples | See [serverless NestJS](../../examples/typescript/serverless-nestjs/), plus runnable service, HTTP, SQL, and MCP examples in [tests](../../test) and the [Playground](../../playground). |
 
 See the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0) for legacy integrations.

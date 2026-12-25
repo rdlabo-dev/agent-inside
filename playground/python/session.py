@@ -1,3 +1,4 @@
+import asyncio
 import importlib
 import json
 from time import perf_counter
@@ -45,13 +46,14 @@ class Session:
         return (reply["value"], reply["tokens"])
 
     async def generate(self, question, *, tools, history, system):
+        await asyncio.sleep(0)
         available = [dict(name=name, **tool) for name, tool in tools.items()]
         if available:
             self.trace["model"] = available
         results = [history[-1]["result"]] if history and "result" in history[-1] else None
         if results:
             self.trace["result"] = results[0]
-            self.trace["events"].append(dict(type="tool.completed"))
+            self.trace["events"].append(dict(type="tool.completed", name=self.name))
         if self.infer is not None:
             return await self.request(question=question, history=history, tools=available, system=system)
         if self.call.get("needsStock") and not any(row.get("assistant") == self.call["stockAnswer"] for row in history):
@@ -113,14 +115,17 @@ class Session:
                     storage=self.store,
                 )
             else:
-                reply = await self.agent.run(
+                streamed = self.agent.stream(
                     question,
                     thread_id=self.thread_id,
                     context=self.booking,
                     storage=self.store,
                     token_budget=0 if self.call.get("exhausted") else 12000,
-                    on_progress=lambda stage: self.trace["events"].append(dict(type=stage + ".started")),
                 )
+                async for event in streamed.stream:
+                    if event["type"] == "progress":
+                        self.trace["events"].append(dict(type=event["stage"] + ".started"))
+                reply = await streamed.result
             self.thread_id = reply.thread_id or self.thread_id
         except AgentError as error:
             if error.reason != "limit":

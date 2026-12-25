@@ -85,26 +85,42 @@ A turn starts when the user sends a message and ends when the agent responds. Th
 
 ### Track the agent loop
 
-Add an `onProgress` callback to `agent.run()` to see how the agent works through each question.
+Call `agent.stream()` to follow a question through the agent loop. The stream reports progress and can also show the user a draft as the model writes it.
 
 ```diff id=agent-progress
-  const reply = await agent.run(message, {
-    storage,
-    threadId,
-+   onProgress: stage => console.log(message, stage),
-  })
+- const reply = await agent.run(message, {
+-   storage,
+-   threadId,
+- })
++ const streamed = agent.stream(message, { storage, threadId })
++ let draft = ''
++ for await (const event of streamed.stream) {
++   if (event.type === 'progress') {
++     console.log(message, event.stage, event.description ?? '')
++     continue
++   }
++   draft = event.type === 'reset' ? '' : draft + event.text
++   console.log(draft)
++ }
++ const reply = await streamed.result
 ```
 
-The callback prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
+Append each `text` chunk to the draft. If the model starts a tool call after writing a preamble, `reset` clears that draft. Replace it with the final result when the turn finishes. If the turn fails, discard the draft.
+
+For “What about six?”, a single call to `tables` produces this sequence.
 
 | Stage | What the agent does |
 | --- | --- |
 | `generate` | Send the question and available tools to the model and ask for the next step |
+| `tool` | Stream or build the selected tool call |
 | `review` | Check that the proposed operation matches the user’s request |
 | `read` | Call `tables` to check availability |
 | `generate` | Send the result to the model and ask for an answer |
 
 During the first `generate` stage, the model proposes calling `tables` with `{ guests: 6 }`. During the second, it turns `['20:00']` into a reply.
+
+<!-- text=agent-stream-close -->
+Call `await streamed.close()` if you stop consuming events before the stream finishes. It cancels the turn and waits for cleanup. Breaking out of `for await` also closes the TypeScript stream iterator.
 
 ### Retrieve a conversation
 

@@ -73,6 +73,8 @@ tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
 node test/agent.mjs
 python -B test/agent.py
+node test/stream.mjs
+python -B test/stream.py
 node test/model.mjs
 node test/providers.mjs
 python -B test/model.py

@@ -23,7 +23,6 @@ Pass the question as the first argument and an object containing any of the foll
 | `ephemeral` | JSON object | No | None | Give the model [facts to consider](../typescript/agent.md#give-the-model-information-from-your-app) for this question. |
 | `files` | [Attachments](../typescript/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |
 | `output` | Object schema | No | Text | Request a [typed reply](../typescript/agent.md#get-a-typed-response). |
-| `onProgress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
 | `tokenBudget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
 | `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
 | `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per proposal. |
@@ -37,6 +36,14 @@ Omit the question. Supply only these fields and the same scoped `storage` and fr
 | --- | --- | --- | --- | --- |
 | `actionId` | string | Yes | — | Use the ID of the displayed proposal. |
 | `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+
+## agent.stream()
+
+Use the same question and options as `agent.run()`. Send approval decisions through `agent.run()`. Calling `agent.stream()` starts the turn immediately and returns a `StreamResult` with three members.
+
+- Iterate over `stream` for [progress, text and reset events](../typescript/agent.md#track-the-agent-loop). Text is provisional. Calls that require answer review, structured output or attachments withhold text until the final result.
+- Await `result` to get the outcome, even when the stream emits no text. A provider disconnect before its finish signal fails the turn.
+- Await `close()` to cancel and wait for cleanup if you stop reading early. Cancellation cannot undo a write that has already started.
 
 ## Result
 

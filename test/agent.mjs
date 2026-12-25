@@ -38,6 +38,7 @@ const page = tool({
 for (const scenario of cases) {
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
   calls.length = 0;
+  let generates = 0;
   const context = { allowed };
   const model = new MockLanguageModelV4({
     modelId: 'offline',
@@ -53,7 +54,7 @@ for (const scenario of cases) {
       } else if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
         step = text;
-      } else if (events.at(-1) === 'generate' && events.filter(e => e === 'generate').length === 5) {
+      } else if (tools && ++generates === 5) {
         assert.deepEqual(tools, []);
       } else if (tools) {
         assert.equal(
@@ -133,15 +134,18 @@ for (const scenario of cases) {
   const selected = scenario.tiers
     ? { routine: provider('routine'), reasoning: provider('reasoning'), advanced: provider('advanced') }
     : model;
-  const run = createAgent({ model: selected, logger, tools: { tables, booking, page, party, warehouse } }).run(
-    question,
-    {
+  const agent = createAgent({ model: selected, logger, tools: { tables, booking, page, party, warehouse } });
+  const run = (async () => {
+    const reply = agent.stream(question, {
       context,
       tokenBudget: scenario.tokenBudget,
       instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
-      onProgress: stage => events.push(stage),
-    },
-  );
+    });
+    for await (const event of reply.stream) {
+      if (event.type === 'progress') events.push(event.stage);
+    }
+    return reply.result;
+  })();
   if (stop === 'denied') await assert.rejects(run, /Access denied/);
   else {
     if (stop)
@@ -251,32 +255,27 @@ for (const [query, size, expected, reason] of [
 }
 
 // Wrap only the telemetry sink. The SDK still propagates application failures.
+// Stream progress reports generate and still surfaces model failures.
 {
   const events = [];
-  function record(stage) {
-    events.push(stage);
-    throw new Error('export failed');
-  }
-  function onProgress(stage) {
-    try {
-      record(stage);
-    } catch {
-      /* best effort */
-    }
-  }
   const model = {
     async doGenerate() {
       return { content: [{ type: 'text', text: 'ok' }] };
     },
   };
   const agent = createAgent({ model });
-  assert.equal((await agent.run('Hello', { onProgress })).output, 'ok');
+  const reply = agent.stream('Hello');
+  for await (const event of reply.stream) {
+    if (event.type === 'progress') events.push(event.stage);
+  }
+  assert.equal((await reply.result).output, 'ok');
   assert.deepEqual(events, ['generate']);
-  await assert.rejects(agent.run('Hello', { onProgress: record }), /export failed/);
   model.doGenerate = async () => {
     throw new Error('model failed');
   };
-  await assert.rejects(agent.run('Hello', { onProgress }), /model failed/);
+  const failed = agent.stream('Hello');
+  for await (const event of failed.stream) void event;
+  await assert.rejects(failed.result, /model failed/);
 }
 
 // Validation can clone one array and change the meaning of another.
