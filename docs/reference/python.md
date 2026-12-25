@@ -169,6 +169,13 @@ tool(*, id=None, enabled=None, preview=None)
 ```python
 action_id: str
 action: Literal['approve', 'reject']
+preview: bool
+approval_timeout_ms: int | None
+token_budget: int | None
+output: type[T] | None
+files: Sequence[Attachment]
+instructions: str | None
+ephemeral: dict[str, Any] | None
 ```
 
 ## `agent_inside.mcp`
