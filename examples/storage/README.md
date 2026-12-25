@@ -29,7 +29,7 @@ PostgreSQL and MySQL keep supported notes as objects in their existing JSON colu
 | MySQL | [mysql.sql](mysql.sql) | `mysqlStorage(pool, userId)` | `MySQLStorage(pool, user_id)` |
 | SQLite | Open a local file in autocommit mode | `sqliteStorage(db, userId)` | `SQLiteStorage(db, user_id)` |
 
-Python SQL examples share [messages.py](messages.py). Copy it alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
+Python SQL examples share [messages.py](messages.py), and the TypeScript MySQL and SQLite examples share [notes.ts](notes.ts). Copy the shared file alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
 
 The Redis, IndexedDB and Durable Object adapters use `agent-inside:<threadId>` by default. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID. Use the same scope on every request.
 
