@@ -4,6 +4,7 @@
 
 ## インストール
 
+<!-- text=readme-dependencies -->
 Agent Inside と Zod をインストールします。
 
 ```sh id=quickstart-install-core
@@ -53,6 +54,7 @@ npm install @ai-sdk/openai
 export OPENAI_API_KEY='取得した API キー'
 ```
 
+<!-- text=readme-api-key -->
 関数 `openai()` は、この環境変数から API キーを自動的に読み取ります。
 
 ```ts id=quickstart-chat
@@ -88,6 +90,7 @@ const server = createMcpServer({
 })
 ```
 
+<!-- text=readme-serve-mcp -->
 ルート `/mcp` に、MCP サーバーのメソッド `server.handle()` を呼び出すハンドラー `request => server.handle(request)` を割り当てます。[MCP クライアントから呼び出して](../examples/typescript-mcp.md#ツールを呼び出す)、4人なら `19:00` と `20:00` が返ることを確認しましょう。
 
 ## まとめ

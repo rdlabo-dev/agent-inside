@@ -26,7 +26,6 @@ agent = Agent(model, tools=[tables])
 ```
 
 以降の `await` を含む例はアプリの非同期ハンドラー内で実行します。クライアントの利用が終わったら `await client.close()` で接続を閉じます。
-
 ここでは、クラス `Agent` に渡す各引数の役割と、エージェントの実行方法や会話の継続方法について解説します。
 
 ## エージェントの基本構成
@@ -351,13 +350,15 @@ reviewed = Agent(model, reviewer=gemini, tools=[tables])
 
 ### 呼び出しとトークン使用量を記録する
 
-クラス `Agent` の引数 `logger` に `logging.getLogger("agent")` を指定すると、モデルやツールの呼び出しがコンソールに記録されます。
+クラス `Agent` の引数 `logger` に、呼び出しの記録に使うロガーを渡します。ターン全体のログに加えて、モデルの呼び出しごとの `generate` イベントも確認するため、ログレベルを `DEBUG` に設定します。
 
 ```python id=agent-logger
 import logging
 
-logging.basicConfig(level=logging.INFO)
-traced = Agent(model, tools=[tables], logger=logging.getLogger("agent"))
+logging.basicConfig()
+logger = logging.getLogger("agent")
+logger.setLevel(logging.DEBUG)
+traced = Agent(model, tools=[tables], logger=logger)
 await traced.run("今夜、4人で座れますか？", storage=storage)
 ```
 

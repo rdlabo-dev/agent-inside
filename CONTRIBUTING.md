@@ -53,7 +53,8 @@ For external evaluation, follow the [τ-bench setup](benchmark/README.md).
 Edit the quick start and the five feature guides in [docs/typescript](docs/typescript). Run `npm run guides` to regenerate [docs/python](docs/python) and commit the results. Edit each migration guide separately.
 
 - Give language-specific code fences a stable `id=`, for example `diff id=agent-progress`. Provide the Python version with the same ID in [scripts/python-guides](scripts/python-guides). Use `reuse` in [names.json](scripts/python-guides/names.json) for identical examples. Unmarked SQL, JSON and shell blocks are shared.
-- Map inline code in `terms` and language-specific wording or links in `phrases`. Longer matches take precedence. Replacements never run inside code fences.
+- Map inline API names in `terms`, their Japanese labels in `labels` and shared terminology or links in `words`. Keep sentences out of the dictionary.
+- For a language-specific paragraph, list or table, put `<!-- text=agent-timeout -->` on its own line immediately above the block in both guides' sources. Use a unique, stable ID. A blank line ends the block. Write relative links from the Python source file. The generator adjusts links into `docs` for the output page.
 - For an unsupported feature, add its ID to `exclude` and put `<!-- feature=ID -->` after its heading and in any corresponding table row. See [storage](docs/typescript/storage.md).
 
 ## API reference

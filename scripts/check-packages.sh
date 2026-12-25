@@ -20,6 +20,8 @@ for pack in $packs; do
 done
 mkdir -p "$tmp/examples/storage"
 cp examples/storage/sqlite.ts examples/storage/sqlite_store.py examples/storage/messages.py "$tmp/examples/storage/"
+mkdir -p "$tmp/docs"
+cp -R docs/python "$tmp/docs/"
 cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Exercise the README and language guides against the installed packages.
@@ -64,6 +66,7 @@ python -B test/direct.py
 
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
 uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
+python -B test/python_guides.py
 python -m mypy --strict test/public.py readme.py lookup.py booking.py
 tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
 tsc -p test --skipLibCheck false

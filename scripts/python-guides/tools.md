@@ -1,3 +1,18 @@
+<!-- text=tools-overview -->
+ここでは、デコレーター `@tool` と関数の型注釈の役割と、ツールの拡張方法やテスト方法について解説します。
+
+<!-- text=tools-schema -->
+SDK は関数の型注釈から入出力のスキーマを作ります。引数 `guests` に指定した型 `PositiveInt` は、正の整数を表す Pydantic の型です。
+
+<!-- text=tools-definition -->
+| 定義する場所 | 役割 | 関数 `tables` での例 |
+| --- | --- | --- |
+| docstring | AI チャットや MCP クライアントにツールの用途を伝える | 「今夜の空席を調べる」と説明する |
+| `enabled` | 真偽値または関数で利用条件を指定する | `True` を指定し、誰でも空席を調べられるようにする |
+| 引数の型注釈 | 実行前に引数を検証する | 人数を表す引数 `guests` が正の整数かを確認する |
+| 戻り値の型注釈 | 戻り値を検証する | 空き時間が文字列のリストかを確認する。空席がない場合の `[]` も有効 |
+| 関数本体 | 検証済みの引数を受け取って処理を実行する | 4人なら `19:00` と `20:00`、6人なら `20:00` だけを返す |
+
 ```python id=tools-find-tables
 def find_tables(guests: int) -> list[str]:
     if guests > 6:
@@ -64,6 +79,9 @@ else:
     raise AssertionError("権限のない利用者が照会できてしまいました")
 ```
 
+<!-- text=tools-ownership -->
+引数 `enabled` で閲覧権限を確認し、関数本体で予約の所有者を確認します。キーワード専用引数 `context` にはアプリが認証した利用者の情報が入り、ツールの入力スキーマには含まれません。
+
 ```python id=tools-get-booking
 from typing import TypedDict
 
@@ -83,6 +101,9 @@ def get_booking(booking_id: str, *, context: Context) -> Booking:
 tools = [tables, get_booking]
 ```
 
+<!-- text=tools-register -->
+変数 `tools` をクラス `Agent` や関数 `create_mcp_server()` に渡すと、複数のツールを登録できます。ここでは、チャット用のモデル `model` と、認証済みのリクエストから型 `Context` の値を返す関数 `authenticated_guest` を使います。
+
 ```python id=tools-register-tools
 from agent_inside import Agent
 from agent_inside.mcp import create_mcp_server
@@ -93,3 +114,7 @@ app = create_mcp_server(
     context=authenticated_guest, allowed_hosts=["booking.example.com"],
 )
 ```
+
+<!-- text=tools-context -->
+- AI チャットではメソッド `agent.run()` にキーワード引数 `context` と `storage` を渡します。
+- MCP では引数 `context` に指定した関数 `authenticated_guest` がリクエストごとに認証済みの利用者情報を返します。

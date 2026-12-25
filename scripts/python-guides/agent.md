@@ -8,6 +8,19 @@ model = create_openai(client)("gpt-4.1")
 agent = Agent(model, tools=[tables])
 ```
 
+<!-- text=agent-async -->
+以降の `await` を含む例はアプリの非同期ハンドラー内で実行します。クライアントの利用が終わったら `await client.close()` で接続を閉じます。
+ここでは、クラス `Agent` に渡す各引数の役割と、エージェントの実行方法や会話の継続方法について解説します。
+
+<!-- text=agent-options -->
+| 引数 | 役割 | この例での使い方 |
+| --- | --- | --- |
+| `model` | ツールの呼び出しを提案し、結果をもとに回答を生成する | 関数 `create_openai()` で用意したモデルを指定する |
+| `tools` | エージェントが呼び出せるツールを登録する | 空席を照会する関数 `tables` を登録する |
+| `reviewer` | モデルの提案が依頼に合っているか確認するモデルを指定する | 省略すると、ここでは回答を生成するモデルが確認も担当する |
+| `version` | 保存済みの操作を再開するときに、ツールの仕様が一致するか確認する | 照会だけなので省略する。[予約変更](../../docs/python/approval.md#チャットで承認を求める) を扱う場合は指定する |
+| `logger` | モデルやツールの呼び出しを記録する | 必要に応じて[ログを有効にする](../../docs/python/agent.md#呼び出しとトークン使用量を記録する) |
+
 ```python id=agent-conversation
 messages = ["今夜、4人で座れますか？", "6人なら？"]
 thread_id: str | None = None
@@ -18,6 +31,12 @@ for message in messages:
     if reply.status == "completed":
         print(reply.output)
 ```
+
+<!-- text=agent-run-options -->
+| メソッド `agent.run()` に渡す引数 | この例で渡す値 |
+| --- | --- |
+| `storage` | 会話の保存先。2回の呼び出しで同じものを使う |
+| `thread_id` | 初回は `None`、2回目は最初の回答で受け取ったスレッド ID |
 
 ```diff id=agent-progress
 -     reply = await agent.run(message, storage=storage, thread_id=thread_id)
@@ -66,6 +85,13 @@ booking_reply = await booking_agent.run("予約 B42 は何人ですか？", cont
 if booking_reply.status == "completed":
     print(booking_reply.output)
 ```
+
+<!-- text=agent-hints -->
+| 引数 | 役割 | 予約画面での例 |
+| --- | --- | --- |
+| [`context`](../../docs/python/tools.md#2-キーワード引数-context-を使ってアプリの情報を渡す) | アプリが確定した値をツールに渡す | 画面で確定した4人で空席を調べる |
+| `instructions` | 判断のルールをモデルに伝える | 人数の増減は画面で選択中の人数を基準にする |
+| `ephemeral` | エージェントが今回の質問を判断するための情報をモデルに渡す | 選択中の4人をもとに「あと2人増えたら？」の人数を求める |
 
 ```python id=agent-instructions
 instructions = (
@@ -146,17 +172,28 @@ await routed.run(
 )
 ```
 
+<!-- text=agent-review -->
+4人の依頼にモデルが6人を提案した場合、レビュアーは実行前に却下できます。OpenAI の提案を Google に確認させるには先ほど作成した Google のモデル `gemini` を使います。レビューも含めて使い終えたら、`await google_client.aclose()` で接続を閉じます。
+
 ```python id=agent-reviewer
 reviewed = Agent(model, reviewer=gemini, tools=[tables])
 ```
 
+<!-- text=agent-logging -->
+クラス `Agent` の引数 `logger` に、呼び出しの記録に使うロガーを渡します。ターン全体のログに加えて、モデルの呼び出しごとの `generate` イベントも確認するため、ログレベルを `DEBUG` に設定します。
+
 ```python id=agent-logger
 import logging
 
-logging.basicConfig(level=logging.INFO)
-traced = Agent(model, tools=[tables], logger=logging.getLogger("agent"))
+logging.basicConfig()
+logger = logging.getLogger("agent")
+logger.setLevel(logging.DEBUG)
+traced = Agent(model, tools=[tables], logger=logger)
 await traced.run("今夜、4人で座れますか？", storage=storage)
 ```
+
+<!-- text=agent-log-record -->
+例えば初回の生成で320トークン、レビューと2回目の生成を含むターン全体で790トークンを使った場合、ログレコードの属性 `agent_inside` から次の値を読み取れます。
 
 ```python id=agent-token-budget
 limited = await agent.run("今夜、4人で座れますか？", storage=storage, token_budget=4000)
@@ -174,6 +211,9 @@ except TimeoutError:
     print("回答の待ち時間を超えました。")
 ```
 
+<!-- text=agent-timeout -->
+関数 `asyncio.timeout()` に秒数を指定します。タイムアウトが発生すると、`async with` の外で例外 `TimeoutError` を受け取れます。
+
 ```python id=agent-cancel
 import asyncio
 
@@ -189,6 +229,9 @@ except asyncio.CancelledError:
     print("空席の照会を中断しました。")
     raise
 ```
+
+<!-- text=agent-cancel -->
+メソッド `pending.cancel()` でタスクの中断を要求します。`await pending` で受け取った例外 `asyncio.CancelledError` は、後処理を終えたら再送出します。
 
 ```python id=agent-errors
 from agent_inside import AgentError

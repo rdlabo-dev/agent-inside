@@ -17,12 +17,15 @@ const tables = tool({
 })
 ```
 
+<!-- text=tools-overview -->
 ここでは、関数 `tool()` に渡す各プロパティの役割と、ツールの拡張方法やテスト方法について解説します。
 
 ## ツールの基本構成
 
+<!-- text=tools-schema -->
 関数 `tool()` に渡したスキーマから、関数 `tables` の引数と戻り値の型が推論されます。冒頭の例では、プロパティ `guests` は `number` 型、戻り値は `Promise<string[]>` 型です。
 
+<!-- text=tools-definition -->
 | プロパティ | 役割 | 関数 `tables` での例 |
 | --- | --- | --- |
 | `description` | AI チャットや MCP クライアントにツールの用途を伝える | 「今夜の空席を調べる」と説明する |
@@ -134,6 +137,7 @@ await assert.rejects(tables({ guests: 4 }, { context: denied, storage }), {
 
 空席に加えて、本人の予約も照会できるようにします。予約を照会する関数 `getBooking` は、関数 `tables` と同じ型 `Context` を使います。
 
+<!-- text=tools-ownership -->
 プロパティ `enabled` で閲覧権限を確認し、コールバック `execute` で予約の所有者を確認します。第2引数に型 `ToolContext<Context>` を指定すると、アプリが渡した利用者 ID を `context.userId` で参照できます。
 
 ```ts id=tools-get-booking
@@ -160,6 +164,7 @@ const getBooking = tool({
 const tools = { tables, getBooking }
 ```
 
+<!-- text=tools-register -->
 変数 `tools` を関数 `createAgent()` や関数 `createMcpServer()` に渡すと、複数のツールを登録できます。
 
 ```ts id=tools-register-tools
@@ -169,6 +174,7 @@ const server = createMcpServer({ name: 'restaurant', version: '1', tools })
 
 どちらのツールも型 `Context` を共有しているので、呼び出しごとに認証済みの利用者情報を一度渡せば、両方のツールで使えます。
 
+<!-- text=tools-context -->
 - AI チャットではメソッド `agent.run()` の第2引数に `{ context, storage }` を渡します。
 - MCP ではメソッド `server.handle()` の第2引数に `{ context }` を渡します。
 

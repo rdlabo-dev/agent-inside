@@ -81,6 +81,7 @@ const tools = { tables, getBooking }
 const server = createMcpServer({ name: 'restaurant', version: '1', tools })
 ```
 
+<!-- text=authorization-middleware -->
 アプリの認証処理を通過したリクエストごとに、関数 `handleAuthenticated()` にリクエストと検証済みの識別子を渡します。利用者 ID や権限をツールの引数から受け取ると、呼び出し元が別の利用者を指定できてしまいます。
 
 ```ts id=authorization-authenticated-request
@@ -97,6 +98,7 @@ async function handleAuthenticated(request: Request, subject: unknown) {
 
 ## OAuth で MCP サーバーを保護する
 
+<!-- text=authorization-install -->
 外部の AI アプリケーションからアクセストークンを受け取る場合は、パッケージ `@agent-inside/auth` の関数 `protectMcp()` を使います。
 
 ```sh id=authorization-install-auth
@@ -107,8 +109,10 @@ npm install @agent-inside/auth
 
 トークンの検証はアプリの認証基盤に合わせて実装します。ここでは、アプリのモジュール `./auth` がインターフェース `OAuthTokenVerifier` を実装したオブジェクト `verifier` を公開しているとします。
 
+<!-- text=authorization-verifier -->
 メソッド `verifier.verifyAccessToken(token)` は Bearer トークンを受け取り、署名検証またはイントロスペクションを行います。信頼する発行者と有効期限を確認し、無効なトークンは拒否します。検証に成功した場合の戻り値を見てみましょう。
 
+<!-- text=authorization-claims -->
 | プロパティ | この例で返す値 |
 | --- | --- |
 | `token` | 検証したアクセストークン |
@@ -122,6 +126,7 @@ npm install @agent-inside/auth
 
 ### 認証済みの利用者情報を取得する
 
+<!-- text=authorization-scopes -->
 関数 `protectMcp()` はトークンの対象と必要なスコープを照合し、生のトークンを除いた検証結果をハンドラーに渡します。プロパティ `clientId` はクライアントを識別する値です。利用者の特定には、検証器が `extra.sub` に格納した値を使います。
 
 ```ts id=authorization-protect-mcp
@@ -140,23 +145,27 @@ const fetch = protectMcp({
 
 ### MCP サーバーに接続する
 
+<!-- text=authorization-resource -->
 MCP クライアントの接続先にプロパティ `resource` と同じ URL を指定します。クライアントは認可サーバーから取得したアクセストークンを `Authorization` ヘッダーに付けてリクエストを送ります。トークンをツールの引数や会話履歴、モデルの入力に含めないでください。
 
 この例のスコープ `booking` はエンドポイント全体に必要です。空席照会を認証なしでも公開する場合は、関数 `tables` だけを登録したサーバーを別の URL に割り当てます。
 
 ## 公開 URL を設定する
 
+<!-- text=authorization-paths -->
 変数 `fetch` に代入したハンドラーに、次の2つのパスを割り当てます。
 
 - `/mcp` で MCP リクエストを受け付けます。
 - `/.well-known/oauth-protected-resource/mcp` でリソースと認可サーバーの情報を返します。
 
+<!-- text=authorization-host -->
 関数 `protectMcp()` はリクエスト URL を公開 URL と照合します。プロキシ経由では信頼できる公開オリジンからリクエスト URL を組み立て、元の `Origin` ヘッダーを維持します。リクエストの頻度や入力サイズはアプリ側で制限します。
 
 ## デプロイ後の動作を確認する
 
 MCP クライアントで接続先を `https://example.org/mcp` に設定し、利用者を切り替えてみましょう。メソッド `tools/list` で一覧を取得し、メソッド `tools/call` で関数 `getBooking` に `{ "bookingId": "B42" }` を渡します。
 
+<!-- text=authorization-checks -->
 | 確認項目 | 期待する結果 |
 | --- | --- |
 | メタデータのパスを GET で取得する | 公開リソースと認可サーバーの URL が返る |

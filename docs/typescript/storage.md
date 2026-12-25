@@ -10,6 +10,7 @@ const storage = memoryStorage()
 
 Agent Inside は、このストレージに会話の履歴やエージェントの実行状態を保存します。
 
+<!-- text=storage-conversation -->
 例えば、[空席を照会するエージェント](README.md#2-チャットでツールを使う)に「今夜、4人で座れますか？」と質問し、同じ会話（スレッド）で「6人なら？」と続けてみましょう。
 
 ```ts id=storage-conversation
@@ -85,6 +86,7 @@ for (const message of messages) {
 
 #### Redis / Valkey に保存する
 
+<!-- text=storage-redis -->
 Redis と Valkey のどちらでも、関数 [`redisStorage()`](../../examples/storage/README.md#redis-and-valkey) を使います。変数 `client` には接続済みのクライアントを用意し、プロパティ `prefix` には認証済みの利用者 ID を含めます。
 
 ```diff id=storage-redis
@@ -167,6 +169,7 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 
 回答が生成されると、SDK は次の引数でメソッド `save()` を呼び出します。
 
+<!-- text=storage-save -->
 | 引数 | 内容 |
 | --- | --- |
 | `id` | スレッド ID の `T1` |
@@ -206,6 +209,7 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 
 [MySQL](../../examples/storage/mysql.ts) や [PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts) でも、アプリのテーブルに合わせてメソッド `load()` と `save()` を実装します。ここでは SQLite を例に、正規化した保存先に切り替えてみましょう。
 
+<!-- text=storage-sqlite -->
 [ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
 
 ```diff id=storage-sqlite
@@ -219,6 +223,7 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 + const storage = sqliteStorage(db, userId)
 ```
 
+<!-- text=storage-sqlite-owner -->
 関数 `sqliteStorage()` が返す保存先では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
 
 冒頭の例を実行したあと、メソッド `db.close()` で接続を閉じてみましょう。同じファイルを開き直し、同じ利用者 ID で保存先を作ると、メソッド `load()` に先ほどのスレッド ID を渡して4件のメッセージを読み込めます。

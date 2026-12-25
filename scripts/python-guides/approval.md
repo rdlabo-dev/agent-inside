@@ -17,6 +17,16 @@ class Context:
 booking = Booking(id="B42", guests=2, total=100, price=50)
 ```
 
+<!-- text=approval-quote -->
+まず、変更後の料金を計算する関数 `quote()` を用意します。戻り値の辞書には次の3つのキーを含めます。
+
+<!-- text=approval-fields -->
+| キー | 役割 |
+| --- | --- |
+| `summary` | 確認画面に表示する変更案の概要 |
+| `changes` | 利用者に提示する変更前後の人数と料金 |
+| `revision` | 予約 ID と変更前後の人数と料金を組み合わせた文字列。同じ人数と料金の別の予約を区別できる |
+
 ```python id=approval-quote
 def quote(booking: Booking, guests: int):
     total = guests * booking.price
@@ -46,6 +56,9 @@ print(json.dumps(quote(booking, 4), ensure_ascii=False, indent=2))
   }
 }
 ```
+
+<!-- text=approval-dialog -->
+冒頭の確認画面に表示する質問はキー `summary` から、人数と合計金額はキー `changes` から取得します。
 
 ```python id=approval-update-booking
 from typing import Annotated, TypedDict
@@ -77,6 +90,9 @@ def update_booking(guests: Guests, *, context: Context, revision: str, action_id
     booking.total = current["changes"]["total"]["after"]
     return {"status": "completed", "text": f"{guests}人で予約しました。合計は{booking.total}ドルです。"}
 ```
+
+<!-- text=approval-test -->
+利用者が新しい料金を承認するまで予約が変更されないことを、テストで確認します。以下の `await` を含む例は非同期関数の中で実行します。
 
 ```python id=approval-test-permissions
 storage = memory_storage()
@@ -196,6 +212,9 @@ def create_booking_server(storage_for, approve, authenticated_guest):
     )
 ```
 
+<!-- text=approval-server -->
+関数 `create_booking_server()` にこの2つの関数と、認証済みのリクエストから型 `Context` の値を返す関数 `authenticated_guest` を渡します。関数 `approve` はキーワード引数 `offer` と `context` を受け取ります。
+
 ```python id=approval-mcp-review
 async def review_booking(thread_id: str, context: Context, storage_for, confirm_offer):
     access = {"context": context, "storage": storage_for(context), "version": version}
@@ -233,7 +252,16 @@ if pending_offer.status == "pending":
 + offer = await update_booking(guests, context=context, storage=storage, approval_timeout_ms=5 * 60 * 1000)
 ```
 
+<!-- text=approval-receipt -->
+利用者に表示する確認文は、関数本体が返す辞書のキー `text` に設定し、キー `status` に `completed` を指定します。両方を出力スキーマに含めます。確認文は会話にも残るため、非公開の情報を含めないでください。
+
 ```python id=approval-recover
 saved = await update_booking.restore(thread_id, context=context, storage=storage)
 print(saved.status)
 ```
+
+<!-- text=approval-expiry -->
+変更案が期限切れになると、メソッド `update_booking.restore()` が返す結果の属性 `status` が `None` になることがあります。実行結果が確認できない場合は、[元の操作を調べます](../../docs/python/approval.md#結果が不明な操作を確認する)。
+
+<!-- text=approval-summary -->
+関数 `update_booking` にプレビューと更新処理をまとめたことで、フォーム、AI チャット、MCP サーバーのどこから予約を変更しても、同じ方法で料金を計算し、承認された条件を確認できるようになりました。
