@@ -123,9 +123,11 @@ WHERE user_id = ? AND thread_id = ?
 ORDER BY message_id;
 ```
 
-Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example shows how [messages.py](../../examples/storage/messages.py) returns portable supported notes in the object shape read by earlier SDKs and keeps opaque or non-portable artifacts as exact serialized text. The runtime validates the notes when loading a turn.
+Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example shows how [messages.py](../../examples/storage/messages.py) decodes stored JSON object notes without interpreting the compression format. The runtime validates the closed v1 format when loading a turn and ignores unsupported notes.
 
 ```python
+from messages import decode_notes
+
 state, version, notes = row
 thread = {
     "state": state,
@@ -135,8 +137,8 @@ thread = {
         for i, role, content in rows
     ],
 }
-if notes is not None:
-    thread["compression"] = decode_notes(notes)
+if notes is not None and (decoded := decode_notes(notes)) is not None:
+    thread["compression"] = decoded
 ```
 
 The availability lookup above ends at version 1. A [booking change](../python/storage.md#save-even-when-there-are-no-new-messages) also has two messages but requires four saves, so the thread reaches version 4 and retains a receipt. Never infer the version from the message count or reconstruct a receipt from the confirmation text.

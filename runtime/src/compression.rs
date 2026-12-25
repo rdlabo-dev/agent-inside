@@ -13,9 +13,8 @@ impl Compression {
         }
         Some(Self {
             through,
-            version: Some(COMPRESSION_FORMAT_VERSION),
+            version: COMPRESSION_FORMAT_VERSION,
             notes: serde_json::from_str(text).ok()?,
-            extra: Default::default(),
         })
         .filter(Self::valid)
     }
@@ -72,16 +71,6 @@ impl Row {
         &self.history[start..]
     }
 
-    // Unsupported notes cannot summarize omitted dialogue, so their retention is
-    // storage-only. Model input still uses the fitting suffix without deleting it.
-    pub(super) fn visible(&self) -> &[[String; 2]] {
-        let recent = self.recent();
-        if self.unsupported_compression.is_some() {
-            return &recent[retained_start(recent, TURN_POLICY.compression.history_bytes)..];
-        }
-        recent
-    }
-
     fn fits(&self) -> bool {
         let overhead = self.notes().map_or(0, |pair| pair_bytes(&pair));
         retained_start(
@@ -101,13 +90,7 @@ impl Row {
             count -= 1;
             self.history[count][0].clear();
         }
-        if self.unsupported_compression.is_some() {
-            // Opaque notes are optional context. Drop them at the normal retention
-            // boundary rather than letting durable history grow without a bound.
-            if count > 0 {
-                self.unsupported_compression = None;
-            }
-        } else if let Some(c) = &self.compression
+        if let Some(c) = &self.compression
             && ((count > 0 && self.replies[count - 1] > c.through) || !self.fits())
         {
             self.compression = None;
@@ -127,9 +110,6 @@ impl Turn {
                 recent.len() > 1 && pair_bytes(recent.last().unwrap()) < policy.history_bytes;
             if budgeted {
                 self.pending_compression = Some(super::types::CompressionOutcome::SkippedBudget);
-            } else if row.unsupported_compression.is_some() {
-                self.pending_compression =
-                    Some(super::types::CompressionOutcome::SkippedUnsupported);
             } else if !can_compress {
                 self.pending_compression =
                     Some(super::types::CompressionOutcome::SkippedOversizedPair);

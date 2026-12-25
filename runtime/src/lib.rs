@@ -248,11 +248,8 @@ impl Turn {
         }
         // Review the original dialogue independently of generated notes.
         let (notes, dialogue) = match &self.session {
-            Some(s) if stage == "review" && s.row.unsupported_compression.is_none() => {
-                (None, s.row.history.as_slice())
-            }
-            Some(s) if stage == "review" => (None, s.row.visible()),
-            Some(s) => (s.row.notes(), s.row.visible()),
+            Some(s) if stage == "review" => (None, s.row.history.as_slice()),
+            Some(s) => (s.row.notes(), s.row.recent()),
             None => (None, &[][..]),
         };
         if !dialogue.is_empty() {

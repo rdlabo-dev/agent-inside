@@ -4,37 +4,28 @@ from copy import deepcopy
 from ._types import Message, Thread, ThreadStorage
 
 
-def _compression_json(value):
+def _json_compatible(value, depth=0):
+    if depth > 32:
+        return False
+    if type(value) is str:
+        return not any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+    if value is None or type(value) in (bool, float):
+        return True
+    if type(value) is int:
+        return -(2**63) <= value < 2**64
+    if type(value) is list:
+        return all(_json_compatible(entry, depth + 1) for entry in value)
+    if type(value) is dict:
+        return all(_json_compatible(key) and _json_compatible(entry, depth + 1) for key, entry in value.items())
+    return False
+
+
+def _compression_object(value):
     try:
-        return json.dumps(value, allow_nan=False, separators=(",", ":"))
+        decoded = json.loads(json.dumps(value, allow_nan=False, separators=(",", ":")))
     except (TypeError, ValueError, RecursionError):
         return None
-
-
-def _current_notes(compression) -> bool:
-    if "version" not in compression:
-        return True
-    version = compression["version"]
-    return type(version) is int and version == 1
-
-
-def _portable_integer(text):
-    digits = text.lstrip("-").lstrip("0") or "0"
-    if len(digits) > 16 or (len(digits) == 16 and digits > "9007199254740991"):
-        raise ValueError("compression number is outside the portable integer range")
-    return int(text)
-
-
-def _reject_fraction(text):
-    raise ValueError("compression fractions remain opaque")
-
-
-def _portable_numbers(text):
-    try:
-        json.loads(text, parse_int=_portable_integer, parse_float=_reject_fraction)
-    except (TypeError, ValueError, RecursionError):
-        return False
-    return True
+    return decoded if type(decoded) is dict and _json_compatible(decoded) else None
 
 
 def to_wire(thread: Thread):
@@ -46,11 +37,9 @@ def to_wire(thread: Thread):
         ],
     }
     if compression := thread.get("compression"):
-        if isinstance(compression, str):
-            row["compression"] = compression
-        elif isinstance(compression, dict):
+        if isinstance(compression, dict):
             row["compression"] = dict(compression)
-            if _current_notes(compression) and "message_id" in compression and "messageId" not in compression:
+            if "message_id" in compression and "messageId" not in compression:
                 del row["compression"]["message_id"]
                 row["compression"]["messageId"] = compression["message_id"]
     return row
@@ -65,15 +54,10 @@ def from_wire(row) -> Thread:
         ],
     }
     compression = row.get("compression")
-    if isinstance(compression, str):
-        thread["compression"] = compression
-    elif isinstance(compression, dict):
-        current = _current_notes(compression)
-        if not current or "messageId" in compression:
-            thread["compression"] = dict(compression)
-            if current and "message_id" not in compression:
-                del thread["compression"]["messageId"]
-                thread["compression"]["message_id"] = compression["messageId"]
+    if isinstance(compression, dict) and "messageId" in compression and "message_id" not in compression:
+        notes = dict(compression)
+        notes["message_id"] = notes.pop("messageId")
+        thread["compression"] = notes
     return thread
 
 
@@ -103,9 +87,7 @@ class Conversation:
         self.version = row["version"]
         wire = to_wire(row)
         if "compression" in wire:
-            compression = wire["compression"]
-            if not isinstance(compression, str):
-                compression = _compression_json(compression)
+            compression = _compression_object(wire["compression"])
             if compression is None:
                 del wire["compression"]
             else:

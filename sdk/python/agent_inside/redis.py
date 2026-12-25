@@ -1,7 +1,7 @@
 import json
 from importlib.resources import files
 
-from ._storage import _compression_json, _portable_numbers, committed, from_wire, to_wire
+from ._storage import committed, from_wire, to_wire
 from ._types import Message, Thread, ThreadStorage, _RedisClient
 
 _script = files("agent_inside").joinpath("thread.lua").read_text(encoding="utf-8")
@@ -29,21 +29,10 @@ class _RedisStorage:
         return thread
 
     async def save(self, thread_id: str, thread: Thread, added: list[Message]) -> bool:
-        wire = to_wire(committed(thread))
-        compression = wire.get("compression")
-        version = compression.get("version") if isinstance(compression, dict) else None
-        if type(version) is int and version > 1:
-            wire["compression"] = _compression_json(compression)
-            if wire["compression"] is None:
-                del wire["compression"]
-        elif isinstance(compression, dict):
-            serialized = _compression_json(compression)
-            if serialized is not None and not _portable_numbers(serialized):
-                wire["compression"] = serialized
         result = await self.command(
             thread_id,
             str(thread["version"]),
-            json.dumps(wire, ensure_ascii=False, separators=(",", ":")),
+            json.dumps(to_wire(committed(thread)), ensure_ascii=False, separators=(",", ":")),
         )
         if type(result) is not int or result not in (0, 1):
             raise TypeError("Invalid Redis save result")

@@ -70,15 +70,7 @@ const writer = redisStorage({
   },
 });
 assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: notes }, []), true);
-assert.equal(written.compression, JSON.stringify(notes));
-const portable = { messageId: 2, version: 1, summary: 'Earlier', goals: [], safe: Number.MAX_SAFE_INTEGER };
-assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: portable }, []), true);
-assert.deepEqual(written.compression, portable);
-for (const extension of [{ huge: 9007199254740992 }, { fraction: 0.1 }]) {
-  const nonportable = { ...portable, ...extension };
-  assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: nonportable }, []), true);
-  assert.equal(written.compression, JSON.stringify(nonportable));
-}
+assert.deepEqual(written.compression, notes);
 // An unexpected client response is a storage failure, not a version conflict.
 await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapshot('second', 1), []), TypeError);
 
@@ -270,15 +262,14 @@ await longChat.run('Check', {
   storage: { load: async () => invalid, save: async () => true },
 });
 assert.ok(!JSON.stringify(lastPrompt).includes('terrace'));
-for (const [version, included, preserved] of [
-  [undefined, true, true],
-  [1, true, true],
-  [2, false, true],
-  [0, false, false],
-  [null, false, false],
+for (const [version, included] of [
+  [undefined, true],
+  [1, true],
+  [2, false],
+  [0, false],
+  [null, false],
 ]) {
   const row = structuredClone(compressed);
-  row.compression.future = { kept: true };
   if (version === undefined) delete row.compression.version;
   else row.compression.version = version;
   const writes = [];
@@ -293,23 +284,12 @@ for (const [version, included, preserved] of [
   assert.deepEqual(restored.history, (await longChat.restore(options.threadId, { storage: options.storage })).history);
   assert.equal((await longChat.run('Check', { ...options, storage })).output, 'OK');
   assert.equal(JSON.stringify(lastPrompt).includes('terrace'), included);
-  if (preserved) {
-    const written = writes.at(-1).compression;
-    assert.deepEqual((typeof written === 'string' ? JSON.parse(written) : written).future, { kept: true });
-  } else assert.equal(writes.at(-1).compression, undefined);
+  if (included) assert.equal(writes.at(-1).compression.messageId, compressed.compression.messageId);
+  else assert.equal(writes.at(-1).compression, undefined);
 }
-for (const compression of [
-  {
-    messageId: compressed.compression.messageId,
-    version: 2,
-    format: 'future',
-  },
-  { version: 2, message_id: 'opaque', messageId: 'wire' },
-  '{"version":2,"message_id":"opaque","messageId":"wire","huge":18446744073709551617}',
-  `{"messageId":${compressed.compression.messageId},"version":1,"summary":"The terrace was declined.","goals":[],"huge":9007199254740992}`,
-]) {
+for (const extension of [{ huge: 9007199254740992 }, { fraction: 0.1 }, { kept: true }]) {
   const row = structuredClone(compressed);
-  row.compression = compression;
+  row.compression = { ...row.compression, ...extension };
   const writes = [];
   const storage = {
     load: async () => row,
@@ -319,11 +299,7 @@ for (const compression of [
     },
   };
   assert.equal((await longChat.run('Check', { ...options, storage })).output, 'OK');
-  const expected = typeof compression === 'string' ? compression : JSON.stringify(compression);
-  assert.equal(writes.at(-1).compression, expected);
-  const state = JSON.parse(writes.at(-1).state);
-  assert.equal(state.last, null);
-  assert.ok(Number.isSafeInteger(state.opaqueLast));
+  assert.equal(writes.at(-1).compression, undefined);
   assert.ok(!JSON.stringify(lastPrompt).includes('terrace'));
 }
 // Malformed optional metadata must not block recovery of the retained originals.
@@ -373,7 +349,7 @@ for (const extra of [0, 1]) {
 }
 
 // Compression cannot consume a spent budget or replace a successful answer.
-for (const failure of ['budget', 'size', 'unsupported', 'provider', 'invalid', 'truncated', 'shape', 'unicode']) {
+for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'shape', 'unicode']) {
   let attempts = 0;
   const events = [];
   const fallback = createAgent({
@@ -412,11 +388,10 @@ for (const failure of ['budget', 'size', 'unsupported', 'provider', 'invalid', '
   };
   const first = await fallback.run('a'.repeat(9000), { storage });
   await fallback.run('b'.repeat(9000), { storage, threadId: first.threadId });
-  let futureNotes;
-  if (failure === 'size' || failure === 'unsupported') {
+  if (failure === 'size') {
     const row = await store.load(first.threadId);
     const state = JSON.parse(row.state);
-    const messages = [...(failure === 'unsupported' ? row.messages.slice(2) : row.messages)];
+    const messages = [...row.messages];
     for (let id = 5; id <= 20; id += 2) {
       messages.push(
         { messageId: id, role: 'user', content: 'c'.repeat(9000) },
@@ -424,16 +399,8 @@ for (const failure of ['budget', 'size', 'unsupported', 'provider', 'invalid', '
       );
     }
     state.last = 20;
-    state.pairs = failure === 'unsupported' ? 9 : 10;
-    if (failure === 'unsupported') futureNotes = { messageId: 2, version: 2, format: 'future' };
-    assert.equal(
-      await store.save(
-        first.threadId,
-        { ...row, state: JSON.stringify(state), messages, ...(futureNotes ? { compression: futureNotes } : {}) },
-        [],
-      ),
-      true,
-    );
+    state.pairs = 10;
+    assert.equal(await store.save(first.threadId, { ...row, state: JSON.stringify(state), messages }, []), true);
   }
   const result = await fallback.run('next', {
     storage,
@@ -441,14 +408,13 @@ for (const failure of ['budget', 'size', 'unsupported', 'provider', 'invalid', '
     tokenBudget: failure === 'budget' ? 2 : undefined,
   });
   assert.equal(result.output, 'OK');
-  assert.equal(attempts, ['budget', 'size', 'unsupported'].includes(failure) ? 0 : 1);
+  assert.equal(attempts, ['budget', 'size'].includes(failure) ? 0 : 1);
   assert.equal(saves, 3);
   assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 4);
   assert.equal((await storage.load(first.threadId)).compression, undefined);
   const outcome = {
     budget: 'skipped_budget',
     size: 'skipped_request_size',
-    unsupported: 'skipped_unsupported',
     provider: 'unavailable',
     invalid: 'invalid',
     truncated: 'invalid',

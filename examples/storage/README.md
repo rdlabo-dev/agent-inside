@@ -19,9 +19,7 @@ Use a stable, server-assigned `scope` such as a UUID for the authenticated guest
 
 Pass the authenticated user ID to the SQL adapter. Check tenant and resource access on every request, including approval and restore. Read the [TypeScript](../../docs/typescript/storage.md#implement-threadstorage) or [Python](../../docs/python/storage.md#implement-threadstorage) guide for the values passed to `save` and the thread to rebuild in `load`.
 
-These examples use an uncached primary. Each thread has a globally unique `thread_id`. The thread row holds the owner’s `user_id`, state, version and optional notes. Messages use `(thread_id, message_id)` as their primary key. Check ownership on the thread before reading or changing its messages. If user IDs are tenant-local, include the tenant in the ownership check. The examples record `added_version` and `removed_version` on each message so both reads see the same committed conversation. Keep original message content immutable and never reuse a deleted thread ID.
-
-PostgreSQL and MySQL keep supported notes as objects in their existing JSON columns. When the SDK returns serialized opaque text, the adapters store it as a JSON string value. Their reads select notes as text so numeric extension fields are not rounded through a floating-point object, then return portable supported notes in the object shape read by earlier SDKs while keeping opaque or non-portable artifacts as exact text. Do not decode that text in app code. SQLite stores serialized notes directly in its text column and applies the same reader-shape rule.
+These examples use an uncached primary. Each thread has a globally unique `thread_id`. The thread row holds the owner’s `user_id`, state, version and optional notes. Messages use `(thread_id, message_id)` as their primary key. Check ownership on the thread before reading or changing its messages. If user IDs are tenant-local, include the tenant in the ownership check. The examples record `added_version` and `removed_version` on each message so both reads see the same committed conversation. PostgreSQL and MySQL store notes as JSON. SQLite uses text. Keep original message content immutable and never reuse a deleted thread ID.
 
 | Example | Setup | TypeScript | Python |
 | --- | --- | --- | --- |
@@ -29,7 +27,7 @@ PostgreSQL and MySQL keep supported notes as objects in their existing JSON colu
 | MySQL | [mysql.sql](mysql.sql) | `mysqlStorage(pool, userId)` | `MySQLStorage(pool, user_id)` |
 | SQLite | Open a local file in autocommit mode | `sqliteStorage(db, userId)` | `SQLiteStorage(db, user_id)` |
 
-Python SQL examples share [messages.py](messages.py), and the TypeScript MySQL and SQLite examples share [notes.ts](notes.ts). Copy the shared file alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
+Python SQL examples share [messages.py](messages.py). Copy it alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
 
 The Redis, IndexedDB and Durable Object adapters use `agent-inside:<threadId>` by default. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID. Use the same scope on every request.
 

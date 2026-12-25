@@ -42,17 +42,13 @@ import type { Compression, Read, ThreadStorage, ToolServices } from '@agent-insi
 const storage: ThreadStorage = memoryStorage();
 const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
 compressionNotes.goals.map(goal => goal.goal);
-const compressionValues: Array<Compression | Record<string, unknown> | string> = [
-  compressionNotes,
-  { version: 2, format: 'future' },
-  '{"version":2}',
-];
+const _summary: string | undefined = (await storage.load('thread'))?.compression?.summary;
 const _saved: Promise<boolean> = storage.save(
   'thread',
   {
     state: '{}',
     messages: [],
-    compression: compressionValues[0],
+    compression: compressionNotes,
     version: 0,
   },
   [],

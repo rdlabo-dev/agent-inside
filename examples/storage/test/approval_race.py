@@ -1,7 +1,6 @@
 """Pause a Python approval after reading the offer and submit the same decision from Node."""
 
 import asyncio
-import json
 import os
 import sqlite3
 from pathlib import Path
@@ -12,6 +11,7 @@ from uuid import uuid4
 
 from agent_inside import Agent, AgentError
 from booking import update
+from messages import restore
 from sqlite_store import SQLiteStorage
 
 
@@ -88,59 +88,14 @@ async def check_owner(owner, other, key):
     assert await owner.load(key) == original
 
 
-def opaque_artifacts():
-    malformed = json.dumps({"message_id": 2, "summary": "Wrong wire key", "goals": []})
-    future = '{"messageId": 2, "version": 2, "huge": 1' + "0" * 400 + ', "fraction": 0.12345678901234567890123456789}'
-    return malformed, future
-
-
-def read_json_scalar(text):
-    try:
-        stored = json.loads(text)
-    except ValueError:
-        return text
-    return stored if isinstance(stored, str) else text
-
-
-async def preserve_in_node(file, scope, key, expected):
-    child = await asyncio.create_subprocess_exec(
-        "node",
-        str(Path(__file__).with_name("preserve.mjs")),
-        file,
-        scope,
-        key,
-        expected,
-    )
-    try:
-        await asyncio.wait_for(child.communicate(), 15)
-    finally:
-        if child.returncode is None:
-            child.kill()
-            await child.wait()
-    assert child.returncode == 0
-
-
-async def check_opaque_notes(storage, file, scope, key, write_notes, read_notes):
-    malformed, raw_future = opaque_artifacts()
-    nonportable = (
-        '{"messageId":2,"version":1,"summary":"Earlier","goals":[],"huge":1'
-        + "0" * 30
-        + ',"fraction":0.12345678901234567890123456789}'
-    )
-    await preserve_in_node(file, scope, key, "object")
-    await write_notes(nonportable)
-    assert (await storage.load(key))["compression"] == nonportable
-    await preserve_in_node(file, scope, key, nonportable)
-    assert await read_notes() == nonportable
-    await write_notes(malformed)
-    assert (await storage.load(key))["compression"] == malformed
-    await write_notes(raw_future)
-    assert (await storage.load(key))["compression"] == raw_future
-    await preserve_in_node(file, scope, key, raw_future)
-    assert await read_notes() == raw_future
-
-
 async def main():
+    for invalid in ("NaN", "Infinity", "-Infinity"):
+        raw = '{"messageId":2,"summary":"Earlier","goals":[],"extra":' + invalid + "}"
+        assert restore(("state", 1, raw), []) == {"state": "state", "version": 1, "messages": []}
+
+    wrong_key = '{"message_id":2,"summary":"Wrong wire key","goals":[]}'
+    assert "compression" not in restore(("state", 1, wrong_key), [])
+
     scope = str(uuid4())
     prefix = "agent-inside:" + scope
 
@@ -170,28 +125,6 @@ async def main():
             storage = MySQLStorage(pool, scope)
             key = await exercise(storage, scope, "-")
             await check_owner(storage, MySQLStorage(pool, "another-user"), key)
-
-            async def write_notes(notes):
-                async with pool.acquire() as db, db.cursor() as cursor:
-                    await cursor.execute(
-                        "UPDATE agent_inside_threads SET compression=%s WHERE user_id=%s AND thread_id=%s",
-                        (json.dumps(notes, separators=(",", ":")), scope, key),
-                    )
-
-            async def read_raw_notes():
-                async with pool.acquire() as db, db.cursor() as cursor:
-                    await cursor.execute(
-                        "SELECT CAST(compression AS CHAR) FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
-                        (scope, key),
-                    )
-                    return (await cursor.fetchone())[0]
-
-            async def read_notes():
-                return read_json_scalar(await read_raw_notes())
-
-            stored = json.loads(await read_raw_notes())
-            assert isinstance(stored, dict) and stored["messageId"] == 2
-            await check_opaque_notes(storage, "-", scope, key, write_notes, read_notes)
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
         from postgres_store import PostgresStorage
@@ -201,29 +134,6 @@ async def main():
             storage = PostgresStorage(pool, scope)
             key = await exercise(storage, scope, "-")
             await check_owner(storage, PostgresStorage(pool, "another-user"), key)
-
-            async def write_notes(notes):
-                await pool.execute(
-                    "UPDATE agent_inside_threads SET compression=$1 WHERE user_id=$2 AND thread_id=$3",
-                    json.dumps(notes, separators=(",", ":")),
-                    scope,
-                    key,
-                )
-
-            async def read_raw_notes():
-                row = await pool.fetchrow(
-                    "SELECT compression::text FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
-                    scope,
-                    key,
-                )
-                return row[0]
-
-            async def read_notes():
-                return read_json_scalar(await read_raw_notes())
-
-            stored = json.loads(await read_raw_notes())
-            assert isinstance(stored, dict) and stored["messageId"] == 2
-            await check_opaque_notes(storage, "-", scope, key, write_notes, read_notes)
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
@@ -237,24 +147,7 @@ async def main():
             with TestCase().assertRaises(ResponseError):
                 await storage.save("partial", dict(state="replacement", version=0, messages=[]), [])
             assert await client.hget(key, "state") == b"existing"
-            key = await exercise(storage, scope, "-")
-            await preserve_in_node("-", scope, key, "object")
-            nonportable = {"messageId": 2, "version": 1, "summary": "Earlier", "goals": [], "huge": 10**20}
-            raw_nonportable = json.dumps(nonportable, separators=(",", ":"))
-            row = await storage.load(key)
-            row["compression"] = nonportable
-            assert await storage.save(key, row, [])
-            assert (await storage.load(key))["compression"] == raw_nonportable
-            await preserve_in_node("-", scope, key, raw_nonportable)
-            assert (await storage.load(key))["compression"] == raw_nonportable
-
-            _, raw_future = opaque_artifacts()
-            row = await storage.load(key)
-            row["compression"] = raw_future
-            assert await storage.save(key, row, [])
-            assert (await storage.load(key))["compression"] == raw_future
-            await preserve_in_node("-", scope, key, raw_future)
-            assert (await storage.load(key))["compression"] == raw_future
+            await exercise(storage, scope, "-")
     else:
         with TemporaryDirectory() as directory:
             file = str(Path(directory) / "threads.db")
@@ -269,19 +162,6 @@ async def main():
                     (key,),
                 ).fetchall() == [(1,), (2,), (3,), (4,)]
                 await check_owner(storage, SQLiteStorage(db, "another-user"), key)
-
-                async def write_notes(notes):
-                    db.execute(
-                        "UPDATE agent_inside_threads SET compression=? WHERE user_id=? AND thread_id=?",
-                        (notes, scope, key),
-                    )
-
-                async def read_notes():
-                    return db.execute(
-                        "SELECT compression FROM agent_inside_threads WHERE user_id=? AND thread_id=?", (scope, key)
-                    ).fetchone()[0]
-
-                await check_opaque_notes(storage, file, scope, key, write_notes, read_notes)
             finally:
                 db.close()
 

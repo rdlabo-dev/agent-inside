@@ -28,7 +28,7 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | `tier` | string | Effective routing tier on `routing` and tiered `generate` events, one of `routine`, `reasoning` or `advanced`. |
 | `classification` | string | Routing outcome, one of `selected`, `below_threshold` or `invalid`. |
 | `confidence` | number | Raw classifier-reported confidence when valid. It is not a calibrated probability. |
-| `compressionOutcome` | string | Compression outcome, one of `accepted`, `invalid`, `unavailable`, `skipped_budget`, `skipped_request_size`, `skipped_oversized_pair` or `skipped_unsupported`. |
+| `compressionOutcome` | string | Compression outcome, one of `accepted`, `invalid`, `unavailable`, `skipped_budget`, `skipped_request_size`, `skipped_oversized_pair`. |
 | `tokens` | number | Reported usage for a model call. |
 | `totalTokens` | number | Turn usage when known. |
 | `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](errors.md#when-a-turn-stops). |

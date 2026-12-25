@@ -27,3 +27,8 @@ impl CompressionPolicy {
 }
 
 pub(super) const COMPRESSION_FORMAT_VERSION: u8 = 1;
+
+// The original unversioned format has the same fields as v1.
+pub(super) fn legacy_version() -> u8 {
+    1
+}

@@ -12,7 +12,7 @@ class MySQLStorage:
     async def load(self, key):
         async with self.pool.acquire() as db, db.cursor() as cursor:
             await cursor.execute(
-                "SELECT state,version,JSON_UNQUOTE(JSON_EXTRACT(compression, '$')) AS compression FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
+                "SELECT state,version,compression FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
                 (self.user_id, key),
             )
             row = await cursor.fetchone()
@@ -29,7 +29,7 @@ class MySQLStorage:
             if not db.get_autocommit():
                 raise RuntimeError("Thread saves require autocommit")
             version = thread["version"]
-            values = metadata(thread, json_column=True)
+            values = metadata(thread)
             await db.begin()
             try:
                 if version == 0:

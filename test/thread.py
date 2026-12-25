@@ -62,20 +62,20 @@ async def check_compression():
 
     # Legacy, incomplete and future notes never block recovery of the retained originals.
     expected = await agent.restore(thread_id, storage=storage)
-    supported = {**row["compression"], "future": {"kept": True}}
+    supported = dict(row["compression"])
     legacy = dict(supported)
     del legacy["version"]
     future = {**supported, "version": 2}
     incomplete = dict(supported)
     del incomplete["goals"]
     null_version = {**supported, "version": None}
-    for compression, included, preserved in (
-        (supported, True, True),
-        (legacy, True, True),
-        (future, False, True),
-        ({**supported, "version": 0}, False, False),
-        (null_version, False, False),
-        (incomplete, False, False),
+    for compression, included in (
+        (supported, True),
+        (legacy, True),
+        (future, False),
+        ({**supported, "version": 0}, False),
+        (null_version, False),
+        (incomplete, False),
     ):
         damaged_row = {**row, "compression": compression}
         writes = []
@@ -88,37 +88,24 @@ async def check_compression():
         assert await agent.restore(thread_id, storage=damaged) == expected
         assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
         assert ("Terrace" in str(prompts[-1])) is included
-        if preserved:
-            written = writes[-1]["compression"]
-            if isinstance(written, str):
-                written = json.loads(written)
-            assert written["future"] == {"kept": True}
+        if included:
+            assert writes[-1]["compression"]["message_id"] == row["compression"]["message_id"]
         else:
             assert writes[-1].get("compression") is None
 
-    raw_current = (
-        '{"messageId":%d,"version":1,"summary":"Terrace declined","goals":[],"huge":9007199254740992}'
-        % row["compression"]["message_id"]
-    )
-    for future_shape in (
-        {"messageId": row["compression"]["message_id"], "version": 2, "format": "future"},
-        {"version": 2, "message_id": "opaque", "messageId": "wire", "huge": 10**400},
-        raw_current,
-    ):
-        damaged_row = {**row, "compression": future_shape}
+    # Format v1 is closed. Additive fields belong in a future format, not in rollback-safe notes.
+    for extension in ({"huge": 10**20}, {"huge": 10**400}, {"fraction": 0.1}, {"kept": True}):
+        compression = {**row["compression"], **extension}
+        damaged_row = {**row, "compression": compression}
         writes = []
 
-        async def save_future(key, thread, added):
+        async def save_extension(key, thread, added):
             writes.append(thread)
             return True
 
-        damaged = SimpleNamespace(load=AsyncMock(return_value=damaged_row), save=save_future)
+        damaged = SimpleNamespace(load=AsyncMock(return_value=damaged_row), save=save_extension)
         assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
-        expected = future_shape if isinstance(future_shape, str) else json.dumps(future_shape, separators=(",", ":"))
-        assert writes[-1]["compression"] == expected
-        state = json.loads(writes[-1]["state"])
-        assert state["last"] is None
-        assert type(state["opaqueLast"]) is int
+        assert writes[-1].get("compression") is None
         assert "Terrace" not in str(prompts[-1])
 
     # Malformed optional metadata must not block recovery of the retained originals.
@@ -176,7 +163,6 @@ async def compression_outcomes():
     for failure, expected in [
         ("budget", "skipped_budget"),
         ("size", "skipped_request_size"),
-        ("unsupported", "skipped_unsupported"),
         ("adapter_size", "skipped_request_size"),
         ("provider", "unavailable"),
         ("invalid", "invalid"),
@@ -216,11 +202,10 @@ async def compression_outcomes():
         storage = memory_storage()
         first = await agent.run("a" * 9000, storage=storage)
         await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage)
-        future_notes = None
-        if failure in ("size", "unsupported"):
+        if failure == "size":
             row = await storage.load(first.thread_id)
             state = json.loads(row["state"])
-            messages = list(row["messages"][2:] if failure == "unsupported" else row["messages"])
+            messages = list(row["messages"])
             for message_id in range(5, 21, 2):
                 messages.extend(
                     [
@@ -229,16 +214,13 @@ async def compression_outcomes():
                     ]
                 )
             state["last"] = 20
-            state["pairs"] = 9 if failure == "unsupported" else 10
-            if failure == "unsupported":
-                future_notes = {"messageId": 2, "version": 2, "format": "future"}
+            state["pairs"] = 10
             assert await storage.save(
                 first.thread_id,
                 {
                     **row,
                     "state": json.dumps(state),
                     "messages": messages,
-                    **({"compression": future_notes} if future_notes else {}),
                 },
                 [],
             )
@@ -249,7 +231,7 @@ async def compression_outcomes():
             token_budget=2 if failure == "budget" else None,
         )
         assert result.output == "OK"
-        assert attempts == (0 if failure in ("budget", "size", "unsupported") else 1)
+        assert attempts == (0 if failure in ("budget", "size") else 1)
         restored = await agent.restore(first.thread_id, storage=storage)
         assert len(restored.history) == 4
         assert [event["compressionOutcome"] for event in entries if event["event"] == "compression"] == [expected], (
@@ -299,22 +281,14 @@ async def check_redis():
     }
     assert await store.load("two") == {
         **snapshot("first", 1),
-        "compression": {"messageId": 2, "summary": "unfinished", "goals": [], "version": 2, "future": True},
+        "compression": {"message_id": 2, "summary": "unfinished", "goals": [], "version": 2, "future": True},
     }
     assert await store.load("three") == snapshot("first", 1)
     assert not await store.save("one", snapshot("second", 1), [])
     notes = {"messageId": 2, "version": 2, "format": "future"}
     compressed = {**snapshot("second", 1), "compression": dict(notes)}
     assert not await store.save("one", compressed, [])
-    assert client.written["compression"] == json.dumps(notes, separators=(",", ":"))
-
-    portable = {"messageId": 2, "version": 1, "summary": "Earlier", "goals": [], "safe": 9007199254740991}
-    assert not await store.save("one", {**snapshot("second", 1), "compression": dict(portable)}, [])
-    assert client.written["compression"] == portable
-    for extension in ({"huge": 10**20}, {"fraction": 0.1}):
-        nonportable = {**portable, **extension}
-        assert not await store.save("one", {**snapshot("second", 1), "compression": dict(nonportable)}, [])
-        assert client.written["compression"] == json.dumps(nonportable, separators=(",", ":"))
+    assert client.written["compression"] == notes
 
     invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
     with TestCase().assertRaises(TypeError):

@@ -1,6 +1,5 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use serde_json::value::RawValue;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -74,20 +73,6 @@ pub(super) enum CompressionOutcome {
     SkippedBudget,
     SkippedRequestSize,
     SkippedOversizedPair,
-    SkippedUnsupported,
-}
-
-pub(super) struct Versioned {
-    pub(super) version: Option<Box<RawValue>>,
-}
-
-pub(super) struct VersionedVisitor;
-
-pub(super) enum NotesVersion {
-    Legacy,
-    Current,
-    Future,
-    Invalid,
 }
 
 pub(super) enum Phase {
@@ -192,8 +177,6 @@ pub(super) struct Row {
     pub(super) action: Option<Action>,
     #[serde(skip)]
     pub(super) compression: Option<Compression>,
-    #[serde(skip)]
-    pub(super) unsupported_compression: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -211,16 +194,15 @@ pub(super) struct Goal {
 }
 
 #[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Compression {
     // ID of the last assistant message covered by the notes.
     #[serde(rename = "messageId")]
     pub(super) through: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(super) version: Option<u8>,
+    #[serde(default = "super::policy::legacy_version")]
+    pub(super) version: u8,
     #[serde(flatten)]
     pub(super) notes: Notes,
-    #[serde(flatten)]
-    pub(super) extra: serde_json::Map<String, Value>,
 }
 
 #[derive(Deserialize)]

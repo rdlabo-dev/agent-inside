@@ -210,7 +210,7 @@ The second and third saves update the thread state and version even though `adde
 The [MySQL](../../examples/storage/mysql.ts) and [PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts) examples implement `load()` and `save()` against application tables. Here’s how to switch to a normalized store using SQLite.
 
 <!-- text=storage-sqlite -->
-Place [`sqlite.ts`](../../examples/storage/sqlite.ts) and [`notes.ts`](../../examples/storage/notes.ts) next to your application code and import the store as shown below.
+Place [`sqlite.ts`](../../examples/storage/sqlite.ts) next to your application code and import it as shown below.
 
 ```diff id=storage-sqlite
 - import { memoryStorage } from '@agent-inside/core'

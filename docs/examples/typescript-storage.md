@@ -1,6 +1,6 @@
 # Store conversations in SQLite (TypeScript)
 
-Keep the original messages searchable even after the SDK summarizes a conversation. Place [`sqlite.ts`](../../examples/storage/sqlite.ts) and [`notes.ts`](../../examples/storage/notes.ts) in your app's directory and replace the in-memory store with this code.
+Keep the original messages searchable even after the SDK summarizes a conversation. Place [`sqlite.ts`](../../examples/storage/sqlite.ts) in your app's directory and replace the in-memory store with this code.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
@@ -101,7 +101,7 @@ ORDER BY message_id;
 
 The query uses `json_quote` so Node.js can read the entire message even when it contains a NUL character. Decode the quoted text with `JSON.parse`.
 
-Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example uses the column names above. The implementation in [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and `compatibleNotes` from [notes.ts](../../examples/storage/notes.ts). That helper returns portable supported notes in the object shape read by earlier SDKs and keeps opaque or non-portable artifacts as exact serialized text. The runtime validates the notes when loading a turn.
+Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example uses the column names above. The implementation in [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and omits invalid summaries.
 
 ```ts
 const thread = {
@@ -112,7 +112,7 @@ const thread = {
     role: m.role,
     content: JSON.parse(m.content),
   })),
-  ...(row.compression == null ? {} : { compression: compatibleNotes(row.compression) }),
+  ...(row.compression == null ? {} : { compression: JSON.parse(row.compression) }),
 }
 ```
 

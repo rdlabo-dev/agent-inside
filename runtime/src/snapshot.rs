@@ -2,120 +2,8 @@
 // Only IDs and execution state belong in state. Completed chat pairs have
 // consecutive IDs within the pair, with gaps allowed between pairs.
 use super::policy::COMPRESSION_FORMAT_VERSION;
-use super::types::{Action, Compression, NotesVersion, Row, Versioned, VersionedVisitor};
-use serde::de::{IgnoredAny, MapAccess, Visitor};
-use serde_json::value::RawValue;
+use super::types::{Action, Compression, Row};
 use serde_json::{Value, json};
-
-const OPAQUE_LAST: &str = "opaqueLast";
-
-impl<'de> Visitor<'de> for VersionedVisitor {
-    type Value = Versioned;
-
-    fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-        formatter.write_str("compression notes")
-    }
-
-    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
-    where
-        A: MapAccess<'de>,
-    {
-        let mut version = None;
-        while let Some(key) = map.next_key::<String>()? {
-            if key == "version" {
-                if version.is_some() {
-                    return Err(serde::de::Error::duplicate_field("version"));
-                }
-                version = Some(map.next_value::<Box<RawValue>>()?);
-            } else {
-                map.next_value::<IgnoredAny>()?;
-            }
-        }
-        Ok(Versioned { version })
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for Versioned {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: serde::Deserializer<'de>,
-    {
-        deserializer.deserialize_map(VersionedVisitor)
-    }
-}
-
-fn notes_version(raw: &str) -> Option<NotesVersion> {
-    let versioned: Versioned = serde_json::from_str(raw).ok()?;
-    let Some(version) = versioned.version.as_deref().map(RawValue::get) else {
-        return Some(NotesVersion::Legacy);
-    };
-    if !version.bytes().all(|byte| byte.is_ascii_digit()) {
-        return Some(NotesVersion::Invalid);
-    }
-    let supported = match version.parse::<u64>() {
-        Ok(version) => version,
-        Err(_) => return Some(NotesVersion::Future),
-    };
-    Some(match supported {
-        version if version > u64::from(COMPRESSION_FORMAT_VERSION) => NotesVersion::Future,
-        version if version == u64::from(COMPRESSION_FORMAT_VERSION) => NotesVersion::Current,
-        _ => NotesVersion::Invalid,
-    })
-}
-
-fn portable_numbers(raw: &str) -> bool {
-    const MAX_SAFE: &str = "9007199254740991";
-    let bytes = raw.as_bytes();
-    let mut index = 0;
-    let mut string = false;
-    let mut escaped = false;
-    while index < bytes.len() {
-        let byte = bytes[index];
-        if string {
-            if escaped {
-                escaped = false;
-            } else if byte == b'\\' {
-                escaped = true;
-            } else if byte == b'"' {
-                string = false;
-            }
-            index += 1;
-            continue;
-        }
-        if byte == b'"' {
-            string = true;
-            index += 1;
-            continue;
-        }
-        if byte != b'-' && !byte.is_ascii_digit() {
-            index += 1;
-            continue;
-        }
-        if byte == b'-' {
-            index += 1;
-        }
-        let digits_start = index;
-        while index < bytes.len() && bytes[index].is_ascii_digit() {
-            index += 1;
-        }
-        let digits_end = index;
-        let integer = digits_end > digits_start;
-        if integer
-            && (bytes.get(index) == Some(&b'.') || matches!(bytes.get(index), Some(b'e' | b'E')))
-        {
-            return false;
-        }
-        if integer {
-            let digits = raw[digits_start..digits_end].trim_start_matches('0');
-            if digits.len() > MAX_SAFE.len()
-                || (digits.len() == MAX_SAFE.len() && digits > MAX_SAFE)
-            {
-                return false;
-            }
-        }
-    }
-    true
-}
 
 fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Option<String> {
     let message = messages.next()?;
@@ -130,13 +18,7 @@ impl Row {
     pub(super) fn unpack(mut input: Value) -> Option<Self> {
         let input = input.as_object_mut()?;
         let mut state = input.remove("state")?;
-        let state_object = state.as_object_mut()?;
-        let pairs = state_object.remove("pairs")?.as_u64()?;
-        if state_object.get("last").is_some_and(|last| last.is_null()) {
-            let last = state_object.remove(OPAQUE_LAST)?;
-            last.as_u64()?;
-            state_object["last"] = last;
-        }
+        let pairs = state.as_object_mut()?.remove("pairs")?.as_u64()?;
         let mut row: Row = serde_json::from_value(state).ok()?;
         if row.last >= 1 << 53 {
             return None;
@@ -179,46 +61,16 @@ impl Row {
         if messages.next().is_some() {
             return None;
         }
-        // Invalid notes must never prevent receipt recovery.
-        if let Some(raw) = input.remove("compression").map(|notes| match notes {
-            // Bindings isolate optional metadata inside nested JSON so malformed
-            // extensions cannot invalidate the enclosing thread.
-            Value::String(text) => text,
-            value => value.to_string(),
-        }) && let Some(version) = notes_version(&raw)
-        {
-            match version {
-                NotesVersion::Future => row.unsupported_compression = Some(raw),
-                NotesVersion::Invalid => {}
-                version => {
-                    if !portable_numbers(&raw) {
-                        row.unsupported_compression = Some(raw);
-                    } else if let Ok(notes) = serde_json::from_str::<Value>(&raw) {
-                        let legacy = matches!(version, NotesVersion::Legacy);
-                        row.compression = serde_json::from_value::<Compression>(notes)
-                            .ok()
-                            .and_then(|mut c| match (legacy, c.version) {
-                                // The initial unversioned notes have the same meaning as format v1.
-                                (true, None) => {
-                                    c.version = Some(COMPRESSION_FORMAT_VERSION);
-                                    Some(c)
-                                }
-                                (false, Some(COMPRESSION_FORMAT_VERSION)) => Some(c),
-                                _ => None,
-                            })
-                            .filter(|c| {
-                                c.through > 0
-                                    && row.replies.first().is_some_and(|id| c.through < id - 1)
-                                    && c.valid()
-                            });
-                    } else {
-                        // Valid JSON numbers can exceed the runtime's value representation.
-                        // Keep even a current-version artifact opaque rather than rewriting it.
-                        row.unsupported_compression = Some(raw);
-                    }
-                }
-            }
-        }
+        // Invalid or unsupported notes must never prevent receipt recovery.
+        row.compression = input
+            .remove("compression")
+            .and_then(|notes| serde_json::from_value::<Compression>(notes).ok())
+            .filter(|c| {
+                c.version == COMPRESSION_FORMAT_VERSION
+                    && c.through > 0
+                    && row.replies.first().is_some_and(|id| c.through < id - 1)
+                    && c.valid()
+            });
         Some(row)
     }
 
@@ -244,10 +96,6 @@ impl Row {
         saved["state"]["pairs"] = json!(recent.len());
         if let Some(c) = &self.compression {
             saved["compression"] = json!(c);
-        } else if let Some(notes) = &self.unsupported_compression {
-            saved["compression"] = Value::String(notes.clone());
-            let last = saved["state"]["last"].take();
-            saved["state"][OPAQUE_LAST] = last;
         }
         saved
     }

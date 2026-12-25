@@ -1,3 +1,4 @@
+import routing from './routing.json' with { type: 'json' };
 import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
 import { createAgent, memoryStorage, tool } from '@agent-inside/core';
@@ -326,12 +327,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const entries = [];
   const record = entry => entries.push(entry);
   const logger = { debug: record, info: record, warn: record, error: record };
-  const classifications = [
-    '{"tier":"advanced","confidence":1}',
-    'bad',
-    '{"tier":"routine","confidence":0.79}',
-    '{"tier":"routine","confidence":1}',
-  ];
+  const classifications = routing.map(test => test.response);
   const routine = {
     async doGenerate({ prompt }) {
       const classifying = prompt[0].content.includes('Classify the difficulty');
@@ -344,21 +340,15 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     },
   };
   const agent = createAgent({ model: { routine, reasoning: reply, advanced: reply }, logger });
-  for (let i = 0; i < 4; i++) {
+  for (const { expected } of routing) {
     assert.equal((await agent.run('Question')).output, 'OK');
+    const event = entries.find(event => event.event === 'routing');
+    const { classification, tier, confidence = null } = event;
+    assert.deepEqual({ classification, tier, confidence }, expected);
+    assert.equal(entries.filter(event => event.event === 'routing').length, 1);
+    assert.equal(entries.filter(event => event.event === 'generate' && event.purpose === 'classify').length, 1);
+    entries.length = 0;
   }
-  assert.deepEqual(
-    entries
-      .filter(event => event.event === 'routing')
-      .map(({ classification, tier, confidence }) => ({ classification, tier, confidence })),
-    [
-      { classification: 'selected', tier: 'advanced', confidence: 1 },
-      { classification: 'invalid', tier: 'reasoning', confidence: undefined },
-      { classification: 'below_threshold', tier: 'reasoning', confidence: 0.79 },
-      { classification: 'selected', tier: 'routine', confidence: 1 },
-    ],
-  );
-  assert.equal(entries.filter(event => event.event === 'generate' && event.purpose === 'classify').length, 4);
 }
 
 {

@@ -21,16 +21,14 @@ export function matchesVersion(row: { version: number } | undefined, expected: n
   return expected === 0 ? row === undefined : row?.version === expected;
 }
 
-function finiteJson(value: unknown, active = new WeakSet<object>()): boolean {
-  if (typeof value === 'number') return Number.isFinite(value);
-  if (!value || typeof value !== 'object') return true;
-  if (active.has(value)) return false;
-  active.add(value);
-  try {
-    return Object.values(value).every(entry => finiteJson(entry, active));
-  } finally {
-    active.delete(value);
-  }
+function jsonCompatible(value: unknown, depth = 0): boolean {
+  if (depth > 32) return false;
+  if (typeof value === 'string')
+    return !/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/.test(value);
+  if (value === null || typeof value === 'boolean' || typeof value === 'number') return true;
+  if (!value || typeof value !== 'object') return false;
+  if (Array.isArray(value)) return value.every(entry => jsonCompatible(entry, depth + 1));
+  return Object.entries(value).every(([key, entry]) => jsonCompatible(key) && jsonCompatible(entry, depth + 1));
 }
 
 export async function conversation(id: string | undefined, storage?: ThreadStorage) {
@@ -40,16 +38,15 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
   const row = await storage.load(threadId);
   if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
     throw new TypeError('Invalid thread snapshot');
-  let compression: string | undefined;
+  let compression: unknown;
   if (row?.compression !== undefined) {
-    if (typeof row.compression === 'string') compression = row.compression;
-    else
-      try {
-        const serialized = JSON.stringify(row.compression);
-        compression = finiteJson(row.compression) ? serialized : undefined;
-      } catch {
-        compression = undefined;
-      }
+    try {
+      const value: unknown = JSON.parse(JSON.stringify(row.compression));
+      compression =
+        value && typeof value === 'object' && !Array.isArray(value) && jsonCompatible(value) ? value : undefined;
+    } catch {
+      compression = undefined;
+    }
   }
   let version = row?.version ?? 0;
   return {

@@ -33,13 +33,7 @@ class LocalStorage:
 local: ThreadStorage = LocalStorage()
 compression_notes = Compression(message_id=2, version=1, summary="Earlier", goals=[])
 current_thread: Thread = {"state": "{}", "messages": [], "compression": compression_notes, "version": 0}
-future_thread: Thread = {
-    "state": "{}",
-    "messages": [],
-    "compression": {"version": 2, "format": "future"},
-    "version": 0,
-}
-opaque_thread: Thread = {"state": "{}", "messages": [], "compression": '{"version":2}', "version": 0}
+assert_type(current_thread["compression"]["summary"], str)
 
 
 def approve(*, offer: Result[None], context: object) -> bool:

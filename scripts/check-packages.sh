@@ -19,7 +19,7 @@ for pack in $packs; do
   cp "dist/$pack" "$tmp/"
 done
 mkdir -p "$tmp/examples/storage"
-cp examples/storage/sqlite.ts examples/storage/notes.ts examples/storage/sqlite_store.py examples/storage/messages.py "$tmp/examples/storage/"
+cp examples/storage/sqlite.ts examples/storage/sqlite_store.py examples/storage/messages.py "$tmp/examples/storage/"
 mkdir -p "$tmp/docs"
 cp -R docs/python "$tmp/docs/"
 cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"

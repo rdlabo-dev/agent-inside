@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
@@ -348,7 +349,8 @@ asyncio.run(argument_boundaries())
 
 
 async def routing():
-    classifications = iter(["advanced", "reasoning", "routine"])
+    routing = json.loads(Path(__file__).with_name("routing.json").read_text())
+    classifications = iter(case["response"] for case in routing)
 
     def classify(question, *, tools, history, **kwargs):
         assert not tools and not history
@@ -398,19 +400,12 @@ async def routing_telemetry():
 
     reply = Item(generate=lambda *a, **kw: {"text": "OK"})
     agent = Agent({"routine": Item(generate=classify), "reasoning": reply, "advanced": reply}, logger=logger)
-    for _ in range(4):
+    for case in routing:
         assert (await agent.run("Question")).output == "OK"
-    assert [
-        {key: event.get(key) for key in ("classification", "tier", "confidence")}
-        for event in entries
-        if event["event"] == "routing"
-    ] == [
-        {"classification": "selected", "tier": "advanced", "confidence": 1},
-        {"classification": "invalid", "tier": "reasoning", "confidence": None},
-        {"classification": "below_threshold", "tier": "reasoning", "confidence": 0.79},
-        {"classification": "selected", "tier": "routine", "confidence": 1},
-    ]
-    assert sum(event["event"] == "generate" and event.get("purpose") == "classify" for event in entries) == 4
+        (event,) = [entry for entry in entries if entry["event"] == "routing"]
+        assert {key: event.get(key) for key in ("classification", "tier", "confidence")} == case["expected"]
+        assert sum(entry["event"] == "generate" and entry.get("purpose") == "classify" for entry in entries) == 1
+        entries.clear()
 
 
 asyncio.run(routing_telemetry())
