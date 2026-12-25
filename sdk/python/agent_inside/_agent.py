@@ -28,6 +28,7 @@ from ._types import (
     _HistoryOnly,
     _LimitReason,
     _Pending,
+    _QuestionOptions,
     _Reason,
     _Receipt,
     _RestoredPending,
@@ -38,7 +39,6 @@ from ._types import (
     _RunOptions,
     _Stop,
     _StreamObserver,
-    _StreamOptions,
     _Tools,
     _Unknown,
 )
@@ -209,13 +209,13 @@ class Agent:
         thread_id: str | None = None,
         context: Any = None,
         storage: ThreadStorage | None = None,
-        **options: Unpack[_StreamOptions[T]],
+        **options: Unpack[_QuestionOptions[T]],
     ) -> StreamResult[T]:
         """Stream live turn events alongside the authoritative final result."""
         if not isinstance(question, str):
             raise TypeError("Expected a question")
         for name in options:
-            if name not in _StreamOptions.__annotations__:
+            if name not in _QuestionOptions.__annotations__:
                 raise TypeError(f"Unexpected option: {name}")
         queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
         producing = True

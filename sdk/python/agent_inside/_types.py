@@ -149,26 +149,19 @@ class _Stop:
     limit_reason: _LimitReason | None = None
 
 
-class _RunOptions[T](TypedDict, total=False):
+class _QuestionOptions[T](TypedDict, total=False):
+    preview: bool
+    approval_timeout_ms: int | None
+    token_budget: int | None
+    output: type[T] | None
+    files: Sequence[Attachment]
+    instructions: str | None
+    ephemeral: dict[str, Any] | None
+
+
+class _RunOptions[T](_QuestionOptions[T], total=False):
     action_id: str
     action: Literal["approve", "reject"]
-    preview: bool
-    approval_timeout_ms: int | None
-    token_budget: int | None
-    output: type[T] | None
-    files: Sequence[Attachment]
-    instructions: str | None
-    ephemeral: dict[str, Any] | None
-
-
-class _StreamOptions[T](TypedDict, total=False):
-    preview: bool
-    approval_timeout_ms: int | None
-    token_budget: int | None
-    output: type[T] | None
-    files: Sequence[Attachment]
-    instructions: str | None
-    ephemeral: dict[str, Any] | None
 
 
 @dataclass

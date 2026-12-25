@@ -45,10 +45,14 @@ for name in package.exports:
     if obj.is_class:
         methods(obj, "storage." if name == "ThreadStorage" else f"{name.lower()}.")
 
-print("\n## Keyword options for `agent.run`\n\n```python")
-for name, field in package["_types._RunOptions"].members.items():
-    print(f"{name}: {field.annotation}")
-print("```")
+for options, title in (
+    ("_QuestionOptions", "Question options for `agent.run` and `agent.stream`"),
+    ("_RunOptions", "Decision options for `agent.run` only"),
+):
+    print(f"\n## {title}\n\n```python")
+    for name, field in package[f"_types.{options}"].members.items():
+        print(f"{name}: {field.annotation}")
+    print("```")
 
 for module in sorted(package.modules.values(), key=lambda item: item.name):
     if not module.name.startswith("_"):

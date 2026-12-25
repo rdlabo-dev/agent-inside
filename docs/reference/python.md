@@ -164,11 +164,9 @@ Wrap a read or change. Chat and MCP require a nonblank docstring. Changes reques
 tool(*, id=None, enabled=None, preview=None)
 ```
 
-## Keyword options for `agent.run`
+## Question options for `agent.run` and `agent.stream`
 
 ```python
-action_id: str
-action: Literal['approve', 'reject']
 preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None
@@ -176,6 +174,13 @@ output: type[T] | None
 files: Sequence[Attachment]
 instructions: str | None
 ephemeral: dict[str, Any] | None
+```
+
+## Decision options for `agent.run` only
+
+```python
+action_id: str
+action: Literal['approve', 'reject']
 ```
 
 ## `agent_inside.mcp`
