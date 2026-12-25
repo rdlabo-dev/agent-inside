@@ -17,8 +17,8 @@
 
 ```json
 {
-  "revision": "1",
-  "summary": "今夜の予約を変更しますか？",
+  "revision": "B42:2:100:4:200",
+  "summary": "今夜の予約 B42 を変更しますか？",
   "changes": {
     "guests": { "before": 2, "after": 4 },
     "total": { "before": 100, "after": 200 }

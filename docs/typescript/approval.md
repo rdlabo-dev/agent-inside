@@ -8,7 +8,7 @@
 
 Agent Inside では、ツールを実行する前に処理を中断し、利用者に承認を求めることができます。
 
-> 今夜の予約を変更しますか？
+> 今夜の予約 B42 を変更しますか？
 > - 人数　2人 → 4人
 > - 合計　100ドル → 200ドル
 >
@@ -22,7 +22,7 @@ Agent Inside では、ツールを実行する前に処理を中断し、利用�
 
 ## ツールの実行前に承認を求める
 
-[クイックスタート](README.md#ツールを定義する)では、コールバック `execute` にツールの処理を定義しました。Agent Inside では、コールバック `preview` を追加すると、`execute` を呼び出す前に利用者の承認を求めることができます。
+ツールにコールバック `preview` を追加すると、コールバック `execute` を呼び出す前に利用者の承認を求めることができます。
 
 今回は、予約人数を変更するツールを次の2つのコールバックで実装します。
 
@@ -33,10 +33,10 @@ Agent Inside では、ツールを実行する前に処理を中断し、利用�
 
 ### 変更内容をプレビューする
 
-1人50ドルで2人分の予約を例にします。アプリが特定した予約と利用者の権限を、型 `Context` のプロパティ `booking` と `permission` にそれぞれ指定します。
+1人50ドルで2人分の予約 B42 を例にします。アプリが特定した予約と利用者の権限を、型 `Context` のプロパティ `booking` と `permission` にそれぞれ指定します。
 
 ```ts
-const booking = { guests: 2, total: 100, price: 50 }
+const booking = { id: 'B42', guests: 2, total: 100, price: 50 }
 
 type Context = {
   booking: typeof booking
@@ -50,14 +50,14 @@ type Context = {
 | --- | --- |
 | `summary` | 確認画面に表示する変更案の概要 |
 | `changes` | 利用者に提示する変更前後の人数と料金 |
-| `revision` | 変更前後の人数と料金を表し、承認対象の条件を識別する文字列 |
+| `revision` | 予約 ID と変更前後の人数と料金を組み合わせた文字列。同じ人数と料金の別の予約を区別できる |
 
 ```ts
 function quote(booking: Context['booking'], guests: number) {
   const total = guests * booking.price
   return {
-    revision: JSON.stringify([booking.guests, booking.total, guests, total]),
-    summary: '今夜の予約を変更しますか？',
+    revision: JSON.stringify([booking.id, booking.guests, booking.total, guests, total]),
+    summary: `今夜の予約 ${booking.id} を変更しますか？`,
     changes: {
       guests: { before: booking.guests, after: guests },
       total: { before: booking.total, after: total },
@@ -74,8 +74,8 @@ console.log(quote(booking, 4))
 
 ```json
 {
-  "revision": "[2,100,4,200]",
-  "summary": "今夜の予約を変更しますか？",
+  "revision": "[\"B42\",2,100,4,200]",
+  "summary": "今夜の予約 B42 を変更しますか？",
   "changes": {
     "guests": { "before": 2, "after": 4 },
     "total": { "before": 100, "after": 200 }
@@ -227,7 +227,7 @@ assert.equal(booking.total, 100)
 | `toolId` | 承認待ちの結果 | 変更案を作成したツール |
 | `threadId` | 実行結果 | 予約変更の依頼から完了までの一連の操作 |
 | `actionId` | 承認待ちの結果 | 利用者に提示する個々の変更案 |
-| `revision` | コールバック `preview` の戻り値と `execute` の第2引数 | 利用者が承認する人数や料金などの条件 |
+| `revision` | コールバック `preview` の戻り値と `execute` の第2引数 | 承認対象の予約と変更条件 |
 
 変更案が差し替わると、同じスレッドでも `actionId` が変わります。プロパティ `revision` は画面に渡す承認待ちの結果には含まれません。
 
@@ -271,7 +271,7 @@ if (offer.status === 'pending') {
 
 ### チャットで承認を求める
 
-[クイックスタート](README.md#2-チャットでツールを使う)と同じモデルに、関数 `updateBooking` を登録します。コールバック `preview` を持つツールを登録するときは、関数 `createAgent()` のプロパティ `version` が必須です。
+チャットエージェントに、関数 `updateBooking` を登録します。コールバック `preview` を持つツールを登録するときは、関数 `createAgent()` のプロパティ `version` が必須です。
 
 ここではツールの仕様を識別する値として `booking-v1` を指定します。SDK は承認時に、変更案を作成したときと同じ仕様のツールを使っているかを確認します。スレッドのバージョンは保存するたびに増え、プロパティ `revision` は見積もりの条件に応じて変わります。
 
@@ -341,7 +341,7 @@ MCP サーバーが利用者に判断を求めるのは、1回のツール呼び
 | チャット | メソッド `agent.run()` が返した新しい変更案で、関数 `decide()` がダイアログを再度開く |
 | MCP | クライアントにはツールエラーが返る。ホストが元のスレッドから新しい変更案を取り出し、利用者に提示する |
 
-[クイックスタートの MCP サーバー](README.md#3-mcp-でツールを公開する)に関数 `updateBooking` を登録するときは、アプリ側で次の2つの関数を用意します。
+MCP サーバーに関数 `updateBooking` を登録するときは、アプリ側で次の2つの関数を用意します。
 
 - 関数 `storageFor` は認証済みの利用者と対象の予約に限定した保存先を返します。
 - 関数 `approve` は変更案を本人に表示し、承認なら `true`、拒否なら `false` を返します。確認画面を閉じた場合は例外を投げて判断を中断します。MCP クライアントにはツールエラーが返り、変更案は承認待ちのまま残ります。
@@ -463,7 +463,7 @@ if (pendingOffer?.status === 'pending') {
 
 例えば、利用者が4人で220ドルの変更案を承認しても、保存するときには2人分の席しか残っていないかもしれません。コールバック `preview` で確認した空席状況や料金は、データベースを更新する直前にも確認する必要があります。
 
-関数 `quote()` が返すプロパティ `revision` に、予約の ID、空席状況、手数料など、承認の判断に影響する条件を含めます。コールバック `execute` では、予約や空席、料金の行をロックし、同じトランザクション内で変更権限と最新の条件を確認します。
+関数 `quote()` が返すプロパティ `revision` に、予約 ID や人数、料金に加えて、空席状況や手数料など、承認の判断に影響する条件を含めます。コールバック `execute` では、予約や空席、料金の行をロックし、同じトランザクション内で変更権限と最新の条件を確認します。
 
 4人分の席を確保できなくなった場合は、予約を変更せずに `{ status: 'version_conflict' }` を返します。アプリはステータス `not_executed` を受け取り、利用者に予約が変更されなかったことを伝えます。
 

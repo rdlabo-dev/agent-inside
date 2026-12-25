@@ -1,6 +1,6 @@
 # 承認（Python）
 
-> **今夜の予約を変更しますか？**
+> **今夜の予約 B42 を変更しますか？**
 >
 > - **人数**　2人 → 4人
 > - **合計**　100ドル → 200ドル
@@ -15,7 +15,7 @@
 
 ### 変更内容をプレビューする
 
-モデルを使わず、メモリ上の予約1件で試します。現在は1人50ドルで2人の予約です。見積もりには変更前後の合計を表示します。利用者が見た条件は非公開の `revision` で識別します。
+1人50ドルで2人分の予約 B42 を使って試します。同じ人数と料金の別の予約を区別できるように、非公開の `revision` に予約 ID と変更前後の人数、料金を含めます。
 
 ```python
 from typing import Annotated, Literal, TypedDict
@@ -23,6 +23,9 @@ from pydantic import Field
 from agent_inside import memory_storage, tool
 
 class Booking:
+    def __init__(self, booking_id: str):
+        self.id = booking_id
+
     can_change = True
     guests = 2
     total = 100
@@ -32,8 +35,8 @@ class Booking:
     def quote(self, guests):
         total = guests * self.price
         return {
-            "revision": f"{self.guests}:{self.total}:{guests}:{total}",
-            "summary": "今夜の予約を変更しますか？",
+            "revision": f"{self.id}:{self.guests}:{self.total}:{guests}:{total}",
+            "summary": f"今夜の予約 {self.id} を変更しますか？",
             "changes": {
                 "guests": {"before": self.guests, "after": guests},
                 "total": {"before": self.total, "after": total},
@@ -79,7 +82,7 @@ def update_booking(guests: Guests, *, context, revision, action_id) -> Receipt:
 
 ```python
 # 非同期テスト内
-context = Booking()
+context = Booking("B42")
 storage = memory_storage()
 initial = await update_booking(4, context=context, storage=storage)
 assert initial.status == "pending"
