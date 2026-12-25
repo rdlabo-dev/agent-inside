@@ -1,54 +1,50 @@
-# Model API reference · Python
+# モデル API リファレンス（Python）
 
-## What `model` accepts
+## `model` に渡せる値
 
-Pass the object returned by `create_openai(client)("gpt-4.1")`. The string selects a model at the provider. The agent calls methods on the resulting object.
+`create_openai(client)("gpt-4.1")` の戻り値を渡します。文字列はプロバイダー側のモデルを指定します。エージェントは返されたオブジェクトのメソッドを呼び出します。
 
-| Option | Python annotation | Required behavior |
+| オプション | Python の型注釈 | 必要な動作 |
 | --- | --- | --- |
-| `model` | `object` | Provide `generate` for proposals and replies, plus `review` when the same object handles review. For [routing](#route-questions-by-difficulty), pass a dict with a model for each of `routine`, `reasoning` and `advanced`. |
-| `reviewer` | `Any` | Provide `review`. A chat adapter, a decision adapter or a [custom implementation](#custom-connections) can supply it. |
+| `model` | `object` | 提案と回答に `generate` を実装し、同じオブジェクトでレビューも行う場合は `review` も実装します。[ルーティング](#質問の難易度でモデルを切り替える)では `routine`、`reasoning`、`advanced` にモデルを割り当てた辞書を渡します。 |
+| `reviewer` | `Any` | `review` を実装します。チャットアダプター、判断アダプター、[独自実装](#独自の接続)が使えます。 |
 
-<a id="send-an-image"></a>
-<a id="send-multiple-files"></a>
-<a id="request-a-typed-reply"></a>
-<a id="supply-app-facts-for-one-turn"></a>
+- [ファイルと型付きの回答](../python/agent.md#写真から料理を特定する)
+- [リクエストのコンテキスト](context.md)
 
-[Files and typed replies](../python/agent.md#files) · [Request context](../guides/context.md)
+## 質問の難易度でモデルを切り替える
 
-## Route questions by difficulty
-
-| Tier | Example request |
+| 階層 | 依頼の例 |
 | --- | --- |
-| `routine` | “What time does the restaurant open?” |
-| `reasoning` | “Which menu costs less for six people after service charges?” |
-| `advanced` | “Plan three dinners for six guests on a $300 budget, accounting for allergies and opening hours.” |
+| `routine` | 「開店は何時ですか？」 |
+| `reasoning` | 「6人分のサービス料を含めると、どちらのメニューが安いですか？」 |
+| `advanced` | 「アレルギーと営業時間を考慮して、予算300ドルで6人分の夕食を3日分計画してください」 |
 
-### How the agent selects a model
+### モデルの選び方
 
-With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in prior messages, files, tools or app instructions.
+3階層すべてを設定すると、質問ごとに分類用の `routine` 呼び出しが1回増えます。時間がかかり、トークン予算も消費します。分類に使うのは質問文だけなので、過去の発言、ファイル、ツール、アプリの指示にある情報を見落とすことがあります。
 
-If the classifier returns an invalid result or selects `routine` with less than 80% confidence, the SDK uses `reasoning`.
+分類結果が不正な場合や、`routine` を選んだ確信度が80%未満の場合は `reasoning` を使います。
 
-The selected model proposes calls and writes the reply. A successful lookup keeps the same model. When a proposal needs correction, the next attempt moves up one tier, stopping at `advanced`. A new question starts a fresh selection, even in the same thread. Approving, rejecting and restoring skip classification.
+選んだモデルが呼び出しを提案して回答します。照会が成功すれば同じモデルを使い、提案の修正が必要なら次の試行で1段階上げます。上限は `advanced` です。同じスレッドでも新しい質問では選び直します。承認、拒否、復元では分類しません。
 
-## Swap the connection
+## 接続先を切り替える
 
-To compare providers, run the same question with the same tools and change only the model connection.
+プロバイダーを比較するときは質問とツールをそろえ、モデルの接続先だけを変えます。
 
-| Provider | Connection |
+| プロバイダー | 接続方法 |
 | --- | --- |
 | OpenAI | `create_openai(client)(id)` |
-| Anthropic | [Compatibility endpoint](https://platform.claude.com/docs/en/api/openai-sdk) |
+| Anthropic | [互換エンドポイント](https://platform.claude.com/docs/en/api/openai-sdk) |
 | Google | `create_google(gemini)(id)` |
 | OpenRouter | `base_url="https://openrouter.ai/api/v1"` |
-| Vercel | Use a configured Chat Completions client |
-| Workers AI | [Workers AI account endpoint](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
+| Vercel | 設定済みの Chat Completions クライアントを使用 |
+| Workers AI | [Workers AI のアカウント別エンドポイント](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/) |
 | LiteLLM | `chat(acompletion, model=id)` |
 
-`create_openai(client)` uses Chat Completions. For compatible endpoints, configure the client's base URL and API key first. For a standalone callable such as LiteLLM's `acompletion`, import `chat` from `agent_inside.providers`.
+`create_openai(client)` は Chat Completions を使います。互換エンドポイントでは先にクライアントのベース URL と API キーを設定します。LiteLLM の `acompletion` のような単独の関数には `agent_inside.providers` から `chat` をインポートします。
 
-To point the same adapter at a Chat Completions service, pass its API root when building the client.
+同じアダプターを別の Chat Completions サービスに接続するには、クライアントの作成時に API のルート URL を渡します。
 
 ```python
 import os
@@ -59,102 +55,99 @@ client = AsyncOpenAI(base_url=os.environ["CHAT_BASE_URL"], api_key=os.environ["C
 model = create_openai(client)(os.environ["CHAT_MODEL"])
 ```
 
-Close the client after use.
+使用後はクライアントを閉じます。
 
-### Check endpoint support
+### エンドポイントの対応状況を確認する
 
-Verify function calls and review responses with the target endpoint. Typed replies also require JSON schema support. Check file formats, usage counts and cancellation for each connection. A compatible chat route alone does not supply a Decisions endpoint.
+接続先で関数呼び出しとレビューの応答を検証します。型付き回答には JSON Schema への対応も必要です。ファイル形式、使用量、キャンセルも接続先ごとに確認します。チャット互換でも Decisions エンドポイントがあるとは限りません。
 
-[Transport tests](../../test/providers.py) use the official SDKs with local responses.
+[トランスポートのテスト](../../test/providers.py)では公式 SDK とローカルの応答を使います。
 
-<a id="choose-a-separate-reviewer"></a>
-<a id="decision-models"></a>
+## レビュアーを選ぶ
 
-## Choose a reviewer
+### SDK がレビュアーを選ぶ順序
 
-### How the SDK selects the reviewer
+3階層の場合、以下の `model` は `routine` を指します。履歴の圧縮も担当します。ターン中に階層が変わってもレビュアーは変わりません。
 
-With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.
+1. `Agent` に `reviewer` を渡すと、その `review` メソッドを呼びます。
+2. 省略時は `model.review` を呼びます。
 
-1. If you pass `reviewer` to `Agent`, the SDK calls its `review` method.
-2. Otherwise the SDK calls `model.review`.
+SDK はエージェントの作成時にレビュアーを選びます。有効な判定が返らない場合、レビュアーを切り替えずにターンを停止します。
 
-The SDK selects the reviewer when creating the agent. If the reviewer cannot return a valid verdict, the turn stops without switching reviewers.
+### `reviewer` を指定する場合
 
-### When to set `reviewer`
+既定の動作を使うには `reviewer` を省きます。変更する場合は次から選びます。
 
-Omit `reviewer` to use the default. To override it, choose one of these alternatives.
-
-| Review option | Value of `reviewer` | How it evaluates a proposal |
+| レビュー方法 | `reviewer` の値 | 提案の評価方法 |
 | --- | --- | --- |
-| Another language model | `google("gemini-2.5-flash")` | The model reads the review instructions and returns a verdict. |
-| Decision model | `google.decision_model("gemini-decision-2")` | The Decisions endpoint selects one of the choices supplied by the SDK. |
+| 別の言語モデル | `google("gemini-2.5-flash")` | モデルがレビューの指示を読んで判定を返します。 |
+| 判断モデル | `google.decision_model("gemini-decision-2")` | Decisions エンドポイントが SDK の示す選択肢から1つを選びます。 |
 
-For requests with attachments and visible tools, choose a language model that supports the file formats. With a text-only decision reviewer, the SDK rejects those requests before generating a proposal or reply. With three tiers, the classification call may already have incurred a charge.
+添付ファイルがあり、利用可能なツールがある場合は、ファイル形式に対応する言語モデルを選びます。テキスト専用の判断モデルでは提案や回答の生成前にリクエストが拒否されます。3階層の場合、分類の料金はすでに発生している可能性があります。
 
-### What the reviewer checks
+### レビューの対象
 
-- Tool calls. If the guest asks for four seats and the model proposes six, the reviewer can reject the arguments. The SDK skips that call and lets the model correct it or ask for clarification.
-- Generated replies. When an action is available, the reviewer also checks whether a reply claims a change that never happened. The SDK can ask the model to correct a false claim within the remaining turn budget. Read-only turns skip this check.
+- ツール呼び出しでは、例えば4人の依頼に6人を提案した場合、レビュアーが引数を却下できます。SDK は呼び出しを見送り、モデルに修正や聞き返しを促します。
+- 生成した回答では、アクションが使える場合に未実行の変更を完了と誤って報告していないかも確認します。ターンの残り予算内で修正を求められます。アクションが利用できない場合は省略します。
 
-Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. A successful review cannot supply a guest’s [approval](../python/approval.md).
+レビューもターンの予算を使います。レビュアーには引数の説明と、複数ツールの照会時には他の認可済み照会の名前とフィールドが見えます。レビューを通過しても利用者の[承認](../python/approval.md)は別途必要です。
 
-### Decision endpoint support
+### 判断用エンドポイントへの対応
 
-Use `create_openai(client).decision_model(id)` for OpenAI-compatible Decisions endpoints, including Vercel AI Gateway. Use an async client to support cancellation.
+Vercel AI Gateway など OpenAI 互換の Decisions エンドポイントには `create_openai(client).decision_model(id)` を使います。キャンセルに対応するには非同期クライアントを使います。
 
-## Custom connections
+## 独自の接続
 
-### Try a provider without an API key
+### API キーなしでプロバイダーを試す
 
-This offline example exercises the SDK without a provider account. It answers one fixed question and declines to review any proposal.
+このオフラインの例ではプロバイダーのアカウントなしで SDK を試せます。決まった質問1つに答え、提案のレビューはすべて辞退します。
 
 ```python
 from agent_inside import Agent
 
 class Hours:
     async def generate(self, question, *, tools, system, history, output=None, files=()):
-        if question != "When do you close?" or tools or output or files:
+        if question != "閉店は何時ですか？" or tools or output or files:
             return None, 0
-        return {"text": "We close at 8 pm."}, 0
+        return {"text": "20時に閉店します。"}, 0
 
     async def review(self, question, proposal, *, system, history, description, files=()):
         return None, 0
 
-answer = await Agent(Hours()).run("When do you close?", storage=storage)
-assert answer.status == "completed" and answer.output == "We close at 8 pm."
+answer = await Agent(Hours()).run("閉店は何時ですか？", storage=storage)
+assert answer.status == "completed" and answer.output == "20時に閉店します。"
 ```
 
-### Implement `generate` and `review`
+### `generate` と `review` を実装する
 
-| Argument | Used by | Meaning |
+| 引数 | 使用箇所 | 意味 |
 | --- | --- | --- |
-| `question` | Both | Current user message. |
-| `system` | Both | Instructions for this call. |
-| `history` | Both | Ordered conversation and tool results. |
-| `files` | Both, optional | [Attachments](../python/agent.md#files), empty by default. |
-| `tools` | `generate` | Available tool definitions. |
-| `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
-| `proposal` | `review` | Candidate to evaluate. |
-| `description` | `review` | Description supplied for review. |
-| `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
+| `question` | 両方 | 現在の利用者の発言。 |
+| `system` | 両方 | 今回の呼び出しへの指示。 |
+| `history` | 両方 | 順序を保った会話とツールの結果。 |
+| `files` | 両方、任意 | [添付ファイル](../python/agent.md#写真から料理を特定する)。既定は空。 |
+| `tools` | `generate` | 利用できるツール定義。 |
+| `output` | `generate`、任意 | 指定した回答スキーマ。通常のテキストでは省略。 |
+| `proposal` | `review` | 評価する候補。 |
+| `description` | `review` | レビュー用の説明。 |
+| `brief`, `verdict_request` | 拡張レビュー | 対応していれば追加のコンテキストと判定指示。 |
 
-For a real connection, forward the supplied system instructions, question, history and [files](../python/agent.md#files) on each applicable call. Keep private application context out of model requests.
+実際に接続する場合、該当する呼び出しごとにシステム指示、質問、履歴、[ファイル](../python/agent.md#写真から料理を特定する)を転送します。非公開のアプリ情報はモデルへのリクエストに含めません。
 
-| Method | What to return |
+| メソッド | 返す内容 |
 | --- | --- |
-| `generate` | `{"text": "..."}` or `{"calls": [{"name": "tables", "args": {"guests": 4}}]}`. Advertise only the supplied tools. If `output` is present, put the JSON matching that schema in `text`. |
-| `review` | The verdict requested by `system` for the proposal and its description. Return `None` if the review failed. An accepted proposal still needs any required human approval. |
+| `generate` | `{"text": "..."}` または `{"calls": [{"name": "tables", "args": {"guests": 4}}]}`。渡されたツールだけを提示します。`output` があれば、そのスキーマに沿った JSON を `text` に入れます。 |
+| `review` | 提案と説明に対して `system` が求める判定。レビュー失敗時は `None` を返します。提案が認められても必要な利用者の承認は省けません。 |
 
-Return each value paired with the total tokens for that call. Use `None` for unknown usage. A budgeted turn stops if required usage is unavailable. Let task cancellation propagate through your async client. See [scripted provider cases](../../test/model.py).
+各戻り値と呼び出しの総トークン数を組にして返します。不明なら `None` を使います。予算指定時に必要な使用量が得られないとターンは停止します。非同期クライアントではタスクのキャンセルを伝播させます。[プロバイダーのテスト例](../../test/model.py)を参照してください。
 
-## Provider reference
+## プロバイダーのリファレンス
 
-The provider helpers live in `agent_inside.providers`.
+プロバイダー用の関数は `agent_inside.providers` にあります。
 
-| Call | Required inputs | Returns |
+| 呼び出し | 必要な入力 | 戻り値 |
 | --- | --- | --- |
-| `create_openai(client)` | Async OpenAI client | Provider with chat and `decision_model(model)`. |
-| `create_google(client)` | Async Google client | Provider with chat and `decision_model(model)`. |
-| `chat(create, model=...)` | Chat Completions callable and model ID | Chat adapter. |
-| `decision(resource, model=...)` | Decisions resource and model ID | Choice reviewer. |
+| `create_openai(client)` | 非同期 OpenAI クライアント | チャットと `decision_model(model)` に対応するプロバイダー。 |
+| `create_google(client)` | 非同期 Google クライアント | チャットと `decision_model(model)` に対応するプロバイダー。 |
+| `chat(create, model=...)` | Chat Completions の呼び出し用関数とモデル ID | チャットアダプター。 |
+| `decision(resource, model=...)` | Decisions リソースとモデル ID | 選択式のレビュアー。 |

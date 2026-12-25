@@ -1,81 +1,73 @@
-# Agent · Python
+# エージェント（Python）
 
-## Create a chat
+## チャットを作る
 
-This chat uses your restaurant’s [`tables` lookup](tools.md#wrap-a-lookup). Install `openai` and set `OPENAI_API_KEY` on the server. Hosted requests may incur charges.
+レストランの[空席照会 `tables`](tools.md#既存の照会をツールにする) を使います。`openai` をインストールし、サーバーに `OPENAI_API_KEY` を設定します。外部のモデルを呼び出すと料金が発生することがあります。
 
 ```python
 from openai import AsyncOpenAI
 from agent_inside import Agent, memory_storage
 from agent_inside.providers import create_openai
 
-# Inside your app’s async handler
+# アプリの非同期ハンドラー内
 async with AsyncOpenAI() as client:
     storage = memory_storage()
     model = create_openai(client)("gpt-4.1")
     agent = Agent(model, tools=[tables])
-    reply = await agent.run("A table for four tonight?", storage=storage)
+    reply = await agent.run("今夜、4人で座れますか？", storage=storage)
     if reply.status == "completed":
         print(reply.output)
 ```
 
-> We have tables at 7 PM and 8 PM.
+> 19時と20時に空席があります。
 
-Run the following calls inside the open client block in your async handler.
+以降の呼び出しは非同期ハンドラー内でクライアントを開いているブロックに記述します。
 
-## Connect your app
+## アプリに組み込む
 
-### Give instructions and pass screen data
+### 指示と画面の情報を渡す
 
-The guest has selected four seats at the West venue. Pass those selections for this turn with `ephemeral`. Use `instructions` for your app’s rules.
+利用者は西店を選び、人数を4人に設定しています。今回のターンだけで使う選択内容は `ephemeral` に、アプリの規則は `instructions` に渡します。
 
 ```python
 answer = await agent.run(
-    "What times are available here?",
+    "この店で空席があるのは何時ですか？",
     storage=storage,
-    instructions="Use the 24-hour clock.",
-    ephemeral={"venue": "West", "guests": 4},
+    instructions="24時間表記を使ってください。",
+    ephemeral={"venue": "西店", "guests": 4},
 )
 if answer.status == "completed":
     print(answer.output)
 ```
 
-> At West, we have tables for four at 19:00 and 20:00.
+> 西店では19:00と20:00に4名様のお席をご用意できます。
 
-Both fields are visible to the model. Keep permissions and database access in [tool context](tools.md#check-access-with-enabled-and-context). Scope the lookup to the authorized venue in your service.
+どちらのフィールドもモデルに見えます。権限とデータベース接続は[ツールのコンテキスト](tools.md#コンテキストとアクセス制御)に入れます。サービス側で照会先を許可された店舗に限定します。
 
-<a id="files"></a>
-<a id="send-an-image"></a>
+### 写真から料理を特定する
 
-### Identify a dish from a photo
-
-Validate uploads in your app and choose a model and reviewer that support the file types you send. Start with the JPEG bytes from the guest’s upload.
+アプリでアップロードを検証し、送るファイル形式に対応したモデルとレビュアーを選びます。まず利用者がアップロードした JPEG のバイト列を使います。
 
 ```python
 photo = {"media_type": "image/jpeg", "data": photo_bytes}
-description = await agent.run("What dish is this?", storage=storage, files=[photo])
+description = await agent.run("これは何という料理ですか？", storage=storage, files=[photo])
 if description.status == "completed":
     print(description.output)
 ```
 
-<a id="send-multiple-files"></a>
+### 写真とメニューを添付する
 
-### Attach a photo and a menu
-
-To match the photo to a menu item, send both files in one turn. Attach the files again whenever another turn needs them.
+写真とメニューを照合するため、両ファイルを同じターンで送ります。別のターンでも必要なら再度添付します。
 
 ```python
-# menu_pdf contains the PDF bytes
+# menu_pdf は PDF のバイト列
 files = [photo, {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"}]
-match = await agent.run("Which menu item matches the photo?", storage=storage, files=files)
+match = await agent.run("写真と一致するメニューはどれですか？", storage=storage, files=files)
 ```
 
-<a id="output"></a>
-<a id="request-a-typed-reply"></a>
+### 型付きの回答を受け取る
 
-### Get a typed reply
-
-For a menu picker, replace the last call with one that returns a name or a missing match.
+メニューの選択画面で使う場合は、直前の呼び出しを料理名または該当なしを返す処理に置き換えます。
 
 ```python
 from pydantic import BaseModel, ConfigDict
@@ -85,52 +77,50 @@ class MenuMatch(BaseModel):
     dish_name: str | None
 
 dish = await agent.run(
-    "Which dish on the menu is in this photo? Return null for the name if there is no match.",
+    "写真の料理はメニューのどれですか？ 該当しなければ名前に null を返してください。",
     files=files,
     output=MenuMatch,
     storage=storage,
 )
 if dish.status == "completed" and isinstance(dish.output, MenuMatch):
-    print(dish.output.dish_name or "No match")
+    print(dish.output.dish_name or "該当なし")
 ```
 
-A match prints `Margherita`, for example. Omit `output` for plain text or `files` for a typed reply to a text question.
+一致すれば、例えば `マルゲリータ` と表示されます。通常のテキストで回答を受け取るには `output` を、テキストの質問に型付きで答えるには `files` を省きます。
 
-## Serve chat over HTTP
+## HTTP でチャットを提供する
 
-### Add an authenticated route
+### 認証付きルートを追加する
 
-Authenticate the caller, enforce CSRF protection and check access to the requested thread. In an ASGI POST route, supply the caller’s context and scoped storage.
+呼び出し元を認証し、CSRF 対策と対象スレッドのアクセス権確認を行います。ASGI の POST ルートで呼び出し元のコンテキストと範囲を限定したストレージを渡します。
 
 ```python
 await agent.handle(scope, receive, send, context=context, storage=storage)
 ```
 
-### Send a question
+### 質問を送る
 
-[Send two questions from the browser](../guides/http.md#ask-a-question) to `POST /chat`. The second request carries the first reply’s `threadId`. Check that “What about six?” returns only 20:00. Start a new chat by omitting the ID.
+`POST /chat` に[ブラウザーから2つの質問を送ります](../examples/http.md#質問する)。2回目は最初の応答の `threadId` を付けます。「6人なら？」に20:00だけが返ることを確認します。新しい会話を始めるには ID を省きます。
 
-### Display progress
+### 進捗を表示する
 
-Send `Accept: text/event-stream`. Display each `progress` event, then handle the final `result` or `error`. The final event contains the answer. Progress reports stages without streaming individual tokens.
+`Accept: text/event-stream` を送ります。各 `progress` イベントを表示し、最後に `result` または `error` を処理します。進捗は処理段階ごとに届きます。回答は最後のイベントにまとめて入ります。
 
 ```text
 event: progress
 data: "generate"
 
 event: result
-data: {"status":"completed","output":"We have a table at 8 PM."}
+data: {"status":"completed","output":"20時に空席があります。"}
 ```
 
-[HTTP requests, events and limits](../reference/http.md)
+[HTTP リクエスト、イベント、制限](../reference/http.md)
 
-## Choose models
+## モデルを選ぶ
 
-<a id="connect-a-model"></a>
+### プロバイダーを切り替える
 
-### Switch providers
-
-Keep `tables` and change the connection. For Google, install `google-genai` and set `GEMINI_API_KEY`.
+`tables` はそのままで接続先を変更します。Google の場合は `google-genai` をインストールし、`GEMINI_API_KEY` を設定します。
 
 ```python
 from google import genai
@@ -139,12 +129,12 @@ from agent_inside.providers import create_google
 async with genai.Client().aio as google_client:
     gemini = create_google(google_client)("gemini-2.5-flash")
     alternate = Agent(gemini, tools=[tables])
-    answer = await alternate.run("A table for four tonight?", storage=storage)
+    answer = await alternate.run("今夜、4人で座れますか？", storage=storage)
 ```
 
-### Route questions by difficulty
+### 質問の難易度でモデルを切り替える
 
-Use a small model for routine lookups and a more capable one for complex requests. Provide all three tiers to enable routing.
+日常的な照会には小型モデルを、複雑な依頼にはより高性能なモデルを使います。3階層すべてを指定するとルーティングが有効になります。
 
 ```python
 openai = create_openai(client)
@@ -155,21 +145,21 @@ routed = Agent({
 }, tools=[tables])
 ```
 
-### Choose a reviewer
+### レビュアーを選ぶ
 
-If the guest asks for four seats and the model proposes six, the reviewer can reject the call before it runs. To have Google check the OpenAI model’s proposals, create and run this agent while both clients are open.
+4人の依頼にモデルが6人を提案した場合、レビュアーは実行前に却下できます。OpenAI の提案を Google に確認させるには、両方のクライアントを開いた状態でこのエージェントを作成・実行します。
 
 ```python
 reviewed = Agent(model, reviewer=gemini, tools=[tables])
 ```
 
-[Providers, routing and review](../reference/python-models.md)
+[プロバイダー、ルーティング、レビュー](../reference/python-models.md)
 
-## Manage a run
+## 実行を管理する
 
-### Log calls and track token usage
+### 呼び出しとトークン使用量を記録する
 
-A logger records tool calls, review decisions and reported token usage. Look for `tokens` per model call and `totalTokens` on the turn. This example sets a 4,000-token budget and a 15-second timeout.
+ロガーはツール呼び出し、レビューの判断、報告されたトークン使用量を記録します。モデル呼び出しごとの `tokens` とターン全体の `totalTokens` を確認します。ここでは予算を4,000トークン、タイムアウトを15秒に設定します。
 
 ```python
 import asyncio
@@ -178,32 +168,32 @@ import logging
 traced = Agent(model, tools=[tables], logger=logging.getLogger("agent"))
 async with asyncio.timeout(15):
     reply_with_budget = await traced.run(
-        "A table for four tonight?", storage=storage, token_budget=4000,
+        "今夜、4人で座れますか？", storage=storage, token_budget=4000,
     )
 ```
 
-For example, a generation can use 320 tokens while the entire turn, including review and a second generation, uses 790. Look for these fields in the logs.
+例えば初回の生成で320トークン、レビューと2回目の生成を含むターン全体で790トークンを使った場合、ログには次のように記録されます。
 
 ```json
 [{"event":"generate","tokens":320},{"event":"turn","operation":"run","totalTokens":790}]
 ```
 
-A single response can exceed the remaining budget. The SDK checks usage before the next call.
+1回の応答で残りの予算を超えることがあります。SDK は次の呼び出しの前に使用量を確認します。
 
-### Cancel a request
+### リクエストをキャンセルする
 
-For a user cancellation, cancel the task running `agent.run` and let `asyncio.CancelledError` propagate. If a write has started, [check the original operation](approval.md#if-the-reply-is-lost) before retrying.
+利用者がキャンセルしたら、`agent.run` を実行中のタスクをキャンセルし、`asyncio.CancelledError` を伝播させます。書き込みを開始していたら再試行前に[元の操作を確認](approval.md#応答が届かなかった場合)します。
 
-### Handle a stopped turn
+### 停止したターンに対処する
 
-For a follow-up, keep the original thread ID. If another request updated the conversation, reload the saved history before asking the guest to continue.
+追加質問には元のスレッド ID を使います。別のリクエストで会話が更新されていれば、保存済みの履歴を再読み込みしてから利用者に続きを促します。
 
 ```python
 from agent_inside import AgentError
 
 if reply.thread_id:
     try:
-        next_reply = await agent.run("What about six?", storage=storage, thread_id=reply.thread_id)
+        next_reply = await agent.run("6人なら？", storage=storage, thread_id=reply.thread_id)
         if next_reply.status == "completed":
             print(next_reply.output)
     except AgentError as error:
@@ -216,6 +206,8 @@ if reply.thread_id:
             raise
 ```
 
-For `request_size`, shorten the input. For `token_budget`, review usage before changing the budget. If restore also fails, check the guest’s scope and thread ID before retrying.
+`request_size` なら入力を短くします。`token_budget` なら予算の変更前に使用量を確認します。復元にも失敗したら利用者の権限範囲とスレッド ID を確認して再試行します。
 
-[Agent API](../reference/python-agent.md) · [Stop reasons](../guides/recovery.md#stopped-turns) · [Log fields](../guides/context.md#observing-calls)
+- [エージェント API](../reference/python-agent.md)
+- [停止理由](../reference/errors.md#ターンが停止した場合)
+- [ログのフィールド](../reference/logging.md)

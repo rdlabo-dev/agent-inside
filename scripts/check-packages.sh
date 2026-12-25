@@ -24,8 +24,8 @@ cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Exercise the README and language guides against the installed packages.
 extract_lookup() {
-  awk -v lang="$1" '
-    $0 == "<!-- quickstart " lang " -->" { marked = 1; next }
+  awk -v lang="$1" -v marker="${3:-$1}" '
+    $0 == "<!-- quickstart " marker " -->" { marked = 1; next }
     marked && $0 == "```" lang { copying = 1; next }
     marked && !copying && NF { exit 1 }
     copying && /^```$/ { done = 1; exit }
@@ -36,6 +36,7 @@ extract_lookup() {
 extract_lookup js README.md > "$tmp/readme.mjs"
 extract_lookup python README.md > "$tmp/readme.py"
 extract_lookup ts docs/typescript/README.md > "$tmp/lookup.mts"
+extract_lookup ts docs/typescript/README.md ts-call >> "$tmp/lookup.mts"
 extract_lookup python docs/python/README.md > "$tmp/lookup.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
 cd "$tmp"

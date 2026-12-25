@@ -50,7 +50,7 @@ The [module](src/assistant/inventory.module.ts) injects the stock service
 and shares the tool and its output schema between chat and MCP.
 
 The [offline model](src/assistant/offline.ts) scripts tool selection and review.
-It reads the count from the tool result. For a real app, [connect a model](../../../docs/typescript/agent.md#create-a-chat),
+It reads the count from the tool result. For a real app, [connect a model](../../../docs/typescript/agent.md#エージェントの基本構成),
 replace the demo tokens with verified identities and configure the trusted
 public origin in the controller. API Gateway REST buffers responses.
 
@@ -89,7 +89,7 @@ thread before sending another message.
 
 The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
 decisions in separate Node processes. A disconnected process may still finish
-a business call. The service must enforce [action IDs and receipt recovery](../../../docs/guides/approval.md#what-the-host-guarantees).
+a business call. The service must enforce [action IDs and receipt recovery](../../../docs/typescript/approval.md#本番運用のチェックリスト).
 
 ## Run the basic app independently
 

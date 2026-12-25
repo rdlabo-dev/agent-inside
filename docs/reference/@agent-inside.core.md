@@ -6,40 +6,40 @@
 
 # @agent-inside/core
 
-## Classes
+## クラス
 
 ### AgentError
 
-A turn stopped by the agent. Inspect reason before deciding how to recover.
+エージェントがターンを停止しました。復旧方法を決める前に `reason` を確認します。
 
-#### Extends
+#### 継承元
 
 - `Error`
 
-#### Constructors
+#### コンストラクター一覧
 
-##### Constructor
+##### コンストラクター
 
 ```ts
 new AgentError(reason: "error" | "thread_conflict" | "max_steps" | "limit", limitReason?: "request_size" | "token_budget"): AgentError;
 ```
 
-###### Parameters
+###### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `reason` | `"error"` \| `"thread_conflict"` \| `"max_steps"` \| `"limit"` |
 | `limitReason?` | `"request_size"` \| `"token_budget"` |
 
-###### Returns
+###### 戻り値
 
 [`AgentError`](#agenterror)
 
-###### Overrides
+###### オーバーライド元
 
 `Error.constructor`
 
-#### Properties
+#### プロパティ
 
 ##### limitReason?
 
@@ -53,13 +53,13 @@ readonly limitReason?: "request_size" | "token_budget";
 readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
 ```
 
-## Interfaces
+## インターフェース
 
 ### ThreadStorage
 
-Store threads under IDs scoped to the authorized caller.
+認可済みの呼び出し元に範囲を限定した ID でスレッドを保存します。
 
-#### Methods
+#### メソッド
 
 ##### load()
 
@@ -67,15 +67,15 @@ Store threads under IDs scoped to the authorized caller.
 load(id: string): Promise<Thread | undefined>;
 ```
 
-Return the committed thread, or undefined if absent.
+確定済みのスレッドを返します。存在しなければ `undefined` を返します。
 
-###### Parameters
+###### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `id` | `string` |
 
-###### Returns
+###### 戻り値
 
 `Promise`\<[`Thread`](#thread) \| `undefined`\>
 
@@ -89,21 +89,21 @@ save(
 ): Promise<boolean>;
 ```
 
-Match version (zero creates) and commit the next version atomically. added contains only new messages. Return false only on conflict.
+版の照合（0なら新規作成）と次の版の確定をアトミックに行います。`added` は新規メッセージだけを含みます。競合時だけ `false` を返します。
 
-###### Parameters
+###### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `id` | `string` |
 | `thread` | [`Thread`](#thread) |
 | `added` | [`Message`](#message-1)[] |
 
-###### Returns
+###### 戻り値
 
 `Promise`\<`boolean`\>
 
-## Type Aliases
+## 型エイリアス
 
 ### Access
 
@@ -115,14 +115,14 @@ type Access<C, Controls = {
 }> = RunAccess<C, Controls>;
 ```
 
-Direct reads accept storage for convenience without accessing it.
+直接の照会では便宜上ストレージを渡せますが、アクセスはしません。
 
-#### Type Parameters
+#### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-c"></a> `C` | - |
-| <a id="type-parameter-controls"></a> `Controls` | `object` |
+| `C` | - |
+| `Controls` | `object` |
 
 ***
 
@@ -132,17 +132,17 @@ Direct reads accept storage for convenience without accessing it.
 type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never] ? unknown : DirectAction<I, O, C>) & Readonly<Definition<I, Schema, C>> & object;
 ```
 
-A change that requests approval by default.
+既定で承認を求める変更操作です。
 
-#### Type Parameters
+#### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-c-1"></a> `C` | - |
-| <a id="type-parameter-i"></a> `I` *extends* `ObjectSchema` | `ObjectSchema` |
-| <a id="type-parameter-o"></a> `O` *extends* `Schema` | `never` |
+| `C` | - |
+| `I` *extends* `ObjectSchema` | `ObjectSchema` |
+| `O` *extends* `Schema` | `never` |
 
-#### Type Declaration
+#### 型宣言
 
 ##### id
 
@@ -158,9 +158,9 @@ readonly id: string;
 type Compression = object;
 ```
 
-Unverified background and open goals through the indicated assistant message.
+指定したアシスタントの発言までの背景と未達の目標です。内容は未検証です。
 
-#### Properties
+#### プロパティ
 
 ##### goals
 
@@ -188,9 +188,9 @@ summary: string;
 type CompressionGoal = object;
 ```
 
-An open goal and its constraints.
+未達の目標とその制約です。
 
-#### Properties
+#### プロパティ
 
 ##### constraints
 
@@ -215,16 +215,16 @@ type DecisionProvider = (input: Review, signal?: AbortSignal) => Promise<{
 }>;
 ```
 
-Select a review criterion or return a null choice when the decision is inconclusive.
+レビューの基準を選びます。判定できないときは選択結果に `null` を返します。
 
-#### Parameters
+#### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `input` | `Review` |
 | `signal?` | `AbortSignal` |
 
-#### Returns
+#### 戻り値
 
 `Promise`\<\{
   `choice`: `string` \| `null`;
@@ -239,9 +239,9 @@ Select a review criterion or return a null choice when the decision is inconclus
 type LogEntry = object;
 ```
 
-A single structured diagnostic with no prompt, arguments, results or credentials.
+構造化した診断情報1件です。プロンプト、引数、結果、認証情報は含みません。
 
-#### Properties
+#### プロパティ
 
 ##### actionStatus?
 
@@ -336,9 +336,9 @@ type Logger = object & (
 });
 ```
 
-Pass console or an application logger. NestJS uses log instead of info.
+`console` またはアプリのロガーを渡します。NestJS では `info` の代わりに `log` を使います。
 
-#### Type Declaration
+#### 型宣言
 
 ##### debug()
 
@@ -346,13 +346,13 @@ Pass console or an application logger. NestJS uses log instead of info.
 debug(entry: LogEntry): unknown;
 ```
 
-###### Parameters
+###### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `entry` | [`LogEntry`](#logentry) |
 
-###### Returns
+###### 戻り値
 
 `unknown`
 
@@ -362,13 +362,13 @@ debug(entry: LogEntry): unknown;
 error(entry: LogEntry): unknown;
 ```
 
-###### Parameters
+###### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `entry` | [`LogEntry`](#logentry) |
 
-###### Returns
+###### 戻り値
 
 `unknown`
 
@@ -378,13 +378,13 @@ error(entry: LogEntry): unknown;
 warn(entry: LogEntry): unknown;
 ```
 
-###### Parameters
+###### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `entry` | [`LogEntry`](#logentry) |
 
-###### Returns
+###### 戻り値
 
 `unknown`
 
@@ -396,9 +396,9 @@ warn(entry: LogEntry): unknown;
 type Message = object;
 ```
 
-Original text with a stable, increasing ID within this thread.
+スレッド内で単調に増える固定 ID を付けた原文です。
 
-#### Properties
+#### プロパティ
 
 ##### content
 
@@ -426,15 +426,15 @@ role: "user" | "assistant";
 type Read<C> = object;
 ```
 
-A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access.
+チャットと MCP で共有する照会です。MCP からのアクセスを許可するには `enabled` を明示します。
 
-#### Type Parameters
+#### 型パラメーター
 
-| Type Parameter |
+| 型パラメーター |
 | ------ |
-| <a id="type-parameter-c-2"></a> `C` |
+| `C` |
 
-#### Properties
+#### プロパティ
 
 ##### description
 
@@ -474,9 +474,9 @@ readonly outputSchema: Schema;
 type Restored = object & (Result | HistoryOnly);
 ```
 
-Saved chat messages and the latest result. A null status means no current result is available.
+保存済みの会話と最新の結果です。`status` が `null` なら現在の結果はありません。
 
-#### Type Declaration
+#### 型宣言
 
 ##### history
 
@@ -514,16 +514,16 @@ type Result<T = string> = object & (
 });
 ```
 
-Read output on completion. Only executed confirms a write. For pending, show the
-offer and use its actionId for the decision. Verify outcome_unknown with the service.
+完了時に `output` を読みます。書き込みを確認できるのは `executed` だけです。`pending` なら変更案を表示し、
+その `actionId` で判断を送ります。`outcome_unknown` の場合はサービスで結果を確認します。
 
-#### Type Parameters
+#### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-t"></a> `T` | `string` |
+| `T` | `string` |
 
-#### Type Declaration
+#### 型宣言
 
 ##### threadId?
 
@@ -539,9 +539,9 @@ threadId?: string;
 type Thread = object;
 ```
 
-The active window and execution state. On save, version identifies the previous commit.
+現在有効な履歴と実行状態です。保存時の `version` は前回確定した版を示します。
 
-#### Properties
+#### プロパティ
 
 ##### compression?
 
@@ -575,15 +575,15 @@ version: number;
 type ToolContext<C> = object;
 ```
 
-Trusted per-call application state passed to tool callbacks.
+ツールのコールバックに呼び出しごとに渡す、信頼済みのアプリの状態です。
 
-#### Type Parameters
+#### 型パラメーター
 
-| Type Parameter |
+| 型パラメーター |
 | ------ |
-| <a id="type-parameter-c-3"></a> `C` |
+| `C` |
 
-#### Properties
+#### プロパティ
 
 ##### context
 
@@ -605,119 +605,119 @@ signal?: AbortSignal;
 type ToolServices<T extends Tools<never>> = TypedCheck<AccessChecks<T>> extends (context: infer C) => boolean ? C : object;
 ```
 
-The context shared by all tools in a registry. Use `ToolServices<typeof tools>`
-to type a host function that supplies the context for chat or MCP.
+登録した全ツールが共有するコンテキストです。`ToolServices<typeof tools>` を使うと、
+チャットや MCP にコンテキストを渡すホスト関数に型を付けられます。
 
-#### Type Parameters
+#### 型パラメーター
 
-| Type Parameter |
+| 型パラメーター |
 | ------ |
-| <a id="type-parameter-t-1"></a> `T` *extends* `Tools`\<`never`\> |
+| `T` *extends* `Tools`\<`never`\> |
 
-## Functions
+## 関数
 
 ### createAgent()
 
-#### Call Signature
+#### 呼び出しシグネチャ
 
 ```ts
 function createAgent<T extends Tools<never>>(options: ModelOptions & ActionOptions<ToolServices<T>, T>): Chat<ToolServices<T>, T>;
 ```
 
-Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to
-`agent.run({ actionId, action: 'approve', context, storage })` or set `action` to `'reject'`.
-After a lost reply, call `agent.restore(threadId, { context, storage })` with fresh authorized context.
-Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
+アクション付きのチャットです。毎回範囲を限定したストレージを渡します。表示中のアクション ID を使って
+`agent.run({ actionId, action: 'approve', context, storage })` を呼び出します。拒否するには `action` を `'reject'` にします。
+応答が届かなければ最新の認可済みコンテキストで `agent.restore(threadId, { context, storage })` を呼び出します。
+既定の承認期間（15分）は `run` の `approvalTimeoutMs` で変更できます。
 
-##### Type Parameters
+##### 型パラメーター
 
-| Type Parameter |
+| 型パラメーター |
 | ------ |
-| <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`never`\> |
+| `T` *extends* `Tools`\<`never`\> |
 
-##### Parameters
+##### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options` | `ModelOptions` & `ActionOptions`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\> |
 
-##### Returns
+##### 戻り値
 
 `Chat`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\>
 
-#### Call Signature
+#### 呼び出しシグネチャ
 
 ```ts
 function createAgent<T extends Tools<never>>(options: ModelOptions & Partial<ActionOptions<ToolServices<T>, T>> & object & (HasKnownAction<T> extends true ? never : unknown)): Chat<ToolServices<T>>;
 ```
 
-Infer the caller context from all registered reads.
+登録したすべての照会から呼び出し元のコンテキストを推論します。
 
-##### Type Parameters
+##### 型パラメーター
 
-| Type Parameter |
+| 型パラメーター |
 | ------ |
-| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`never`\> |
+| `T` *extends* `Tools`\<`never`\> |
 
-##### Parameters
+##### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options` | `ModelOptions` & `Partial`\<`ActionOptions`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\>\> & `object` & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
 
-##### Returns
+##### 戻り値
 
 `Chat`\<[`ToolServices`](#toolservices)\<`T`\>\>
 
-#### Call Signature
+#### 呼び出しシグネチャ
 
 ```ts
 function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;
 ```
 
-Use an explicit host context for a versioned agent.
+バージョンを指定したエージェントにホストのコンテキストを明示します。
 
-##### Type Parameters
+##### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-c-4"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-4"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| `C` *extends* `object` | `object` |
+| `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
-##### Parameters
+##### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options` | `ModelOptions` & `ActionOptions`\<`C`, `T`\> |
 
-##### Returns
+##### 戻り値
 
 `Chat`\<`C`, `T`\>
 
-#### Call Signature
+#### 呼び出しシグネチャ
 
 ```ts
 function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & Partial<ActionOptions<C, T>> & (HasKnownAction<T> extends true ? never : unknown)): Chat<C>;
 ```
 
-Create a chat agent with a model and optional tools and reviewer.
-Use `restore(threadId, { storage })` to read saved messages and the latest result without executing tools.
-Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
+モデルと任意のツール、レビュアーを使ってチャットエージェントを作成します。
+`restore(threadId, { storage })` でツールを実行せずに保存したメッセージと最新の結果を読みます。
+1ターンなら `run(question)`、会話の継続には `run(question, { threadId, storage })`、HTTP には `handle(request)` を使います。
 
-##### Type Parameters
+##### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-c-5"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-5"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| `C` *extends* `object` | `object` |
+| `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
-##### Parameters
+##### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options` | `ModelOptions` & `Partial`\<`ActionOptions`\<`C`, `T`\>\> & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
 
-##### Returns
+##### 戻り値
 
 `Chat`\<`C`\>
 
@@ -729,11 +729,11 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 function durableStorage(store: object, options?: object): ThreadStorage;
 ```
 
-Use a Durable Object's storage. Route every request for a scope to the same object.
+Durable Object のストレージを使います。同じ範囲のリクエストはすべて同じオブジェクトに送ります。
 
-#### Parameters
+#### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `store` | \{ `get`\<`T`\>(`key`: `string`): `Promise`\<`T` \| `undefined`\>; `transaction`\<`T`\>(`work`: (`tx`: `object`) => `Promise`\<`T`\>): `Promise`\<`T`\>; \} |
 | `store.get` | \<`T`\>(`key`: `string`) => `Promise`\<`T` \| `undefined`\> |
@@ -741,7 +741,7 @@ Use a Durable Object's storage. Route every request for a scope to the same obje
 | `options?` | \{ `prefix?`: `string`; \} |
 | `options.prefix?` | `string` |
 
-#### Returns
+#### 戻り値
 
 [`ThreadStorage`](#threadstorage)
 
@@ -753,9 +753,9 @@ Use a Durable Object's storage. Route every request for a scope to the same obje
 function memoryStorage(): ThreadStorage;
 ```
 
-Create an independent in-memory store for one authorized scope in a single process. Reuse it across calls.
+単一プロセスで認可範囲ごとに独立したメモリ内ストレージを作成します。呼び出し間で再利用します。
 
-#### Returns
+#### 戻り値
 
 [`ThreadStorage`](#threadstorage)
 
@@ -763,58 +763,58 @@ Create an independent in-memory store for one authorized scope in a single proce
 
 ### tool()
 
-#### Call Signature
+#### 呼び出しシグネチャ
 
 ```ts
 function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
 ```
 
-Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
-For decisions, pass `{ actionId, action: 'approve', context, storage }` or set `action` to `'reject'`.
-Only pass preview: false when the host authorizes immediate execution.
+既定で変更をプレビューします。範囲を限定したストレージを渡し、表示中のアクション ID で承認または拒否します。
+承認には `{ actionId, action: 'approve', context, storage }` を渡します。拒否するには `action` を `'reject'` にします。
+`preview: false` はホストが即時実行を許可した場合だけ渡します。
 
-##### Type Parameters
+##### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-i-1"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o-1"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-6"></a> `C` *extends* `object` | `object` |
+| `I` *extends* `ObjectSchema` | - |
+| `O` *extends* `Schema` | - |
+| `C` *extends* `object` | `object` |
 
-##### Parameters
+##### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options` | `Writer`\<`I`, `O`, `C`\> |
 
-##### Returns
+##### 戻り値
 
 [`Action`](#action)\<`C`, `I`, `O`\>
 
-#### Call Signature
+#### 呼び出しシグネチャ
 
 ```ts
 function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Reader<I, O, C>): Omit<Read<C>, "inputSchema" | "outputSchema"> & object & ((input: Input<I>, ...access: Access<C>) => Promise<Output<O>>);
 ```
 
-Wrap a lookup as a callable function. Supply a description, inputSchema, outputSchema and execute.
-Both direct and model calls validate the input and output schemas. Set `enabled` explicitly for MCP.
+照会を呼び出し可能な関数にします。`description`、`inputSchema`、`outputSchema`、`execute` を指定します。
+直接呼び出しでもモデル経由でも入出力をスキーマで検証します。MCP では `enabled` を明示します。
 
-##### Type Parameters
+##### 型パラメーター
 
-| Type Parameter | Default type |
+| 型パラメーター | 既定の型 |
 | ------ | ------ |
-| <a id="type-parameter-i-2"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o-2"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-7"></a> `C` *extends* `object` | `object` |
+| `I` *extends* `ObjectSchema` | - |
+| `O` *extends* `Schema` | - |
+| `C` *extends* `object` | `object` |
 
-##### Parameters
+##### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options` | `Reader`\<`I`, `O`, `C`\> |
 
-##### Returns
+##### 戻り値
 
 `Omit`\<[`Read`](#read)\<`C`\>, `"inputSchema"` \| `"outputSchema"`\> & `object` & ((`input`: `Input`\<`I`\>, ...`access`: [`Access`](#access)\<`C`\>) => `Promise`\<`Output`\<`O`\>\>)
 
@@ -826,15 +826,15 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 function webStorage(options?: object): ThreadStorage;
 ```
 
-Store local demo threads in IndexedDB. Browser users can edit or copy snapshots.
+ローカルデモのスレッドを IndexedDB に保存します。ブラウザーの利用者はスナップショットを編集・コピーできます。
 
-#### Parameters
+#### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `options?` | \{ `prefix?`: `string`; \} |
 | `options.prefix?` | `string` |
 
-#### Returns
+#### 戻り値
 
 [`ThreadStorage`](#threadstorage)

@@ -1,36 +1,32 @@
-# Tools · Python
+# ツール（Python）
 
-<a id="what-is-a-tool"></a>
+## ツールを作る
 
-## Create a tool
+### 既存の照会をツールにする
 
-### Wrap a lookup
-
-Suppose your restaurant already has this availability check.
+レストランのアプリに次の空席確認処理があるとします。
 
 ```python
 def find_tables(guests: int) -> list[str]:
     if guests < 1:
-        raise ValueError("Expected a positive guest count")
+        raise ValueError("人数は1以上で指定してください")
     if guests > 6:
         return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 ```
 
-Use the description to tell chat and MCP when to call the function. The SDK reads the input and output types from the function annotations.
+関数の説明で、いつ呼び出すかをチャットと MCP に伝えます。SDK は関数の型注釈から入出力の型を読み取ります。
 
 ```python
 from agent_inside import memory_storage, tool
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
+    """今夜の空席を調べる"""
     return find_tables(guests)
 ```
 
-### Test the lookup without a model
-
-On SDK 0.6.1, omit `storage` from direct lookups.
+### モデルを使わずに照会をテストする
 
 ```python
 storage = memory_storage()
@@ -39,13 +35,11 @@ assert tables(6, storage=storage) == ["20:00"]
 assert tables(7, storage=storage) == []
 ```
 
-<a id="check-access-with-enabled-and-context"></a>
+## コンテキストとアクセス制御
 
-## Context and access control
+### ツールにサービスを渡す
 
-### Pass a service to a tool
-
-Only the booking ID comes from the caller. Your app supplies permissions and a service scoped to the signed-in guest through `context`.
+呼び出し元が渡すのは予約 ID だけです。アプリはログイン中の利用者の権限と、その利用者に範囲を限定したサービスを `context` で渡します。
 
 ```python
 from collections.abc import Callable
@@ -63,16 +57,16 @@ class Guest:
 
 @tool(enabled=lambda guest: guest.can_view)
 def get_booking(booking_id: str, *, context: Guest) -> Booking:
-    """Get the guest count and total in dollars for a booking by ID."""
+    """予約 ID から人数と合計金額（ドル）を取得する。"""
     return context.find_booking(booking_id)
 
 context = Guest(can_view=True, find_booking=lambda _: Booking(guests=2, total=100))
 print(get_booking("B42", context=context, storage=storage))  # {'guests': 2, 'total': 100}
 ```
 
-### Share one access rule
+### アクセス規則を共有する
 
-A guest without permission can still check availability. The private lookup is hidden from chat and MCP and fails on direct calls.
+予約の閲覧権限がなくても空席は確認できます。非公開の予約照会はチャットと MCP では非表示になり、直接呼び出すと失敗します。
 
 ```python
 from dataclasses import replace
@@ -83,14 +77,14 @@ try:
 except PermissionError:
     pass
 else:
-    raise AssertionError("Private booking was accessible")
+    raise AssertionError("非公開の予約にアクセスできてしまいました")
 ```
 
-In your app, derive permissions from the authenticated request. Check ownership in the booking service on every lookup.
+アプリでは認証済みのリクエストから権限を取得します。予約サービスでは照会のたびに所有者を確認します。
 
-## Use multiple tools
+## 複数のツールを使う
 
-Register both tools with your [chat model](agent.md#create-a-chat) and MCP server. MCP requires an explicit `enabled` rule for each tool. Resolve the guest from the authenticated request on every call.
+両方のツールを[チャットモデル](agent.md#チャットを作る)と MCP サーバーに登録します。MCP ではツールごとに `enabled` の明示が必要です。呼び出しのたびに認証済みリクエストから利用者を特定します。
 
 ```python
 from agent_inside import Agent
@@ -99,22 +93,20 @@ from agent_inside.mcp import create_mcp_server
 tools = [tables, get_booking]
 agent = Agent(model, tools=tools)
 
-# In your chat handler
-reply = await agent.run("How many guests on booking B42?", context=context, storage=storage)
+# チャットのハンドラー内
+reply = await agent.run("予約 B42 は何人ですか？", context=context, storage=storage)
 
-# The app's authenticated_guest(request) returns a Guest for each MCP request.
+# アプリの authenticated_guest(request) は MCP リクエストごとに Guest を返す
 app = create_mcp_server(
     "restaurant", version="1", tools=tools,
     context=authenticated_guest, allowed_hosts=["booking.example.com"],
 )
 ```
 
-Test with two accounts. Both should see `tables` in `tools/list`. Only the authorized guest should see the booking lookup. Also try a booking belonging to another guest and verify that your service refuses it.
+2つのアカウントで試します。両方の `tools/list` に `tables` が表示され、権限がある利用者だけに予約照会が表示されることを確認します。他人の予約も指定し、サービスが拒否することを確認します。
 
-<a id="what-is-an-action"></a>
+### 照会と変更を分ける
 
-### Separate lookups from changes
+「予約は何人ですか？」には照会を使います。「4人に変更してください」には別の[プレビュー付きアクション](approval.md#アクションを定義する)を使います。
 
-“How many people are on my booking?” calls the lookup. “Change it to four” calls a separate [action with a preview](approval.md#define-an-action).
-
-[Tool options and direct calls](../reference/python-tools.md)
+[ツールのオプションと直接呼び出し](../reference/python-tools.md)

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Application } from 'typedoc';
 import ts from 'typescript';
+import japanese from './api-ja.json' with { type: 'json' };
 import sdk from './sdk-aliases.mjs';
 
 const app = await Application.bootstrapWithPlugins({
@@ -53,6 +54,17 @@ const entries = sources.map(([displayName, file]) => {
   return { displayName, program, sourceFile };
 });
 const project = app.converter.convert(entries);
+
+// Translate documentation and table labels without changing SDK identifiers or signatures.
+function localize(markdown) {
+  const translate = text => (Object.hasOwn(japanese, text) ? japanese[text] : text);
+  return markdown.replace(/^(#+ )?(.+)$/gm, (_, heading, text) => {
+    if (heading) return heading + translate(text);
+    if (text.startsWith('| ')) return text.replace(/\| ([^|]+?) (?=\|)/g, (_, cell) => `| ${translate(cell)} `);
+    return translate(text);
+  });
+}
+
 const dir = 'docs/reference';
 const temp = mkdtempSync(join(tmpdir(), 'inside-api-'));
 try {
@@ -72,8 +84,10 @@ try {
   }
   for (const file of files) {
     // TypeDoc leaves a space after commas in multiline signatures.
-    const data = readFileSync(join(temp, file), 'utf8').replace(/[ \t]+$/gm, '');
-    writeFileSync(join(dir, file), marker + '\n\n' + data);
+    const data = readFileSync(join(temp, file), 'utf8')
+      .replace(/[ \t]+$/gm, '')
+      .replace(/<a id="type-parameter-[^"]+"><\/a> /g, '');
+    writeFileSync(join(dir, file), marker + '\n\n' + localize(data));
   }
 } finally {
   rmSync(temp, { recursive: true, force: true });

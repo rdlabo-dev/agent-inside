@@ -6,7 +6,7 @@
 
 ### `Agent`
 
-Create a chat agent with a model and optional tools.
+モデルと任意のツールでチャットエージェントを作成します。
 
 ```text
 Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
@@ -14,7 +14,7 @@ Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = No
 
 ### `async agent.restore`
 
-Read saved messages and the latest result without calling the model or executing a tool.
+モデルやツールを呼び出さずに保存済みのメッセージと最新の結果を読みます。
 
 ```text
 agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
@@ -22,11 +22,11 @@ agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
 
 ### `async agent.run`
 
-Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
+質問と任意の `thread_id`、範囲を限定したストレージを渡して会話を続けます。`context` に信頼済みのアプリの状態を渡します。
 
-Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
-Pass preview=False only for host-authorized immediate changes.
-Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
+アクションには範囲を限定したストレージを渡します。判断時は質問を省き、`action_id=result.action_id` と `action="approve"` または `action="reject"` を渡します。
+`preview=False` はホストが即時変更を許可した場合だけ渡します。
+`approval_timeout_ms` に変更案ごとの有効期間をミリ秒単位の正の整数で設定します（既定は15分）。
 
 ```text
 agent.run(question: str | None = None, *, thread_id: str | None = None, context: Any = None, storage: ThreadStorage | None = None, prior: Sequence[tuple[str, str]] | None = None, **options)
@@ -34,7 +34,7 @@ agent.run(question: str | None = None, *, thread_id: str | None = None, context:
 
 ### `async agent.handle`
 
-Serve an ASGI chat request using context from the host.
+ホストのコンテキストを使って ASGI チャットリクエストを処理します。
 
 ```text
 agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage: ThreadStorage | None = None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
@@ -42,7 +42,7 @@ agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storag
 
 ### `AgentError`
 
-A turn stopped by the agent. Inspect reason and limit_reason before retrying.
+エージェントがターンを停止しました。再試行前に `reason` と `limit_reason` を確認します。
 
 ```text
 AgentError(reason, limit_reason=None)
@@ -50,7 +50,7 @@ AgentError(reason, limit_reason=None)
 
 ### `Attachment`
 
-A file for one turn. Supply media_type and data (bytes), with an optional filename.
+1ターン用のファイルです。`media_type` と `data`（バイト列）、任意の `filename` を渡します。
 
 - `media_type: str`
 - `data: bytes`
@@ -58,7 +58,7 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 
 ### `Compression`
 
-Unverified background and open goals through the indicated assistant message.
+指定したアシスタントの発言までの背景と未達の目標です。内容は未検証です。
 
 - `message_id: int`
 - `summary: str`
@@ -66,14 +66,14 @@ Unverified background and open goals through the indicated assistant message.
 
 ### `CompressionGoal`
 
-An open goal and its constraints.
+未達の目標とその制約です。
 
 - `goal: str`
 - `constraints: list[str]`
 
 ### `Message`
 
-Original text with a stable, increasing ID within this thread.
+スレッド内で単調に増える固定 ID を付けた原文です。
 
 - `message_id: int`
 - `role: Literal['user', 'assistant']`
@@ -81,20 +81,20 @@ Original text with a stable, increasing ID within this thread.
 
 ### `Restored`
 
-Saved chat messages and the latest result. Each history item has role and content.
-A None status means no current result is available.
+保存済みの会話と最新の結果です。各履歴項目は `role` と `content` を持ちます。
+`status` が `None` なら現在の結果はありません。
 
 
 ### `Result`
 
-Check status before reading output. A pending offer includes action_id, tool_id, summary,
-changes, expires_at and optional warnings. Only executed confirms a write.
-For outcome_unknown, verify the original operation with the service before retrying.
+`output` を読む前に `status` を確認します。承認待ちの変更案には `action_id`、`tool_id`、`summary`、
+`changes`、`expires_at`、任意の `warnings` が含まれます。書き込みを確認できるのは `executed` だけです。
+`outcome_unknown` の場合は再試行前にサービスで元の操作を確認します。
 
 
 ### `Thread`
 
-Active messages and execution state. On save, version identifies the previous commit.
+有効なメッセージと実行状態です。保存時の `version` は前回確定した版を示します。
 
 - `state: str`
 - `messages: list[Message]`
@@ -103,12 +103,12 @@ Active messages and execution state. On save, version identifies the previous co
 
 ### `ThreadStorage`
 
-Store threads scoped to the authorized caller.
+認可済みの呼び出し元に範囲を限定してスレッドを保存します。
 
 
 ### `async storage.load`
 
-Return the committed thread, or None if absent.
+確定済みのスレッドを返します。存在しなければ `None` を返します。
 
 ```text
 storage.load(thread_id: str, /)
@@ -116,7 +116,7 @@ storage.load(thread_id: str, /)
 
 ### `async storage.save`
 
-Match version (zero creates) and commit the next version atomically. added contains only new messages. Return False only on conflict.
+版の照合（0なら新規作成）と次の版の確定をアトミックに行います。`added` は新規メッセージだけを含みます。競合時だけ `False` を返します。
 
 ```text
 storage.save(thread_id: str, thread: Thread, added: list[Message], /)
@@ -124,7 +124,7 @@ storage.save(thread_id: str, thread: Thread, added: list[Message], /)
 
 ### `memory_storage`
 
-Create an independent in-memory store for one authorized scope on one event loop. Reuse it across calls.
+単一のイベントループで認可範囲ごとに独立したメモリ内ストレージを作成します。呼び出し間で再利用します。
 
 ```text
 memory_storage()
@@ -132,13 +132,13 @@ memory_storage()
 
 ### `tool`
 
-Wrap a read or change. Chat and MCP require a nonblank docstring. Changes request approval by default. Only pass preview=False for host-authorized immediate writes.
+照会や変更をツールにします。チャットと MCP には空でない docstring が必要です。変更は既定で承認を求めます。`preview=False` はホストが即時書き込みを許可した場合だけ渡します。
 
 ```text
 tool(*, id=None, enabled=None, preview=None)
 ```
 
-## Keyword options for `agent.run`
+## `agent.run` のキーワードオプション
 
 ```python
 action_id: str
@@ -157,7 +157,7 @@ ephemeral: dict[str, Any] | None
 
 ### `create_mcp_server`
 
-Expose enabled tools to allowed hosts. OAuth defaults to the host of the protected resource. Call storage with the trusted caller context and require human approval for actions.
+有効なツールを許可されたホストに公開します。OAuth の既定値は保護対象リソースのホストです。信頼済みの呼び出し元情報で `storage` を呼び、アクションには利用者の承認を求めます。
 
 ```text
 create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str] | None = None, context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
@@ -165,7 +165,7 @@ create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str] | 
 
 ### `register_tools`
 
-Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context.
+トランスポートの接続前にホストのサーバーにツールハンドラーを設定します。アクションの `storage` は信頼済みの呼び出し元情報を受け取るファクトリーです。
 
 ```text
 register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server
@@ -175,7 +175,7 @@ register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = 
 
 ### `chat`
 
-Adapt an async chat completion function for the selected model.
+非同期のチャット補完関数を指定のモデルに接続します。
 
 ```text
 chat(create: Callable[..., Any], *, model: str)
@@ -183,7 +183,7 @@ chat(create: Callable[..., Any], *, model: str)
 
 ### `decision`
 
-Review text proposals with an OpenAI-compatible Decisions resource.
+OpenAI 互換の Decisions リソースでテキストの提案をレビューします。
 
 ```text
 decision(resource: Any, *, model: str) -> ChoiceReviewer
@@ -191,9 +191,9 @@ decision(resource: Any, *, model: str) -> ChoiceReviewer
 
 ### `create_openai`
 
-Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat.
+呼び出し元が管理する OpenAI 互換クライアントを接続します。チャットには Decisions への対応は不要です。
 
-Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
+チャットでは返されたファクトリーにモデル ID を渡します。レビューには `factory.decision_model(model)` を使います。
 
 ```text
 create_openai(client: Any)
@@ -201,9 +201,9 @@ create_openai(client: Any)
 
 ### `create_google`
 
-Bind an async Google Gen AI client. The caller owns its lifetime.
+非同期の Google Gen AI クライアントを接続します。ライフサイクルは呼び出し元が管理します。
 
-Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
+チャットでは返されたファクトリーにモデル ID を渡します。レビューには `factory.decision_model(model)` を使います。
 
 ```text
 create_google(client: Any)
@@ -213,7 +213,7 @@ create_google(client: Any)
 
 ### `redis_storage`
 
-Store threads on a Redis or Valkey primary with redis.asyncio. Scope the key prefix to the authorized caller.
+redis.asyncio で Redis または Valkey のプライマリにスレッドを保存します。キーの接頭辞で認可済みの呼び出し元に範囲を限定します。
 
 ```text
 redis_storage(client, *, prefix: str = 'agent-inside') -> ThreadStorage

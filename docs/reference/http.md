@@ -1,32 +1,32 @@
-# HTTP protocol
+# HTTP プロトコル
 
-[Set up the route](../guides/http.md)
+[ルートを設定する](../examples/http.md)
 
-## Requests
+## リクエスト
 
-Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the fields shown below and pass IDs back unchanged. Both SDKs trim questions like JavaScript `String.trim()` and reject empty questions.
+`Content-Type: application/json` を設定し、64 KiB 以内の UTF-8 JSON を送ります。次のフィールドだけを使い、ID は変更せずに返します。どちらの SDK も JavaScript の `String.trim()` と同様に質問の前後の空白を除き、空の質問を拒否します。
 
-| Request | JSON body |
+| リクエスト | JSON 本文 |
 | --- | --- |
-| Ask | `{ "question": "A table for four?" }` |
-| Continue | `{ "threadId": "...", "question": "How about six?" }` |
-| Restore | `{ "threadId": "...", "restore": true }` |
-| Approve | `{ "actionId": "...", "action": "approve" }` |
-| Reject | `{ "actionId": "...", "action": "reject" }` |
+| 質問 | `{ "question": "4人で座れますか？" }` |
+| 会話の続き | `{ "threadId": "...", "question": "6人なら？" }` |
+| 復元 | `{ "threadId": "...", "restore": true }` |
+| 承認 | `{ "actionId": "...", "action": "approve" }` |
+| 拒否 | `{ "actionId": "...", "action": "reject" }` |
 
-Use the ID of the displayed offer as `actionId`. Set `action` to `"approve"` or `"reject"` after an explicit choice. Clients cannot supply context or spending limits.
+表示中の変更案の ID を `actionId` に指定します。利用者が明示的に選んだ後で `action` に `"approve"` または `"reject"` を設定します。クライアントからコンテキストや使用量の上限は指定できません。
 
-## Responses
+## レスポンス
 
-A successful read without storage returns `status` and the answer in `output`.
+ストレージを使わない照会が成功すると `status` と、回答を格納した `output` が返ります。
 
 ```json
 {"status":"completed","output":"19:00"}
 ```
 
-With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that UUID with follow-up questions. If the first turn stops before saving, omit the ID on retry.
+ストレージがあれば、照会だけでもスレッドの保存後に `handle` が `threadId` を返します。追加質問にはその UUID を付けます。最初のターンが保存前に停止した場合、再試行時は ID を省きます。
 
-Send `restore: true` with the same UUID to reopen a saved conversation, including on a read-only agent. Authorize access to the conversation before selecting storage. The caller receives retained user messages and assistant replies in both JSON and SSE. A non-UUID `threadId` returns HTTP 400 before streaming begins.
+同じ UUID と `restore: true` を送ると、照会専用のエージェントでも保存済みの会話を再開できます。ストレージを選ぶ前に会話へのアクセス権を確認してください。JSON と SSE のどちらでも保持されている利用者の発言と回答が返ります。`threadId` が UUID でなければストリーミング開始前に HTTP 400 を返します。
 
 ```json
 {
@@ -34,17 +34,17 @@ Send `restore: true` with the same UUID to reopen a saved conversation, includin
   "status": "completed",
   "output": "19:00",
   "history": [
-    { "role": "user", "content": "When is a table available?" },
+    { "role": "user", "content": "何時に空席がありますか？" },
     { "role": "assistant", "content": "19:00" }
   ]
 }
 ```
 
-Only restore includes `history`. See [what is retained](../guides/recovery.md#restore-the-operation) before rendering messages. A restored output can already appear as the last assistant message.
+`history` が含まれるのは復元時だけです。表示前に[保持される内容](context.md#会話履歴)を確認します。復元した出力がすでに最後の回答に含まれていることがあります。
 
-### Waiting for approval
+### 承認待ち
 
-When `status` is `pending`, show the summary, changes, any warnings and the expiry. Keep the displayed `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
+`status` が `pending` なら要約、変更点、警告、有効期限を表示します。判断を送るため、表示中の `actionId` を保持します。次の [ASGI の例](../../test/app_http.py)では ID を短縮しています。
 
 ```json
 {
@@ -52,47 +52,47 @@ When `status` is `pending`, show the summary, changes, any warnings and the expi
   "threadId": "...",
   "actionId": "...",
   "toolId": "booking.update",
-  "summary": "Seats?",
+  "summary": "人数を変更しますか？",
   "changes": { "guests": 4 },
-  "warnings": ["Non-refundable"],
+  "warnings": ["返金不可"],
   "expiresAt": 1797927492855
 }
 ```
 
-### After approval
+### 承認後
 
-Only `executed` confirms the write. A refusal returns `rejected`. A confirmed non-write returns `not_executed`. When no current result is available, restore returns the retained history with `status: null`. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
+書き込みが確定したことを示すのは `executed` だけです。拒否は `rejected`、未実行を確認できた場合は `not_executed` です。現在の結果がなければ復元時に履歴と `status: null` が返ります。`outcome_unknown` の場合は再試行前に元のレシートを確認します。JSON と SSE では承認待ちの変更案と復元したレシートに `actionId` が含まれます。応答を失った場合は送信した ID と照合します。
 
 ```json
 {
   "status": "executed",
-  "output": "Reserved 4",
+  "output": "4人で予約しました",
   "threadId": "..."
 }
 ```
 
-## HTTP status codes
+## HTTP ステータスコード
 
-Check `status` on HTTP 200 to distinguish replies, offers and receipts. Request checks run before streaming begins.
+HTTP 200 の場合は `status` で回答、変更案、レシートを区別します。リクエストはストリーミング開始前に検証されます。
 
-| Status | Meaning | Applies to |
+| ステータス | 意味 | 対象 |
 | --- | --- | --- |
-| 400 | Invalid JSON or message fields, including a blank question | JSON and SSE |
-| 405 | Method other than POST | JSON and SSE |
-| 406 | `Accept` allows neither JSON nor SSE | JSON and SSE |
+| 400 | 不正な JSON やメッセージフィールド（空の質問を含む） | JSON と SSE |
+| 405 | POST 以外のメソッド | JSON と SSE |
+| 406 | `Accept` で JSON も SSE も許可していない | JSON と SSE |
 | 409 | `thread_conflict` | JSON |
-| 413 | Body exceeds 64 KiB | JSON and SSE |
-| 415 | Unsupported `Content-Type` | JSON and SSE |
-| 422 | `limit` or `max_steps` | JSON |
-| 500 | Turn or dispatch failure | JSON |
+| 413 | 本文が64 KiB を超過 | JSON と SSE |
+| 415 | 未対応の `Content-Type` | JSON と SSE |
+| 422 | `limit` または `max_steps` | JSON |
+| 500 | ターンの処理または実行の開始に失敗 | JSON |
 
-For 422, adjust the request or budget before retrying. The turn reached a processing limit. Waiting for a rate limit to reset will not resolve it. A request body over 64 KiB still returns 413 before the turn starts.
+422 はターンの処理上限に達したことを示します。再試行前にリクエストや予算を調整してください。レート制限の解除を待っても解消しません。本文が64 KiB を超える場合はターン開始前に 413 を返します。
 
-A [stopped turn](../guides/recovery.md#stopped-turns) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
+[ターンが停止](errors.md#ターンが停止した場合)すると JSON オブジェクトが返ります。例は `{"error":"thread_conflict"}`、`{"error":"limit","limitReason":"token_budget"}`、`{"error":"max_steps"}`、`{"error":"error"}` です。`limit` の場合、`limitReason` は `request_size`、`token_budget` のいずれか、または省略されます。500 応答では内部情報を省きます。400 や 413 などリクエストエラーの本文は空です。
 
-## Streaming
+## ストリーミング
 
-Send `Accept: text/event-stream` for progress updates and a final reply. The handler respects `Accept` weights and defaults to JSON. A simple exchange can look like this.
+進捗と最終回答を受け取るには `Accept: text/event-stream` を送ります。ハンドラーは `Accept` の重みを考慮し、既定で JSON を返します。簡単なやり取りの例を示します。
 
 ```text
 event: progress
@@ -102,14 +102,14 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-An optional `compress` progress event precedes `generate` when the SDK [summarizes earlier turns](../guides/context.md#long-conversations).
+SDK が[過去のターンを要約する](context.md#長い会話)場合は `generate` の前に進捗イベント `compress` が入ります。
 
-Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
+ストリーミング開始後の HTTP ステータスは 200 のままです。終了イベントは両方に対応してください。成功時の `result` には上記と同じ JSON が入ります。`error` には JSON 応答と同じエラーオブジェクトが入り、取得できれば上限の詳細も含みます。
 
-A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](../guides/recovery.md) before offering another change.
+切断するとクライアントは待機をやめます。Fetch と ASGI では実行開始前にキャンセルすれば書き込みを防げます。開始後はサーバーがレシートの保存まで続行します。プロセスの停止やストレージ障害で結果が不明になる場合があります。次の変更を提案する前に[結果が不明な書き込みを復元](errors.md#実行結果が不明な場合)します。
 
-## Limits
+## 制限
 
-The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. Check the [turn log](../guides/context.md#limits) for limit details and token counts.
+ランタイムの上限は質問が16 KiB、添付前のシリアライズ済みモデルリクエストが64 KiB です。添付の制限はホストで設けます。上限の詳細とトークン数は[ターンのログ](context.md#制限)で確認します。
 
-A host may set `tokenBudget` or `token_budget` per request. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
+ホストはリクエストごとに `tokenBudget` または `token_budget` を設定できます。生成とレビューを毎回集計します。予算を使い切った場合や、プロバイダーの報告が欠落、負数、小数、安全な整数の範囲外の場合は次のモデル呼び出しを停止します。1回の応答で残りの予算を超えることがあります。

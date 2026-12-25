@@ -1,24 +1,21 @@
-# Approval · Python
+# 承認（Python）
 
-> **Change tonight’s booking?**
+> **今夜の予約を変更しますか？**
 >
-> Guests · 2 → 4
+> - **人数**　2人 → 4人
+> - **合計**　100ドル → 200ドル
 >
-> Total · $100 → $200
->
-> **Approve** or **Reject**
+> **承認** または **拒否**
 
-If the total rises to $220 before approval, Agent Inside asks again. The booking stays at two until the guest accepts the new price.
+承認前に合計が220ドルに上がると、Agent Inside は再度確認を求めます。利用者が新しい料金に同意するまで予約は2人のままです。
 
-[Try the price change without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py)
+[API キーなしで料金変更を試す](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py)
 
-<a id="thread-storage"></a>
+## アクションを定義する
 
-## Define an action
+### 変更内容をプレビューする
 
-### Preview the change
-
-Try one booking in memory without a model. The guest has two seats at $50 each. The quote shows the old and new totals. Its private `revision` identifies the terms the guest saw.
+モデルを使わず、メモリ上の予約1件で試します。現在は1人50ドルで2人の予約です。見積もりには変更前後の合計を表示します。利用者が見た条件は非公開の `revision` で識別します。
 
 ```python
 from typing import Annotated, Literal, TypedDict
@@ -36,7 +33,7 @@ class Booking:
         total = guests * self.price
         return {
             "revision": f"{self.guests}:{self.total}:{guests}:{total}",
-            "summary": "Change tonight's booking?",
+            "summary": "今夜の予約を変更しますか？",
             "changes": {
                 "guests": {"before": self.guests, "after": guests},
                 "total": {"before": self.total, "after": total},
@@ -51,12 +48,12 @@ class Booking:
         self.guests = guests
         self.total = guests * self.price
         self.writes += 1
-        return {"status": "completed", "text": f"Booked for {guests}. Total ${self.total}."}
+        return {"status": "completed", "text": f"{guests}人で予約しました。合計は{self.total}ドルです。"}
 ```
 
-### Apply the approved change
+### 承認された変更を反映する
 
-Connect the quote to `preview` and the write to the handler. Only the guest count comes from the caller. The server selects the booking.
+見積もりを `preview` に、書き込みをハンドラーに接続します。呼び出し元から受け取るのは人数だけです。予約はサーバーが選びます。
 
 ```python
 type Guests = Annotated[int, Field(ge=1, le=4)]
@@ -70,25 +67,23 @@ def preview(guests: Guests, *, context):
 
 @tool(id="booking.update", enabled=lambda booking: booking.can_change, preview=preview)
 def update_booking(guests: Guests, *, context, revision, action_id) -> Receipt:
-    """Change the number of guests on my booking"""
+    """予約人数を変更する"""
     return context.change(guests, revision, action_id)
 ```
 
-<a id="call-an-action-as-a-function"></a>
+## 変更案を表示して判断を受け取る
 
-## Show the offer and collect a decision
+### 料金が変わったら再度確認する
 
-### Ask again when the price changes
-
-Simulate two separate clicks in a test. Raise the price after displaying the first offer.
+テストで2回のクリックを再現します。最初の変更案を表示した後に料金を上げます。
 
 ```python
-# Inside an async test
+# 非同期テスト内
 context = Booking()
 storage = memory_storage()
 initial = await update_booking(4, context=context, storage=storage)
 assert initial.status == "pending"
-print(initial.changes)  # Total $100 → $200
+print(initial.changes)  # 合計 100ドル → 200ドル
 
 context.price = 55
 revised = await update_booking(
@@ -97,12 +92,12 @@ revised = await update_booking(
 assert revised.status == "pending"
 assert revised.action_id != initial.action_id
 assert context.writes == 0
-print(revised.changes)  # Total $100 → $220
+print(revised.changes)  # 合計 100ドル → 220ドル
 ```
 
-### Approve or reject
+### 承認または拒否する
 
-The first approval no longer applies. Only after the guest accepts $220 can the booking change.
+最初の承認は無効になります。利用者が220ドルに同意して初めて予約を変更できます。
 
 ```python
 result = await update_booking(
@@ -113,32 +108,32 @@ assert context.writes == 1
 assert context.total == 220
 ```
 
-Run the test again with a fresh booking and change the second decision to `reject`. Expect `rejected`, zero writes and the original $100 total.
+新しい予約で2回目の判断を `reject` に変え、再度テストします。結果が `rejected`、書き込みが0回、合計が元の100ドルのままであることを確認します。
 
-## Use the action in your app
+## アプリでアクションを使う
 
-Replace the in-memory booking with your service and use [durable storage](storage.md#choose-a-storage-format). Rebuild the authenticated context and select the guest’s storage on each request.
+メモリ上の予約を実際のサービスに置き換え、[永続ストレージ](storage.md#保存形式を選ぶ)を使います。リクエストごとに認証済みのコンテキストを作り直し、利用者のストレージを選びます。
 
-### Build the confirmation dialog
+### 確認ダイアログを作る
 
-Before opening the dialog, save the thread ID and displayed action ID in the guest’s session. Show the booking, changes, warnings and expiry. Closing the dialog leaves the offer pending.
+開く前にスレッド ID と表示対象のアクション ID を利用者のセッションに保存します。予約、変更点、警告、有効期限を表示します。ダイアログを閉じても変更案は承認待ちのままです。
 
-### Request approval from a form
+### フォームで承認を求める
 
-On Review, pass only the edited guest count. Build decision options on the server. Never pass model output or a request body directly as options.
+確認ボタンを押したら編集後の人数だけを渡します。判断のオプションはサーバーで構築します。モデルの出力やリクエスト本文をそのままオプションに渡してはいけません。
 
 ```python
 offer = await update_booking(guests, context=context, storage=storage)
 if not offer.thread_id:
-    raise ValueError("Missing thread")
+    raise ValueError("スレッドがありません")
 ```
 
-On submission, load the saved `offer` from the guest’s session. Read the displayed action ID and `approved` from the form. If the result is pending again, save and display the new offer.
+送信時は利用者のセッションから保存した `offer` を読み出します。表示中のアクション ID と `approved` はフォームから読み取ります。再び承認待ちになったら、新しい変更案を保存して表示します。
 
 ```python
 if offer.status == "pending":
     if submitted_action_id != offer.action_id or not isinstance(approved, bool):
-        raise ValueError("Review the current offer")
+        raise ValueError("現在の変更案を確認してください")
     decision = await update_booking(
         action_id=offer.action_id, action="approve" if approved else "reject",
         context=context, storage=storage,
@@ -146,56 +141,54 @@ if offer.status == "pending":
     print(decision.status)
 ```
 
-[Draft a change in an existing form](../reference/python-approval.md#draft-a-change-in-an-existing-form)
+[既存のフォームで変更案を作成する](../reference/python-approval.md#既存のフォームで変更案を作成する)
 
-### Let the guest edit the offer
+### 利用者が変更案を編集できるようにする
 
-Read `edited_guests` from the form. Reject the old offer before proposing the new count. A chat message alone leaves the offer pending.
+フォームから `edited_guests` を読み取ります。新しい人数を提案する前に古い変更案を拒否します。チャットで伝えるだけでは承認待ちのままです。
 
 ```python
 if offer.status == "pending":
     discarded = await update_booking(action_id=offer.action_id, action="reject", context=context, storage=storage)
     if discarded.status != "rejected":
-        raise RuntimeError("Restore the original thread")
+        raise RuntimeError("元のスレッドを復元してください")
     offer = await update_booking(edited_guests, context=context, storage=storage)
     if not offer.thread_id:
-        raise ValueError("Missing thread")
+        raise ValueError("スレッドがありません")
 ```
 
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
+拒否に失敗した場合や結果が不明な場合は処理を止め、元のスレッドを復元します。新しい提案の後に認可済みセッション内のスレッド ID を差し替え、新しい変更案を表示します。次の判断にはその変更案の ID を使います。
 
-### Restore a pending offer
+### 承認待ちの変更案を復元する
 
-After a page reload, use the saved thread ID and fresh permissions. Scope `storage` to the same guest and booking.
+ページを再読み込みしたら保存済みのスレッド ID と最新の権限を使います。`storage` は同じ利用者と予約に限定します。
 
 ```python
 saved = await update_booking.restore(thread_id, context=context, storage=storage)
 ```
 
-If the result is `pending`, reopen the dialog with the saved offer. If there is no offer, check the booking before proposing another change.
+`pending` なら保存済みの変更案でダイアログを開き直します。変更案がなければ次の提案前に予約を確認します。
 
-### Set the approval window
+### 承認の有効期間を設定する
 
-Offers expire after 15 minutes by default. For five minutes, pass `approval_timeout_ms=5 * 60 * 1000` on the initial proposal. Restoring an offer keeps its deadline.
+変更案の有効期間は既定で15分です。5分にするには最初の提案時に `approval_timeout_ms=5 * 60 * 1000` を渡します。復元しても期限は変わりません。
 
-<a id="from-a-question-to-a-confirmed-change"></a>
+### チャットで承認を求める
 
-### Request approval from chat
-
-Use the model from [Agent](agent.md#create-a-chat). Keep the version and tool names stable across requests.
+[エージェント](agent.md#チャットを作る)で使ったモデルを使います。リクエスト間でバージョンとツール名を維持します。
 
 ```python
 from agent_inside import Agent
 
 agent = Agent(model, tools=[update_booking], version="booking-v1")
-chat_result = await agent.run("Change my booking to four.", context=context, storage=storage)
+chat_result = await agent.run("予約を4人に変更してください。", context=context, storage=storage)
 ```
 
-Show the offer only to the person deciding. To answer price questions as well, register a separate read that uses the same pricing rules as the action.
+変更案は判断する本人だけに表示します。料金の質問にも答えるには、アクションと同じ料金規則を使う照会を別途登録します。
 
-#### Confirm or decline
+#### 確定または拒否する
 
-Have your dialog (`confirm_booking_change`) return a boolean for an explicit decision. Return `None` if closed. Ask again on each new offer.
+ダイアログ（`confirm_booking_change`）は明示的な判断に対して真偽値を返し、閉じただけなら `None` を返します。変更案が新しくなるたびに判断を求めます。
 
 ```python
 decision_result = chat_result
@@ -209,11 +202,11 @@ while decision_result.status == "pending":
     )
 ```
 
-If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `decision_result.status == "executed"` confirms a saved change.
+料金が変わると次のプレビューには新しいアクション ID が付きます。以前の判断を再利用してはいけません。保存を確認できるのは `decision_result.status == "executed"` の場合だけです。
 
-### Request approval over MCP
+### MCP で承認を求める
 
-Supply your host’s storage factory and confirmation dialog. The factory selects storage for the authenticated guest and booking.
+ホストのストレージファクトリーと確認ダイアログを渡します。ファクトリーは認証済みの利用者と予約に対応するストレージを選びます。
 
 ```python
 from agent_inside.mcp import create_mcp_server
@@ -230,23 +223,23 @@ app = create_mcp_server(
 )
 ```
 
-Resolve the booking service in `authenticated_guest`. The callback receives `offer` and `context` as keywords. Record the tool ID, version, thread ID and action ID. Return a boolean only after the guest decides.
+`authenticated_guest` で予約サービスを取得します。コールバックは `offer` と `context` をキーワード引数で受け取ります。ツール ID、バージョン、スレッド ID、アクション ID を記録します。真偽値を返すのは利用者の判断後だけです。
 
-MCP asks once per request. If the total changes, the client receives a tool error. [Reopen the new offer in the host](../examples/python-mcp.md#recover-a-lost-reply).
+MCP ではリクエストごとに1回確認します。合計が変わるとクライアントにはツールエラーが返ります。[ホストで新しい変更案を開き直します](../examples/python-mcp.md#応答を受け取れなかった場合)。
 
-## Save a change safely
+## 変更を安全に保存する
 
-### Check permissions and terms
+### 権限と条件を確認する
 
-In your booking service, lock the booking and pricing rows in one transaction. Include all material terms in the revision, including the booking identity, availability and fees. Before updating the booking, recheck the guest’s access, party size, availability and approved revision. If the revision changed and no write occurred, return `{"status": "version_conflict"}`. The SDK reports `not_executed`.
+予約サービスで予約と料金の行を同じトランザクション内でロックします。版には予約の識別情報、空席状況、手数料など重要な条件をすべて反映します。更新前に利用者の権限、人数、空席状況、承認済みの版を再確認します。版が変わり何も書き込んでいなければ `{"status": "version_conflict"}` を返します。SDK は `not_executed` を返します。
 
-### Prevent duplicate writes
+### 二重書き込みを防ぐ
 
-The SDK claims an approved action in storage before dispatch. Your service must also enforce a unique action ID within the authorized scope. Keep this check in the same transaction as the booking update.
+SDK は実行前にストレージで承認済みアクションの処理権を確保します。サービスでも認可範囲内でアクション ID の一意性を保証します。この確認は予約の更新と同じトランザクションで行います。
 
-### Save the receipt
+### レシートを保存する
 
-Commit the receipt with the booking change. For example, on PostgreSQL, reserve a unique key before changing the booking in the same transaction.
+予約の変更とレシートを一緒にコミットします。例えば PostgreSQL では、同じトランザクション内で予約を変更する前に一意のキーを確保します。
 
 ```sql
 INSERT INTO booking_changes (scope_id, action_id, booking_id)
@@ -255,26 +248,22 @@ ON CONFLICT (scope_id, action_id) DO NOTHING
 RETURNING action_id;
 ```
 
-If no row returns, read the existing receipt for the authorized scope and booking and stop. Otherwise, update the booking and fill in the receipt before committing. Roll back the reservation on any failure.
+行が返らなければ認可範囲と予約に対応する既存のレシートを読み、終了します。行が返れば予約を更新し、レシートの内容を埋めてコミットします。失敗時はキーの確保もロールバックします。
 
-Keep the SDK’s [thread saves](storage.md#what-changes-on-each-save) separate from the business transaction.
+SDK の[スレッド保存](storage.md#保存ごとに変わる内容)は業務トランザクションと分けます。
 
-<a id="handle-the-outcome"></a>
+## 切断後に復旧する
 
-## Recover after a disconnect
+### 応答が届かなかった場合
 
-### If the reply is lost
+再試行の前に元のスレッドを復元します。チャットには `agent.restore`、フォームと MCP には `update_booking.restore` を使います。MCP ではサーバーのバージョンを渡します。承認待ちの変更案は権限のある利用者だけに再表示します。
 
-Restore the original thread before retrying. Use `agent.restore` for chat and `update_booking.restore` for a form or MCP. For MCP, pass the server version. Show a pending offer again only to the authorized guest.
+### 確定した変更を表示する
 
-<a id="keep-the-operation-notice-separate-from-chat"></a>
+書き込みを確認できるのは `executed` だけです。レシートはチャットと分けて表示し、予約を再読み込みします。再読み込みに失敗したら読み込みだけを再試行します。
 
-### Show a confirmed change
+### 結果が不明な操作を確認する
 
-Only `executed` confirms the write. Display its receipt separately from chat and reload the booking. If refreshing fails, retry only the read.
+`outcome_unknown` なら保存したアクション ID でサービスを照会します。レシートがなくても書き込まれた可能性があります。[結果を確認](../reference/errors.md#実行結果が不明な場合)できるまで変更を保留します。
 
-### Verify an uncertain outcome
-
-For `outcome_unknown`, look up the saved action ID in your service. A missing receipt alone cannot rule out a write. Keep the change on hold until you can [verify the outcome](../guides/recovery.md#verify-the-receipt).
-
-[Preview fields and decision options](../reference/python-approval.md)
+[プレビューのフィールドと判断のオプション](../reference/python-approval.md)

@@ -1,29 +1,29 @@
-# Standards
+# 準拠する規格
 
-Agent Inside uses the contracts your app already implements. You can keep your validation, HTTP routes and identity provider.
+Agent Inside はアプリがすでに対応している規格を活用します。入力検証、HTTP ルート、ID プロバイダーをそのまま使えます。
 
-## Standard Schema and JSON Schema
+## Standard Schema と JSON Schema
 
-A validator checks a value. A model or MCP client also needs a description of the values it can send. In TypeScript, a schema can provide both.
+バリデーターは値を検証します。モデルや MCP クライアントには、どんな値を送れるかという説明も必要です。TypeScript では、1つのスキーマが両方の役割を果たせます。
 
-Direct reads use [Standard Schema V1](https://standardschema.dev/). Models, structured answers and MCP also need Standard JSON Schema V1. See [schema choices](../reference/typescript-tools.md#schemas). The [ArkType example](../../test/standard.mjs) exercises HTTP without installing Zod.
+直接の照会には [Standard Schema V1](https://standardschema.dev/) を使います。モデル、構造化した回答、MCP には Standard JSON Schema V1 も必要です。[スキーマの選び方](../reference/typescript-tools.md#スキーマ)を参照してください。[ArkType の例](../../test/standard.mjs)では Zod をインストールせずに HTTP 経由で試せます。
 
-## Python type hints
+## Python の型ヒント
 
-The SDK derives the input and output from your [function annotations](../reference/python-tools.md#schemas). The docstring tells the model what the function does. For a record, use a [TypedDict](../../test/tools.py) to describe its public fields.
+SDK は[関数の型注釈](../reference/python-tools.md#スキーマ)から入出力を導きます。関数の役割は docstring でモデルに伝えます。レコードの公開フィールドは [TypedDict](../../test/tools.py) で定義します。
 
-## Web Standards
+## Web 標準
 
-A TypeScript agent accepts a Fetch `Request` and returns a `Response` through `agent.handle(request)`. A Python agent plugs into an ASGI HTTP route. Both speak the [same chat protocol](../guides/http.md).
+TypeScript のエージェントは `agent.handle(request)` で Fetch の `Request` を受け取り、`Response` を返します。Python のエージェントは ASGI の HTTP ルートに組み込めます。どちらも[共通のチャットプロトコル](../examples/http.md)を使います。
 
-## MCP and authorization
+## MCP と認可
 
-The [MCP tools protocol](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) lets a client discover and call the operations you expose. The client runs its own loop.
+[MCP のツール仕様](https://modelcontextprotocol.io/specification/2026-07-28/server/tools)に従って、クライアントは公開された操作を検出して呼び出せます。処理の流れはクライアントが制御します。
 
-For a protected resource, [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) can use your [existing issuer](../guides/authorization.md). Your app decides which records the caller may access. A token alone cannot confirm a specific change.
+保護されたリソースへの [MCP 認可](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)には[既存の発行者](../README.md#mcp)を使えます。どのレコードへのアクセスを認めるかはアプリが決めます。トークンだけで個別の変更を確定することはできません。
 
-The official SDKs handle [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and negotiation. Both bindings filter discovery, recheck access on calls, validate structured output and include JSON text. Invalid results become generic tool errors. Actions require durable storage and [host approval](../guides/approval.md#mcp).
+[Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) とネゴシエーションは公式 SDK が処理します。両言語とも一覧を権限で絞り、呼び出し時に権限を再確認し、構造化した出力を検証して JSON テキストも返します。不正な結果は汎用のツールエラーになります。アクションには永続ストレージと[ホストによる承認](../typescript/approval.md#mcp-で承認を求める)が必要です。
 
-## Model connections
+## モデルへの接続
 
-[AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) and [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) supply non-streaming model responses. Validate generated arguments locally. A truncated review cannot authorize a call. The app owns provider credentials and the connection.
+[AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) と [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) から応答を一括で受け取ります。生成された引数はローカルで検証してください。途中で途切れたレビューでは呼び出しを許可できません。プロバイダーの認証情報と接続はアプリが管理します。

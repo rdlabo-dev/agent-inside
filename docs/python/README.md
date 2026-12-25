@@ -1,16 +1,14 @@
-# Quick Start · Python
+# クイックスタート（Python）
 
-A table for four tonight? Define `tables` once and use it in your app, in chat and over MCP.
+「今夜、4人で座れますか？」に答える `tables` を一度定義し、アプリ、チャット、MCP から使ってみましょう。
 
-[Try it in the Playground without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&sdk=py)
-
-## Install
+## インストール
 
 ```sh
 python -m pip install agent-inside
 ```
 
-## 1. Call a tool directly
+## 1. ツールを直接呼び出す
 
 <!-- quickstart python -->
 
@@ -21,9 +19,9 @@ storage = memory_storage()
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
+    """今夜の空席を調べる"""
     if guests < 1:
-        raise ValueError("Expected a positive guest count")
+        raise ValueError("人数は1以上で指定してください")
     if guests > 6:
         return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
@@ -31,11 +29,9 @@ def tables(guests: int) -> list[str]:
 print(", ".join(tables(4, storage=storage)))  # 19:00, 20:00
 ```
 
-> On 0.6.1, use `tables(4)` for the direct call.
+## 2. チャットでツールを使う
 
-## 2. Use the tool in chat
-
-Set `OPENAI_API_KEY` on the server. Hosted calls may incur charges.
+サーバーに `OPENAI_API_KEY` を設定します。外部のモデルを呼び出すと料金が発生することがあります。
 
 ```sh
 python -m pip install openai
@@ -46,20 +42,20 @@ from openai import AsyncOpenAI
 from agent_inside import Agent
 from agent_inside.providers import create_openai
 
-# Inside your app’s async handler
+# アプリの非同期ハンドラー内
 async with AsyncOpenAI() as client:
     model = create_openai(client)("gpt-4.1")
     agent = Agent(model, tools=[tables])
-    reply = await agent.run("A table for four tonight?", storage=storage)
+    reply = await agent.run("今夜、4人で座れますか？", storage=storage)
     if reply.status == "completed":
         print(reply.output)
 ```
 
-> We have tables at 7 PM and 8 PM.
+> 19時と20時に空席があります。
 
-## 3. Expose the tool over MCP
+## 3. MCP でツールを公開する
 
-No model or API key is required.
+モデルも API キーも不要です。
 
 ```sh
 python -m pip install "agent-inside[mcp]"
@@ -74,4 +70,4 @@ app = create_mcp_server(
 )
 ```
 
-Serve the ASGI `app` at `127.0.0.1:8000`. It handles requests at `/mcp`. [Call `tables` from an MCP client](../examples/python-mcp.md).
+ASGI の `app` を `127.0.0.1:8000` で起動します。リクエストは `/mcp` で受け付けます。[MCP クライアントから `tables` を呼び出してみましょう](../examples/python-mcp.md)。

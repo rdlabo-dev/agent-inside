@@ -1,35 +1,36 @@
-# MCP API reference · Python
+# MCP API リファレンス（Python）
 
-## What MCP clients can access
+## MCP クライアントのアクセス範囲
 
-The SDK checks [`enabled`](python-tools.md#how-access-differs-by-caller) when listing tools and again before execution. Hidden tools cannot be called by name. The host handles [authorization](../guides/authorization.md) on every request. A read never calls the storage factory.
+SDK はツールの一覧取得時と実行直前に [`enabled`](python-tools.md#enabled-と-context-でアクセス権を確認する) を確認します。非表示のツールは名前を指定しても呼び出せません。ホストがリクエストごとに[認可](../python/authorization.md)します。照会ではストレージファクトリーを呼び出しません。
 
-For lookups that return an array, MCP 2026-07-28 clients receive the array directly. Legacy clients receive it under `result`.
+配列を返す照会では、MCP 2026-07-28 のクライアントは配列を直接受け取ります。
 
-### Allow immediate execution
+### 即時実行を許可する
 
-The [booking action](../python/approval.md#define-an-action) requires an approved revision. Use this option only with handlers that support writes without a revision or action ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+[予約アクション](../python/approval.md#アクションを定義する)には承認済みの版が必要です。この設定は版やアクション ID なしで書き込めるハンドラーだけに使います。公開するすべての変更を即時実行できる場合、登録時に `preview=False` を指定し、`approve` を省きます。書き込みの追跡には範囲を限定したストレージファクトリーを残します。クライアントはツール引数からこの設定を変更できません。
 
 ## create_mcp_server
 
-| Property | Type | Required | Default | Description |
+| プロパティ | 型 | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `name` | string | Yes | — | Server name. |
-| `version` | string | Yes | — | Server version. |
-| `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record calls and turns. |
-| `storage` | Function | Actions | None | Map current context to [thread storage](../python/storage.md). |
-| `preview` | Boolean | No | `True` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive `offer` and `context` as keywords. Return a boolean directly or asynchronously. Omit for immediate writes. |
-| `allowed_hosts` | List of strings | Without OAuth | OAuth resource host and port | Allow trusted Host headers. |
-| `context` | Function | For private tools | None | Resolve a request to caller context, optionally asynchronously. |
-| `auth` | AuthSettings | With token verifier | None | [OAuth settings](../guides/authorization.md#python). |
-| `token_verifier` | TokenVerifier | With auth | None | Verify the access token. |
+| `name` | 文字列 | はい | — | サーバー名。 |
+| `version` | 文字列 | はい | — | サーバーのバージョン。 |
+| `tools` | ツールの列 | はい | — | 全ツールに `enabled` を設定します。 |
+| `logger` | [ロガー](logging.md) | いいえ | なし | 呼び出しとターンを記録します。 |
+| `storage` | 関数 | アクションあり | なし | 現在のコンテキストから[スレッドのストレージ](../python/storage.md)を取得します。 |
+| `preview` | 真偽値 | いいえ | `True` | 承認に関するホストの方針。 |
+| `approve` | 関数 | プレビュー付きアクション | なし | `offer` と `context` をキーワード引数で受け取り、真偽値を同期または非同期で返します。即時書き込みでは省きます。 |
+| `allowed_hosts` | 文字列のリスト | OAuth なし | OAuth リソースのホストとポート | 信頼する Host ヘッダーを許可します。 |
+| `context` | 関数 | 非公開ツールの場合 | なし | リクエストから呼び出し元のコンテキストを取得します。非同期も可能です。 |
+| `auth` | AuthSettings | トークン検証器を使う場合 | なし | [OAuth の設定](../python/authorization.md#oauth)。 |
+| `token_verifier` | TokenVerifier | 認証あり | なし | アクセストークンを検証します。 |
 
-The factory returns an ASGI app. To reuse a running host, [register tools on its server](../examples/python-mcp.md#add-tools-to-an-existing-server).
+ファクトリーは ASGI アプリを返します。稼働中のホストを使う場合は[そのサーバーにツールを登録](../examples/python-mcp.md#既存のサーバーにツールを追加する)します。
 
 ## register_tools
 
-Pass an existing `Server` as the first argument. The keyword arguments `tools`, `context`, `storage`, `approve`, `preview` and `logger` have the same roles as above. The function returns the server with the handlers installed. The host manages the transport and authentication.
+既存の `Server` を第1引数に渡します。キーワード引数 `tools`、`context`、`storage`、`approve`、`preview`、`logger` の役割は上記と同じです。ハンドラーを設定したサーバーが返ります。トランスポートと認証はホストが管理します。
 
-[Python reference](../reference/python.md#create_mcp_server) · [Registration tests](../../test/mcp_read.py)
+- [Python リファレンス](python.md#create_mcp_server)
+- [登録テスト](../../test/mcp_read.py)

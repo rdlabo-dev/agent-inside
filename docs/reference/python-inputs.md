@@ -1,23 +1,23 @@
-# Input and output API reference · Python
+# 入出力 API リファレンス（Python）
 
-## Handle an invalid or pending reply
+## 不正な回答や承認待ちの扱い
 
-Check for [pending approval](python-agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
+回答を使う前に[承認待ち](python-agent.md#結果)か確認します。不正な回答は残りの予算内で回答だけを一度生成し直し、不正なまま保存することはありません。形式が正しくても内容の正しさは保証されません。レシートは再生成せずサービスから直接受け取ります。
 
-## Attachment fields
+## 添付ファイルのフィールド
 
-Each [`Attachment`](../reference/python.md#attachment) dictionary accepts these fields.
+各 [`Attachment`](../reference/python.md#attachment) 辞書には次のフィールドを指定できます。
 
-| Property | Type | Required | Default | Description |
+| プロパティ | 型 | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `media_type` | string | Yes | — | MIME type. |
-| `data` | bytes | Yes | — | File contents. |
-| `filename` | string | No | None | Nonblank when present. |
+| `media_type` | 文字列 | はい | — | MIME タイプ。 |
+| `data` | bytes | はい | — | ファイルの内容。 |
+| `filename` | 文字列 | いいえ | なし | 指定時は空白のみ不可。 |
 
-## Check file support before sending
+## 送信前にファイルへの対応を確認する
 
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply.
+SDK を呼ぶ前にアプリでファイル数、サイズ、内容を制限します。モデルとレビュアーが全形式に対応しているか確認してください。Chat Completions アダプターは画像、WAV、MP3、PDF を、Google アダプターはバイト列をインラインで送信します。プロバイダーの制限も適用されます。
 
-## What the conversation retains
+## 会話に残る情報
 
-Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
+今回のターンでは生成とレビューの推論ごとにファイルを渡します。スレッドには対話が保存され、ファイルから推測した内容が含まれることがあります。添付ファイル自体は保存されないため、必要なときに再度渡します。JSON のチャットエンドポイントはテキスト専用です。

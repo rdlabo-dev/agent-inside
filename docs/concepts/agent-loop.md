@@ -1,63 +1,61 @@
-# Agent Harness
+# エージェントハーネス
 
-“What would dinner for four cost?” and “Change my booking to four” can both produce `{ "guests": 4 }`. The input schema accepts either. Only the second request asks for a change.
+「4人で夕食を取るといくらですか？」と「予約を4人に変更してください」。どちらの質問からも `{ "guests": 4 }` という入力を作れます。入力スキーマの検証はどちらも通りますが、変更を依頼しているのは後者だけです。
 
-<a id="execution"></a>
+モデルの提案をどう扱うかはハーネスが決めます。両 SDK はターン内の判断に共通の [Rust ランタイム](../../runtime/BOUNDARIES.md)を使い、モデルの呼び出し、ツールの実行、ストレージの操作は各言語で行います。MCP クライアントは独自に処理を進めます。
 
-The harness decides how to handle a model’s proposal. Both SDKs share the same [Rust runtime](../../runtime/BOUNDARIES.md) for turn decisions and handle model calls, tools and storage in the host language. MCP clients run their own loops.
+## モデルが提案する操作
 
-## Model proposals
+料金の質問には照会を、変更の依頼にはアクションをモデルが提案できます。アプリが利用可能なツールを提供し、呼び出し元の権限を確認します。変更の保存を確認できるのは予約サービスだけです。
 
-For a price question, the model can propose a lookup. For a change request, it can propose an action. The app supplies the available tools and verifies the caller’s permissions. Only the booking service can confirm that a change was saved.
+## ツール呼び出しのレビュー
 
-## Tool review
-
-Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. For a lookup with no supplied arguments, the reviewer checks the source and scope. When space permits, it can compare descriptions of other authorized reads. After a rejection, the model can correct the arguments or gather more evidence while the turn has budget left. The reviewer can reconsider an identical read once. If the model repeats a rejected change without a new read, the harness asks it to clarify the request or explain what it cannot verify.
+SDK は実行前に引数を検証し、呼び出しが依頼と会話の内容に合うかをレビュアーに確認させます。既定では同じモデルが再確認します。引数のない照会では情報源と対象範囲を確認し、余裕があれば権限のある他の照会の説明とも比較します。却下された場合、ターンの予算が残っていればモデルは引数を修正したり、裏付けを集めたりできます。同じ照会の再審査は1回までです。新しい照会をせずに却下済みの変更を再提案すると、ハーネスはモデルに、利用者への聞き返しや確認できない点の説明を求めます。
 
 ```mermaid
 flowchart TD
-    P["Proposed call"] --> R{"Does it fit the request?"}
-    R -->|No| Retry["Retry or stop"]
-    R -->|Yes| A{"Access allowed?"}
-    A -->|No| Stop["Stop"]
-    A -->|Read| Evidence["Return public data to the model"]
-    A -->|Change| Offer["Show a preview and pause"]
+    P["呼び出しの提案"] --> R{"依頼に合っているか"}
+    R -->|いいえ| Retry["再試行または停止"]
+    R -->|はい| A{"アクセス権があるか"}
+    A -->|いいえ| Stop["停止"]
+    A -->|照会| Evidence["公開データをモデルに返す"]
+    A -->|変更| Offer["プレビューを表示して中断"]
 ```
 
-For “What would dinner for four cost?”, the reviewer should reject a booking change and accept a price lookup. Both use the same pricing rules.
+「4人で夕食を取るといくらですか？」なら、レビュアーは予約変更を却下し、料金照会を認めるべきです。どちらの操作も同じ料金規則を使います。
 
-## Answer review
+## 回答のレビュー
 
-An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
+見積もりがあれば「2万円です」と答えられます。「予約を変更しました」と言う根拠にはなりません。
 
-When actions are available, the harness checks answers without tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Answers based on reads, including price estimates, skip this extra review. Show a saved change only from its action receipt. Answer review cannot enforce an output format. Use a schema for [structured replies](../README.md#models-and-structured-output).
+アクションが利用できる場合、ハーネスは今回のターンで変更したと誤って報告していないかを確認します。この確認には、生成やツールのレビューで使うアプリの指示と画面情報を含めません。見積もりなど、照会に基づく回答も確認の対象です。保存済みの変更は必ずアクションの実行結果（レシート）に基づいて表示してください。回答のレビューだけでは形式を保証できないため、[構造化した回答](../README.md#ガイド)にはスキーマを使います。
 
-## Human approval
+## 利用者による承認
 
-A reviewer can be wrong. It cannot grant access or approve a write. When a change is proposed, the harness saves a preview and pauses. Your app submits the guest’s decision with the action ID of the current, unexpired preview, and no model runs during confirmation.
+レビュアーも判断を誤ることがあります。権限の付与や書き込みの承認はできません。変更が提案されるとハーネスはプレビューを保存して処理を中断します。アプリは有効期限内の最新のプレビューに対応するアクション ID と利用者の判断を送ります。確定時にモデルは呼び出されません。
 
 ```mermaid
 flowchart TD
-    Offer[Show the saved preview] --> Decision{Guest decision}
-    Decision -->|Decline| Decline[Record the refusal]
-    Decision -->|Approve| Check[Recheck access and expiry, then compare previews]
-    Check -->|Access lost or expired| Stop[Stop without writing]
-    Check -->|Terms changed| New[Save a new preview and action ID]
+    Offer[保存したプレビューを表示] --> Decision{利用者の判断}
+    Decision -->|拒否| Decline[拒否を記録]
+    Decision -->|承認| Check[権限と期限を再確認してプレビューを比較]
+    Check -->|権限喪失または期限切れ| Stop[書き込まずに停止]
+    Check -->|条件変更| New[新しいプレビューとアクション ID を保存]
     New --> Offer
-    Check -->|Same terms| Claim[Claim the action before writing]
-    Claim -->|Expired after claim| Skip[Record that no change was made]
-    Claim -->|Still valid| Write[App checks access and revision at commit]
-    Write -->|Version conflict| Skip
-    Write -->|Success| Receipt[Save the receipt]
-    Write -->|Outcome unknown| Hold[Keep the claim pending]
+    Check -->|同じ条件| Claim[書き込み前に処理権を確保]
+    Claim -->|確保後に期限切れ| Skip[未実行を記録]
+    Claim -->|期限内| Write[確定時にアプリで権限と版を確認]
+    Write -->|版の競合| Skip
+    Write -->|成功| Receipt[レシートを保存]
+    Write -->|結果不明| Hold[処理権を確保したまま保留]
 ```
 
-The app checks the approved revision when saving, and the [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
+アプリは保存時に承認された版と一致するかを確認します。実際の処理結果は[サービスのレシート](../reference/errors.md#実行結果が不明な場合)で確認できます。
 
-## Step limits and retries
+## ステップの上限と再試行
 
-On the last step, the model can reply or propose a change, but cannot request another lookup. If a structured reply fails validation and a step remains, the harness retries once without tools. If the revised reply fails validation or review, the turn stops.
+最後のステップでは回答と変更の提案ができます。追加の照会はできません。構造化した回答の検証に失敗し、ステップが残っている場合は、ツールを使わずに1回だけ生成し直します。修正後の回答が検証またはレビューを通らなければ、ターンを停止します。
 
-## Trade-offs
+## レビューの効果とコスト
 
-A second opinion costs time and tokens. It can also reject a useful call. A turn allows up to five generation requests, and generation and review share a [token budget](../reference/http.md#limits). The [benchmarks](benchmarks.md) compare the outcome of the whole task with the cost of getting there.
+再確認には時間とトークンが必要で、有用な呼び出しを却下することもあります。1ターンの生成リクエストは最大5回で、生成とレビューは[トークン予算](../reference/http.md#制限)を共有します。[ベンチマーク](benchmarks.md)ではタスク全体の成果と、そこに至るまでのコストを比較します。

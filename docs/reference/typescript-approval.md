@@ -1,24 +1,24 @@
-# Approval API reference · TypeScript
+# 承認 API リファレンス（TypeScript）
 
-## Preview fields
+## プレビューのフィールド
 
-Return these fields from the preview. The serialized offer must fit in 16 KiB.
+プレビューから次のフィールドを返します。変更案はシリアライズ後に16 KiB 以内に収めます。
 
-| Property | Type | Required | Default | Description |
+| プロパティ | 型 | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `revision` | string | Yes | — | Nonblank private version covering every material term. Check it again at commit. |
-| `summary` | string | Yes | — | Nonblank description of the proposed change. |
-| `changes` | Object | Yes | — | Nonempty public fields showing the effects. |
-| `warnings` | List of strings | No | None | Show each warning before asking for a decision. |
+| `revision` | 文字列 | はい | — | 重要な条件をすべて反映した非公開の版識別子。空白のみは不可。確定時に再確認します。 |
+| `summary` | 文字列 | はい | — | 変更案の説明。空白のみは不可。 |
+| `changes` | オブジェクト | はい | — | 影響を示す空でない公開フィールド。 |
+| `warnings` | 文字列のリスト | いいえ | なし | 判断を求める前に各警告を表示します。 |
 
-### Show the guest what will change
+### 変更点を利用者に示す
 
-`context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. Here `total` is in dollars. See [all preview fields](#preview-fields).
+[予約変更の例](../typescript/approval.md#変更内容をプレビューする) の関数 `quote()` に予約と変更後の人数を渡すと、予約を更新せずに変更内容を計算できます。`revision` は非公開にし、要約、変更点、警告を利用者に表示します。ここでの `total` はドル単位です。[プレビューの全フィールド](#プレビューのフィールド)を参照してください。
 
 ```json
 {
-  "revision": "1",
-  "summary": "Change tonight's booking?",
+  "revision": "[2,100,4,200]",
+  "summary": "今夜の予約を変更しますか？",
   "changes": {
     "guests": { "before": 2, "after": 4 },
     "total": { "before": 100, "after": 200 }
@@ -26,54 +26,61 @@ Return these fields from the preview. The serialized offer must fit in 16 KiB.
 }
 ```
 
-### Check the approved terms when saving
+### 保存時に承認済みの条件を確認する
 
-In this example you define `updateBooking`. The SDK adds `updateBooking.restore()` to read a saved offer or receipt. The tool ID `booking.update` stays fixed. Keep existing registration names when reopening saved threads. Each thread offer gets its own `actionId` and carries the approved `revision`.
+関数 `updateBooking` のプロパティ `id` は `booking.update` で固定します。承認済みの書き込みでは、コールバック `execute` にプロパティ `actionId` と `revision` が渡されます。どちらも必要なこの例では、即時実行を許可しません。
 
-This handler requires an approved revision. A handler that supports immediate execution must handle the absence of both fields.
+| 条件の変化に気づいた時点 | SDK が返すステータス |
+| --- | --- |
+| 承認時にプレビューを再計算し、金額が変わっていた | 新しい変更案と別のアクション ID を含む `pending` |
+| 保存直前の照合で条件が変わり、サービスが書き込まずに `{ status: 'version_conflict' }` を返した | `not_executed` |
 
-At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can return `{ status: 'version_conflict' }`. The SDK reports `not_executed` to the caller.
+本番では、権限と承認済みの条件の確認、アクション ID による重複防止、予約の更新を[同じトランザクションで行います](../typescript/approval.md#予約サービスに変更を保存する)。
 
-Keep the same contract version for the initial call, the decision and restore. Direct calls default to the tool ID.
+初回、判断、復元で同じ契約バージョンを使います。直接呼び出しの既定値はツール ID です。
 
-## Decision and recovery options
+## 判断と復旧に使うプロパティ
 
-Use the [direct call options](../reference/typescript-tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](typescript-agent.md#decisions) and [result fields](typescript-agent.md#result). For MCP, see [host approval](../examples/typescript-mcp.md#approve-a-change-in-the-host).
+関数とフォームでは[直接呼び出しのプロパティ](typescript-tools.md#直接呼び出しのプロパティ)を使います。チャットは[判断の引数](typescript-agent.md#承認と拒否)と[結果のフィールド](typescript-agent.md#結果)、MCP は[ホストの承認](../examples/typescript-mcp.md#ホストで変更を承認する)を参照してください。
 
-For [diagnostics](../guides/context.md#observing-calls), pass `logger` on each direct action call, including approval, rejection and `restore`. The SDK does not store it with the offer.
+[診断情報](logging.md)を得るには、承認、拒否、`restore` を含む直接呼び出しのたびに `logger` を渡します。SDK は変更案と一緒に保存しません。
 
-## Set the approval window
+## 承認の有効期間を設定する
 
-Offers expire after 15 minutes by default. For a five-minute window, pass `approvalTimeoutMs: 5 * 60 * 1000`
-alongside `context` in `updateBooking`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
-Set the window on the proposal. A decision cannot change it.
-The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
-the same duration and requires a new decision. The next run uses the default unless you set it again.
+変更案の有効期間は既定で15分です。5分にするには、提案時に関数 `updateBooking`、メソッド `agent.run()`、またはメソッド `agent.handle()` の第2引数で `approvalTimeoutMs: 5 * 60 * 1000` を指定します。値はミリ秒単位の正の整数です。
 
-## Editing a form
+有効期間は変更案の発行時に始まります。判断時には変更できず、復元しても期限は延びません。条件が変わって新しい変更案が発行された場合は、その時点から同じ長さの有効期間が始まります。別の依頼では、再指定しなければ既定値に戻ります。
 
-Use the [form handler](../typescript/approval.md#request-approval-from-a-form) as the starting point.
+## フォームの編集
 
-[Replace a pending offer](../typescript/approval.md#let-the-guest-edit-the-offer)
+[フォームハンドラー](../typescript/approval.md#フォームで承認を求める)を基に実装します。
 
-### Draft a change in an existing form
+[承認待ちの変更案を差し替える](../typescript/approval.md#利用者が変更案を編集できるようにする)
 
-Here `form` is your app’s booking form. The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
+### 既存のフォームで変更案を作成する
 
-Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
+`form` はアプリの予約フォームです。ツールを持たないモデルが値を入力し、利用者はプレビューを求める前に値を編集できます。フォームから編集後の値で関数を直接呼び出します。
+
+検証で編集対象の値が変わらない場合だけ入力スキーマを再利用します。変わる場合はフォーム用の単純なスキーマを使い、提案時に一度だけ変換します。
 
 ```ts
 import { createAgent } from '@agent-inside/core'
 import { updateBooking } from './booking'
 
-const draft = await createAgent({ model }).run('Add two guests', {
+const draft = await createAgent({ model }).run('人数を2人増やしてください', {
   storage, ephemeral: { guests: 2 }, output: updateBooking.inputSchema,
 })
-if (draft.status === 'completed') form.fill(draft.output)
+if (draft.status === 'completed') {
+  form.fill(draft.output)
+}
 ```
 
-## Further reading
+## 関連資料
 
-[Storage and commit guarantees](../guides/approval.md#what-the-host-guarantees) · [Recovery](../guides/recovery.md)
+- [保存と確定の保証](../typescript/approval.md#本番運用のチェックリスト)
+- [復旧](../typescript/approval.md#承認後に応答が届かなかった場合)
 
-[Pricing](../../test/booking.ts) · [SQLite storage](../../examples/storage/sqlite.ts) · [Form approval](../../test/direct.mjs) · [App flows](../../test/app-journeys.mjs)
+- [料金計算](../../test/booking.ts)
+- [SQLite ストレージ](../../examples/storage/sqlite.ts)
+- [フォームでの承認](../../test/direct.mjs)
+- [アプリの処理の流れ](../../test/app-journeys.mjs)

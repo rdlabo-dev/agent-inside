@@ -1,113 +1,106 @@
-# Model API reference · TypeScript
+# モデル API リファレンス（TypeScript）
 
-## What `model` accepts
+## `model` に渡せる値
 
-Pass the object returned by `openai('gpt-4.1')`. The string selects a model at the provider. The agent calls `doGenerate` on the resulting object.
+関数 `createAgent()` のプロパティ `model` に、プロバイダーが返すモデルを指定します。例えば `openai('gpt-4.1')` の場合、モデル名を受け取るのは関数 `openai()` です。エージェントは戻り値のメソッド `doGenerate()` を呼び出します。
 
-| Option | Accepted type |
+| プロパティ | 指定できる型 |
 | --- | --- |
-| `model` | `LanguageModelV4` from `@ai-sdk/provider` or an object implementing `Pick<LanguageModelV4, 'doGenerate'>`. Either may include `reviewer?: DecisionProvider`. For [routing](#route-questions-by-difficulty), use `{ routine, reasoning, advanced }` with one such model per key. |
-| `reviewer` | One language model, an AI SDK `Experimental_DecisionModelV4`, or a [`DecisionProvider`](#custom-decision-providers) function from `@agent-inside/core`. |
+| `model` | `@ai-sdk/provider` の `LanguageModelV4` または `Pick<LanguageModelV4, 'doGenerate'>` の実装。どちらも `reviewer?: DecisionProvider` を含められます。[ルーティング](#質問の難易度でモデルを切り替える)では `{ routine, reasoning, advanced }` の各キーに1つずつ指定します。 |
+| `reviewer` | 言語モデル、AI SDK の `Experimental_DecisionModelV4`、または `@agent-inside/core` の [`DecisionProvider`](#独自の判断プロバイダー) 関数。 |
 
-<a id="send-an-image"></a>
-<a id="send-multiple-files"></a>
-<a id="request-a-typed-reply"></a>
-<a id="supply-app-facts-for-one-turn"></a>
+- [ファイルと型付きの回答](../typescript/agent.md#画像や-pdf-を添付する)
+- [リクエストのコンテキスト](context.md)
 
-[Files and typed replies](../typescript/agent.md#files) · [Request context](../guides/context.md)
+## 質問の難易度でモデルを切り替える
 
-## Route questions by difficulty
-
-| Tier | Example request |
+| 階層 | 依頼の例 |
 | --- | --- |
-| `routine` | “What time does the restaurant open?” |
-| `reasoning` | “Which menu costs less for six people after service charges?” |
-| `advanced` | “Plan three dinners for six guests on a $300 budget, accounting for allergies and opening hours.” |
+| `routine` | 「開店は何時ですか？」 |
+| `reasoning` | 「6人分のサービス料を含めると、どちらのメニューが安いですか？」 |
+| `advanced` | 「アレルギーと営業時間を考慮して、予算300ドルで6人分の夕食を3日分計画してください」 |
 
-### How the agent selects a model
+### モデルの選び方
 
-With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in prior messages, files, tools or app instructions.
+3階層すべてを設定すると、質問ごとに分類用の `routine` 呼び出しが1回増えます。時間がかかり、トークン予算も消費します。分類に使うのは質問文だけなので、過去の発言、ファイル、ツール、アプリの指示にある情報を見落とすことがあります。
 
-If the classifier returns an invalid result or selects `routine` with less than 80% confidence, the SDK uses `reasoning`.
+分類結果が不正な場合や、`routine` を選んだ確信度が80%未満の場合は `reasoning` を使います。
 
-The selected model proposes calls and writes the reply. A successful lookup keeps the same model. When a proposal needs correction, the next attempt moves up one tier, stopping at `advanced`. A new question starts a fresh selection, even in the same thread. Approving, rejecting and restoring skip classification.
+選んだモデルが呼び出しを提案して回答します。照会が成功すれば同じモデルを使い、提案の修正が必要なら次の試行で1段階上げます。上限は `advanced` です。同じスレッドでも新しい質問では選び直します。承認、拒否、復元では分類しません。
 
-## Swap the connection
+## 接続先を切り替える
 
-To compare providers, run the same question with the same tools and change only the model connection.
+プロバイダーを比較するときは質問とツールをそろえ、モデルの接続先だけを変えます。
 
-| Provider | Connection |
+| プロバイダー | 接続方法 |
 | --- | --- |
 | OpenAI | `openai(id)` |
-| Anthropic | `anthropic(id)` from `@ai-sdk/anthropic` |
-| Google | `google(id)` from `@ai-sdk/google` |
-| OpenRouter | [Playground provider](../../playground) |
-| Vercel | `gateway(id)` from `ai` |
+| Anthropic | `@ai-sdk/anthropic` の `anthropic(id)` |
+| Google | `@ai-sdk/google` の `google(id)` |
+| OpenRouter | [Playground のプロバイダー](../../playground) |
+| Vercel | `ai` の `gateway(id)` |
 | Workers AI | `createOpenAI({baseURL, apiKey}).chat(id)` |
-| LiteLLM | Use a configured compatible endpoint |
+| LiteLLM | 設定済みの互換エンドポイントを使用 |
 
-`openai(id)` uses the Responses API. Use `openai.chat(id)` for Chat Completions endpoints.
+`openai(id)` は Responses API を使います。Chat Completions のエンドポイントには `openai.chat(id)` を使います。
 
-### Check endpoint support
+### エンドポイントの対応状況を確認する
 
-Check tool calls, supported file formats and typed replies on your chosen endpoint. [Transport tests](../../test/providers.mjs) use the official SDKs with local responses.
+選んだ接続先でツール呼び出し、ファイル形式、型付き回答への対応を確認します。[トランスポートのテスト](../../test/providers.mjs)では公式 SDK とローカルの応答を使います。
 
-<a id="choose-a-separate-reviewer"></a>
-<a id="decision-models"></a>
+## レビュアーを選ぶ
 
-## Choose a reviewer
+### SDK がレビュアーを選ぶ順序
 
-### How the SDK selects the reviewer
+3階層の場合、以下の `model` は `routine` を指します。履歴の圧縮も担当します。ターン中に階層が変わってもレビュアーは変わりません。
 
-With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.
+1. `createAgent` に明示した `reviewer` を最優先します。
+2. 指定がなければ、`workersProvider` のようにプロバイダーが提供する `model.reviewer` を使います。
+3. どちらもなければ `model` が自身の提案をレビューします。
 
-1. An explicit `reviewer` on `createAgent` takes precedence.
-2. Otherwise the SDK uses `model.reviewer` if the provider supplies one, as `workersProvider` does.
-3. Otherwise `model` reviews its own proposals.
+SDK はエージェントの作成時にレビュアーを選びます。有効な判定が返らない場合、レビュアーを切り替えずにターンを停止します。
 
-The SDK selects the reviewer when creating the agent. If the reviewer cannot return a valid verdict, the turn stops without switching reviewers.
+### `reviewer` を指定する場合
 
-### When to set `reviewer`
+既定の動作を使うには `reviewer` を省きます。変更する場合は次から選びます。
 
-Omit `reviewer` to use the default. To override it, choose one of these alternatives.
-
-| Review option | Value of `reviewer` | How it evaluates a proposal |
+| レビュー方法 | `reviewer` の値 | 提案の評価方法 |
 | --- | --- | --- |
-| Another language model | `google('gemini-2.5-flash')` | The model reads the review instructions and returns a verdict. |
-| Decision model | `google.decisionModel('gemini-decision-2')` | The Decisions endpoint selects one of the choices supplied by the SDK. |
-| Custom decision service | A `DecisionProvider` function | Your adapter maps the service response to a choice from the SDK’s criteria. |
+| 別の言語モデル | `google('gemini-2.5-flash')` | モデルがレビューの指示を読んで判定を返します。 |
+| 判断モデル | `google.decisionModel('gemini-decision-2')` | Decisions エンドポイントが SDK の示す選択肢から1つを選びます。 |
+| 独自の判断サービス | `DecisionProvider` 関数 | アダプターがサービスの応答を SDK の基準に沿って選択肢に対応付けます。 |
 
-For requests with attachments and visible tools, choose a language model that supports the file formats. With a text-only decision reviewer, the SDK rejects those requests before generating a proposal or reply. With three tiers, the classification call may already have incurred a charge.
+添付ファイルがあり、利用可能なツールがある場合は、ファイル形式に対応する言語モデルを選びます。テキスト専用の判断モデルでは提案や回答の生成前にリクエストが拒否されます。3階層の場合、分類の料金はすでに発生している可能性があります。
 
-### What the reviewer checks
+### レビューの対象
 
-- Tool calls. If the guest asks for four seats and the model proposes six, the reviewer can reject the arguments. The SDK skips that call and lets the model correct it or ask for clarification.
-- Generated replies. When an action is available, the reviewer also checks whether a reply claims a change that never happened. The SDK can ask the model to correct a false claim within the remaining turn budget. Read-only turns skip this check.
+- ツール呼び出しでは、例えば4人の依頼に6人を提案した場合、レビュアーが引数を却下できます。SDK は呼び出しを見送り、モデルに修正や聞き返しを促します。
+- 生成した回答では、アクションが使える場合に未実行の変更を完了と誤って報告していないかも確認します。ターンの残り予算内で修正を求められます。アクションが利用できない場合は省略します。
 
-Review shares the turn budget. The reviewer sees argument descriptions and, for multi-tool lookups, the names and fields of other authorized reads. A successful review cannot supply a guest’s [approval](../typescript/approval.md).
+レビューもターンの予算を使います。レビュアーには引数の説明と、複数ツールの照会時には他の認可済み照会の名前とフィールドが見えます。レビューを通過しても利用者の[承認](../typescript/approval.md)は別途必要です。
 
-### Decision endpoint support
+### 判断用エンドポイントへの対応
 
-TypeScript accepts AI SDK v4 decision models that support choice questions and expose the original decision response, including OpenAI, Google and AI Gateway. Use a regular language model for Claude.
+TypeScript では OpenAI、Google、AI Gateway など、選択式の質問に対応し元の判断結果を取得できる AI SDK v4 の判断モデルを使えます。Claude には通常の言語モデルを使います。
 
-For an existing decision service, these adapters also work as `reviewer`.
+既存の判断サービスには次のアダプターも `reviewer` として使えます。
 
-| Import from | Pass as `reviewer` |
+| インポート元 | `reviewer` に渡す値 |
 | --- | --- |
-| `@agent-inside/core/openrouter` | `openRouterJev(client.decisions)` with the OpenRouter SDK v1 Decisions resource |
+| `@agent-inside/core/openrouter` | OpenRouter SDK v1 の Decisions リソースを使う `openRouterJev(client.decisions)` |
 | `@agent-inside/core/vercel` | `vercelDecisions(gatewayKey)` |
 | `@agent-inside/core/cloudflare` | `workersJev(env.AI, gatewayId)` |
 
-The Workers AI Responses adapter uses a Workers AI binding, a configured gateway and `@ai-sdk/openai`. Import `workersProvider` from `@agent-inside/core/cloudflare` and pass `workersProvider(env.AI, gatewayId, 'gpt-4.1')` as `model`. This pairs OpenAI generation with Workers Jev review.
+Workers AI Responses アダプターには Workers AI バインディング、設定済みゲートウェイ、`@ai-sdk/openai` を使います。`@agent-inside/core/cloudflare` から `workersProvider` をインポートし、`workersProvider(env.AI, gatewayId, 'gpt-4.1')` を `model` に渡します。生成は OpenAI、レビューは Workers Jev が担当します。
 
-### Custom decision providers
+### 独自の判断プロバイダー
 
-A `DecisionProvider` receives an input object and an optional `AbortSignal`. Return a promise containing the decision.
+`DecisionProvider` は入力オブジェクトと任意の `AbortSignal` を受け取り、判定を含む Promise を返します。
 
-| Field | Type | Direction | Meaning |
+| フィールド | 型 | 入出力 | 意味 |
 | --- | --- | --- | --- |
-| `instructions` | string | Input | Review instructions. |
-| `messages` | LanguageModelV4Prompt | Input | Conversation to review. |
-| `criteria` | Record of strings | Input | Allowed choices and their criteria. |
-| `choice` | string or `null` | Output | Selected key or an inconclusive result. |
-| `tokens` | number | Optional output | Total usage for this review. |
+| `instructions` | 文字列 | 入力 | レビューの指示。 |
+| `messages` | LanguageModelV4Prompt | 入力 | レビュー対象の会話。 |
+| `criteria` | 文字列のレコード | 入力 | 選択肢と判断基準。 |
+| `choice` | 文字列または `null` | 出力 | 選択したキーまたは判定不能を示す値。 |
+| `tokens` | 数値 | 任意の出力 | 今回のレビューの総使用量。 |

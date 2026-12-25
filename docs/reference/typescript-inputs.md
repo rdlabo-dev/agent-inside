@@ -1,23 +1,25 @@
-# Input and output API reference · TypeScript
+# 入出力 API リファレンス（TypeScript）
 
-## Handle an invalid or pending reply
+## 不正な回答や承認待ちの扱い
 
-Check for [pending approval](typescript-agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
+[結果のステータス](typescript-agent.md#結果) が `completed` の場合に、プロパティ `output` から回答を読み取ります。`pending` なら変更案を表示して利用者の判断を待ちます。
 
-## Attachment fields
+指定したスキーマに回答が合わない場合、SDK は残りの予算内で回答だけを一度生成し直します。不正な回答は保存しません。形式が正しくても、内容が正しいとは限りません。予約の変更を確認する際は、サービスが発行したレシートを使います。
 
-These fields describe an object in `files`.
+## 添付ファイルのフィールド
 
-| Property | Type | Required | Default | Description |
+プロパティ `files` には、[写真とメニューの例](../typescript/agent.md#画像や-pdf-を添付する) のように、型 `File` の値や次のプロパティを持つオブジェクトを配列にして渡します。
+
+| プロパティ | 型 | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `mediaType` | string | Yes | — | MIME type. |
-| `data` | Uint8Array | Yes | — | File contents. |
-| `filename` | string | No | `File.name` for files | Nonblank when present. |
+| `mediaType` | 文字列 | はい | — | MIME タイプ。 |
+| `data` | Uint8Array | はい | — | ファイルの内容。 |
+| `filename` | 文字列 | いいえ | ファイルの場合は `File.name` | 指定時は空白のみ不可。 |
 
-## Check file support before sending
+## 送信前にファイルへの対応を確認する
 
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. With attachments, an AI SDK unsupported-feature warning stops the turn because the warning may refer to a missing file.
+SDK を呼ぶ前にアプリでファイル数、サイズ、内容を制限します。モデルとレビュアーが全形式に対応しているか確認してください。添付時に AI SDK が未対応機能の警告を出した場合、ファイルが欠落している可能性があるためターンを停止します。
 
-## What the conversation retains
+## 会話に残る情報
 
-Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
+今回のターンでは生成とレビューの推論ごとにファイルを渡します。スレッドには対話が保存され、ファイルから推測した内容が含まれることがあります。添付ファイル自体は保存されないため、必要なときに再度渡します。JSON のチャットエンドポイントはテキスト専用です。

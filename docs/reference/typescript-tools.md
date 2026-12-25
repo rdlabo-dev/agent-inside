@@ -1,129 +1,127 @@
-# Tool API reference · TypeScript
+# ツール API リファレンス（TypeScript）
 
-## Tool definition
+## ツールの定義
 
-### Identify the tool with `id`
+### `id` でツールを識別する
 
-For example, `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The key in `tools` gives the model and MCP client the name to call.
+例えば `booking.get` は別のリクエストでも同じ操作を識別します。ID は照会では任意、承認を求めるツールでは必須です。モデルと MCP クライアントは `tools` のキーを呼び出し名に使います。
 
-### Describe when to call the tool with `description`
+### `description` で呼び出す場面を説明する
 
-Tell the model and MCP clients what the tool does and when to use it. “by ID” distinguishes this lookup from a search for available tables. Naming the currency makes the total easier to interpret.
+何をするツールでいつ使うかをモデルと MCP クライアントに伝えます。「ID で」と書くと空席検索と区別でき、通貨を明記すると合計金額を解釈しやすくなります。
 
-### Check access with `enabled` and `context`
+### `enabled` と `context` でアクセス権を確認する
 
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
+プロパティ `enabled` に関数を指定すると、SDK は呼び出し元が渡したプロパティ `context` の値をその関数に渡します。[空席照会の例](../typescript/tools.md#3-プロパティ-enabled-でアクセスを制御する) では、権限が `none` なら判定結果は `false` です。直接呼び出すと例外 `Error: Access denied` が発生し、コールバック `execute` は実行されません。
 
-<a id="how-access-differs-by-caller"></a>
+`enabled` を省略すると直接呼び出しとチャットは既定で許可されます。外部 MCP クライアントへの公開には明示的なアクセス規則が必要です。指定がないと照会だけでもサーバーの作成に失敗します。
 
-Omit `enabled` to allow direct calls and chat by default. Agent Inside requires an explicit access rule before exposing a tool to external MCP clients. Without one, server creation fails even for a read.
-
-| `enabled` | Direct read | Chat | MCP |
+| `enabled` | 直接照会 | チャット | MCP |
 | --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `true` | Allowed | Available | Available |
-| `false` | Denied | Hidden | Hidden |
-| Function | Allowed if true | Visible if true | Visible if true |
+| 省略 | 許可 | 利用可能 | 登録失敗 |
+| `true` | 許可 | 利用可能 | 利用可能 |
+| `false` | 拒否 | 非表示 | 非表示 |
+| 関数 | 真なら許可 | 真なら表示 | 真なら表示 |
 
-Use `enabled: true` for public data. For private data, keep the permission check in the tool even when the app also hides the corresponding button.
+公開データには `enabled: true` を使います。非公開データではアプリでボタンを隠す場合もツールの権限確認を残します。
 
-When you register several tools, the agent and MCP server infer a context that satisfies all of them. If another tool needs `venueId`, supply it alongside `canView` and `findBooking`. Use [`ToolServices<typeof tools>`](../reference/@agent-inside.core.md#toolservices) to name the combined type.
+[複数のツールを登録する場合](../typescript/tools.md#複数のツールを利用する)、エージェントと MCP サーバーは全ツールが必要とする情報をまとめた型を推論します。例えば、予約の照会に `userId` と `permission`、店舗の検索に `venueId` が必要なら、3つのプロパティをまとめて渡します。変数 `context` には、型 [`ToolServices<typeof tools>`](@agent-inside.core.md#toolservices) を指定できます。
 
-### Define the arguments with `inputSchema`
+### `inputSchema` で引数を定義する
 
-The SDK validates the caller’s arguments before running your code. The model sees that `bookingId` is a required string. That helps it put “B42” in the right field when proposing a call.
+SDK はコードを実行する前に引数を検証します。モデルは `bookingId` が必須の文字列だと分かるため、「B42」を正しいフィールドに指定しやすくなります。
 
-### Define the public result with `outputSchema`
+### `outputSchema` で公開する結果を定義する
 
-The built-in chat adapter includes the output schema in the tool description. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. Return only the fields the caller may see. The SDK validates the result before passing it on. Here the guest count and total are public to the caller. Keep private details such as staff notes out of the result.
+標準のチャットアダプターはツールの説明に出力スキーマを含めます。`guests` と `total` が見えると、人数や料金の質問でモデルがこのツールを選びやすくなります。呼び出し元に公開できるフィールドだけを返します。SDK は結果を渡す前に検証します。ここでは人数と合計を公開し、スタッフ向けメモなどは除外します。
 
-### Run your operation with `execute`
+### `execute` で処理を実行する
 
-`execute` receives the validated arguments. Your app’s `findBooking` must look up the ID within the guest’s authorized bookings. A handler can return a value or a promise.
+`execute` は検証済みの引数を受け取ります。関数 `getBooking` ではプロパティ `context.userId` を使って、本人の予約だけを検索します。ハンドラーは値または Promise を返せます。
 
-### Distinguish the registered name, `id` and `actionId`
+### 登録名、`id`、`actionId` の違い
 
-| Identifier | Example | Purpose |
+| 識別子 | 例 | 用途 |
 | --- | --- | --- |
-| Registered name | `updateBooking` in `tools: { updateBooking }` | The name a model or MCP client calls. |
-| `id` | `'booking.update'` | Identifies the tool across requests. Required for actions and optional for reads. |
-| `actionId` | `result.actionId` | Identifies one pending offer. Use the ID of the offer the guest reviewed. |
+| 登録名 | `tools: { updateBooking }` の `updateBooking` | モデルや MCP クライアントが呼び出す名前。 |
+| `id` | `'booking.update'` | リクエストをまたいでツールを識別します。`preview` を定義する場合は必須です。 |
+| `actionId` | `result.actionId` | 承認待ちの変更案を1件識別します。利用者が確認した変更案の ID を使います。 |
 
-Keep registration names and tool IDs stable when reopening saved conversations. An agent or MCP server rejects duplicate IDs, including those on reads.
+保存した会話を再開するときは登録名とツール ID を維持します。エージェントと MCP サーバーは照会も含め ID の重複を拒否します。
 
-## Options and calls
+## ツールのプロパティと呼び出し
 
-### `tool()` properties
+### `tool()` のプロパティ
 
-| Property | Type | Required | Default | Purpose |
+| プロパティ | 型 | 必須 | 既定値 | 用途 |
 | --- | --- | --- | --- | --- |
-| `id` | string | Actions | None | Stable identifier, unique within a registry. |
-| `description` | string | Yes | — | Explain when to call the tool. |
-| `enabled` | Boolean or function | MCP | [By caller](#how-access-differs-by-caller) | Check the caller’s context. |
-| `inputSchema` | Object schema | Yes | — | Validate arguments. |
-| `outputSchema` | Schema | Yes | — | Validate the public result. |
-| `preview` | Function | Actions | No approval step | Compute an [offer](../typescript/approval.md#define-an-action) without writing. |
-| `execute` | Function | Yes | — | Run the operation with validated arguments. |
+| `id` | 文字列 | `preview` を定義する場合 | なし | 登録先で一意の固定識別子。 |
+| `description` | 文字列 | はい | — | 呼び出す場面を説明します。 |
+| `enabled` | 真偽値または関数 | MCP | [呼び出し元による](#enabled-と-context-でアクセス権を確認する) | 呼び出し元のコンテキストを確認します。 |
+| `inputSchema` | オブジェクトスキーマ | はい | — | 引数を検証します。 |
+| `outputSchema` | スキーマ | はい | — | 公開する結果を検証します。 |
+| `preview` | 関数 | 実行前に承認を求める場合 | 承認手順なし | 書き込まずに[変更案](../typescript/approval.md#ツールの実行前に承認を求める)を計算します。 |
+| `execute` | 関数 | はい | — | 検証済みの引数で操作を実行します。 |
 
-The returned function exposes `id`, `description`, `enabled`, `inputSchema` and `outputSchema`. See the [TypeScript signatures](../reference/@agent-inside.core.md#tool).
+戻り値の関数は `id`、`description`、`enabled`、`inputSchema`、`outputSchema` を公開します。[TypeScript のシグネチャ](@agent-inside.core.md#tool)を参照してください。
 
-### Arguments to `preview` and `execute`
+### `preview` と `execute` の引数
 
-Both handlers receive validated input first and an options object second. Both may return a promise.
+どちらのハンドラーも第1引数に検証済みの入力、第2引数に次のプロパティを持つオブジェクトを受け取ります。Promise も返せます。
 
-| Option | Type | Available when |
+| プロパティ | 型 | 取得できる場合 |
 | --- | --- | --- |
-| `context` | App-defined | Supplied by your app for the current call. |
-| `signal` | AbortSignal | When available for reads, previews and immediate writes. |
-| `revision` | string | Approved writes only. Identifies the reviewed terms. |
-| `actionId` | string | Approved writes only. Identifies the approved operation. |
+| `context` | アプリで定義 | 今回の呼び出しでアプリが渡す値。 |
+| `signal` | AbortSignal | 照会、プレビュー、即時書き込みで利用できる場合。 |
+| `revision` | 文字列 | 承認済みの書き込みのみ。確認した条件を識別します。 |
+| `actionId` | 文字列 | 承認済みの書き込みのみ。承認した操作を識別します。 |
 
-Once an approved write starts, the SDK finishes recording its outcome even if the caller disconnects.
+承認済みの書き込みを開始すると、接続が切れても SDK は結果の記録まで処理を続けます。
 
-### Direct call options
+### 直接呼び出しのプロパティ
 
-| Option | Type | Required | Default | Purpose |
+| プロパティ | 型 | 必須 | 既定値 | 用途 |
 | --- | --- | --- | --- | --- |
-| `context` | App-defined | If needed | None | Current permissions and services. |
-| `storage` | [ThreadStorage](../typescript/storage.md) | Proposal, decision and restore | None | Keep offers and receipts for the authorized caller. |
-| `version` | string | No | Tool’s `id` | Use the same contract version for proposal, decision and restore. |
-| `preview` | Boolean | No | `true` | Request approval for a new action call. |
-| `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
-| `actionId` | string | Decision | — | Identify the displayed offer. |
-| `action` | string | Decision | — | Pass `approve` or `reject`. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Observe the current call. |
-| `signal` | AbortSignal | No | None | Request cancellation before commit. Omit on restore. |
+| `context` | アプリで定義 | 必要な場合 | なし | 現在の権限とサービス。 |
+| `storage` | [ThreadStorage](../typescript/storage.md) | 提案、判断、復元 | なし | 認可済みの呼び出し元ごとに変更案とレシートを保持します。 |
+| `version` | 文字列 | いいえ | ツールの `id` | 提案、判断、復元で同じ契約バージョンを使います。 |
+| `preview` | 真偽値 | いいえ | `true` | ツールの実行前に承認を求めます。 |
+| `approvalTimeoutMs` | 整数 | いいえ | 900000 | 変更案ごとの有効期間をミリ秒単位の正の整数で指定します。 |
+| `actionId` | 文字列 | 判断時 | — | 表示中の変更案を識別します。 |
+| `action` | 文字列 | 判断時 | — | `approve` または `reject` を渡します。 |
+| `logger` | [ロガー](logging.md) | いいえ | なし | 今回の呼び出しを記録します。 |
+| `signal` | AbortSignal | いいえ | なし | 確定前にキャンセルを要求します。復元時は省きます。 |
 
-### Direct call arguments and return values
+### 直接呼び出しの引数と戻り値
 
-Each call returns a promise. The examples below assume the app supplies the current `context` and, for saved actions, the same scoped `storage`.
+各呼び出しは Promise を返します。以下の例ではアプリが最新の `context` を、変更案を保存する場合は同じ範囲の `storage` も渡します。
 
-#### Read
+#### 照会
 
-`getBooking({ bookingId: 'B42' }, { context, storage })` returns the validated output. You can pass `logger`, `signal` and `storage`. A direct read never accesses the store.
+`getBooking({ bookingId: 'B42' }, { context, storage })` は検証済みの出力を返します。`logger`、`signal`、`storage` を渡せます。直接の照会ではストレージにアクセスしません。
 
-#### Request approval
+#### 承認を求める
 
-`updateBooking({ guests: 4 }, { context, storage })` returns a [Result](typescript-agent.md#result). When its status is `pending`, display the offer. Submit JSON arguments. The SDK saves the original input and validates it again on approval.
+`updateBooking({ guests: 4 }, { context, storage })` は [Result](typescript-agent.md#結果) を返します。`pending` なら変更案を表示します。引数は JSON で渡します。SDK は元の入力を保存し承認時に再検証します。
 
-#### Approve or reject
+#### 承認または拒否する
 
-`updateBooking({ actionId, action: 'approve', context, storage })` returns a [Result](typescript-agent.md#result). Pass a single object and omit the original arguments. Use `'reject'` if the guest declines. A new `pending` result requires another decision. Only `executed` confirms a write.
+`updateBooking({ actionId, action: 'approve', context, storage })` は [Result](typescript-agent.md#結果) を返します。オブジェクトを1つ渡し、元の引数は省きます。拒否には `'reject'` を使います。再び `pending` なら新たな判断が必要です。書き込みを確認できるのは `executed` だけです。
 
-#### Restore
+#### 復元
 
-`updateBooking.restore(threadId, { context, storage })` takes the thread ID (a string) as its first argument. It returns the saved result or `null` when the thread has no current operation.
+`updateBooking.restore(threadId, { context, storage })` の第1引数はスレッド ID（文字列）です。保存した結果を返し、現在の操作がなければ `null` を返します。
 
-#### Execute immediately
+#### すぐに実行する
 
-The `preview` function in a tool definition computes an offer. The `preview: false` call option skips that step. Only trusted host code may set it when the app authorizes immediate execution.
+ツール定義の `preview` 関数は変更案を計算します。呼び出し時に指定する `preview: false` はこの手順を省きます。アプリが即時実行を許可した場合に限り、信頼するホストのコードから設定できます。
 
-For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](../typescript/approval.md#define-an-action) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output or `{ status: 'not_executed' }`. Use [approval with storage](../typescript/approval.md) when you need durable recovery.
+例えば `updateBooking({ guests: 4 }, { context, storage, preview: false })` には版や変更案の ID なしで書き込めるハンドラーが必要です。[承認の例](../typescript/approval.md#ツールの実行前に承認を求める)では意図的に拒否します。`version` と `approvalTimeoutMs` は省きます。戻り値は検証済みの出力または `{ status: 'not_executed' }` です。永続的な復旧が必要なら[ストレージを使う承認](../typescript/approval.md)を選びます。
 
-### Schemas
+### スキーマ
 
-Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schema-and-json-schema), including async validators. For chat, structured output and MCP, choose a schema that also implements Standard JSON Schema V1. `agent.handle` uses the same tool schemas as `agent.run`.
+直接の照会には非同期バリデーターを含む [Standard Schema V1](../concepts/standards.md#standard-schema-と-json-schema) が使えます。チャット、構造化出力、MCP には Standard JSON Schema V1 にも対応するスキーマを選びます。`agent.handle` は `agent.run` と同じツールスキーマを使います。
 
-- Model inputs use draft-07. Tool results and MCP use draft-2020-12.
-- Zod input objects reject unknown keys. Configure other validators to reject extra fields when required.
-- Keep transforms deterministic and their output representable as a schema. Action inputs can transform to valid `Date` objects or plain JSON values.
+- モデルの入力には draft-07、ツールの結果と MCP には draft-2020-12 を使います。
+- Zod の入力オブジェクトは未知のキーを拒否します。他のバリデーターでも必要に応じて余分なフィールドを拒否するよう設定します。
+- 変換は決定的にし、出力をスキーマで表せるようにします。予約を変更するツールの入力は有効な `Date` オブジェクトや通常の JSON 値に変換できます。

@@ -15,6 +15,7 @@
 | エージェント / アプリにチャットを組み込む | [TypeScript](typescript/agent.md) | [Python](python/agent.md) |
 | ストレージ / 会話を永続化して再開する | [TypeScript](typescript/storage.md) | [Python](python/storage.md) |
 | 承認 / 保存前に変更内容を確認する | [TypeScript](typescript/approval.md) | [Python](python/approval.md) |
+| MCP の認証と認可 / 利用者と予約へのアクセス権を確認する | [TypeScript](typescript/authorization.md) | [Python](python/authorization.md) |
 
 ## API リファレンス
 
@@ -29,17 +30,18 @@
 | 入出力 | [TypeScript](reference/typescript-inputs.md) | [Python](reference/python-inputs.md) |
 | モデルとレビュアー | [TypeScript](reference/typescript-models.md) | [Python](reference/python-models.md) |
 
-- [エラー](guides/recovery.md#ターンが停止した場合)
-- [コンテキストと制限](guides/context.md)
-- [ログ](guides/context.md#呼び出しの記録)
+- [エラー](reference/errors.md#ターンが停止した場合)
+- [コンテキストと制限](reference/context.md)
+- [ログ](reference/logging.md)
 
 ### MCP
 
 - サーバーの作成とツールの登録
   - [TypeScript](reference/typescript-mcp.md)
   - [Python](reference/python-mcp.md)
-- [認可](guides/authorization.md#oauth)
-  - [ホストの設定](guides/authorization.md#ホストの責務)
+- OAuth の設定
+  - [TypeScript](typescript/authorization.md#oauth)
+  - [Python](python/authorization.md#oauth)
 
 ### HTTP
 
@@ -75,9 +77,9 @@
 - MCP サーバーとクライアント
   - [TypeScript](examples/typescript-mcp.md)
   - [Python](examples/python-mcp.md)
-  - [OAuth](guides/authorization.md)
+- [ブラウザーからチャットを使う](examples/http.md)
 - ストレージ
-  - [SQLite](../examples/storage/README.md#your-own-repository)
+  - [SQLite](examples/typescript-storage.md)
   - [Redis と Valkey](../examples/storage/README.md#redis-and-valkey)
   - [Cloudflare Durable Objects](../examples/storage/README.md#cloudflare-durable-objects)
 - [NestJS と PostgreSQL](../examples/typescript/serverless-nestjs/README.md)
@@ -92,5 +94,6 @@
 
 ## 移行ガイド
 
+- [保存済みのスレッドを移行する](migration.md)
 - [TypeScript](typescript/migration.md)
 - [Python](python/migration.md)

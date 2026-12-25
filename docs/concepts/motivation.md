@@ -1,15 +1,15 @@
-# Motivation
+# 開発のきっかけ
 
-In March 2024, I started using a large language model to read wine labels in winecode, an app I build and run. I'd send a photo and get the details back. A few tweaks to the prompt were enough.
+2024年3月、私が開発・運営するアプリ winecode で、ワインのラベルを読み取るのに大規模言語モデルを使い始めました。写真を送るとワインの情報が返ってきます。プロンプトを少し調整するだけで実現できました。
 
-Then I added chat.
+次に、チャットを追加しました。
 
-Getting the model to use the right tool was hard. Sometimes it wouldn't use a tool at all.
+ところが、モデルに適切なツールを選んでもらうのは難しく、そもそもツールを使ってくれないこともありました。
 
-My REST API already had a service layer. Why was I implementing the same operations again as tools for chat? And did I have to build my own harness to check the model's calls?
+REST API にはすでにサービス層があります。同じ処理をなぜチャット用のツールとしてもう一度実装しているのだろう。モデルの呼び出しを検証するハーネスまで自分で作る必要があるのだろうか。
 
-As people started using assistants like Muse, I could imagine them wanting to use my apps from the assistant they already had. I began to think every business app I built would need an MCP server, too.
+Muse のようなアシスタントが使われ始めると、普段使っているアシスタントから私のアプリを操作したい人も出てくるだろうと思いました。これから作る業務アプリには、どれも MCP サーバーが必要になりそうです。
 
-Was I going to build all of that again for each app?
+アプリを作るたびに、これを全部作り直すのだろうか。
 
-That's why I built Agent Inside. In each app, I can [define a tool once](tools.md) and call it directly, from chat or over MCP. Across apps, I can reuse the [harness that checks proposed calls against the user's request](agent-loop.md).
+それが Agent Inside を作ったきっかけです。アプリごとに[ツールを一度定義する](tools.md)と、直接呼び出すことも、チャットや MCP から使うこともできます。[モデルが提案した呼び出しを利用者の依頼と照合するハーネス](agent-loop.md)も、複数のアプリで再利用できます。

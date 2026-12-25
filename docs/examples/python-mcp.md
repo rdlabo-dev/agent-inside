@@ -1,8 +1,8 @@
-# MCP server and client · Python
+# MCP サーバーとクライアント（Python）
 
-## Start a local server
+## ローカルサーバーを起動する
 
-Run this public lookup locally without a model or API key.
+モデルや API キーを使わずに、公開の空席照会をローカルで試します。
 
 ```sh
 python -m pip install "agent-inside[mcp]"
@@ -14,9 +14,9 @@ from agent_inside.mcp import create_mcp_server
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
-    """Find tables tonight"""
+    """今夜の空席を調べる"""
     if guests < 1:
-        raise ValueError("Expected a positive guest count")
+        raise ValueError("人数は1以上で指定してください")
     if guests > 6:
         return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
@@ -37,15 +37,15 @@ import uvicorn
 uvicorn.run(app, host="127.0.0.1", port=8000)
 ```
 
-## Call the tool
+## ツールを呼び出す
 
-Connect a Streamable HTTP client to `http://127.0.0.1:8000/mcp`. List tools and call `tables` with `{"guests": 4}`. Expect `19:00` and `20:00`. Try six guests and only `20:00` remains.
+Streamable HTTP クライアントで `http://127.0.0.1:8000/mcp` に接続します。ツール一覧を取得し、`{"guests": 4}` で `tables` を呼び出すと `19:00` と `20:00` が返ります。6人に変えると `20:00` だけになります。
 
-For private data, [check access](../python/tools.md#check-access-with-enabled-and-context) on every request.
+非公開データを扱う場合は、リクエストごとに[アクセス権を確認](../python/tools.md#コンテキストとアクセス制御)します。
 
-## Add tools to an existing server
+## 既存のサーバーにツールを追加する
 
-Register the public lookup on your existing SDK `Server` before connecting the transport.
+トランスポートを接続する前に、SDK の既存の `Server` に公開の照会を登録します。
 
 ```python
 from agent_inside.mcp import register_tools
@@ -53,27 +53,27 @@ from agent_inside.mcp import register_tools
 register_tools(server, tools=[tables])
 ```
 
-Registration installs the list and call handlers and rejects a server that already handles tools.
+登録時に一覧取得と呼び出しのハンドラーが設定されます。すでにツールを扱うサーバーには登録できません。
 
-For `x-mcp-header` parameters, leave `Server.get_tool_input_schema` unset so the SDK looks up the schema among the caller's visible tools.
+`x-mcp-header` パラメーターを使う場合は `Server.get_tool_input_schema` を未設定にします。SDK は呼び出し元に見えるツールからスキーマを探します。
 
-## Authenticate requests
+## リクエストを認証する
 
-For a private server, [configure OAuth and verify the caller](../guides/authorization.md#python). Check booking ownership in your service.
+非公開のサーバーでは [OAuth を設定して呼び出し元を検証](../python/authorization.md#oauth)し、サービスで予約の所有者を確認します。
 
-## Approve a change in the host
+## ホストで変更を承認する
 
-[Register the booking action and collect a decision](../python/approval.md#request-approval-over-mcp). Save the server version and thread ID before displaying the offer.
+[予約アクションを登録し、利用者の判断を受け取ります](../python/approval.md#mcp-で承認を求める)。変更案を表示する前にサーバーのバージョンとスレッド ID を保存してください。
 
-### Recover a lost reply
+### 応答を受け取れなかった場合
 
-Reuse the server’s action, version and storage scope for the authenticated guest and booking. After a disconnect, do not repeat `tools/call`. Reopen the saved thread with the same configuration and the owner's fresh context.
+サーバーと同じアクションとバージョンを使い、認証済みの利用者と予約にストレージの範囲を限定します。切断後は `tools/call` を再送せず、同じ設定と所有者の最新のコンテキストで保存済みのスレッドを開き直します。
 
 ```python
 access = dict(context=context, storage=storage_for(context), version=version)
 result = await update_booking.restore(thread_id, **access)
 ```
 
-If the offer is pending, show it again. On explicit approval, use `await update_booking(action_id=result.action_id, action="approve", **access)`. If the outcome is uncertain, [check the original operation](../guides/recovery.md#restore-the-operation).
+承認待ちなら変更案を再表示します。明示的な承認を得たら `await update_booking(action_id=result.action_id, action="approve", **access)` を実行します。結果が不明な場合は[元の操作を確認](../python/approval.md#切断後に復旧する)します。
 
-[MCP server options and access rules](../reference/python-mcp.md)
+[MCP サーバーのオプションとアクセス規則](../reference/python-mcp.md)

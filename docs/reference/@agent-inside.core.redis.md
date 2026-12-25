@@ -6,7 +6,7 @@
 
 # @agent-inside/core/redis
 
-## Functions
+## 関数
 
 ### redisStorage()
 
@@ -14,17 +14,17 @@
 function redisStorage(client: object, options?: object): ThreadStorage;
 ```
 
-Store threads on a Redis or Valkey primary with node-redis. Scope the key prefix to the authorized caller.
+node-redis で Redis または Valkey のプライマリにスレッドを保存します。キーの接頭辞で認可済みの呼び出し元に範囲を限定します。
 
-#### Parameters
+#### 引数
 
-| Parameter | Type |
+| 引数 | 型 |
 | ------ | ------ |
 | `client` | \{ `eval`(`script`: `string`, `options`: \{ `arguments`: `string`[]; `keys`: `string`[]; \}): `Promise`\<`unknown`\>; \} |
 | `client.eval` | (`script`: `string`, `options`: `object`) => `Promise`\<`unknown`\> |
 | `options?` | \{ `prefix?`: `string`; \} |
 | `options.prefix?` | `string` |
 
-#### Returns
+#### 戻り値
 
 [`ThreadStorage`](@agent-inside.core.md#threadstorage)

@@ -1,41 +1,42 @@
-# One Tool, Three Ways
+# 1つのツールを3通りの方法で使う
 
-Your reservation service already accounts for opening hours, party size and existing bookings. How can chat and MCP use those same rules?
+予約サービスは営業時間、人数、既存の予約を考慮して空席を判定しています。チャットや MCP でも同じ規則を使うにはどうすればよいでしょうか。
 
-## Give the operation a name
+## 操作に名前を付ける
 
-A `tables` tool describes the lookup, validates the guest count and returns available times. For a party of four, its handler calls `venue.findTables(4)` in TypeScript or `venue.find_tables(4)` in Python. Your service still decides which tables are free.
+`tables` ツールに照会の説明を書き、人数を検証して空き時間を返します。4人なら TypeScript では `venue.findTables(4)`、Python では `venue.find_tables(4)` を呼び出します。空席の判定は引き続き予約サービスが行います。
 
-## Who supplies the arguments?
+## 引数を渡すのは誰か
 
 ```mermaid
 flowchart TD
-    UI["App code"] -->|Direct call| T["tables"]
-    Chat["Chat model"] -->|Proposed call| H["Agent harness"]
-    H -->|Reviewed call| T
-    Client["MCP client"] -->|Tool call| S["MCP server"]
+    UI["アプリのコード"] -->|直接呼び出し| T["tables"]
+    Chat["チャットモデル"] -->|呼び出しの提案| H["エージェントハーネス"]
+    H -->|レビュー済みの呼び出し| T
+    Client["MCP クライアント"] -->|ツール呼び出し| S["MCP サーバー"]
     S --> T
-    T --> V["Reservation service"]
+    T --> V["予約サービス"]
 ```
 
-| Caller | Who supplies `guests`? | When does the lookup run? |
+| 呼び出し元 | `guests` の指定方法 | 照会のタイミング |
 | --- | --- | --- |
-| App | Your code passes the party size from a form. | When your code calls `tables`. |
-| In-app chat | The model infers `4` from “A table for four?” | When the [harness](agent-loop.md) accepts the proposed call. |
-| MCP | The client sends `{"guests": 4}`. | When the server receives an authorized tool call. |
+| アプリ | フォームに入力された人数をコードから渡す | コードが `tables` を呼び出したとき |
+| アプリ内チャット | 「4人で座れますか？」からモデルが `4` を読み取る | [ハーネス](agent-loop.md)が提案された呼び出しを認めたとき |
+| MCP | クライアントが `{"guests": 4}` を送る | サーバーが認可済みのツール呼び出しを受け取ったとき |
 
-## What about changes?
+## 変更を伴う場合
 
-Your app defines the booking action once and reuses it in forms, chat and MCP.
-The examples call it [`updateBooking`](../typescript/approval.md#define-an-action) in TypeScript and [`update_booking`](../python/approval.md#define-an-action) in Python.
-An action with a preview asks for approval by default, including when called as a function.
+予約アクションもアプリで一度定義し、フォーム、チャット、MCP で再利用します。
+サンプルでは TypeScript で [`updateBooking`](../typescript/approval.md#ツールの実行前に承認を求める)、Python で [`update_booking`](../python/approval.md#アクションを定義する) と呼びます。
+プレビュー付きのアクションは、関数として直接呼び出しても既定で承認を求めます。
 
-For [thread approval](../guides/approval.md), call the same function with the edited values and then with the guest’s decision. A form needs no model.
+[スレッドで承認を扱う](../typescript/approval.md)には、まず編集した値で、次に利用者の判断で同じ関数を呼び出します。フォームからの操作にモデルは不要です。
 
-## What stays in your app?
+## アプリが引き受ける処理
 
-Change the seating rules once in the service. All three callers get the new availability.
+席の割り当て規則をサービスで一度変更すると、3通りの呼び出しすべてに新しい空席状況が反映されます。
 
-For a private booking, your app identifies the caller and supplies a service scoped to that booking. The tool controls which fields it returns. Your app still mounts and [protects the MCP endpoint](../guides/authorization.md).
+個人の予約を扱う場合、アプリは呼び出し元を特定し、その予約に限定したサービスを渡します。返すフィールドはツールで制御します。MCP エンドポイントの設置と[保護](../README.md#mcp)はアプリが担当します。
 
-[Tool API for TypeScript](../typescript/tools.md) · [Tool API for Python](../python/tools.md)
+- [TypeScript のツール API](../typescript/tools.md)
+- [Python のツール API](../python/tools.md)

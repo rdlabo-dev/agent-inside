@@ -1,117 +1,115 @@
-# Tool API reference · Python
+# ツール API リファレンス（Python）
 
-## Tool definition
+## ツールの定義
 
-### Identify the tool with `id`
+### `id` でツールを識別する
 
-For example, `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The function name gives the model and MCP client the name to call.
+例えば `booking.get` は別のリクエストでも同じ操作を識別します。ID は照会では任意、承認を求めるツールでは必須です。モデルと MCP クライアントは関数名で呼び出します。
 
-### Describe when to call the tool in its docstring
+### docstring で呼び出す場面を説明する
 
-“by ID” tells a model or MCP client when to choose this lookup over a search for available tables. Include units so callers can interpret the price.
+「ID で」と書くと、モデルや MCP クライアントが空席検索とこの照会を区別できます。料金の単位も明記します。
 
-### Check access with `enabled` and `context`
+### `enabled` と `context` でアクセス権を確認する
 
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
+照会前に SDK がアプリの `context` を `enabled` に渡します。`can_view=False` なら `PermissionError` が発生します。`context` は `*` の後に宣言してモデルの引数と分けます。認証済みリクエストから権限を取得し、サービスでも再確認します。
 
-<a id="how-access-differs-by-caller"></a>
+`enabled` を省略すると直接呼び出しとチャットは既定で許可されます。外部 MCP クライアントへの公開には明示的なアクセス規則が必要です。指定がないと照会だけでもサーバーの作成に失敗します。
 
-Omit `enabled` to allow direct calls and chat by default. Agent Inside requires an explicit access rule before exposing a tool to external MCP clients. Without one, server creation fails even for a read.
-
-| `enabled` | Direct read | Chat | MCP |
+| `enabled` | 直接照会 | チャット | MCP |
 | --- | --- | --- | --- |
-| Omitted | Allowed | Available | Registration fails |
-| `True` | Allowed | Available | Available |
-| `False` | Denied | Hidden | Hidden |
-| Predicate | Allowed if true | Visible if true | Visible if true |
+| 省略 | 許可 | 利用可能 | 登録失敗 |
+| `True` | 許可 | 利用可能 | 利用可能 |
+| `False` | 拒否 | 非表示 | 非表示 |
+| 判定関数 | 真なら許可 | 真なら表示 | 真なら表示 |
 
-Use `enabled=True` for public data. For private data, keep the permission check even when the app hides the corresponding button.
+公開データには `enabled=True` を使います。非公開データではアプリでボタンを隠す場合も権限確認を残します。
 
-### Define the arguments with parameter annotations
+### 引数の型注釈で入力を定義する
 
-The SDK checks arguments against the annotated types before running your function. The model sees `booking_id` as a required string. That helps it put “B42” in the right field when proposing a call.
+SDK は関数の実行前に引数を型注釈と照合します。モデルは `booking_id` が必須の文字列だと分かるため、「B42」を正しいフィールドに指定しやすくなります。
 
-### Define the public result with a return annotation
+### 戻り値の型注釈で公開する結果を定義する
 
-The built-in chat adapters include the return schema in the tool description. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. The SDK validates the result against `Booking`. Return only the fields the caller may see. Keep staff notes and other private data out of the result.
+標準のチャットアダプターはツールの説明に戻り値のスキーマを含めます。`guests` と `total` が見えると、人数や料金の質問でモデルがこのツールを選びやすくなります。SDK は `Booking` に照らして結果を検証します。呼び出し元に公開できるフィールドだけを返し、スタッフ向けメモなどは除外します。
 
-### Run your operation in the function body
+### 関数本体で処理を実行する
 
-Your app’s `find_booking` must look up the ID within the guest’s authorized bookings. A synchronous read returns a value directly. Use `await` for an asynchronous read.
+アプリの `find_booking` では利用者がアクセスできる予約に絞って ID を検索します。同期照会は直接値を返します。非同期照会には `await` を使います。
 
-### Distinguish the function name, `id` and `action_id`
+### 関数名、`id`、`action_id` の違い
 
-| Identifier | Example | Purpose |
+| 識別子 | 例 | 用途 |
 | --- | --- | --- |
-| Function name | `update_booking` | The name a model or MCP client calls. |
-| `id` | `"booking.update"` | Stable tool identifier. Required for actions and optional for reads. |
-| `action_id` | `result.action_id` | Identifies one offer. Use the ID of the offer the guest reviewed. |
+| 関数名 | `update_booking` | モデルや MCP クライアントが呼び出す名前。 |
+| `id` | `"booking.update"` | 固定のツール識別子。アクションでは必須、照会では任意です。 |
+| `action_id` | `result.action_id` | 変更案を1件識別します。利用者が確認した変更案の ID を使います。 |
 
-Keep names and IDs stable when reopening conversations. An agent or MCP server rejects duplicate IDs, including those on reads.
+会話を再開するときは名前と ID を維持します。エージェントと MCP サーバーは照会も含め ID の重複を拒否します。
 
-## Options and calls
+## オプションと呼び出し
 
-### `@tool()` options and function annotations
+### `@tool()` のオプションと関数の型注釈
 
-| Property | Type | Required | Default | Description |
+| プロパティ | 型 | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `id` | string | Actions | None | Stable identifier, unique within a registry. |
-| `Docstring` | str | Chat and MCP | None | Explain when to call the tool. |
-| `enabled` | Boolean or predicate | MCP | [By caller](#how-access-differs-by-caller) | Check the current caller’s context. |
-| `Parameter annotations` | Python types | Inputs | — | Validate arguments. Use parameter defaults for optional values. |
-| `Return annotation` | Python type | Yes | — | Validate the public result. |
-| `preview` | Function | Actions | No approval step | Compute the [offer](../python/approval.md#define-an-action) without writing. |
+| `id` | 文字列 | アクションあり | なし | 登録先で一意の固定識別子。 |
+| `Docstring` | str | チャットと MCP | なし | 呼び出す場面を説明します。 |
+| `enabled` | 真偽値または判定関数 | MCP | [呼び出し元による](#enabled-と-context-でアクセス権を確認する) | 現在の呼び出し元のコンテキストを確認します。 |
+| `Parameter annotations` | Python の型 | 入力 | — | 引数を検証します。任意の値には引数の既定値を使います。 |
+| `Return annotation` | Python の型 | はい | — | 公開する結果を検証します。 |
+| `preview` | 関数 | アクションあり | 承認手順なし | 書き込まずに[変更案](../python/approval.md#アクションを定義する)を計算します。 |
 
-Pass `id`, `enabled` and `preview` to the decorator. The function’s docstring and annotations supply the description and schemas. Use `inputs` to inspect the input model. See the [Python reference](../reference/python.md#tool).
+`id`、`enabled`、`preview` はデコレーターに渡します。説明には関数の docstring、スキーマには型注釈が使われます。入力モデルは `inputs` で確認できます。[Python リファレンス](../reference/python.md#tool)を参照してください。
 
-### Arguments to `preview` and the function
+### `preview` と関数の引数
 
-The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Only approved writes receive the latter two values.
+プレビューは名前付きの入力と `context` を受け取ります。注入される `context`、`revision`、`action_id` は使う場合にキーワード専用引数として宣言します。後の2つは承認済みの書き込みだけに渡ります。
 
-### Direct call options
+### 直接呼び出しのオプション
 
-Pass action controls by keyword. Enable DEBUG on the `agent_inside.tools` logger to trace direct reads and actions. Async handlers use Python task cancellation.
+アクションの制御にはキーワード引数を使います。直接の照会やアクションを追跡するには `agent_inside.tools` ロガーの DEBUG を有効にします。非同期ハンドラーでは Python のタスクをキャンセルします。
 
-| Property | Type | Required | Default | Description |
+| プロパティ | 型 | 必須 | 既定値 | 説明 |
 | --- | --- | --- | --- | --- |
-| `context` | App-defined | If needed | None | Current permissions and services. |
-| `storage` | [Thread storage](../python/storage.md) | Proposal, decision and restore | None | Scope to the caller and resource. |
-| `version` | string | No | Tool’s `id` | Contract version for stored actions. |
-| `preview` | Boolean | No | `True` | Request approval on a new proposal. |
-| `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
-| `action_id` | string | Decision | — | Identify the pending offer. |
-| `action` | string | Decision | — | `approve` or `reject`. |
+| `context` | アプリで定義 | 必要な場合 | なし | 現在の権限とサービス。 |
+| `storage` | [スレッドのストレージ](../python/storage.md) | 提案、判断、復元 | なし | 呼び出し元とリソースに範囲を限定します。 |
+| `version` | 文字列 | いいえ | ツールの `id` | 保存したアクションの契約バージョン。 |
+| `preview` | 真偽値 | いいえ | `True` | 新しい提案に承認を求めます。 |
+| `approval_timeout_ms` | 整数 | いいえ | 900000 | 変更案ごとの有効期間をミリ秒単位の正の整数で指定します。 |
+| `action_id` | 文字列 | 判断時 | — | 承認待ちの変更案を識別します。 |
+| `action` | 文字列 | 判断時 | — | `approve` または `reject`。 |
 
-### Direct call arguments and return values
+### 直接呼び出しの引数と戻り値
 
-Always await actions. Use the current authenticated `context` and the same scoped `storage` for a saved proposal, decision and restore.
+アクションには必ず await を使います。保存する提案、判断、復元には最新の認証済み `context` と同じ範囲の `storage` を使います。
 
-#### Read
+#### 照会
 
-`get_booking("B42", context=context, storage=storage)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. With `storage=`, static type checkers may miss invalid arguments or a missing `context`. Runtime validation still applies.
+`get_booking("B42", context=context, storage=storage)` は検証済みの予約を返します。照会では宣言済みの `context` を受け取り、元の同期・非同期の呼び出し方を維持します。直接照会では関数が入力に宣言していない限り `storage` は無視されます。`storage=` を指定すると静的型検査が不正な引数や `context` の不足を見落とす場合があります。実行時の検証は行われます。
 
-#### Request approval
+#### 承認を求める
 
-`await update_booking(4, context=context, storage=storage)` returns a [Result](python-agent.md#result). Display a `pending` offer. Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals.
+`await update_booking(4, context=context, storage=storage)` は [Result](python-agent.md#結果) を返します。`pending` なら変更案を表示します。引数は JSON で渡します。バリデーターは Pydantic モデル、日付、日時、有限の十進数を生成できます。
 
-#### Approve or reject
+#### 承認または拒否する
 
-`await update_booking(action_id=action_id, action="approve", context=context, storage=storage)` returns a [Result](python-agent.md#result). Omit the original arguments. Use `"reject"` to decline. A new `pending` result requires another decision. Only `executed` confirms a write.
+`await update_booking(action_id=action_id, action="approve", context=context, storage=storage)` は [Result](python-agent.md#結果) を返します。元の引数は省きます。拒否には `"reject"` を使います。再び `pending` なら新たな判断が必要です。書き込みを確認できるのは `executed` だけです。
 
-#### Restore
+#### 復元
 
-`await update_booking.restore(thread_id, context=context, storage=storage)` takes the thread ID as its first argument. It returns the saved result or `None` when there is no current operation.
+`await update_booking.restore(thread_id, context=context, storage=storage)` の第1引数はスレッド ID です。保存した結果を返し、現在の操作がなければ `None` を返します。
 
-#### Execute immediately
+#### すぐに実行する
 
-The `preview` callback computes the offer. Only trusted host code may pass `preview=False` to skip approval when the app authorizes immediate execution. Give `revision` and `action_id` defaults and handle their absence. Omit `version` and `approval_timeout_ms`. The call returns validated output or `{"status": "not_executed"}`. Use [approval with storage](../python/approval.md) for durable recovery.
+`preview` コールバックは変更案を計算します。アプリが即時実行を許可した場合に限り、信頼するホストのコードから `preview=False` を渡して承認を省けます。`revision` と `action_id` に既定値を設定し、値がない場合に対応します。`version` と `approval_timeout_ms` は省きます。戻り値は検証済みの出力または `{"status": "not_executed"}` です。永続的な復旧には[ストレージを使う承認](../python/approval.md)を選びます。
 
-### Schemas
+### スキーマ
 
-For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
+レコードに [TypedDict](../../test/tools.py) を使うと、非公開のメモを除き空き時間と料金を公開できます。
 
-The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema's input aliases and receive serialized results. Check existing annotations when upgrading, especially any validators or aliases that were previously ignored. Use side-effect-free validators and default factories. Approval can validate again when resuming.
+SDK は Pydantic の `Annotated` の制約、バリデーター、シリアライザーを維持します。Python の直接呼び出しは引数名を使い、検証済みの Python 値を返します。エージェントと MCP はスキーマの入力の別名を使い、シリアライズした結果を受け取ります。承認の再開時に再検証することがあるため、バリデーターや既定値のファクトリーは副作用のないものにします。
 
-Use one unique, nonblank string per input alias. For example, `quantity: Annotated[int, Field(validation_alias="units")]` accepts `quantity=2` in Python and `{"units": 2}` over MCP. Approval stores the original JSON and validates it again when approving the offer. Alias paths and choices are unsupported.
+入力の別名には重複せず空白だけでもない文字列を1つずつ指定します。例えば `quantity: Annotated[int, Field(validation_alias="units")]` は Python で `quantity=2`、MCP で `{"units": 2}` を受け取ります。元の JSON を保存して承認時に再検証します。別名のパスや複数候補には対応していません。
 
-Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.
+呼び出し元の `context` はキーワード専用にします。SDK がモデルの引数とは別に渡します。

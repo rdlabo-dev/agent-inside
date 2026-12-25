@@ -107,7 +107,7 @@ app = create_mcp_server(
 
 [Python quickstart](docs/python/README.md)
 
-For changes, [define an action](docs/guides/approval.md). If the terms change before approval, Agent Inside asks again. [Try reapproval in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) without an API key.
+For changes, [define an action](docs/typescript/approval.md). If the terms change before approval, Agent Inside asks again. [Try reapproval in the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) without an API key.
 
 ## Why Agent Inside?
 
@@ -124,8 +124,6 @@ For changes, [define an action](docs/guides/approval.md). If the terms change be
 
 > **Note:** Some MCP SDK contributions remain under MIT. Mastra’s fine-grained
 > authorization (FGA) requires an Enterprise Edition (EE) license in production.
-
-<a id="how-the-harness-runs-a-turn"></a>
 
 ## How a turn works
 
@@ -147,13 +145,13 @@ flowchart TD
 ```
 
 See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
-[collect approval](docs/guides/approval.md) and how to
-[recover a lost reply](docs/guides/recovery.md).
+[collect approval](docs/typescript/approval.md) and how to
+[recover a lost reply](docs/reference/errors.md#実行結果が不明な場合).
 
 ## Documentation
 
 - [Developer guide](docs/README.md)
-- [Models and structured output](docs/README.md#models-and-structured-output)
-- [MCP and authorization](docs/README.md#mcp-and-authorization)
+- [Models and structured output](docs/README.md#ガイド)
+- [MCP and authorization](docs/README.md#mcp)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)
