@@ -1,6 +1,7 @@
 """Pause a Python approval after reading the offer and submit the same decision from Node."""
 
 import asyncio
+import json
 import os
 import sqlite3
 from pathlib import Path
@@ -69,7 +70,10 @@ async def exercise(storage, scope, file):
     assert writes == [] and contender == [b"write"]
     assert await submit() == b""  # A later retry sees the receipt.
     row = await load(first.thread_id)
-    assert row["compression"]["message_id"] == 2 and row["compression"]["summary"] == "Earlier"
+    compression = row["compression"]
+    if isinstance(compression, str):
+        compression = json.loads(compression)
+    assert compression.get("message_id", compression.get("messageId")) == 2 and compression["summary"] == "Earlier"
     assert [m["message_id"] for m in row["messages"]] == [3, 4, 5, 6]
     restored = await chat.restore(first.thread_id, storage=storage)
     assert restored.output == "Updated chat"
@@ -83,6 +87,40 @@ async def check_owner(owner, other, key):
     for version in (0, original["version"]):
         assert not await other.save(key, dict(state="replacement", version=version, messages=[]), [])
     assert await owner.load(key) == original
+
+
+def opaque_artifacts():
+    malformed = json.dumps({"message_id": 2, "summary": "Wrong wire key", "goals": []})
+    future = {"messageId": 2, "version": 2, "huge": 10**400}
+    return malformed, json.dumps(future, separators=(",", ":"))
+
+
+async def preserve_in_node(file, scope, key, raw_future):
+    child = await asyncio.create_subprocess_exec(
+        "node",
+        str(Path(__file__).with_name("preserve.mjs")),
+        file,
+        scope,
+        key,
+        raw_future,
+    )
+    try:
+        await asyncio.wait_for(child.communicate(), 15)
+    finally:
+        if child.returncode is None:
+            child.kill()
+            await child.wait()
+    assert child.returncode == 0
+
+
+async def check_opaque_notes(storage, file, scope, key, write_notes, read_notes):
+    malformed, raw_future = opaque_artifacts()
+    await write_notes(malformed)
+    assert (await storage.load(key))["compression"] == malformed
+    await write_notes(raw_future)
+    assert (await storage.load(key))["compression"] == raw_future
+    await preserve_in_node(file, scope, key, raw_future)
+    assert await read_notes() == raw_future
 
 
 async def main():
@@ -115,6 +153,23 @@ async def main():
             storage = MySQLStorage(pool, scope)
             key = await exercise(storage, scope, "-")
             await check_owner(storage, MySQLStorage(pool, "another-user"), key)
+
+            async def write_notes(notes):
+                async with pool.acquire() as db, db.cursor() as cursor:
+                    await cursor.execute(
+                        "UPDATE agent_inside_threads SET compression=%s WHERE user_id=%s AND thread_id=%s",
+                        (notes, scope, key),
+                    )
+
+            async def read_notes():
+                async with pool.acquire() as db, db.cursor() as cursor:
+                    await cursor.execute(
+                        "SELECT CAST(compression AS CHAR) FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
+                        (scope, key),
+                    )
+                    return (await cursor.fetchone())[0]
+
+            await check_opaque_notes(storage, "-", scope, key, write_notes, read_notes)
     elif url := os.getenv("TEST_POSTGRES_URL"):
         import asyncpg
         from postgres_store import PostgresStorage
@@ -124,6 +179,24 @@ async def main():
             storage = PostgresStorage(pool, scope)
             key = await exercise(storage, scope, "-")
             await check_owner(storage, PostgresStorage(pool, "another-user"), key)
+
+            async def write_notes(notes):
+                await pool.execute(
+                    "UPDATE agent_inside_threads SET compression=$1 WHERE user_id=$2 AND thread_id=$3",
+                    notes,
+                    scope,
+                    key,
+                )
+
+            async def read_notes():
+                row = await pool.fetchrow(
+                    "SELECT compression::text FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
+                    scope,
+                    key,
+                )
+                return row[0]
+
+            await check_opaque_notes(storage, "-", scope, key, write_notes, read_notes)
     elif url := os.getenv("TEST_REDIS_URL"):
         from agent_inside.redis import redis_storage
         from redis.asyncio import Redis
@@ -137,7 +210,14 @@ async def main():
             with TestCase().assertRaises(ResponseError):
                 await storage.save("partial", dict(state="replacement", version=0, messages=[]), [])
             assert await client.hget(key, "state") == b"existing"
-            await exercise(storage, scope, "-")
+            key = await exercise(storage, scope, "-")
+            _, raw_future = opaque_artifacts()
+            row = await storage.load(key)
+            row["compression"] = raw_future
+            assert await storage.save(key, row, [])
+            assert (await storage.load(key))["compression"] == raw_future
+            await preserve_in_node("-", scope, key, raw_future)
+            assert (await storage.load(key))["compression"] == raw_future
     else:
         with TemporaryDirectory() as directory:
             file = str(Path(directory) / "threads.db")
@@ -152,6 +232,19 @@ async def main():
                     (key,),
                 ).fetchall() == [(1,), (2,), (3,), (4,)]
                 await check_owner(storage, SQLiteStorage(db, "another-user"), key)
+
+                async def write_notes(notes):
+                    db.execute(
+                        "UPDATE agent_inside_threads SET compression=? WHERE user_id=? AND thread_id=?",
+                        (notes, scope, key),
+                    )
+
+                async def read_notes():
+                    return db.execute(
+                        "SELECT compression FROM agent_inside_threads WHERE user_id=? AND thread_id=?", (scope, key)
+                    ).fetchone()[0]
+
+                await check_opaque_notes(storage, file, scope, key, write_notes, read_notes)
             finally:
                 db.close()
 

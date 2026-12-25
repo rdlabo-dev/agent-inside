@@ -9,7 +9,7 @@ class PostgresStorage:
 
     async def load(self, key):
         row = await self.pool.fetchrow(
-            "SELECT state,version,compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
+            "SELECT state,version,compression::text AS compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2",
             self.user_id,
             key,
         )

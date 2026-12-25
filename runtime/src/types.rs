@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use serde_json::value::RawValue;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::wasm_bindgen;
 
@@ -73,6 +74,20 @@ pub(super) enum CompressionOutcome {
     SkippedBudget,
     SkippedRequestSize,
     SkippedOversizedPair,
+    SkippedUnsupported,
+}
+
+pub(super) struct Versioned {
+    pub(super) version: Option<Box<RawValue>>,
+}
+
+pub(super) struct VersionedVisitor;
+
+pub(super) enum NotesVersion {
+    Legacy,
+    Current,
+    Future,
+    Invalid,
 }
 
 pub(super) enum Phase {
@@ -177,6 +192,8 @@ pub(super) struct Row {
     pub(super) action: Option<Action>,
     #[serde(skip)]
     pub(super) compression: Option<Compression>,
+    #[serde(skip)]
+    pub(super) unsupported_compression: Option<String>,
 }
 
 #[derive(Serialize, Deserialize)]

@@ -338,6 +338,8 @@ class Agent:
                 criteria = tuple(cmd.get("criteria", {}))
             try:
                 response = await resolve(method(*args, **kwargs))
+            except Limit:
+                raise
             except Exception:
                 if "compress" not in cmd:
                     raise

@@ -2,7 +2,7 @@ CREATE TABLE IF NOT EXISTS agent_inside_threads (
   user_id text NOT NULL,
   thread_id uuid NOT NULL,
   state text NOT NULL,
-  compression jsonb,
+  compression text,
   version integer NOT NULL,
   PRIMARY KEY (thread_id)
 );

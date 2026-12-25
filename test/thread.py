@@ -6,6 +6,7 @@ from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage
+from agent_inside._limits import Limit
 from agent_inside.providers import chat
 from agent_inside.redis import redis_storage
 
@@ -68,12 +69,13 @@ async def check_compression():
     incomplete = dict(supported)
     del incomplete["goals"]
     null_version = {**supported, "version": None}
-    for compression, included in (
-        (supported, True),
-        (legacy, True),
-        (future, False),
-        (null_version, False),
-        (incomplete, False),
+    for compression, included, preserved in (
+        (supported, True, True),
+        (legacy, True, True),
+        (future, False, True),
+        ({**supported, "version": 0}, False, False),
+        (null_version, False, False),
+        (incomplete, False, False),
     ):
         damaged_row = {**row, "compression": compression}
         writes = []
@@ -86,10 +88,29 @@ async def check_compression():
         assert await agent.restore(thread_id, storage=damaged) == expected
         assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
         assert ("Terrace" in str(prompts[-1])) is included
-        if included:
-            assert writes[-1]["compression"]["future"] == {"kept": True}
+        if preserved:
+            written = writes[-1]["compression"]
+            if isinstance(written, str):
+                written = json.loads(written)
+            assert written["future"] == {"kept": True}
         else:
             assert writes[-1].get("compression") is None
+
+    for future_shape in (
+        {"messageId": row["compression"]["message_id"], "version": 2, "format": "future"},
+        {"version": 2, "message_id": "opaque", "messageId": "wire", "huge": 10**400},
+    ):
+        damaged_row = {**row, "compression": future_shape}
+        writes = []
+
+        async def save_future(key, thread, added):
+            writes.append(thread)
+            return True
+
+        damaged = SimpleNamespace(load=AsyncMock(return_value=damaged_row), save=save_future)
+        assert (await agent.run("Check", thread_id=thread_id, storage=damaged)).output == "OK"
+        assert writes[-1]["compression"] == json.dumps(future_shape, separators=(",", ":"))
+        assert "Terrace" not in str(prompts[-1])
 
     # Malformed optional metadata must not block recovery of the retained originals.
     deep = {"nested": []}
@@ -146,6 +167,8 @@ async def compression_outcomes():
     for failure, expected in [
         ("budget", "skipped_budget"),
         ("size", "skipped_request_size"),
+        ("unsupported", "skipped_unsupported"),
+        ("adapter_size", "skipped_request_size"),
         ("provider", "unavailable"),
         ("invalid", "invalid"),
         ("empty", "invalid"),
@@ -167,6 +190,8 @@ async def compression_outcomes():
             compressing = question.startswith("{")
             if compressing:
                 attempts += 1
+                if failure == "adapter_size":
+                    raise Limit("request_size")
                 if failure == "provider":
                     raise RuntimeError("Unavailable")
                 if failure == "unicode":
@@ -182,10 +207,11 @@ async def compression_outcomes():
         storage = memory_storage()
         first = await agent.run("a" * 9000, storage=storage)
         await agent.run("b" * 9000, thread_id=first.thread_id, storage=storage)
-        if failure == "size":
+        future_notes = None
+        if failure in ("size", "unsupported"):
             row = await storage.load(first.thread_id)
             state = json.loads(row["state"])
-            messages = list(row["messages"])
+            messages = list(row["messages"][2:] if failure == "unsupported" else row["messages"])
             for message_id in range(5, 21, 2):
                 messages.extend(
                     [
@@ -194,8 +220,19 @@ async def compression_outcomes():
                     ]
                 )
             state["last"] = 20
-            state["pairs"] = 10
-            assert await storage.save(first.thread_id, {**row, "state": json.dumps(state), "messages": messages}, [])
+            state["pairs"] = 9 if failure == "unsupported" else 10
+            if failure == "unsupported":
+                future_notes = {"messageId": 2, "version": 2, "format": "future"}
+            assert await storage.save(
+                first.thread_id,
+                {
+                    **row,
+                    "state": json.dumps(state),
+                    "messages": messages,
+                    **({"compression": future_notes} if future_notes else {}),
+                },
+                [],
+            )
         result = await agent.run(
             "next",
             thread_id=first.thread_id,
@@ -203,12 +240,16 @@ async def compression_outcomes():
             token_budget=2 if failure == "budget" else None,
         )
         assert result.output == "OK"
-        assert attempts == (0 if failure in ("budget", "size") else 1)
+        assert attempts == (0 if failure in ("budget", "size", "unsupported") else 1)
+        restored = await agent.restore(first.thread_id, storage=storage)
+        assert len(restored.history) == (20 if failure == "unsupported" else 4)
         assert [event["compressionOutcome"] for event in entries if event["event"] == "compression"] == [expected], (
             failure,
             entries,
         )
-        assert (await storage.load(first.thread_id)).get("compression") is None
+        saved_notes = (await storage.load(first.thread_id)).get("compression")
+        expected_notes = json.dumps(future_notes, separators=(",", ":")) if failure == "unsupported" else None
+        assert saved_notes == expected_notes
 
 
 def snapshot(state, version):
@@ -225,23 +266,39 @@ async def check_redis():
                         b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished"}}',
                         b"1",
                     ]
+                if key == "guest:three":
+                    return [
+                        b'{"state":"first","version":1,"messages":[],"compression":{"message_id":2,"summary":"unfinished","goals":[]}}',
+                        b"1",
+                    ]
                 return [
                     b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished","goals":[],"version":2,"future":true}}',
                     b"1",
                 ]
-            assert key == "guest:one" and args[0] == "1" and json.loads(args[1])["state"] == "second"
+            assert key == "guest:one" and args[0] == "1"
+            self.written = json.loads(args[1])
+            assert self.written["state"] == "second"
             return 0
 
     for invalid in (None, False, {}):
         with TestCase().assertRaises(TypeError):
             redis_storage(Client(), prefix=invalid)
-    store = redis_storage(Client(), prefix="guest")
-    assert await store.load("one") == snapshot("first", 1)
+    client = Client()
+    store = redis_storage(client, prefix="guest")
+    assert await store.load("one") == {
+        **snapshot("first", 1),
+        "compression": {"message_id": 2, "summary": "unfinished"},
+    }
     assert await store.load("two") == {
         **snapshot("first", 1),
-        "compression": {"message_id": 2, "summary": "unfinished", "goals": [], "version": 2, "future": True},
+        "compression": {"messageId": 2, "summary": "unfinished", "goals": [], "version": 2, "future": True},
     }
+    assert await store.load("three") == snapshot("first", 1)
     assert not await store.save("one", snapshot("second", 1), [])
+    notes = {"messageId": 2, "version": 2, "format": "future"}
+    compressed = {**snapshot("second", 1), "compression": dict(notes)}
+    assert not await store.save("one", compressed, [])
+    assert client.written["compression"] == json.dumps(notes, separators=(",", ":"))
 
     invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
     with TestCase().assertRaises(TypeError):

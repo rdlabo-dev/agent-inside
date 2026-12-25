@@ -204,7 +204,7 @@ export type Compression = { messageId: number; version?: number; summary: string
 export type Thread = {
   state: string;
   messages: Message[];
-  compression?: Compression;
+  compression?: Compression | Record<string, unknown> | string;
   version: number;
 };
 
@@ -316,7 +316,13 @@ export type Command = {
     confidence?: number;
   };
   compressionOutcome?:
-    'accepted' | 'invalid' | 'unavailable' | 'skipped_budget' | 'skipped_request_size' | 'skipped_oversized_pair';
+    | 'accepted'
+    | 'invalid'
+    | 'unavailable'
+    | 'skipped_budget'
+    | 'skipped_request_size'
+    | 'skipped_oversized_pair'
+    | 'skipped_unsupported';
 } & (
   | { preview: Call }
   | { prepare: Call }

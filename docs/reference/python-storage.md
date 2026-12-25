@@ -35,10 +35,10 @@ from agent_inside import ThreadStorage, Thread, Message
 | --- | --- |
 | `state` | Opaque execution state. Preserve the string exactly. |
 | `messages` | Retain current messages verbatim and in order. Each message has a numeric `message_id`, a `role` of `user` or `assistant` and text `content`. IDs increase within the thread and can have gaps. |
-| `compression` | Optional notes object. Store and return it unchanged, including `version` when present. It contains the last covered assistant `message_id`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Clear previous notes when absent. |
+| `compression` | Optional notes object or serialized JSON text. Store and return it unchanged as opaque data. In supported format v1 the object form contains the last covered assistant `message_id`, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Future versions can use different fields. Clear previous notes when absent. |
 | `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
 
-Versionless compression written by earlier SDK releases remains readable. If the SDK does not support a future compression version, it ignores only the notes and still recovers the retained originals.
+Versionless compression written by earlier SDK releases remains readable. If the SDK does not support a future compression version, it ignores the notes when generating, preserves the artifact unchanged across saves, and still recovers the retained originals. It may expose the artifact as serialized JSON text instead of an object; do not decode or re-encode that text. It does not create replacement notes while the artifact is present; debug logs report `skipped_unsupported`.
 
 The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 

@@ -5,6 +5,13 @@ import json
 from agent_inside import Message, Thread
 
 
+def _current_notes(compression) -> bool:
+    if "version" not in compression:
+        return True
+    version = compression["version"]
+    return type(version) is int and version == 1
+
+
 def restore(row, messages) -> Thread:
     state, version, notes = row
     thread: Thread = dict(
@@ -12,22 +19,23 @@ def restore(row, messages) -> Thread:
         version=version,
         messages=[dict(message_id=i, role=role, content=text) for i, role, text in messages],
     )
-    if notes:
-        compression = json.loads(notes)
-        if isinstance(compression, dict) and all(key in compression for key in ("messageId", "summary", "goals")):
-            thread["compression"] = {key: value for key, value in compression.items() if key != "messageId"}
-            thread["compression"]["message_id"] = compression["messageId"]
+    if notes is not None:
+        thread["compression"] = notes
     return thread
 
 
 def metadata(thread: Thread):
     c = thread.get("compression")
-    if isinstance(c, dict) and "message_id" in c:
-        notes = {key: value for key, value in c.items() if key != "message_id"}
-        notes["messageId"] = c["message_id"]
-        notes = json.dumps(notes)
-    else:
-        notes = None
+    notes = None
+    if isinstance(c, dict):
+        notes = dict(c)
+        if _current_notes(c) and "message_id" in c and "messageId" not in c:
+            del notes["message_id"]
+            notes["messageId"] = c["message_id"]
+    elif isinstance(c, str):
+        notes = c
+    if isinstance(notes, dict):
+        notes = json.dumps(notes, separators=(",", ":"))
     return thread["state"], notes
 
 

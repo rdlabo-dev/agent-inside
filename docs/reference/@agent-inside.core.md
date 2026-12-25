@@ -584,7 +584,7 @@ The active window and execution state. On save, version identifies the previous 
 ##### compression?
 
 ```ts
-compression?: Compression;
+compression?: Compression | Record<string, unknown> | string;
 ```
 
 ##### messages

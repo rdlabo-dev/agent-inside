@@ -11,6 +11,13 @@ def _compression_json(value):
         return None
 
 
+def _current_notes(compression) -> bool:
+    if "version" not in compression:
+        return True
+    version = compression["version"]
+    return type(version) is int and version == 1
+
+
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],
@@ -19,13 +26,14 @@ def to_wire(thread: Thread):
             {"messageId": m["message_id"], "role": m["role"], "content": m["content"]} for m in thread["messages"]
         ],
     }
-    if (
-        (compression := thread.get("compression"))
-        and isinstance(compression, dict)
-        and all(key in compression for key in ("message_id", "summary", "goals"))
-    ):
-        row["compression"] = {key: value for key, value in compression.items() if key != "message_id"}
-        row["compression"]["messageId"] = compression["message_id"]
+    if compression := thread.get("compression"):
+        if isinstance(compression, str):
+            row["compression"] = compression
+        elif isinstance(compression, dict):
+            row["compression"] = dict(compression)
+            if _current_notes(compression) and "message_id" in compression and "messageId" not in compression:
+                del row["compression"]["message_id"]
+                row["compression"]["messageId"] = compression["message_id"]
     return row
 
 
@@ -37,13 +45,16 @@ def from_wire(row) -> Thread:
             {"message_id": m["messageId"], "role": m["role"], "content": m["content"]} for m in row["messages"]
         ],
     }
-    if (
-        (compression := row.get("compression"))
-        and isinstance(compression, dict)
-        and all(key in compression for key in ("messageId", "summary", "goals"))
-    ):
-        thread["compression"] = {key: value for key, value in compression.items() if key != "messageId"}
-        thread["compression"]["message_id"] = compression["messageId"]
+    compression = row.get("compression")
+    if isinstance(compression, str):
+        thread["compression"] = compression
+    elif isinstance(compression, dict):
+        current = _current_notes(compression)
+        if not current or "messageId" in compression:
+            thread["compression"] = dict(compression)
+            if current and "message_id" not in compression:
+                del thread["compression"]["messageId"]
+                thread["compression"]["message_id"] = compression["messageId"]
     return thread
 
 
@@ -73,7 +84,9 @@ class Conversation:
         self.version = row["version"]
         wire = to_wire(row)
         if "compression" in wire:
-            compression = _compression_json(wire["compression"])
+            compression = wire["compression"]
+            if not isinstance(compression, str):
+                compression = _compression_json(compression)
             if compression is None:
                 del wire["compression"]
             else:

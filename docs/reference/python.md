@@ -99,7 +99,7 @@ Active messages and execution state. On save, version identifies the previous co
 
 - `state: str`
 - `messages: list[Message]`
-- `compression: NotRequired[Compression]`
+- `compression: NotRequired[Compression | dict[str, Any] | str]`
 - `version: int`
 
 ### `ThreadStorage`

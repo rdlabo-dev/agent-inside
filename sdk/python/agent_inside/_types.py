@@ -157,7 +157,7 @@ class Thread(TypedDict):
 
     state: str
     messages: list[Message]
-    compression: NotRequired[Compression]
+    compression: NotRequired[Compression | dict[str, Any] | str]
     version: int
 
 

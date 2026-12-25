@@ -101,7 +101,7 @@ ORDER BY message_id;
 
 The query uses `json_quote` so Node.js can read the entire message even when it contains a NUL character. Decode the quoted text with `JSON.parse`.
 
-Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example uses the column names above. The implementation in [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and omits invalid summaries.
+Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example uses the column names above. The implementation in [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and preserves notes as serialized JSON. The runtime validates the notes when loading a turn.
 
 ```ts
 const thread = {
@@ -112,7 +112,7 @@ const thread = {
     role: m.role,
     content: JSON.parse(m.content),
   })),
-  ...(row.compression == null ? {} : { compression: JSON.parse(row.compression) }),
+  ...(row.compression == null ? {} : { compression: row.compression }),
 }
 ```
 

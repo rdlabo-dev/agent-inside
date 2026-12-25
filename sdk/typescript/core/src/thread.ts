@@ -42,12 +42,14 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
     throw new TypeError('Invalid thread snapshot');
   let compression: string | undefined;
   if (row?.compression !== undefined) {
-    try {
-      const serialized = JSON.stringify(row.compression);
-      compression = finiteJson(row.compression) ? serialized : undefined;
-    } catch {
-      compression = undefined;
-    }
+    if (typeof row.compression === 'string') compression = row.compression;
+    else
+      try {
+        const serialized = JSON.stringify(row.compression);
+        compression = finiteJson(row.compression) ? serialized : undefined;
+      } catch {
+        compression = undefined;
+      }
   }
   let version = row?.version ?? 0;
   return {

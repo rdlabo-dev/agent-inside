@@ -12,7 +12,7 @@ class MySQLStorage:
     async def load(self, key):
         async with self.pool.acquire() as db, db.cursor() as cursor:
             await cursor.execute(
-                "SELECT state,version,compression FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
+                "SELECT state,version,CAST(compression AS CHAR) AS compression FROM agent_inside_threads WHERE user_id=%s AND thread_id=%s",
                 (self.user_id, key),
             )
             row = await cursor.fetchone()

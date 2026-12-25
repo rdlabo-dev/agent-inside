@@ -5,7 +5,7 @@ export function postgres(pool: Pool, userId: string): ThreadStorage {
   return {
     async load(id) {
       const { rows } = await pool.query(
-        'SELECT state,version,compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2',
+        'SELECT state,version,compression::text AS compression FROM agent_inside_threads WHERE user_id=$1 AND thread_id=$2',
         [userId, id],
       );
       const row = rows[0];
@@ -23,7 +23,12 @@ export function postgres(pool: Pool, userId: string): ThreadStorage {
     },
     async save(id, thread, added) {
       const { state, version, messages, compression } = thread;
-      const args = [userId, id, state, compression ?? null];
+      const args = [
+        userId,
+        id,
+        state,
+        compression == null ? null : typeof compression === 'string' ? compression : JSON.stringify(compression),
+      ];
       const db = await pool.connect();
       try {
         await db.query('BEGIN');

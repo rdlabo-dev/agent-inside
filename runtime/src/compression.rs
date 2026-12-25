@@ -72,6 +72,16 @@ impl Row {
         &self.history[start..]
     }
 
+    // Unsupported notes cannot summarize omitted dialogue, so their retention is
+    // storage-only. Model input still uses the fitting suffix without deleting it.
+    pub(super) fn visible(&self) -> &[[String; 2]] {
+        let recent = self.recent();
+        if self.unsupported_compression.is_some() {
+            return &recent[retained_start(recent, TURN_POLICY.compression.history_bytes)..];
+        }
+        recent
+    }
+
     fn fits(&self) -> bool {
         let overhead = self.notes().map_or(0, |pair| pair_bytes(&pair));
         retained_start(
@@ -86,6 +96,11 @@ impl Row {
     // Trim for restore or model input only. Never trim newly produced messages
     // before a storage adapter has had the chance to archive them.
     pub(super) fn trim(&mut self) {
+        if self.unsupported_compression.is_some() {
+            // The opaque artifact's coverage is unknown. Trimming could discard
+            // messages it does not cover, leaving neither the note nor the original.
+            return;
+        }
         let mut count = retained_start(&self.history, TURN_POLICY.compression.history_bytes);
         if count > 0 && count == self.history.len() && self.action.is_some() {
             count -= 1;
@@ -111,6 +126,9 @@ impl Turn {
                 recent.len() > 1 && pair_bytes(recent.last().unwrap()) < policy.history_bytes;
             if budgeted {
                 self.pending_compression = Some(super::types::CompressionOutcome::SkippedBudget);
+            } else if row.unsupported_compression.is_some() {
+                self.pending_compression =
+                    Some(super::types::CompressionOutcome::SkippedUnsupported);
             } else if !can_compress {
                 self.pending_compression =
                     Some(super::types::CompressionOutcome::SkippedOversizedPair);

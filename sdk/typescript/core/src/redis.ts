@@ -21,7 +21,14 @@ export function redisStorage(
         return thread;
       },
       async save(id, next, version) {
-        const result = await run(id, String(version), JSON.stringify(next));
+        const compression = next.compression;
+        const future =
+          compression !== undefined &&
+          typeof compression !== 'string' &&
+          typeof compression.version === 'number' &&
+          compression.version > 1;
+        const wire = future ? { ...next, compression: JSON.stringify(compression) } : next;
+        const result = await run(id, String(version), JSON.stringify(wire));
         if (result !== 0 && result !== 1) throw new TypeError('Invalid Redis save result');
         return result === 1;
       },
