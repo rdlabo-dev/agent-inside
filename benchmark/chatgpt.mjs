@@ -4,12 +4,14 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { completedResponse, localServer } from '../playground/chatgpt.js';
 
-async function login() {
+async function login(models) {
   const path = '/' + randomUUID();
-  const { promise, resolve } = Promise.withResolvers();
+  const { promise, resolve, reject } = Promise.withResolvers();
   const server = await localServer(join(homedir(), '.config', 'agent-inside-benchmark'), undefined, {
     path,
+    models,
     connected: resolve,
+    failed: reject,
   });
   server.listen(0, '127.0.0.1', () =>
     console.error('Sign in with ChatGPT to run the benchmark: http://127.0.0.1:' + server.address().port + path),
@@ -44,15 +46,23 @@ export function proxy({ token, expires }, models, key) {
         if (item.role === 'system') item.role = 'developer';
         if (item.type === 'function_call') item.namespace = 'tau';
       }
-      const response = await completedResponse(token, {
-        model,
-        input,
-        instructions,
-        reasoning,
-        parallel_tool_calls,
-        tool_choice,
-        tools: tools?.length ? [{ type: 'namespace', name: 'tau', description: 'Simulator tools', tools }] : undefined,
-      });
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      const response = await completedResponse(
+        token,
+        {
+          model,
+          input,
+          instructions,
+          reasoning,
+          parallel_tool_calls,
+          tool_choice,
+          tools: tools?.length
+            ? [{ type: 'namespace', name: 'tau', description: 'Simulator tools', tools }]
+            : undefined,
+        },
+        controller.signal,
+      );
       // The relay owns the namespace. Each runner registered the original, unqualified name.
       for (const item of response.output) {
         if (item.type === 'function_call' && item.namespace === 'tau') delete item.namespace;
@@ -67,10 +77,7 @@ export function proxy({ token, expires }, models, key) {
 if (import.meta.main) {
   process.stdin.resume().on('end', () => process.exit());
   const models = process.argv.slice(2);
-  const session = await login();
-  for (const model of models) {
-    if (!session.models.some(m => m.slug === model)) throw Error('ChatGPT plan does not list ' + model);
-  }
+  const session = await login(models);
   const key = randomUUID();
   const server = proxy(session, models, key);
   server.listen(0, '127.0.0.1', () =>

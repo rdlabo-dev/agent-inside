@@ -1,7 +1,7 @@
 // Local-only OAuth and inference. No provider credential crosses into Angular.
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
-import { mkdir, readFile, writeFile, rename } from 'node:fs/promises';
+import { link, mkdir, readFile, writeFile, rename, unlink } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join, extname } from 'node:path';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -40,7 +40,7 @@ export async function completedResponse(token, body, signal) {
   const stream = await request(resource + '/responses', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-    signal: signal ?? AbortSignal.timeout(60000),
+    signal: AbortSignal.any([AbortSignal.timeout(60000), ...(signal ? [signal] : [])]),
     body: JSON.stringify({ ...body, store: false, stream: true }),
   });
   const events = stream.body.pipeThrough(new TextDecoderStream()).pipeThrough(new EventSourceParserStream());
@@ -83,17 +83,32 @@ export async function localServer(
   await mkdir(directory, { recursive: true, mode: 0o700 });
   const file = join(directory, 'registration.json');
   async function save(profile) {
-    const tmp = file + '.' + random();
+    const dest = benchmark && !profile.sub ? join(directory, 'host.json') : file;
+    const tmp = dest + '.' + random();
     await writeFile(tmp, JSON.stringify(profile), { mode: 0o600, flag: 'wx' });
-    await rename(tmp, file);
+    if (!benchmark) {
+      await rename(tmp, file);
+      return profile;
+    }
+    // Two benchmark processes can sign in concurrently. Never overwrite the winning registration.
+    try {
+      await link(tmp, dest);
+      return profile;
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error;
+      const saved = JSON.parse(await readFile(dest, 'utf8'));
+      check(saved.sub === profile.sub && saved.client === profile.client);
+      return saved;
+    } finally {
+      await unlink(tmp);
+    }
   }
   let profile;
   try {
     profile = JSON.parse(await readFile(file, 'utf8'));
   } catch (error) {
     if (error.code !== 'ENOENT') throw error;
-    profile = { host: 'urn:uuid:' + randomUUID() };
-    await save(profile);
+    profile = await save({ host: 'urn:uuid:' + randomUUID() });
   }
   let pending, session;
   const server = createServer(async (req, res) => {
@@ -213,8 +228,8 @@ export async function localServer(
         });
         check(payload.nonce === flow.nonce && payload.sub && (!profile.sub || profile.sub === payload.sub));
         check(credentials.scope.split(' ').includes('chatgpt.tokens.use.direct') && credentials.access_token);
-        profile = { host: profile.host, client, sub: payload.sub };
-        await save(profile);
+        const registration = { host: profile.host, client, sub: payload.sub };
+        if (!benchmark) profile = await save(registration);
         const token = credentials.access_token;
         const catalog = await (
           await request(resource + '/models', { headers: { Authorization: 'Bearer ' + token } })
@@ -224,7 +239,14 @@ export async function localServer(
           .map(({ slug, display_name }) => ({ slug, display_name }));
         check(models.length && credentials.expires_in > 0);
         if (benchmark) {
-          benchmark.connected({ token, models, expires: Date.now() + 1000 * credentials.expires_in });
+          const missing = benchmark.models.filter(name => !models.some(m => m.slug === name));
+          if (missing.length) {
+            const message = 'ChatGPT plan does not list ' + missing.join(', ');
+            benchmark.failed?.(Error(message));
+            return res.writeHead(400).end(message);
+          }
+          if (!profile.sub) profile = await save(registration);
+          benchmark.connected({ token, expires: Date.now() + 1000 * credentials.expires_in });
           return res.end('Signed in. Return to the benchmark terminal.');
         }
         session?.chat?.close?.();

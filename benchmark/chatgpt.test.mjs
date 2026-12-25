@@ -122,3 +122,29 @@ for target in targets:
     if (body.tools) assert.equal(body.tools[0].type, 'namespace');
   }
 });
+
+test('disconnecting a worker cancels the upstream request', async t => {
+  const server = proxy({ token: 'plan', expires: Date.now() + 60000 }, ['model'], 'offline');
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => server.close());
+  const local = globalThis.fetch;
+  const started = Promise.withResolvers();
+  t.mock.method(globalThis, 'fetch', async (_, { signal }) => {
+    started.resolve(signal);
+    await once(signal, 'abort');
+    throw signal.reason;
+  });
+  const controller = new AbortController();
+  const request = local('http://127.0.0.1:' + server.address().port + '/v1/responses', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer offline' },
+    signal: controller.signal,
+    body: JSON.stringify({ model: 'model', input: [] }),
+  });
+  const signal = await started.promise;
+  const cancelled = once(signal, 'abort', { signal: AbortSignal.timeout(3000) });
+  controller.abort();
+  await assert.rejects(request, { name: 'AbortError' });
+  await cancelled;
+});
