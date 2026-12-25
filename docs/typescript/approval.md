@@ -1,252 +1,435 @@
-# Approval · TypeScript
+# 承認（TypeScript）
 
-> **Change tonight’s booking?**
+例えば、「4人ならいくらですか？」と利用者が質問したにもかかわらず、エージェントが予約を4人に変更してしまっては困ります。
+
+では、「予約を4人に変更してください」と明確に依頼された場合はどうでしょうか。
+
+予約人数の変更に伴い、支払う金額が100ドルから200ドルに変わるのであれば、利用者は変更後の料金を確認してから判断したいかもしれません。
+
+Agent Inside では、ツールを実行する前に処理を中断し、利用者に承認を求めることができます。
+
+> 今夜の予約を変更しますか？
+> - 人数　2人 → 4人
+> - 合計　100ドル → 200ドル
 >
-> Guests · 2 → 4
->
-> Total · $100 → $200
->
-> **Approve** or **Reject**
+> 承認 または 拒否
 
-If the total rises to $220 before approval, Agent Inside asks again. The booking stays at two until the guest accepts the new price.
+さらに、利用者が承認するまでの間に料金が200ドルから220ドルに変更された場合は、新しい料金で再度承認を求めます。利用者が新しい料金に同意するまで、予約は2人のままです。
 
-[Try the price change without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
+ここでは、予約人数の変更を例に、ツールの実行に承認を求める方法と、承認された内容に基づいて処理を再開する方法について解説します。
 
-<a id="thread-storage"></a>
+[API キーなしで料金変更と再承認を試す](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
 
-## Define an action
+## ツールの実行前に承認を求める
 
-### Preview the change
+[ツールのページ](tools.md)では、コールバック `execute` にツールの処理を定義しました。Agent Inside では、コールバック `preview` を追加すると、`execute` を呼び出す前に利用者の承認を求めることができます。
 
-Try one booking in memory without a model. The guest has two seats at $50 each. The quote shows the old and new totals. Its private `revision` identifies the terms the guest saw.
+今回は、予約人数を変更するツールを次の2つのコールバックで実装します。
+
+| コールバック | 役割 | 予約を2人から4人に変更する例 |
+| --- | --- | --- |
+| `preview` | 利用者に提示する変更案を作る | 予約は2人のまま、4人に変更すると合計が100ドルから200ドルになることを示す |
+| `execute` | 利用者が承認した内容を反映する | 承認された条件で変更できることを確認し、予約を4人に更新する |
+
+### 変更内容をプレビューする
+
+1人50ドルで2人分の予約を例にします。アプリが特定した予約と利用者の権限を、型 `Context` のプロパティ `booking` と `permission` にそれぞれ指定します。
 
 ```ts
-import { memoryStorage, tool, type ToolContext } from '@agent-inside/core'
-import { z } from 'zod'
+const booking = { guests: 2, total: 100, price: 50 }
 
-class Booking {
-  canChange = true
-  guests = 2
-  total = 100
-  price = 50
-  writes = 0
+type Context = {
+  booking: typeof booking
+  permission: 'none' | 'readonly' | 'readwrite'
+}
+```
 
-  quote(guests: number) {
-    const total = guests * this.price
-    return {
-      revision: JSON.stringify([this.guests, this.total, guests, total]),
-      summary: "Change tonight's booking?",
-      changes: {
-        guests: { before: this.guests, after: guests },
-        total: { before: this.total, after: total },
-      },
-    }
-  }
+まず、変更後の料金を計算する関数 `quote()` を用意します。戻り値には次の3つのプロパティを含めます。
 
-  change(guests: number, revision: string | undefined, actionId: string) {
-    if (!actionId || !this.canChange) throw new Error('Access denied')
-    if (revision !== this.quote(guests).revision) return { status: 'version_conflict' as const }
-    this.guests = guests
-    this.total = guests * this.price
-    this.writes++
-    return { status: 'completed' as const, text: `Booked for ${guests}. Total $${this.total}.` }
+| プロパティ | 役割 |
+| --- | --- |
+| `summary` | 確認画面に表示する変更案の概要 |
+| `changes` | 利用者に提示する変更前後の人数と料金 |
+| `revision` | 利用者に提示したときと承認時の条件を照合するための文字列 |
+
+承認時に `revision` の値が変わっていたら、SDK は予約を更新せず、新しい変更案を返します。
+
+```ts
+function quote(booking: Context['booking'], guests: number) {
+  const total = guests * booking.price
+  return {
+    revision: JSON.stringify([booking.guests, booking.total, guests, total]),
+    summary: '今夜の予約を変更しますか？',
+    changes: {
+      guests: { before: booking.guests, after: guests },
+      total: { before: booking.total, after: total },
+    },
   }
 }
 ```
 
-### Apply the approved change
-
-Connect the quote to `preview` and the write to the handler. Only the guest count comes from the caller. The server selects the booking.
+4人に変更した場合の見積もりを確認してみましょう。
 
 ```ts
+console.log(quote(booking, 4))
+```
+
+```json
+{
+  "revision": "[2,100,4,200]",
+  "summary": "今夜の予約を変更しますか？",
+  "changes": {
+    "guests": { "before": 2, "after": 4 },
+    "total": { "before": 100, "after": 200 }
+  }
+}
+```
+
+冒頭の確認画面に表示する質問はプロパティ `summary` から、人数と合計金額はプロパティ `changes` から取得します。プロパティ `revision` は SDK が照合に使うため、利用者に提示する変更案には含まれません。
+
+### 承認された変更を反映する
+
+予約人数を変更する関数 `updateBooking` を定義します。コールバック `preview` を定義するときは、ツールを識別するプロパティ `id` も指定します。
+
+```ts
+import { tool, type ToolContext } from '@agent-inside/core'
+import { z } from 'zod'
+
 export const updateBooking = tool({
   id: 'booking.update',
-  description: 'Change the number of guests on my booking',
-  enabled: (booking: Booking) => booking.canChange,
+  description: '予約人数を変更する',
+  enabled: (context: Context) => context.permission === 'readwrite',
   inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
-  preview({ guests }, { context }: ToolContext<Booking>) {
-    return context.quote(guests)
-  },
+  preview: ({ guests }, { context }: ToolContext<Context>) => quote(context.booking, guests),
   execute({ guests }, { context, revision, actionId }) {
-    if (!actionId) throw new Error('Approval required')
-    return context.change(guests, revision, actionId)
+    if (!actionId || context.permission !== 'readwrite') {
+      throw new Error('承認と変更権限が必要です')
+    }
+    const { booking } = context
+    const current = quote(booking, guests)
+    if (revision !== current.revision) {
+      return { status: 'version_conflict' as const }
+    }
+    booking.guests = guests
+    booking.total = current.changes.total.after
+    return { status: 'completed' as const, text: `${guests}人で予約しました。合計は${booking.total}ドルです。` }
   },
 })
 ```
 
-<a id="call-an-action-as-a-function"></a>
+利用者が承認すると、SDK はコールバック `preview` をもう一度呼び出します。その確認を終えた直後にも料金が変わる可能性があるため、コールバック `execute` でも保存直前に関数 `quote()` で条件を確認します。
 
-## Show the offer and collect a decision
+| 確認のタイミング | 条件が変わっていた場合 |
+| --- | --- |
+| 承認時の `preview` | SDK が新しい変更案を返す。ステータスは再び `pending` になり、利用者に改めて承認を求める |
+| 保存直前の `execute` | アプリが更新を中止して `{ status: 'version_conflict' }` を返す。SDK が呼び出し元に返すステータスは `not_executed` になる |
 
-### Ask again when the price changes
+## 料金が変わったときの動作を確かめる
 
-Simulate two separate clicks in a test. Raise the price after displaying the first offer.
+ここでは Node.js の標準モジュール `node:assert/strict` を使い、利用者が新しい料金を承認するまで予約が変更されないことを確認します。
+
+### 変更権限を確認する
+
+利用者に閲覧権限しかない場合に、関数 `updateBooking` を直接呼び出してみましょう。
 
 ```ts
 import assert from 'node:assert/strict'
+import { memoryStorage } from '@agent-inside/core'
 
-const context = new Booking()
 const storage = memoryStorage()
+const reader: Context = { booking, permission: 'readonly' }
+await assert.rejects(updateBooking({ guests: 4 }, { context: reader, storage }), /Access denied/)
+assert.equal(booking.guests, 2)
+```
+
+権限が `readonly` なら例外 `Error: Access denied` が発生し、変更案は作成されず、予約も変わりません。
+
+### 料金が変わったら再度確認する
+
+次は変更権限を持つ利用者で、関数 `updateBooking` に4人と指定して呼び出します。ステータス `pending` は利用者の判断を待っている状態です。この時点では予約はまだ2人のままです。
+
+```ts
+const context: Context = { booking, permission: 'readwrite' }
 const initial = await updateBooking({ guests: 4 }, { context, storage })
 assert.equal(initial.status, 'pending')
-console.log(initial.changes) // Total $100 → $200
+console.log(initial.changes) // 合計 100ドル → 200ドル
 
-context.price = 55
+assert.equal(booking.guests, 2)
+assert.equal(booking.total, 100)
+```
+
+ここで、利用者が200ドルの変更案を表示している間に、1人分の料金が50ドルから55ドルに変わったとします。画面に表示された変更案のプロパティ `actionId` を使って、承認ボタンを押したときの処理を試します。
+
+```ts
+booking.price = 55
 const revised = await updateBooking({
   actionId: initial.actionId, action: 'approve', context, storage,
 })
 assert.equal(revised.status, 'pending')
 assert.notEqual(revised.actionId, initial.actionId)
-assert.equal(context.writes, 0)
-console.log(revised.changes) // Total $100 → $220
+assert.equal(booking.guests, 2)
+assert.equal(booking.total, 100)
+console.log(revised.changes) // 合計 100ドル → 220ドル
 ```
 
-### Approve or reject
+利用者が承認したのは200ドルの変更案です。再計算した合計は220ドルなので、SDK は新しい ID を発行し、220ドルの変更案を返します。ステータスは再び `pending` となり、予約は2人、合計100ドルのままです。
 
-The first approval no longer applies. Only after the guest accepts $220 can the booking change.
+### 承認または拒否する
+
+新しい料金を表示し、利用者が改めて承認したら、今度は `revised.actionId` を渡します。
 
 ```ts
 const result = await updateBooking({
   actionId: revised.actionId, action: 'approve', context, storage,
 })
 assert.equal(result.status, 'executed')
-assert.equal(context.writes, 1)
-assert.equal(context.total, 220)
+assert.equal(booking.guests, 4)
+assert.equal(booking.total, 220)
 ```
 
-Run the test again with a fresh booking and change the second decision to `reject`. Expect `rejected`, zero writes and the original $100 total.
+ステータス `executed` が返り、予約は4人、合計220ドルになります。拒否する場合は、最後の承認のコードを次のように置き換えて最初から実行します。
 
-## Use the action in your app
+```ts
+const result = await updateBooking({
+  actionId: revised.actionId, action: 'reject', context, storage,
+})
+assert.equal(result.status, 'rejected')
+assert.equal(booking.guests, 2)
+assert.equal(booking.total, 100)
+```
 
-Replace the in-memory booking with your service and use [durable storage](storage.md#choose-a-storage-format). Rebuild the authenticated context and select the guest’s storage on each request.
+ここまでの操作を順に追うと、画面に提示した金額と実際の予約金額がいつ変わるかが分かります。最後の2行は、220ドルの変更案に対して利用者が選べる2通りの結果です。
 
-### Build the confirmation dialog
+| 操作 | ステータス | 予約人数 | 予約の合計 | 提示中の合計 |
+| --- | --- | ---: | ---: | ---: |
+| 変更前 | — | 2人 | 100ドル | — |
+| 4人への変更を依頼 | `pending` | 2人 | 100ドル | 200ドル |
+| 値上げ後に200ドルの変更案を承認 | `pending` | 2人 | 100ドル | 220ドル |
+| 220ドルの変更案を承認 | `executed` | 4人 | 220ドル | — |
+| 220ドルの変更案を拒否 | `rejected` | 2人 | 100ドル | — |
 
-Before opening the dialog, save the thread ID and displayed action ID in the guest’s session. Show the booking, changes, warnings and expiry. Closing the dialog leaves the offer pending.
+## アプリから承認を求める
 
-### Request approval from a form
+ここまで直接呼び出していた関数 `updateBooking` は、[既存のフォーム](#フォームで承認を求める)、[AI チャット](#チャットで承認を求める)、[MCP サーバー](#mcp-で承認を求める)からそのまま利用できます。
 
-On Review, pass only the edited guest count. Build decision options on the server. Never pass model output or a request body directly as options.
+変更後の料金の計算と、承認された条件の確認はすでにツールに実装しました。ここからは、それぞれの画面で変更案を表示し、利用者の判断をツールに渡す方法を見ていきます。各例は、2人で100ドルの予約がある状態から始めます。
+
+### 確認ダイアログを作る
+
+ステータスが `pending` のときは、対象の予約を確認できる画面に、変更案のプロパティ `summary` と `changes` を使って冒頭のダイアログを表示します。プロパティ `warnings` があれば警告も表示し、プロパティ `expiresAt` の値を日時に変換して有効期限を示します。
+
+200ドルの変更案を表示している間に料金が220ドルになった場合、どの情報が変わるでしょうか。
+
+| プロパティ | 識別するもの | 料金が変わったとき |
+| --- | --- | --- |
+| `id` | ツール | 関数 `updateBooking` の ID は `booking.update` のまま |
+| `threadId` | 一連の会話や操作 | 同じ予約変更の依頼なので変わらない |
+| `actionId` | 利用者に提示する個々の変更案 | 220ドルの変更案には SDK が新しい ID を発行する |
+| `revision` | 変更案を作成した時点の条件 | 関数 `quote()` が設定する文字列が `[2,100,4,200]` から `[2,100,4,220]` に変わる |
+
+アプリはダイアログを開く前に、スレッド ID と表示する変更案の ID を利用者のセッションに保存します。ダイアログを閉じただけなら、変更案は承認待ちのままです。
+
+リクエストをまたぐ場合は、[永続ストレージ](storage.md#保存形式を選ぶ)を使い、リクエストごとに認証済みの利用者の権限と対象の予約からプロパティ `context` を作り直します。
+
+### フォームで承認を求める
+
+フォームの「変更内容を確認する」ボタンを押したら、入力した人数を変数 `guests` に取り出して関数 `updateBooking` に渡します。承認や拒否の際に関数 `updateBooking` に渡すオブジェクトは、サーバー側で組み立てます。モデルの出力やリクエスト本文をそのまま渡してはいけません。
 
 ```ts
 let offer = await updateBooking({ guests }, { context, storage })
-if (!offer.threadId) throw new Error('Missing thread')
+if (!offer.threadId) {
+  throw new Error('スレッドがありません')
+}
 ```
 
-On submission, load the saved `offer` from the guest’s session. Read the displayed action ID and `approved` from the form. If the result is pending again, save and display the new offer.
+送信時は利用者のセッションから保存した変更案 `offer` を読み出します。フォームに表示した変更案の ID を変数 `submittedActionId` に、利用者が選んだ承認または拒否を真偽値の変数 `approved` に格納します。再び承認待ちになったら、セッションの変更案とその ID を新しいものに差し替えてから、確認画面を更新します。
 
 ```ts
 if (offer.status === 'pending') {
   if (submittedActionId !== offer.actionId || typeof approved !== 'boolean') {
-    throw new Error('Review the current offer')
+    throw new Error('現在の変更案を確認してください')
   }
   const decision = await updateBooking({
     actionId: offer.actionId, action: approved ? 'approve' : 'reject', context, storage,
   })
+  if (decision.status === 'pending') {
+    offer = decision
+  }
   console.log(decision.status)
 }
 ```
 
-[Draft a change in an existing form](../reference/typescript-approval.md#draft-a-change-in-an-existing-form)
+[既存のフォームで変更案を作成する](../reference/typescript-approval.md#既存のフォームで変更案を作成する)
 
-### Let the guest edit the offer
+### チャットで承認を求める
 
-Read `editedGuests` from the form. Reject the old offer before proposing the new count. A chat message alone leaves the offer pending.
+[エージェントの例](agent.md#エージェントの基本構成)と同じモデルに、関数 `updateBooking` を登録します。コールバック `preview` を持つツールを登録するときは、関数 `createAgent()` のプロパティ `version` が必須です。
 
-```ts
-if (offer.status === 'pending') {
-  const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
-  if (discarded.status !== 'rejected') throw new Error('Restore the original thread')
-  offer = await updateBooking({ guests: editedGuests }, { context, storage })
-  if (!offer.threadId) throw new Error('Missing thread')
-}
-```
-
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
-
-### Restore a pending offer
-
-After a page reload, use the saved thread ID and fresh permissions. Scope `storage` to the same guest and booking.
-
-```ts
-const saved = await updateBooking.restore(threadId, { context, storage })
-```
-
-If the result is `pending`, reopen the dialog with the saved offer. If there is no offer, check the booking before proposing another change.
-
-### Set the approval window
-
-Offers expire after 15 minutes by default. For five minutes, pass `approvalTimeoutMs: 5 * 60 * 1000` on the initial proposal. Restoring an offer keeps its deadline.
-
-<a id="from-a-question-to-a-confirmed-change"></a>
-
-### Request approval from chat
-
-Use the model from [Agent](agent.md#create-a-chat). Keep the version and tool names stable across requests.
+ここではツールの仕様を識別する値として `booking-v1` を指定します。SDK は承認時に、変更案を作成したときと同じ仕様のツールを使っているかを確認します。スレッドのバージョンは保存するたびに増え、プロパティ `revision` は見積もりの条件に応じて変わります。ツールの仕様が同じ間は、プロパティ `version` を `booking-v1` に保ちます。
 
 ```ts
 import { createAgent } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
 
-const agent = createAgent({ model, tools: { updateBooking }, version: 'booking-v1' })
-const chatResult = await agent.run('Change my booking to four.', { context, storage })
+const agent = createAgent({
+  model: openai('gpt-4.1'),
+  tools: { updateBooking },
+  version: 'booking-v1',
+})
+const chatResult = await agent.run('予約を4人に変更してください。', { context, storage })
 ```
 
-Show the offer only to the person deciding. To answer price questions as well, register a separate read that uses the same pricing rules as the action.
+変更案は判断する本人だけに表示します。「4人ならいくらですか？」という質問にも答えるには、関数 `updateBooking` と同じ料金計算を使う照会用のツールを別途登録します。
 
-#### Confirm or decline
-
-Have your dialog (`confirmBookingChange`) return a boolean for an explicit decision. Return `undefined` if closed. Ask again on each new offer.
+関数 `decide()` では、ステータスが `pending` の間、確認ダイアログを開く関数 `confirmBookingChange()` を呼び出します。承認なら `true`、拒否なら `false`、閉じただけなら `undefined` を返す関数をアプリ側で用意します。
 
 ```ts
-let decisionResult = chatResult
-while (decisionResult.status === 'pending') {
-  const approved = await confirmBookingChange(decisionResult)
-  if (typeof approved !== 'boolean') break
-  decisionResult = await agent.run({
-    actionId: decisionResult.actionId,
-    action: approved ? 'approve' : 'reject',
-    context, storage,
+import type { Result } from '@agent-inside/core'
+
+type Pending = Extract<Result, { status: 'pending' }>
+
+async function decide(
+  result: Result,
+  confirmBookingChange: (offer: Pending) => Promise<boolean | undefined>,
+) {
+  while (result.status === 'pending') {
+    const approved = await confirmBookingChange(result)
+    if (typeof approved !== 'boolean') {
+      break
+    }
+    result = await agent.run({
+      actionId: result.actionId,
+      action: approved ? 'approve' : 'reject',
+      context,
+      storage,
+    })
+  }
+  return result
+}
+```
+
+関数 `decide()` に、メソッド `agent.run()` の実行結果と関数 `confirmBookingChange()` を渡します。
+
+```ts
+const chatDecision = await decide(chatResult, confirmBookingChange)
+if (chatDecision.status === 'executed') {
+  console.log('予約を変更しました。')
+}
+```
+
+200ドルの変更案を承認したときに料金が220ドルに変わっていれば、次のループで220ドルの変更案を表示します。ダイアログを閉じると、判断を送信せずに `pending` のままループを抜けます。
+
+この例では同じプロセスで判断を待ちます。別のリクエストで判断を受け取る場合は、メソッド `agent.run()` に最新の権限を反映したプロパティ `context` を渡します。
+
+### MCP で承認を求める
+
+MCP サーバーが利用者に判断を求めるのは、1回のツール呼び出しにつき1回です。200ドルの変更案を承認したときに合計が220ドルに変わっていた場合、再承認の流れは次のように異なります。
+
+| 呼び出し方法 | 料金が変わっていた場合 |
+| --- | --- |
+| フォーム | 関数 `updateBooking` が返した新しい変更案で確認画面を更新する |
+| チャット | メソッド `agent.run()` が返した新しい変更案で、関数 `decide()` がダイアログを再度開く |
+| MCP | クライアントにはツールエラーが返る。ホストが元のスレッドから新しい変更案を取り出し、利用者に提示する |
+
+[クイックスタートの MCP サーバー](README.md#3-mcp-でツールを公開する)に関数 `updateBooking` を登録するときは、アプリ側で次の2つの関数を用意します。
+
+- 関数 `storageFor` は認証済みの利用者と対象の予約に限定した保存先を返します。
+- 関数 `approve` は変更案を本人に表示し、承認なら `true`、拒否なら `false` を返します。確認画面を閉じただけで承認や拒否を送らないようにします。
+
+```ts
+import { createMcpServer } from '@agent-inside/mcp'
+import type { ThreadStorage } from '@agent-inside/core'
+
+type BookingOffer = Extract<Result, { status: 'pending' }> & {
+  threadId: string
+  context: Context
+}
+
+const version = 'booking-v1'
+
+function createBookingServer(
+  storageFor: (context: Context) => ThreadStorage,
+  approve: (offer: BookingOffer) => Promise<boolean>,
+) {
+  return createMcpServer({
+    name: 'restaurant',
+    version,
+    tools: { updateBooking },
+    storage: storageFor,
+    approve,
   })
 }
 ```
 
-If the price changes, the next preview has a new action ID. Never reuse the previous decision. Only `decisionResult.status === 'executed'` confirms a saved change.
+関数 `createBookingServer()` にこの2つの関数を渡し、メソッド `server.handle()` の第2引数のプロパティ `context` に利用者の権限と対象の予約を指定します。
 
-### Request approval over MCP
+ホストは確認画面を開く前に、ツール ID、サーバーのバージョン、スレッド ID、変更案の ID を記録します。料金が変わったときは、ツール呼び出しを再送せずに[元のスレッドから220ドルの変更案を開き直します](../examples/typescript-mcp.md#応答を受け取れなかった場合)。
 
-Supply your host’s storage factory and confirmation dialog. The factory selects storage for the authenticated guest and booking.
+## 承認待ちの変更案を管理する
+
+ここからは、[フォームの例](#フォームで承認を求める)で4人への変更案を表示した直後に戻って考えます。
+
+### 利用者が変更案を編集できるようにする
+
+利用者が変更案を見て「やっぱり3人にしたい」と人数を修正したとします。フォームから変更後の人数を変数 `editedGuests` に読み取り、4人の変更案を拒否してから3人の変更案を作ります。
 
 ```ts
-import { createMcpServer } from '@agent-inside/mcp'
-
-const version = 'booking-v1'
-const server = createMcpServer({
-  name: 'venue', tools: { updateBooking }, version,
-  storage: storageFor,
-  async approve({ context, ...offer }) {
-    return confirmBookingChange(offer, context)
-  },
-})
+if (offer.status === 'pending') {
+  const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
+  if (discarded.status !== 'rejected') {
+    throw new Error('元のスレッドを復元してください')
+  }
+  offer = await updateBooking({ guests: editedGuests }, { context, storage })
+  if (!offer.threadId) {
+    throw new Error('スレッドがありません')
+  }
+}
 ```
 
-Pass the guest’s booking service to `server.handle` as `context`. Record the tool ID, version, thread ID and action ID. Return a boolean only after the guest decides.
+新しい変更案ができたら、セッションに保存したスレッド ID と変更案の ID を差し替え、3人分の金額を表示します。元の変更案を拒否できたか分からない場合は、新しい依頼を送る前に元のスレッドを確認します。
 
-MCP asks once per request. If the total changes, the client receives a tool error. [Reopen the new offer in the host](../examples/typescript-mcp.md#recover-a-lost-reply).
+### 承認待ちの変更案を復元する
 
-## Save a change safely
+利用者が判断する前にページを再読み込みした場合は、セッションに保存したスレッド ID をメソッド `updateBooking.restore()` に渡します。利用者が今もその予約を変更できることを確認し、元の予約に対応する保存先を使います。
 
-### Check permissions and terms
+```ts
+const pendingOffer = await updateBooking.restore(threadId, { context, storage })
+if (pendingOffer?.status === 'pending') {
+  console.log(pendingOffer.summary, pendingOffer.changes)
+}
+```
 
-In your booking service, lock the booking and pricing rows in one transaction. Include all material terms in the revision, including the booking identity, availability and fees. Before updating the booking, recheck the guest’s access, party size, availability and approved revision. If the revision changed and no write occurred, return `{ status: "version_conflict" }`. The SDK reports `not_executed`.
+ステータスが `pending` なら、復元した変更案の ID で確認ダイアログを開き直します。
 
-### Prevent duplicate writes
+### 承認の有効期間を設定する
 
-The SDK claims an approved action in storage before dispatch. Your service must also enforce a unique action ID within the authorized scope. Keep this check in the same transaction as the booking update.
+変更案の有効期間は既定で15分です。例えば、見積もりを5分間だけ有効にする場合は、[最初に変更案を作るとき](#フォームで承認を求める)にプロパティ `approvalTimeoutMs` を指定します。
 
-### Save the receipt
+```diff
+- let offer = await updateBooking({ guests }, { context, storage })
++ let offer = await updateBooking({ guests }, { context, storage, approvalTimeoutMs: 5 * 60 * 1000 })
+```
 
-Commit the receipt with the booking change. For example, on PostgreSQL, reserve a unique key before changing the booking in the same transaction.
+変更案を復元しても期限は延びません。料金が変わって新しい変更案が発行された場合は、発行時点から改めて5分間有効です。
+
+## 予約サービスに変更を保存する
+
+ここまでは、変数 `booking` に保存した人数と合計金額を直接更新していました。実際の予約サービスでは、利用者が変更案を確認している間に、別の利用者が最後の空席を予約したり、店舗の担当者が料金を変更したりすることがあります。
+
+### 権限と条件を確認する
+
+例えば、利用者が4人で220ドルの変更案を承認しても、保存するときには2人分の席しか残っていないかもしれません。コールバック `preview` で確認した空席状況や料金は、データベースを更新する直前にも確認する必要があります。
+
+関数 `quote()` が返すプロパティ `revision` に、予約の ID、空席状況、手数料など、承認の判断に影響する条件を含めます。コールバック `execute` では、予約や空席、料金の行をロックし、同じトランザクション内で変更権限と最新の条件を確認します。
+
+4人分の席を確保できなくなった場合は、予約を変更せずに `{ status: 'version_conflict' }` を返します。アプリはステータス `not_executed` を受け取り、利用者に予約が変更されなかったことを伝えます。
+
+### 二重書き込みを防ぐ
+
+利用者が承認ボタンを2回押しても、同じ変更案で予約を2回更新してはいけません。SDK は[スレッドのバージョンを照合](storage.md#同時更新による競合を防ぐ)して、コールバック `execute` を実行するリクエストを1つに絞ります。
+
+予約サービス側でも、同じ変更案による更新を1回に限定します。例えば PostgreSQL では、認可範囲を表すカラム `scope_id` と変更案の ID を表すカラム `action_id` の組に一意制約を設けます。予約を更新するトランザクションの中で、まずこの組を登録します。
 
 ```sql
 INSERT INTO booking_changes (scope_id, action_id, booking_id)
@@ -255,26 +438,61 @@ ON CONFLICT (scope_id, action_id) DO NOTHING
 RETURNING action_id;
 ```
 
-If no row returns, read the existing receipt for the authorized scope and booking and stop. Otherwise, update the booking and fill in the receipt before committing. Roll back the reservation on any failure.
+初回は変更案の ID が返るので、予約の更新に進みます。同じ組がすでに登録されていると行は返りません。その場合は元の予約に対する実行結果を確認し、予約を再び更新せずに処理を終えます。
 
-Keep the SDK’s [thread saves](storage.md#what-changes-on-each-save) separate from the business transaction.
+### レシートを保存する
 
-<a id="handle-the-outcome"></a>
+予約サービスでは、どの変更案に基づいて、どの予約をどのように更新したかを記録します。この実行結果の記録をレシート（Receipt）と呼びます。
 
-## Recover after a disconnect
+今回の例では、先ほど登録した行に「2人から4人に変更し、合計は220ドルで確定した」という結果を記録します。予約の更新とレシートの保存を一緒にコミットすれば、途中で失敗した場合も、変更案の ID の登録を含めてロールバックできます。
 
-### If the reply is lost
+| 保存先 | 保存する情報 |
+| --- | --- |
+| SDK がインターフェース `ThreadStorage` を通じて使うストレージ | 会話の履歴、承認待ちの変更案、エージェントの実行状態と結果 |
+| 予約サービスのデータベース | 実際の予約人数と料金、変更案の ID に対応するレシート |
 
-Restore the original thread before retrying. Use `agent.restore` for chat and `updateBooking.restore` for a form or MCP. For MCP, pass the server version. Show a pending offer again only to the authorized guest.
+SDK が[スレッドを保存する処理](storage.md#メッセージが増えない場合も保存する)と、予約サービスが予約とレシートを保存する処理は、別々のトランザクションで行います。
 
-<a id="keep-the-operation-notice-separate-from-chat"></a>
+## 承認後に応答が届かなかった場合
 
-### Show a confirmed change
+利用者が220ドルの変更案を承認した直後に通信が切れたとします。画面に完了メッセージが表示されていなくても、予約はすでに4人に変更されているかもしれません。
 
-Only `executed` confirms the write. Display its receipt separately from chat and reload the booking. If refreshing fails, retry only the read.
+フォームでは、変更を再送する前に、確認画面を開くときに保存したスレッド ID で元の操作を確認します。
 
-### Verify an uncertain outcome
+```ts
+const saved = await updateBooking.restore(threadId, { context, storage })
+console.log(saved?.status)
+```
 
-For `outcome_unknown`, look up the saved action ID in your service. A missing receipt alone cannot rule out a write. Keep the change on hold until you can [verify the outcome](../guides/recovery.md#verify-the-receipt).
+チャットではメソッド [`agent.restore()`](agent.md#会話を取り出す) を使います。MCP ではメソッド `updateBooking.restore()` に[元のサーバーのバージョンも渡します](../examples/typescript-mcp.md#応答を受け取れなかった場合)。
 
-[Preview fields and decision options](../reference/typescript-approval.md)
+| 復元したステータス | 画面での対応 |
+| --- | --- |
+| `pending` | 権限を再確認して、最新の変更案を本人に表示する |
+| `executed` | 保存済みのレシートと予約を表示する |
+| `rejected` | 利用者が拒否したことを表示する |
+| `not_executed` | 保存されなかったことを伝え、最新の条件を確認する |
+| `outcome_unknown` | 再送を保留し、予約サービスで元の操作を調べる |
+
+変更案が期限切れになると、メソッド `updateBooking.restore()` が `null` を返すことがあります。実行結果が確認できない場合は、再送する前に予約サービスで元の変更案の ID を照会します。
+
+### 確定した変更を表示する
+
+ステータスが `executed` なら、変更案の ID を使って予約サービスからレシートを取得し、4人分の料金が220ドルで確定したことを利用者に表示します。最新の予約情報を読み込めなかった場合も、再試行するのは読み込みだけです。
+
+### 結果が不明な操作を確認する
+
+例えば、予約サービスが更新を完了した直後にサーバーが停止すると、SDK は実行結果をストレージに保存できません。スレッドには実行を開始した記録だけが残り、復元時のステータスは `outcome_unknown` になります。
+
+確認画面を開く前に保存した変更案の ID で、予約サービスにレシートを問い合わせます。レシートがすぐに見つからなくても、処理がまだ進んでいる可能性があります。[元の操作の結果を確認](../guides/recovery.md#レシートを確認する)できるまで、同じ変更の再送は保留します。
+
+## まとめ
+
+関数 `updateBooking` にコールバック `preview` と `execute` を定義したことで、フォーム、AI チャット、MCP サーバーのどこから予約を変更しても、同じ方法で料金を計算し、承認された条件を確認できるようになりました。
+
+利用者が200ドルの変更案を承認しても、料金が220ドルに変わっていれば、予約は2人のままです。[ストレージ](storage.md)に変更案と実行状態が残るので、利用者がアプリを閉じても、有効期限内なら新しい料金を確認してから判断できます。
+
+実際の予約サービスでは、保存直前に承認された条件を確認し、変更案の ID ごとに更新を1回に限定します。応答が届かなかったときも、同じ ID でレシートを調べてから次の操作を判断できます。
+
+- [本番環境での承認](../guides/approval.md)
+- [プレビューのフィールドと承認時に指定するプロパティ](../reference/typescript-approval.md)
