@@ -37,7 +37,7 @@ export function openaiAgents({ id, policy, opening, settings, tools, record, bas
     tools: tools.map(definition => tool({ ...definition, strict: false })),
   });
   const runner = new Runner({ tracingDisabled: true });
-  let history = opening.map(item => (item.role === 'assistant' ? assistant(item.content) : item));
+  let history = baseURL ? opening.map(item => (item.role === 'assistant' ? assistant(item.content) : item)) : opening;
   return async question => {
     try {
       const result = await runner.run(agent, [...history, { role: 'user', content: question }], { maxTurns: 5 });
