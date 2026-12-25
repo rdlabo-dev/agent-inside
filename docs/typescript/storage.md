@@ -2,7 +2,7 @@
 
 関数 `memoryStorage()` を使って、メモリ上に会話の保存先を用意します。
 
-```ts
+```ts id=storage-memory
 import { memoryStorage } from '@agent-inside/core'
 
 const storage = memoryStorage()
@@ -12,7 +12,7 @@ Agent Inside は、このストレージに会話の履歴やエージェント�
 
 例えば、[空席を照会するエージェント](README.md#2-チャットでツールを使う)に「今夜、4人で座れますか？」と質問し、同じ会話（スレッド）で「6人なら？」と続けてみましょう。
 
-```ts
+```ts id=storage-conversation
 const messages = ['今夜、4人で座れますか？', '6人なら？']
 
 let threadId: string | undefined
@@ -40,10 +40,10 @@ for (const message of messages) {
 
 このインターフェースを実装していれば、保存先や保存形式を変更してもメソッド `agent.run()` の呼び出し方は変わりません。
 
-| 非同期メソッド | 役割 | 戻り値 |
+| 非同期メソッド | 役割 | 完了時に受け取る値 |
 | --- | --- | --- |
-| `load(id)` | スレッド ID をもとに会話の履歴と実行状態を読み込む | `Promise<Thread \| undefined>`。スレッドがなければ `undefined` |
-| `save(id, thread, added)` | スレッドの状態と新しいメッセージをまとめて保存する | `Promise<boolean>`。保存できたら `true`、更新が競合したら `false` |
+| `load(id)` | スレッド ID をもとに会話の履歴と実行状態を読み込む | 型 `Thread` の値。スレッドがなければ `undefined` |
+| `save(id, thread, added)` | スレッドの状態と新しいメッセージをまとめて保存する | 保存できたら `true`、更新が競合したら `false` |
 
 どちらのメソッドも SDK が自動で呼び出します。冒頭の例では、SDK が最初の質問と回答をメソッド `save()` で保存します。「6人なら？」という質問を受け取ると、メソッド `load()` で同じスレッドを読み込み、回答後にメソッド `save()` で更新します。
 
@@ -68,18 +68,18 @@ for (const message of messages) {
 
 会話の継続が目的なら、メソッド `save()` の引数 `thread` に含まれる実行状態とメッセージをまとめて保存します。この時点のスレッド全体をスナップショットと呼びます。新しいメッセージも含まれているので、引数 `added` を別に保存する必要はありません。
 
-SDK には、スナップショットを保存するための関数が4つあります。
+実行環境に合わせて、スナップショットの保存先を選びます。
 
 | 関数 | 保存先 | 主な用途 |
 | --- | --- | --- |
 | [`memoryStorage()`](#メモリに保存する) | メモリ | ローカル開発やテスト |
 | [`redisStorage()`](#redis--valkey-に保存する) | Redis / Valkey | 複数のサーバーで会話を共有するアプリ |
-| [`durableStorage()`](#cloudflare-durable-objects-に保存する) | Cloudflare Durable Objects | Durable Object 内でエージェントを実行するアプリ |
-| [`webStorage()`](#ブラウザーの-indexeddb-に保存する) | IndexedDB | ブラウザー上で完結するデモ |
+| [`durableStorage()`](#cloudflare-durable-objects-に保存する) | Cloudflare Durable Objects | Durable Object 内でエージェントを実行するアプリ <!-- feature=storage-durable-objects --> |
+| [`webStorage()`](#ブラウザーの-indexeddb-に保存する) | IndexedDB | ブラウザー上で完結するデモ <!-- feature=storage-indexeddb --> |
 
 #### メモリに保存する
 
-関数 `memoryStorage()` を呼び出すたびに、スレッド ID をキーとする新しい `Map` が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
+関数 `memoryStorage()` を呼び出すたびに、メモリ上に新しい保存先が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
 
 プロセスが終了すると、メモリ上の会話は失われます。サーバーレス環境など、リクエストごとに異なるプロセスで実行される可能性がある場合は、Redis などの共有できる保存先を使います。
 
@@ -87,7 +87,7 @@ SDK には、スナップショットを保存するための関数が4つあり
 
 Redis と Valkey のどちらでも、関数 [`redisStorage()`](../../examples/storage/README.md#redis-and-valkey) を使います。変数 `client` には接続済みのクライアントを用意し、プロパティ `prefix` には認証済みの利用者 ID を含めます。
 
-```diff
+```diff id=storage-redis
 - import { memoryStorage } from '@agent-inside/core'
 + import { redisStorage } from '@agent-inside/core/redis'
 
@@ -102,9 +102,11 @@ Redis と Valkey のどちらでも、関数 [`redisStorage()`](../../examples/s
 
 #### Cloudflare Durable Objects に保存する
 
+<!-- feature=storage-durable-objects -->
+
 Durable Object の中でエージェントを実行する場合は、関数 [`durableStorage()`](../../examples/storage/README.md#cloudflare-durable-objects) に、そのオブジェクトの保存先を渡します。変数 `ctx` は Durable Object のコンストラクターが受け取る第1引数です。
 
-```diff
+```diff id=storage-durable-objects
 - import { memoryStorage } from '@agent-inside/core'
 + import { durableStorage } from '@agent-inside/core'
 
@@ -118,9 +120,11 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 
 #### ブラウザーの IndexedDB に保存する
 
+<!-- feature=storage-indexeddb -->
+
 ブラウザーで動かすデモで、ページを再読み込みしたあとも会話を残したい場合は、関数 [`webStorage()`](../../examples/storage/README.md#browser-demos) を使います。
 
-```diff
+```diff id=storage-indexeddb
 - import { memoryStorage } from '@agent-inside/core'
 + import { webStorage } from '@agent-inside/core'
 
@@ -204,7 +208,7 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 
 [ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
 
-```diff
+```diff id=storage-sqlite
 - import { memoryStorage } from '@agent-inside/core'
 + import { DatabaseSync } from 'node:sqlite'
 + import { sqliteStorage } from './sqlite'

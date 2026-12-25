@@ -22,11 +22,11 @@ Agent Inside では、ツールを実行する前に処理を中断し、利用�
 
 ## ツールの実行前に承認を求める
 
-ツールにコールバック `preview` を追加すると、コールバック `execute` を呼び出す前に利用者の承認を求めることができます。
+ツールにコールバック `preview` を追加すると、予約を更新する前に利用者の承認を求めることができます。
 
-今回は、予約人数を変更するツールを次の2つのコールバックで実装します。
+予約人数を変更するツールでは、変更案を作る処理と、承認された変更を反映する処理を分けます。
 
-| コールバック | 役割 | 予約を2人から4人に変更する例 |
+| 処理 | 役割 | 予約を2人から4人に変更する例 |
 | --- | --- | --- |
 | `preview` | 利用者に提示する変更案を作る | 予約は2人のまま、4人に変更すると合計が100ドルから200ドルになることを示す |
 | `execute` | 利用者が承認した内容を反映する | 承認された条件で変更できることを確認し、予約を4人に更新する |
@@ -35,7 +35,7 @@ Agent Inside では、ツールを実行する前に処理を中断し、利用�
 
 1人50ドルで2人分の予約 B42 を例にします。アプリが特定した予約と利用者の権限を、型 `Context` のプロパティ `booking` と `permission` にそれぞれ指定します。
 
-```ts
+```ts id=approval-booking
 const booking = { id: 'B42', guests: 2, total: 100, price: 50 }
 
 type Context = {
@@ -52,7 +52,7 @@ type Context = {
 | `changes` | 利用者に提示する変更前後の人数と料金 |
 | `revision` | 予約 ID と変更前後の人数と料金を組み合わせた文字列。同じ人数と料金の別の予約を区別できる |
 
-```ts
+```ts id=approval-quote
 function quote(booking: Context['booking'], guests: number) {
   const total = guests * booking.price
   return {
@@ -68,11 +68,11 @@ function quote(booking: Context['booking'], guests: number) {
 
 4人に変更した場合の見積もりを確認してみましょう。
 
-```ts
+```ts id=approval-inspect-quote
 console.log(quote(booking, 4))
 ```
 
-```json
+```json id=approval-quote-result
 {
   "revision": "[\"B42\",2,100,4,200]",
   "summary": "今夜の予約 B42 を変更しますか？",
@@ -89,7 +89,7 @@ console.log(quote(booking, 4))
 
 予約人数を変更する関数 `updateBooking` を定義します。コールバック `preview` を定義するときは、ツールを識別するプロパティ `id` も指定します。
 
-```ts
+```ts id=approval-update-booking
 import { tool, type ToolContext } from '@agent-inside/core'
 import { z } from 'zod'
 
@@ -125,13 +125,13 @@ export const updateBooking = tool({
 
 ## 料金が変わったときの動作を確かめる
 
-ここでは Node.js の標準モジュール `node:assert/strict` を使い、利用者が新しい料金を承認するまで予約が変更されないことを確認します。
+利用者が新しい料金を承認するまで予約が変更されないことを、テストで確認します。
 
 ### 変更権限を確認する
 
 利用者に閲覧権限しかない場合に、関数 `updateBooking` を直接呼び出してみましょう。
 
-```ts
+```ts id=approval-test-permissions
 import assert from 'node:assert/strict'
 import { memoryStorage } from '@agent-inside/core'
 
@@ -147,7 +147,7 @@ assert.equal(booking.guests, 2)
 
 次は変更権限を持つ利用者で、関数 `updateBooking` に4人と指定して呼び出します。ステータス `pending` は利用者の判断を待っている状態です。この時点では予約はまだ2人のままです。
 
-```ts
+```ts id=approval-propose
 const context: Context = { booking, permission: 'readwrite' }
 const initial = await updateBooking({ guests: 4 }, { context, storage })
 assert.equal(initial.status, 'pending')
@@ -159,7 +159,7 @@ assert.equal(booking.total, 100)
 
 ここで、利用者が200ドルの変更案を表示している間に、1人分の料金が50ドルから55ドルに変わったとします。画面に表示された変更案のプロパティ `actionId` を使って、承認ボタンを押したときの処理を試します。
 
-```ts
+```ts id=approval-reprice
 booking.price = 55
 const revised = await updateBooking({
   actionId: initial.actionId, action: 'approve', context, storage,
@@ -177,7 +177,7 @@ console.log(revised.changes) // 合計 100ドル → 220ドル
 
 新しい料金を表示し、利用者が改めて承認したら、今度は `revised.actionId` を渡します。
 
-```ts
+```ts id=approval-approve
 const result = await updateBooking({
   actionId: revised.actionId, action: 'approve', context, storage,
 })
@@ -188,7 +188,7 @@ assert.equal(booking.total, 220)
 
 拒否する場合は、最後の承認のコードを次のように置き換えて最初から実行します。
 
-```ts
+```ts id=approval-reject
 const result = await updateBooking({
   actionId: revised.actionId, action: 'reject', context, storage,
 })
@@ -227,7 +227,7 @@ assert.equal(booking.total, 100)
 | `toolId` | 承認待ちの結果 | 変更案を作成したツール |
 | `threadId` | 実行結果 | 予約変更の依頼から完了までの一連の操作 |
 | `actionId` | 承認待ちの結果 | 利用者に提示する個々の変更案 |
-| `revision` | コールバック `preview` の戻り値と `execute` の第2引数 | 承認対象の予約と変更条件 |
+| `revision` | コールバック `preview` の戻り値と、コールバック `execute` が受け取る引数 | 承認対象の予約と変更条件 |
 
 変更案が差し替わると、同じスレッドでも `actionId` が変わります。プロパティ `revision` は画面に渡す承認待ちの結果には含まれません。
 
@@ -237,9 +237,9 @@ assert.equal(booking.total, 100)
 
 ### フォームで承認を求める
 
-フォームの「変更内容を確認する」ボタンを押したら、入力した人数を変数 `guests` に取り出して関数 `updateBooking` に渡します。承認や拒否の際に関数 `updateBooking` に渡すオブジェクトは、サーバー側で組み立てます。モデルの出力やリクエスト本文をそのまま渡してはいけません。
+フォームの「変更内容を確認する」ボタンを押したら、入力した人数を変数 `guests` に取り出して関数 `updateBooking` に渡します。承認や拒否の際に関数 `updateBooking` に渡す引数は、サーバー側で組み立てます。モデルの出力やリクエスト本文をそのまま渡してはいけません。
 
-```ts
+```ts id=approval-form-offer
 import { memoryStorage } from '@agent-inside/core'
 
 const storage = memoryStorage()
@@ -254,7 +254,7 @@ if (!offer.threadId) {
 
 送信時は利用者のセッションから保存した変更案 `offer` を読み出します。フォームに表示した変更案の ID を変数 `submittedActionId` に、利用者が選んだ承認または拒否を真偽値の変数 `approved` に格納します。再び承認待ちになったら、セッションの変更案とその ID を新しいものに差し替えてから、確認画面を更新します。
 
-```ts
+```ts id=approval-form-decision
 if (offer.status === 'pending') {
   if (submittedActionId !== offer.actionId || typeof approved !== 'boolean') {
     throw new Error('現在の変更案を確認してください')
@@ -275,7 +275,7 @@ if (offer.status === 'pending') {
 
 ここではツールの仕様を識別する値として `booking-v1` を指定します。SDK は承認時に、変更案を作成したときと同じ仕様のツールを使っているかを確認します。スレッドのバージョンは保存するたびに増え、プロパティ `revision` は見積もりの条件に応じて変わります。
 
-```ts
+```ts id=approval-chat-agent
 import { createAgent, memoryStorage } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
@@ -293,7 +293,7 @@ const chatResult = await agent.run('予約を4人に変更してください。'
 
 関数 `decide()` では、ステータスが `pending` の間、確認ダイアログを開く関数 `confirmBookingChange()` を呼び出します。承認なら `true`、拒否なら `false`、閉じただけなら `undefined` を返す関数をアプリ側で用意します。
 
-```ts
+```ts id=approval-chat-decide
 import type { Result } from '@agent-inside/core'
 
 type Pending = Extract<Result, { status: 'pending' }>
@@ -320,7 +320,7 @@ async function decide(
 
 関数 `decide()` に、メソッド `agent.run()` の実行結果と関数 `confirmBookingChange()` を渡します。
 
-```ts
+```ts id=approval-chat-result
 const chatDecision = await decide(chatResult, confirmBookingChange)
 if (chatDecision.status === 'executed') {
   console.log('予約を変更しました。')
@@ -346,7 +346,7 @@ MCP サーバーに関数 `updateBooking` を登録するときは、アプリ�
 - 関数 `storageFor` は認証済みの利用者と対象の予約に限定した保存先を返します。
 - 関数 `approve` は変更案を本人に表示し、承認なら `true`、拒否なら `false` を返します。確認画面を閉じた場合は例外を投げて判断を中断します。MCP クライアントにはツールエラーが返り、変更案は承認待ちのまま残ります。
 
-```ts
+```ts id=approval-mcp-server
 import { createMcpServer } from '@agent-inside/mcp'
 import type { Result, ThreadStorage } from '@agent-inside/core'
 
@@ -371,7 +371,7 @@ function createBookingServer(
 }
 ```
 
-関数 `createBookingServer()` にこの2つの関数を渡し、メソッド `server.handle()` の第2引数のプロパティ `context` に利用者の権限と対象の予約を指定します。
+関数 `createBookingServer()` にこの2つの関数を渡します。リクエストを受け取るたびに利用者の権限と対象の予約を確認し、メソッド `server.handle()` のプロパティ `context` に指定します。
 
 ホストは本人だけが操作できる画面で判断を受け取ります。ツールの引数や MCP クライアントの申告だけでは承認を確定できません。画面を開く前に、対象の利用者と予約にひも付けてツール ID、サーバーのバージョン、スレッド ID、変更案の ID を記録します。
 
@@ -381,7 +381,7 @@ function createBookingServer(
 
 次の関数には、記録したスレッド ID、本人と予約を再確認して作った変数 `context`、保存先を選ぶ関数 `storageFor`、最新の変更案を表示する関数 `confirmOffer` を渡します。関数 `confirmOffer` は承認なら `true`、拒否なら `false`、画面を閉じただけなら `undefined` を返します。変数 `version` は元のサーバーと同じ値を使い、復元と判断の両方に渡します。
 
-```ts
+```ts id=approval-mcp-review
 async function reviewBooking(
   threadId: string,
   context: Context,
@@ -416,7 +416,7 @@ async function reviewBooking(
 
 利用者が変更案を見て「やっぱり3人にしたい」と人数を修正したとします。フォームから変更後の人数を変数 `editedGuests` に読み取り、4人の変更案を拒否してから3人の変更案を作ります。
 
-```ts
+```ts id=approval-edit
 if (offer.status === 'pending') {
   const discarded = await updateBooking({ actionId: offer.actionId, action: 'reject', context, storage })
   if (discarded.status !== 'rejected') {
@@ -435,7 +435,7 @@ if (offer.status === 'pending') {
 
 利用者が判断する前にページを再読み込みした場合は、セッションに保存したスレッド ID をメソッド `updateBooking.restore()` に渡します。利用者が今もその予約を変更できることを確認し、元の予約に対応する保存先を使います。
 
-```ts
+```ts id=approval-restore
 const pendingOffer = await updateBooking.restore(threadId, { context, storage })
 if (pendingOffer?.status === 'pending') {
   console.log(pendingOffer.summary, pendingOffer.changes)
@@ -448,7 +448,7 @@ if (pendingOffer?.status === 'pending') {
 
 予約の見積もりを5分間だけ有効にしたい場合は、[変更案を作成するとき](#フォームで承認を求める)にプロパティ `approvalTimeoutMs` を指定します。
 
-```diff
+```diff id=approval-timeout
 - let offer = await updateBooking({ guests }, { context, storage })
 + let offer = await updateBooking({ guests }, { context, storage, approvalTimeoutMs: 5 * 60 * 1000 })
 ```
@@ -505,7 +505,7 @@ SDK が[スレッドを保存する処理](storage.md#メッセージが増え�
 
 フォームでは、変更を再送する前に、確認画面を開くときに保存したスレッド ID で元の操作を確認します。
 
-```ts
+```ts id=approval-recover
 const saved = await updateBooking.restore(threadId, { context, storage })
 console.log(saved?.status)
 ```

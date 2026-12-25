@@ -19,11 +19,11 @@
 | `question` | 文字列 | 質問するターン | — | 利用者のメッセージ。 |
 | `context` | アプリで定義 | ツールが必要とする場合 | なし | 最新の権限とサービスを渡します。 |
 | `storage` | [スレッドのストレージ](../python/storage.md) | アクションまたは保存済みスレッドがある場合 | なし | 呼び出し元ごとにターンを保存します。 |
-| `thread_id` | UUID 文字列 | 追加質問時 | ストレージがあれば新規スレッド | [保存した会話を続けます](../python/storage.md#追加の質問をする)。 |
-| `prior` | `Sequence[tuple[str, str]]` | いいえ | 空 | 初回のみ指定できる[アプリの履歴](../python/storage.md#アプリにある履歴から始める)。`thread_id` は省きます。 |
+| `thread_id` | UUID 文字列 | 追加質問時 | ストレージがあれば新規スレッド | [保存した会話を続けます](../python/agent.md#エージェントを実行する)。 |
+| `prior` | `Sequence[tuple[str, str]]` | いいえ | 空 | 初回のみ指定できる[アプリの履歴](../python/agent.md#アプリにある履歴から始める)。`thread_id` は省きます。 |
 | `instructions` | 文字列 | いいえ | なし | 今回のターンで使う信頼済みのアプリの指示。 |
 | `ephemeral` | JSON オブジェクト | いいえ | なし | 今回のターンでモデルに渡す情報。 |
-| `files` | [添付ファイル](../python/agent.md#写真から料理を特定する) | いいえ | 空 | 順番にファイルを送ります。 |
+| `files` | [添付ファイル](../python/agent.md#画像や-pdf-を添付する) | いいえ | 空 | 順番にファイルを送ります。 |
 | `output` | Python の型 | いいえ | テキスト | [型付きの回答](../python/agent.md#型付きの回答を受け取る)を求めます。 |
 | `on_progress` | コールバック | いいえ | なし | `compress`、`generate`、`review`、`read` を受け取ります。 |
 | `token_budget` | 整数 | いいえ | 個別の予算なし | 分類、生成、レビューのトークン数を制限します。 |
@@ -46,7 +46,7 @@
 | ステータス | 対応 |
 | --- | --- |
 | `completed` | `result.output` から回答や型付きの結果を読み取ります。 |
-| `pending` | [変更案を表示して判断を求めます](../python/approval.md#確定または拒否する)。 |
+| `pending` | [変更案を表示して判断を求めます](../python/approval.md#承認または拒否する)。 |
 | `executed` | `output` の公開用確認文を表示し、レコードを再読み込みします。 |
 | `rejected` | 利用者が拒否しました。レコードは変更しません。 |
 | `not_executed` | サービスが未実行を確認しました。再提案前に最新情報を取得します。 |
@@ -70,7 +70,7 @@
 
 ## async agent.restore()
 
-`await agent.restore(thread_id, context=context, storage=storage)` は[保存した会話と最新の結果](../python/storage.md#追加の質問をする)を返します。ツールが必要とする場合は `context` を渡します。
+`await agent.restore(thread_id, context=context, storage=storage)` は[保存した会話と最新の結果](../python/agent.md#会話を取り出す)を返します。ツールが必要とする場合は `context` を渡します。
 
 ## async agent.handle()
 

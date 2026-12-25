@@ -41,4 +41,4 @@ TypeScript では `AbortSignal` でリクエストを中止し、Python では�
 復元したステータスごとの対応は各言語の承認ガイドを参照してください。
 
 - [TypeScript](../typescript/approval.md#承認後に応答が届かなかった場合)
-- [Python](../python/approval.md#切断後に復旧する)
+- [Python](../python/approval.md#承認後に応答が届かなかった場合)

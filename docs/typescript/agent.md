@@ -13,7 +13,7 @@ Agent Inside のチャットエージェントには、最初から[ハーネス
 
 Agent Inside では、このエージェントループを自分で実装する必要はありません。関数 `createAgent()` にモデルと[空席を照会する関数 `tables`](README.md#ツールを定義する)を渡すだけで利用できます。
 
-```ts
+```ts id=agent-create-agent
 import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
@@ -30,7 +30,7 @@ const agent = createAgent({
 | プロパティ | 役割 | この例での使い方 |
 | --- | --- | --- |
 | `model` | ツールの呼び出しを提案し、結果をもとに回答を生成する | 関数 `openai()` が返すモデルを指定する |
-| `tools` | エージェントが呼び出せるツールを名前と関数の組で登録する | 空席を照会する関数 `tables` を登録する |
+| `tools` | エージェントが呼び出せるツールを登録する | 空席を照会する関数 `tables` を登録する |
 | `reviewer` | モデルの提案が依頼に合っているか確認するモデルを指定する | 省略すると、ここでは回答を生成するモデルが確認も担当する |
 | `version` | 保存済みの操作を再開するときに、ツールの仕様が一致するか確認する | 照会だけなので省略する。[予約変更](approval.md#チャットで承認を求める) を扱う場合は指定する |
 | `logger` | モデルやツールの呼び出しを記録する | 必要に応じて[ログを有効にする](#呼び出しとトークン使用量を記録する) |
@@ -51,7 +51,7 @@ const agent = createAgent({
 
 このやり取りをコードで表すと、次のようになります。
 
-```ts
+```ts id=agent-conversation
 const messages = ['今夜、4人で座れますか？', '6人なら？']
 
 let threadId: string | undefined
@@ -75,7 +75,7 @@ for (const message of messages) {
 
 利用者がメッセージを送信してからエージェントが回答を返すまでの一連の処理を、ターン（Turn）と呼びます。この例では、1つのスレッドで2回のターンが実行され、それぞれのターンで冒頭のエージェントループが実行されます。
 
-| メソッド `agent.run()` の第2引数 | この例で渡す値 |
+| メソッド `agent.run()` に渡すプロパティ | この例で渡す値 |
 | --- | --- |
 | `storage` | 会話の保存先。2回の呼び出しで同じものを使う |
 | `threadId` | 初回は `undefined`、2回目は最初の回答で受け取ったスレッド ID |
@@ -84,7 +84,7 @@ for (const message of messages) {
 
 冒頭で説明したエージェントループがどのように進むのかを確認してみましょう。メソッド `agent.run()` の呼び出しにコールバック `onProgress` を追加します。
 
-```diff
+```diff id=agent-progress
   const reply = await agent.run(message, {
     storage,
     threadId,
@@ -107,7 +107,7 @@ for (const message of messages) {
 
 利用者がチャット画面を開き直したときに、これまでのやり取りを表示したい場合は、メソッド `agent.restore()` で[チャット履歴](../reference/typescript-storage.md#restore-の戻り値)を取得します。
 
-```ts
+```ts id=agent-restore
 if (threadId) {
   const { history } = await agent.restore(threadId, { storage })
   for (const message of history) {
@@ -129,7 +129,7 @@ if (threadId) {
 
 予約 ID はモデルが質問から読み取ります。利用者 ID と権限はアプリが認証済みの利用者情報から取得し、プロパティ `context` でツールに渡します。
 
-```ts
+```ts id=agent-get-booking
 import type { ToolContext } from '@agent-inside/core'
 
 type Context = {
@@ -156,7 +156,7 @@ const getBooking = tool({
 
 関数 `tables` と関数 `getBooking` を登録し、予約の人数を聞いてみましょう。
 
-```ts
+```ts id=agent-booking-agent
 const bookingAgent = createAgent({
   model: openai('gpt-4.1'),
   tools: { tables, getBooking },
@@ -192,7 +192,7 @@ if (bookingReply.status === 'completed') {
 
 プロパティ `instructions` には、アプリがモデルに守ってほしいルールを文字列で指定します。人数が分からないときの対応を決めておきましょう。
 
-```ts
+```ts id=agent-instructions
 const instructions = [
   '人数の増減は、予約画面で選択中の人数を基準にしてください。',
   '照会する人数が分からない場合は、利用者に尋ねてください。',
@@ -215,7 +215,7 @@ if (answer.status === 'completed') {
 
 予約画面で4人を選んだ利用者が「今夜、あと2人増えたら何時に座れますか？」と尋ねたとします。モデルが照会人数を判断できるように、プロパティ `ephemeral` に現在の選択人数を渡します。
 
-```ts
+```ts id=agent-ephemeral
 const selected = await agent.run('今夜、あと2人増えたら何時に座れますか？', {
   storage,
   instructions,
@@ -240,7 +240,7 @@ SDK は `context` の中身をモデルに直接渡しません。アプリが�
 
 まだスレッド ID がないので、最初のターンでプロパティ `prior` に過去の質問と回答をペアで渡します。
 
-```ts
+```ts id=agent-prior
 const seeded = await agent.run('6人なら？', {
   storage,
   prior: [['今夜、4人で座れますか？', '19時と20時に空席があります。']],
@@ -256,11 +256,11 @@ if (seeded.status === 'completed') {
 
 ### 画像や PDF を添付する
 
-料理の写真をもとに、店のメニューから正式な料理名を探してみましょう。メソッド `agent.run()` の第2引数で、プロパティ `files` に写真とメニューの PDF を配列で渡します。
+料理の写真をもとに、店のメニューから正式な料理名を探してみましょう。メソッド `agent.run()` を呼び出すときに、プロパティ `files` に写真とメニューの PDF をまとめて渡します。
 
 アプリでファイルの形式とサイズを検証し、モデルとレビュアーの両方が [添付する形式に対応していること](../reference/typescript-inputs.md#送信前にファイルへの対応を確認する) を確認します。ここでは、JPEG のバイト列を型 `Uint8Array` の変数 `photoBytes` に、メニューを型 `File` の変数 `menuPdf` に用意しています。
 
-```ts
+```ts id=agent-attachments
 const photo = { mediaType: 'image/jpeg', data: photoBytes }
 const files = [photo, menuPdf]
 const match = await agent.run('写真と一致するメニューはどれですか？', {
@@ -278,9 +278,9 @@ if (match.status === 'completed') {
 
 ### 型付きの回答を受け取る
 
-料理名を画面の選択欄に入れるには、回答文から名前を切り出す手間がかかります。プロパティ `output` に Zod のスキーマを指定すると、回答をオブジェクトとして受け取れます。直前の呼び出しを次のように書き換えてみましょう。該当する料理がなければプロパティ `dishName` は `null` です。
+料理名を画面の選択欄に入れるには、回答文から名前を切り出す手間がかかります。プロパティ `output` に料理名を含むスキーマを指定すると、回答から料理名を直接取り出せます。直前の呼び出しを次のように書き換えてみましょう。該当する料理がなければプロパティ `dishName` は `null` です。
 
-```ts
+```ts id=agent-structured-output
 const dish = await agent.run('写真の料理はメニューのどれですか？ 該当しなければ名前に null を返してください。', {
   storage,
   files,
@@ -301,7 +301,7 @@ if (dish.status === 'completed') {
 
 関数 `tables` を登録したまま、モデルの接続先を変更します。Google の場合はパッケージ `@ai-sdk/google` をインストールし、環境変数 `GOOGLE_GENERATIVE_AI_API_KEY` を設定します。
 
-```ts
+```ts id=agent-provider
 import { google } from '@ai-sdk/google'
 
 const gemini = google('gemini-2.5-flash')
@@ -312,7 +312,7 @@ const alternate = createAgent({ model: gemini, tools: { tables } })
 
 「今夜、4人で座れますか？」という照会と、予算や日程を考慮して会食の計画を立てる依頼では、必要な処理が異なります。プロパティ `model` に次の3階層を指定すると、エージェントが質問ごとにモデルを選びます。これをルーティングと呼びます。ここでは[複数のツールを使い分ける例](#複数のツールを使い分ける)の2つの関数を登録します。
 
-```ts
+```ts id=agent-routing
 const routed = createAgent({
   model: {
     routine: openai('gpt-4.1-nano'),
@@ -349,7 +349,7 @@ await routed.run('予約 B42 の人数に2人追加すると、今夜は何時�
 
 4人の依頼にモデルが6人を提案した場合、レビュアーは実行前に却下できます。OpenAI の提案を Google に確認させるには先ほど作成した Google のモデル `gemini` を使います。
 
-```ts
+```ts id=agent-reviewer
 const reviewed = createAgent({
   model: openai('gpt-4.1'),
   reviewer: gemini,
@@ -367,7 +367,7 @@ const reviewed = createAgent({
 
 関数 `createAgent()` のプロパティ `logger` に `console` を指定すると、モデルやツールの呼び出しがコンソールに記録されます。
 
-```ts
+```ts id=agent-logger
 const traced = createAgent({
   model: openai('gpt-4.1'),
   tools: { tables },
@@ -386,9 +386,9 @@ await traced.run('今夜、4人で座れますか？', { storage })
 
 ### トークンの予算を設定する
 
-1つの質問に使うトークンの予算を4,000にするには、メソッド `agent.run()` の第2引数にプロパティ `tokenBudget` を指定します。
+1つの質問に使うトークンの予算を4,000にするには、メソッド `agent.run()` を呼び出すときにプロパティ `tokenBudget` を指定します。
 
-```ts
+```ts id=agent-token-budget
 const limited = await agent.run('今夜、4人で座れますか？', {
   storage,
   tokenBudget: 4000,
@@ -399,9 +399,9 @@ SDK は次にモデルを呼び出す前に使用量を確認します。例え�
 
 ### タイムアウトを設定する
 
-回答を待つ時間を15秒に設定するには、メソッド `AbortSignal.timeout()` にミリ秒単位で時間を指定し、戻り値をプロパティ `signal` に渡します。
+回答を15秒待っても空席を確認できなかった場合は、照会を中断して利用者に知らせます。
 
-```ts
+```ts id=agent-timeout
 const timeout = AbortSignal.timeout(15_000)
 try {
   const reply = await agent.run('今夜、4人で座れますか？', { storage, signal: timeout })
@@ -416,13 +416,13 @@ try {
 }
 ```
 
-15秒が経過するとシグナルが中断を通知します。ツールから外部の API を呼び出す場合は、コールバック `execute` の第2引数で受け取るプロパティ `signal` を関数 `fetch()` にも渡すと、その通信も中断できます。
+メソッド `AbortSignal.timeout()` に指定する時間の単位はミリ秒です。ツールから外部の API を呼び出す場合は、コールバック `execute` が受け取るプロパティ `signal` を関数 `fetch()` にも渡すと、その通信も中断できます。
 
 ### リクエストをキャンセルする
 
-利用者がキャンセルしたタイミングで処理を中断するには、クラス `AbortController` のインスタンスを作り、メソッド `agent.run()` にプロパティ `signal` を渡します。
+利用者が回答を待つのをやめたときに、実行中の空席照会をキャンセルできるようにします。
 
-```ts
+```ts id=agent-cancel
 const controller = new AbortController()
 const pending = agent.run('今夜、4人で座れますか？', {
   storage,
@@ -445,7 +445,7 @@ try {
 }
 ```
 
-この例では、照会を開始した直後にメソッド `controller.abort()` を呼んでキャンセルを再現しています。処理が中断されると、`await pending` でシグナルの中断理由が例外として送出されます。
+メソッド `controller.abort()` を呼ぶと、プロパティ `signal` を通じてエージェントに中断が通知されます。`await pending` では中断理由が例外として送出されます。
 
 予約の変更など、すでに始まった書き込みはキャンセルしても続きます。再送する前に[元の操作を確認](approval.md#承認後に応答が届かなかった場合)してください。
 
@@ -455,7 +455,7 @@ try {
 
 例えば、最初の空席照会に失敗したまま「6人なら？」と送ると、前の質問を参照できないことがあります。[エージェントの実行例](#エージェントを実行する) の `for` 文を次のように書き換え、処理が停止したら次の質問を送る前に原因を確認します。
 
-```ts
+```ts id=agent-errors
 import { AgentError } from '@agent-inside/core'
 
 for (const message of messages) {

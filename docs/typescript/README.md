@@ -6,7 +6,7 @@
 
 Agent Inside と Zod をインストールします。
 
-```sh
+```sh id=quickstart-install-core
 npm install @agent-inside/core zod
 ```
 
@@ -14,9 +14,7 @@ npm install @agent-inside/core zod
 
 関数 `tool()` を使って、人数に応じて今夜の空き時間を返す関数 `tables` を定義します。
 
-<!-- quickstart ts -->
-
-```ts
+```ts id=quickstart-define-tables
 import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
 
@@ -34,11 +32,9 @@ const tables = tool({
 ## ツールを活用する
 ### 1. ツールを直接呼び出す
 
-関数 `tables` に引数 `{ guests: 4 }` を渡して、4人で座れる時間を調べます。
+関数 `tables` を呼び出して、4人で座れる時間を調べます。
 
-<!-- quickstart ts-call -->
-
-```ts
+```ts id=quickstart-call-tables
 const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
@@ -47,7 +43,7 @@ console.log(times.join(', ')) // 19:00, 20:00
 
 関数 `createAgent()` に OpenAI のモデルと関数 `tables` を渡し、同じ質問をチャットで試します。モデルの呼び出しには料金がかかる場合があります。
 
-```sh
+```sh id=quickstart-install-openai
 npm install @ai-sdk/openai
 ```
 
@@ -59,7 +55,7 @@ export OPENAI_API_KEY='取得した API キー'
 
 関数 `openai()` は、この環境変数から API キーを自動的に読み取ります。
 
-```ts
+```ts id=quickstart-chat
 import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
@@ -78,11 +74,11 @@ if (reply.status === 'completed') {
 
 関数 `createMcpServer()` に関数 `tables` を渡すと、MCP に対応した外部の AI アプリケーションからも空席を確認できます。サーバー側にモデルや API キーは不要です。
 
-```sh
+```sh id=quickstart-install-mcp
 npm install @agent-inside/mcp
 ```
 
-```ts
+```ts id=quickstart-mcp-server
 import { createMcpServer } from '@agent-inside/mcp'
 
 const server = createMcpServer({

@@ -7,7 +7,7 @@
 | `instructions` | 「日本円で見積もる」など信頼できる指示 | はい |
 | `prior` | `agent.run` に渡す過去の質問と回答の組 | はい |
 
-具体的な使い分けは、[TypeScript の画面情報の例](../typescript/agent.md#アプリの情報をモデルに渡す)と [Python のアクセス制御の例](../python/tools.md#コンテキストとアクセス制御)を参照してください。
+具体的な使い分けは、[TypeScript の画面情報の例](../typescript/agent.md#アプリの情報をモデルに渡す)と [Python のアクセス制御の例](../python/tools.md#2-キーワード引数-context-を使ってアプリの情報を渡す)を参照してください。
 
 ## 会話履歴
 

@@ -26,7 +26,7 @@ node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 extract_lookup() {
   awk -v lang="$1" -v marker="${3:-$1}" '
     $0 == "<!-- quickstart " marker " -->" { marked = 1; next }
-    marked && $0 == "```" lang { copying = 1; next }
+    (marked && $0 == "```" lang) || $0 == "```" lang " id=" marker { copying = 1; next }
     marked && !copying && NF { exit 1 }
     copying && /^```$/ { done = 1; exit }
     copying
@@ -35,9 +35,10 @@ extract_lookup() {
 }
 extract_lookup js README.md > "$tmp/readme.mjs"
 extract_lookup python README.md > "$tmp/readme.py"
-extract_lookup ts docs/typescript/README.md > "$tmp/lookup.mts"
-extract_lookup ts docs/typescript/README.md ts-call >> "$tmp/lookup.mts"
-extract_lookup python docs/python/README.md > "$tmp/lookup.py"
+extract_lookup ts docs/typescript/README.md quickstart-define-tables > "$tmp/lookup.mts"
+extract_lookup ts docs/typescript/README.md quickstart-call-tables >> "$tmp/lookup.mts"
+extract_lookup python docs/python/README.md quickstart-define-tables > "$tmp/lookup.py"
+extract_lookup python docs/python/README.md quickstart-call-tables >> "$tmp/lookup.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
 cd "$tmp"
 uv venv --python 3.12 .venv

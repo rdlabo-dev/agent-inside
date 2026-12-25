@@ -41,7 +41,7 @@ uvicorn.run(app, host="127.0.0.1", port=8000)
 
 Streamable HTTP クライアントで `http://127.0.0.1:8000/mcp` に接続します。ツール一覧を取得し、`{"guests": 4}` で `tables` を呼び出すと `19:00` と `20:00` が返ります。6人に変えると `20:00` だけになります。
 
-非公開データを扱う場合は、リクエストごとに[アクセス権を確認](../python/tools.md#コンテキストとアクセス制御)します。
+非公開データを扱う場合は、リクエストごとに[アクセス権を確認](../python/tools.md#2-キーワード引数-context-を使ってアプリの情報を渡す)します。
 
 ## 既存のサーバーにツールを追加する
 
@@ -59,7 +59,7 @@ register_tools(server, tools=[tables])
 
 ## リクエストを認証する
 
-非公開のサーバーでは [OAuth を設定して呼び出し元を検証](../python/authorization.md#oauth)し、サービスで予約の所有者を確認します。
+非公開のサーバーでは [OAuth を設定して呼び出し元を検証](../python/authorization.md#oauth-で-mcp-サーバーを保護する)し、サービスで予約の所有者を確認します。
 
 ## ホストで変更を承認する
 
@@ -74,6 +74,6 @@ access = dict(context=context, storage=storage_for(context), version=version)
 result = await update_booking.restore(thread_id, **access)
 ```
 
-承認待ちなら変更案を再表示します。明示的な承認を得たら `await update_booking(action_id=result.action_id, action="approve", **access)` を実行します。結果が不明な場合は[元の操作を確認](../python/approval.md#切断後に復旧する)します。
+承認待ちなら変更案を再表示します。明示的な承認を得たら `await update_booking(action_id=result.action_id, action="approve", **access)` を実行します。結果が不明な場合は[元の操作を確認](../python/approval.md#承認後に応答が届かなかった場合)します。
 
 [MCP サーバーのオプションとアクセス規則](../reference/python-mcp.md)

@@ -10,7 +10,7 @@
 | `reviewer` | `Any` | `review` を実装します。チャットアダプター、判断アダプター、[独自実装](python-model-providers.md#独自の接続)が使えます。 |
 
 - [モデルプロバイダーの接続方法と対応機能](python-model-providers.md)
-- [ファイルと型付きの回答](../python/agent.md#写真から料理を特定する)
+- [ファイルと型付きの回答](../python/agent.md#画像や-pdf-を添付する)
 - [リクエストのコンテキスト](context.md)
 
 ## 質問の難易度でモデルを切り替える

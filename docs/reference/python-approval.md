@@ -77,8 +77,8 @@ await fill_draft(model, form, storage)
 
 ## 関連資料
 
-- [保存と確定の保証](../python/approval.md#変更を安全に保存する)
-- [復旧](../python/approval.md#切断後に復旧する)
+- [保存と確定の保証](../python/approval.md#予約サービスに変更を保存する)
+- [復旧](../python/approval.md#承認後に応答が届かなかった場合)
 
 - [料金計算](../../test/booking.py)
 - [SQLite ストレージ](../../examples/storage/sqlite_store.py)

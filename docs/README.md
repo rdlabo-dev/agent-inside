@@ -58,7 +58,7 @@
   - [Python](reference/python-mcp.md)
 - OAuth の設定
   - [TypeScript](typescript/authorization.md#oauth-で-mcp-サーバーを保護する)
-  - [Python](python/authorization.md#oauth)
+  - [Python](python/authorization.md#oauth-で-mcp-サーバーを保護する)
 
 ### HTTP
 
@@ -89,7 +89,9 @@
   - [Python](examples/python-mcp.md)
 - [ブラウザーからチャットを使う](examples/http.md)
 - ストレージ
-  - [SQLite](examples/typescript-storage.md)
+  - SQLite
+    - [TypeScript](examples/typescript-storage.md)
+    - [Python](examples/python-storage.md)
   - [Redis と Valkey](../examples/storage/README.md#redis-and-valkey)
   - [Cloudflare Durable Objects](../examples/storage/README.md#cloudflare-durable-objects)
 - [NestJS と PostgreSQL](../examples/typescript/serverless-nestjs/README.md)

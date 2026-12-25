@@ -48,11 +48,19 @@ For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` w
 
 For external evaluation, follow the [τ-bench setup](benchmark/README.md).
 
+## SDK guides
+
+Edit the quick start and the five feature guides in [docs/typescript](docs/typescript). Run `npm run guides` to regenerate [docs/python](docs/python) and commit the results. Edit each migration guide separately.
+
+- Give language-specific code fences a stable `id=`, for example `diff id=agent-progress`. Provide the Python version with the same ID in [scripts/python-guides](scripts/python-guides). Use `reuse` in [names.json](scripts/python-guides/names.json) for identical examples. Unmarked SQL, JSON and shell blocks are shared.
+- Map inline code in `terms` and language-specific wording or links in `phrases`. Longer matches take precedence. Replacements never run inside code fences.
+- For an unsupported feature, add its ID to `exclude` and put `<!-- feature=ID -->` after its heading and in any corresponding table row. See [storage](docs/typescript/storage.md).
+
 ## API reference
 
 Document public TypeScript exports and overloads with JSDoc and Python APIs with docstrings.
 The build generates the [TypeScript](docs/reference/typescript.md) and [Python](docs/reference/python.md)
-references automatically. Run `npm run prebuild` to refresh just the references after setup.
+references automatically. Run `npm run prebuild` to refresh the guides and references after setup.
 Commit the generated files with the source change. CI checks for drift after the build.
 
 ## Check the developer experience

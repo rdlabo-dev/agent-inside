@@ -12,7 +12,7 @@
 
 [組み込みのストレージアダプター](python-storage-adapters.md)は、スレッド全体をスナップショットとして保存します。独自の保存先を使う場合も、次の読み書きの仕様に従います。
 
-[SDK の型定義](../../sdk/python/agent_inside/_types.py)には非同期メソッドが2つあります。ストレージごとにリクエストの[認可範囲](../python/storage.md#利用者を分けてアクセス権を確認する)を設定します。SDK は両メソッドにスレッド ID をそのまま渡します。
+[SDK の型定義](../../sdk/python/agent_inside/_types.py)には非同期メソッドが2つあります。ストレージごとにリクエストの[認可範囲](../python/storage.md#ストレージの基本構成)を設定します。SDK は両メソッドにスレッド ID をそのまま渡します。
 
 ### `load` と `save`
 
@@ -40,4 +40,4 @@ from agent_inside import ThreadStorage, Thread, Message
 
 スレッドの `version` は保存回数です。ツールの契約を識別するエージェントの `version` とは独立しています。
 
-[スレッドとメッセージを SQL で保存する](../python/storage.md#sql-の実装例)
+[スレッドとメッセージを SQL で保存する](../python/storage.md#sqlite-での実装例)

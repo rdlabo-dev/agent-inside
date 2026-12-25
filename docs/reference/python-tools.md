@@ -58,7 +58,7 @@ SDK は関数の実行前に引数を型注釈と照合します。モデルは 
 | `enabled` | 真偽値または判定関数 | MCP | [呼び出し元による](#enabled-と-context-でアクセス権を確認する) | 現在の呼び出し元のコンテキストを確認します。 |
 | `Parameter annotations` | Python の型 | 入力 | — | 引数を検証します。任意の値には引数の既定値を使います。 |
 | `Return annotation` | Python の型 | はい | — | 公開する結果を検証します。 |
-| `preview` | 関数 | アクションあり | 承認手順なし | 書き込まずに[変更案](../python/approval.md#アクションを定義する)を計算します。 |
+| `preview` | 関数 | アクションあり | 承認手順なし | 書き込まずに[変更案](../python/approval.md#ツールの実行前に承認を求める)を計算します。 |
 
 `id`、`enabled`、`preview` はデコレーターに渡します。説明には関数の docstring、スキーマには型注釈が使われます。入力モデルは `inputs` で確認できます。[Python リファレンス](../reference/python.md#tool)を参照してください。
 

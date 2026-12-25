@@ -24,7 +24,7 @@ MCP クライアントから「予約 B42 は何人ですか？」と聞かれ�
 
 関数 `resolveGuest()` は、アプリが信頼する認証基盤で検証済みの識別子を受け取り、利用者 ID と現在の権限を返します。ここでは、アプリの利用者データベースの代わりに3人分のデータを用意します。
 
-```ts
+```ts id=authorization-resolve-guest
 type Context = {
   userId: string
   permission: 'none' | 'readonly' | 'readwrite'
@@ -45,7 +45,7 @@ function resolveGuest(subject: unknown): Context | undefined {
 
 予約を照会する関数 `getBooking` には、閲覧権限があるときだけ `true` を返す関数 `canRead` をプロパティ `enabled` に指定します。
 
-```ts
+```ts id=authorization-can-read
 function canRead(context: Context) {
   return context.permission === 'readonly' || context.permission === 'readwrite'
 }
@@ -55,9 +55,9 @@ function canRead(context: Context) {
 
 ### 予約の所有者を確認する
 
-利用者 U1 と U2 はどちらも予約を照会できます。そこで、コールバック `execute` では、クライアントが指定した予約 ID と、サーバーが特定した利用者 ID の両方で予約を検索します。
+利用者 U1 と U2 はどちらも閲覧権限を持っています。本人の予約だけを返すために、クライアントが指定した予約 ID と、サーバーが特定した利用者 ID の両方で予約を検索します。
 
-```ts
+```ts id=authorization-get-booking
 import type { ToolContext } from '@agent-inside/core'
 import { createMcpServer } from '@agent-inside/mcp'
 
@@ -83,7 +83,7 @@ const server = createMcpServer({ name: 'restaurant', version: '1', tools })
 
 アプリの認証処理を通過したリクエストごとに、関数 `handleAuthenticated()` にリクエストと検証済みの識別子を渡します。利用者 ID や権限をツールの引数から受け取ると、呼び出し元が別の利用者を指定できてしまいます。
 
-```ts
+```ts id=authorization-authenticated-request
 async function handleAuthenticated(request: Request, subject: unknown) {
   const context: Context | undefined = resolveGuest(subject)
   if (!context) {
@@ -93,13 +93,13 @@ async function handleAuthenticated(request: Request, subject: unknown) {
 }
 ```
 
-識別子が `guest-1` なら、予約 B42 の照会結果は `{ guests: 2, total: 100 }` です。`guest-2` で同じ予約を指定すると、該当する予約が見つからず、人数も料金も返りません。
+識別子が `guest-1` なら、予約 B42 は2人分で合計100ドルだと分かります。`guest-2` で同じ予約を指定すると、該当する予約が見つからず、人数も料金も返りません。
 
 ## OAuth で MCP サーバーを保護する
 
 外部の AI アプリケーションからアクセストークンを受け取る場合は、パッケージ `@agent-inside/auth` の関数 `protectMcp()` を使います。
 
-```sh
+```sh id=authorization-install-auth
 npm install @agent-inside/auth
 ```
 
@@ -122,9 +122,9 @@ npm install @agent-inside/auth
 
 ### 認証済みの利用者情報を取得する
 
-関数 `protectMcp()` は、トークンの対象と必要なスコープを照合し、生のトークンを除いた検証結果を第2引数のハンドラーに渡します。プロパティ `clientId` はクライアントを識別する値です。利用者の特定には、検証器が `extra.sub` に格納した値を使います。
+関数 `protectMcp()` はトークンの対象と必要なスコープを照合し、生のトークンを除いた検証結果をハンドラーに渡します。プロパティ `clientId` はクライアントを識別する値です。利用者の特定には、検証器が `extra.sub` に格納した値を使います。
 
-```ts
+```ts id=authorization-protect-mcp
 import { protectMcp } from '@agent-inside/auth'
 import { verifier } from './auth'
 
