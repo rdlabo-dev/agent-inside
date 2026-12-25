@@ -33,6 +33,6 @@ TypeScript は `debug`、`info`（NestJS は `log`）、`warn`、`error` にオ�
 
 `execute` イベントはコールバックの実行時間を測ります。業務上の結果はレシートで確認します。ターンが完了していても、アクションは拒否されていることがあります。
 
-MCP の照会とアクションには `createMcpServer`、`create_mcp_server`、`register_tools` に同じオプションを渡します。直接呼び出しの診断は別です。TypeScript は呼び出しオプションにロガーを渡し、Python は agent_inside.tools ロガーの DEBUG を有効にします。ツール名は固定し、個人情報を含めません。プロンプト、引数、出力、例外メッセージ、スレッドやアクションの ID は記録されません。
+MCP の照会とアクションには `createMcpServer`、`create_mcp_server`、`register_tools` に同じオプションを渡します。直接呼び出しの診断は別です。TypeScript は呼び出しオプションにロガーを渡し、Python は agent_inside.tools ロガーの DEBUG を有効にします。ツール名は固定し、個人情報を含めません。プロンプト、引数、出力、例外メッセージ、スレッドやアクションの ID は記録されません。アプリ独自のログにもスレッド ID や変更案の ID を出力しないでください。
 
 圧縮（`compress`）、生成（`generate`）、レビュー（`review`）、照会（`read`）の画面更新には `onProgress` または `on_progress` を使います。進捗コールバックで例外が発生すると操作は中断されます。ロガーの障害は SDK が隔離するため進捗通知に影響しません。

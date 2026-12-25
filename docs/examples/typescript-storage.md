@@ -1,8 +1,17 @@
 # SQLite に会話を保存する（TypeScript）
 
-[ストレージのページ](../typescript/storage.md#sqlite-での実装例) では、データベースを開き直し、2往復分のメッセージを読み込みました。
+会話が要約されたあとも、発言の原文を検索できるようにします。[ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリと同じディレクトリに置き、メモリ上の保存先を次のコードに置き換えます。
 
-ここでは、[SQLite アダプター](../../examples/storage/sqlite.ts) がインターフェース [`ThreadStorage`](../typescript/storage.md#インターフェース-threadstorage-を実装する) のメソッド `save()` と `load()` をどう実装しているか、同じ例で見ていきます。
+```ts
+import { DatabaseSync } from 'node:sqlite'
+import { sqliteStorage } from './sqlite'
+
+const db = new DatabaseSync('chat.sqlite')
+const userId = 'U1' // 認証済みの利用者 ID
+const storage = sqliteStorage(db, userId)
+```
+
+関数 `sqliteStorage()` はテーブルを作成し、インターフェース [`ThreadStorage`](../reference/typescript-storage.md#threadstorage) を実装したオブジェクトを返します。ここからは、[2往復の会話](../typescript/storage.md)を保存して読み込むときにメソッド `save()` と `load()` が実行する SQL を見ていきます。
 
 ## テーブルを設計する
 
@@ -15,9 +24,9 @@
 | テーブル例 | アプリが保存する内容 |
 | --- | --- |
 | `agent_inside_threads` | 主キーは `thread_id`。各行に `user_id`、`state`、`version` と任意の圧縮用の要約を保存。 |
-| `agent_inside_messages` | 主キーは `(thread_id, message_id)`。各行に役割、本文、会話に加わった版と外れた版を保存。 |
+| `agent_inside_messages` | 主キーは `(thread_id, message_id)`。各行に役割、本文、会話に加わったバージョンと外れたバージョンを保存。 |
 
-利用するデータベースの例と[セットアップ手順](../../examples/storage/README.md#your-own-repository)を参照してください。
+他のデータベースを使う場合も、実装例と[セットアップ手順](../../examples/storage/README.md#your-own-repository)を参照してください。
 
 | データベース | リポジトリの実装例 | スキーマの例 |
 | --- | --- | --- |
@@ -27,14 +36,7 @@
 
 ## スレッドと新しいメッセージを保存する
 
-初回の回答後、SDK は版0と2件の新しいメッセージでメソッド `save()` を呼びます。SQLite アダプターは次の行を1つのトランザクションでコミットします。
-
-| テーブル | 初回の回答後の行 |
-| --- | --- |
-| `agent_inside_threads` | この利用者とスレッドに対応する1行。SDK の `state` はそのまま、版は1、`compression` は null。 |
-| `agent_inside_messages` | `added_version = 1`、`removed_version = NULL` の2行。メッセージ1は利用者の質問、2はアシスタントの回答。 |
-
-版が0ならトランザクションを開始してスレッドを作成します。同じ ID がすでに存在する場合は何も書き込まず、メソッド `save()` は `false` を返します。
+初回の保存ではスレッドのバージョンが0です。メソッド `save()` は `BEGIN IMMEDIATE` でトランザクションを開始し、バージョン1のスレッドを作ります。同じ ID がすでに存在する場合は何も書き込まずにトランザクションを終了し、`false` を返します。
 
 ```sql
 INSERT INTO agent_inside_threads (user_id, thread_id, state, version, compression)
@@ -42,7 +44,7 @@ VALUES (?, ?, ?, 1, ?)
 ON CONFLICT(thread_id) DO NOTHING;
 ```
 
-同じトランザクション内で引数 `added` の各メッセージにつき次の文を1回実行します。スレッド ID、メッセージ ID、役割、原文、新しい版（初回は1）をバインドします。
+同じトランザクション内で引数 `added` の各メッセージにつき次の文を1回実行します。スレッド ID、メッセージ ID、役割、原文、新しいバージョン（初回は1）をバインドします。
 
 ```sql
 INSERT INTO agent_inside_messages
@@ -50,13 +52,9 @@ INSERT INTO agent_inside_messages
 VALUES (?, ?, ?, ?, ?, NULL);
 ```
 
-すべての挿入に成功してからコミットします。以降も保存ごとに1つのトランザクションを使います。
+すべての挿入に成功してからコミットします。途中で例外が発生した場合はロールバックし、例外を呼び出し元に返します。
 
-1. 利用者、スレッド、[受け取った版](../reference/typescript-storage.md#load-と-save)を照合します。新しい状態と要約を保存し、版を1つ進めます。要約がなければ古い要約を消去します。
-2. 前回は有効で `thread.messages` から外れた各メッセージの `removed_version` に新しい版を設定します。原文は残します。
-3. 引数 `added` だけを挿入し、`added_version` に新しい版を設定します。全変更をまとめてコミットするかトランザクションをロールバックします。
-
-SQLite の既存スレッドは読み込んだ版を条件に更新します。新しい状態、要約（または `NULL`）、認証済み利用者の ID、スレッド ID、受け取った版をバインドします。
+2回目以降は、同じくトランザクション内で次の文を実行します。新しい状態、要約（なければ `NULL`）、認証済みの利用者 ID、スレッド ID、読み込んだバージョンをバインドします。
 
 ```sql
 UPDATE agent_inside_threads
@@ -64,7 +62,7 @@ SET state = ?, compression = ?, version = version + 1
 WHERE user_id = ? AND thread_id = ? AND version = ?;
 ```
 
-一致する行がなければ、何も更新せずに `false` を返します。一致したら有効な範囲から外れたメッセージに印を付けます。新しい版、更新したスレッド ID、残ったメッセージ ID の JSON 配列（例 `[3,4]`）をバインドします。
+一致する行がなければ、何も更新せずに `false` を返します。一致したら有効な範囲から外れたメッセージに印を付けます。新しいバージョン、更新したスレッド ID、残ったメッセージ ID の JSON 配列（例 `[3,4]`）をバインドします。
 
 ```sql
 UPDATE agent_inside_messages
@@ -75,7 +73,7 @@ WHERE thread_id = ? AND removed_version IS NULL
 
 先ほどの `INSERT` で新しいメッセージを挿入してコミットします。引数 `added` が空でもスレッドの更新をコミットします。
 
-例えば版3でメッセージ1と2を要約すると、両行が `removed_version = 3` になります。版2をすでに取得した読み手は引き続き両メッセージを読めます。版3を開いた読み手は要約と残りの原文を取得します。
+例えばバージョン3でメッセージ1と2を要約すると、両行が `removed_version = 3` になります。バージョン2をすでに取得した読み手は引き続き両メッセージを読めます。バージョン3を開いた読み手は要約と残りの原文を取得します。
 
 ## 有効なメッセージとスレッドの状態を読み込む
 
@@ -89,7 +87,7 @@ FROM agent_inside_threads
 WHERE user_id = ? AND thread_id = ?;
 ```
 
-次に、読み込んだ版で有効だったメッセージを取得します。同じ利用者 ID とスレッド ID をバインドし、両方の版の照合に `row.version` を渡します。2つのクエリの間に別のリクエストが新しい版を保存しても、スレッドとメッセージの整合性を維持できます。
+次に、読み込んだバージョンで有効だったメッセージを取得します。同じ利用者 ID とスレッド ID をバインドし、両方のバージョンの照合に `row.version` を渡します。2つのクエリの間に別のリクエストが新しいバージョンを保存しても、スレッドとメッセージの整合性を維持できます。
 
 ```sql
 SELECT message_id, role, json_quote(content) AS content
@@ -118,11 +116,11 @@ const thread = {
 }
 ```
 
-上記の空席照会は版1です。[予約変更](../typescript/storage.md#メッセージが増えない場合も保存する)もメッセージは2件ですが、4回保存するため版4になりレシートも残ります。メッセージ数から版を算出したり、確認文からレシートを復元したりしないでください。
+メッセージの件数と保存回数は一致するとは限りません。スレッドのバージョンには必ず `row.version` を使います。
 
-圧縮に成功するとメソッド `load()` は要約対象の最後のメッセージより後の原文だけを返します。要約なしで古いメッセージが会話から外れることもあるため、サンプルでは保存した版を使って選びます。例えば圧縮に失敗して履歴が短くなったり、新しいリクエストが期限切れの変更案を置き換えたりする場合があります。
+圧縮に成功するとメソッド `load()` は要約対象の最後のメッセージより後の原文だけを返します。要約なしで古いメッセージが会話から外れることもあるため、サンプルでは保存したバージョンを使って選びます。例えば圧縮に失敗して履歴が短くなったり、新しいリクエストが期限切れの変更案を置き換えたりする場合があります。
 
-アプリは別途アーカイブ全体を検索できます。メソッド `agent.restore()` は保持中の会話と最新の結果を返します。両テーブルにアクセス制御と削除方針を適用します。
+アプリは別途アーカイブ全体を検索できます。メソッド `agent.restore()` は保持中の会話と最新の結果を返します。
 
 ## アーカイブをページごとに読む
 

@@ -89,7 +89,7 @@ thread before sending another message.
 
 The [tests](test/threads.mjs) run concurrent Lambda handlers and approval
 decisions in separate Node processes. A disconnected process may still finish
-a business call. The service must enforce [action IDs and receipt recovery](../../../docs/typescript/approval.md#本番運用のチェックリスト).
+a business call. The service must enforce [action IDs and receipt recovery](../../../docs/typescript/approval.md#予約サービスに変更を保存する).
 
 ## Run the basic app independently
 

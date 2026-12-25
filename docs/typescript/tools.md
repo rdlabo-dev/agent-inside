@@ -44,14 +44,8 @@ function findTables(guests: number) {
 冒頭の関数 `tables` で、プロパティ `execute` だけを書き換えて関数 `findTables` を呼び出します。
 
 ```diff
-  const tables = tool({
-    description: '今夜の空席を調べる',
-    enabled: true,
-    inputSchema: z.object({ guests: z.int().positive() }),
-    outputSchema: z.array(z.string()),
--   execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
-+   execute: ({ guests }) => findTables(guests),
-  })
+- execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
++ execute: ({ guests }) => findTables(guests),
 ```
 
 ### 2. プロパティ `context` を使ってアプリの情報を渡す

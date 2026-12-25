@@ -6,7 +6,7 @@ Agent Inside はアプリがすでに対応している規格を活用します�
 
 バリデーターは値を検証します。モデルや MCP クライアントには、どんな値を送れるかという説明も必要です。TypeScript では、1つのスキーマが両方の役割を果たせます。
 
-直接の照会には [Standard Schema V1](https://standardschema.dev/) を使います。モデル、構造化した回答、MCP には Standard JSON Schema V1 も必要です。[スキーマの選び方](../reference/typescript-tools.md#スキーマ)を参照してください。[ArkType の例](../../test/standard.mjs)では Zod をインストールせずに HTTP 経由で試せます。
+[Standard Schema V1](https://standardschema.dev/) に対応するバリデーターなら、アプリで使っている入力検証をツールでも再利用できます。Standard JSON Schema V1 にも対応していれば、同じ定義からモデルや MCP クライアント向けの説明を生成できます。[スキーマの選び方](../reference/typescript-tools.md#スキーマ)も参照してください。
 
 ## Python の型ヒント
 
@@ -22,8 +22,8 @@ TypeScript のエージェントは `agent.handle(request)` で Fetch の `Reque
 
 保護されたリソースへの [MCP 認可](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization)には[既存の発行者](../README.md#mcp)を使えます。どのレコードへのアクセスを認めるかはアプリが決めます。トークンだけで個別の変更を確定することはできません。
 
-[Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) とネゴシエーションは公式 SDK が処理します。両言語とも一覧を権限で絞り、呼び出し時に権限を再確認し、構造化した出力を検証して JSON テキストも返します。不正な結果は汎用のツールエラーになります。アクションには永続ストレージと[ホストによる承認](../typescript/approval.md#mcp-で承認を求める)が必要です。
+[Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) とネゴシエーションは公式 SDK が処理します。アプリは通信手順を実装せずに、既存のツールを MCP クライアントに公開できます。
 
 ## モデルへの接続
 
-[AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) と [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) から応答を一括で受け取ります。生成された引数はローカルで検証してください。途中で途切れたレビューでは呼び出しを許可できません。プロバイダーの認証情報と接続はアプリが管理します。
+[AI SDK のプロバイダー仕様](https://ai-sdk.dev/providers/community-providers/custom-providers) や [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) に対応した接続先を使うと、モデルを変更してもツールの定義や予約サービスの処理を再利用できます。

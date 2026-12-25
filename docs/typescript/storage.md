@@ -47,18 +47,22 @@ for (const message of messages) {
 
 どちらのメソッドも SDK が自動で呼び出します。冒頭の例では、SDK が最初の質問と回答をメソッド `save()` で保存します。「6人なら？」という質問を受け取ると、メソッド `load()` で同じスレッドを読み込み、回答後にメソッド `save()` で更新します。
 
-スレッドのバージョンは、保存に成功するたびに1ずつ増えます。この例では最初の回答後に1、次の回答後に2になります。ストレージはこの値を使って、同じスレッドへの更新が競合したことを検出します。ツールの仕様を識別するために関数 `createAgent()` に渡すプロパティ `version` とは別の値です。
+スレッドのバージョンは、保存に成功するたびに1ずつ増えます。この例では最初の回答後に1、次の回答後に2になります。
 
 プロパティ `context` に利用者 ID を指定しても、読み書きできるスレッドは自動では制限されません。アプリ側で利用者のアクセス権を確認し、読み書きできる範囲を制限してください。
 
 ## 保存形式を選ぶ
+
+会話が長くなると、SDK は[古いやり取りを要約してモデルに渡す履歴を圧縮する](../reference/context.md#長い会話)ことがあります。例えば、冒頭の「今夜、4人で座れますか？」が要約されたあとも、アプリのチャット画面には元の質問をそのまま表示したい場合があります。
+
+圧縮後も過去の発言を原文のまま残す必要があるかどうかで、保存形式を選びます。
 
 | 保存形式 | 保存する単位 | 適した用途 |
 | --- | --- | --- |
 | [スナップショット](#スレッドのスナップショットを保存する) | スレッド全体を1件として保存する | 会話を続ける、承認待ちの処理を再開する |
 | [正規化](#スレッドとメッセージを正規化して保存する) | スレッドの状態と個々のメッセージを別々に保存する | 過去の発言を検索する、圧縮前の原文を残す |
 
-会話が長くなると、SDK は[古いやり取りを要約して履歴を圧縮する](../reference/context.md#長い会話)ことがあります。圧縮後のスナップショットで上書きすると、要約されたやり取りの原文は失われます。正規化してメッセージを追記しておけば、圧縮後も原文を取り出せます。
+圧縮後のスナップショットで上書きすると、要約されたやり取りの原文は失われます。正規化してメッセージを追記しておけば、圧縮後も原文を取り出せます。
 
 どちらの形式でも、メソッド `load()` は型 `Thread` の値を返します。例えば SQLite では、スナップショットを1行に保存する方法と、正規化して複数のテーブルに保存する方法のどちらも選べます。
 
@@ -79,9 +83,7 @@ SDK には、スナップショットを保存するための関数が4つあり
 
 #### メモリに保存する
 
-クイックスタートで使った関数 `memoryStorage()` は、内部でスレッド ID をキーとする `Map` を作成します。
-
-関数 `memoryStorage()` を呼び出すたびに、新しい `Map` が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
+関数 `memoryStorage()` を呼び出すたびに、スレッド ID をキーとする新しい `Map` が作られます。会話を続けるには、最初の質問で使ったストレージのインスタンスを次の質問でも使ってください。
 
 プロセスが終了すると、メモリ上の会話は失われます。サーバーレス環境など、リクエストごとに異なるプロセスで実行される可能性がある場合は、Redis などの共有できる保存先を使います。
 
@@ -198,69 +200,13 @@ Durable Object の中でエージェントを実行する場合は、関数 [`du
 | 承認後、予約を更新するリクエストを1つに確定 | 2 | [1] | [] | 3 |
 | 予約の更新結果を記録 | 3 | [1, 2] | [2] | 4 |
 
-2回目と3回目は、引数 `added` が空でも実行状態が変わります。ここで保存を省くと、変更後の料金や、どのリクエストが予約を更新するかが記録されません。
-
-メソッド `save()` を呼び出すたびに、スレッドの状態とバージョンを更新してコミットします。これにより、予約の更新を始める前に、担当するリクエストを1つに絞れます。
+2回目と3回目は、引数 `added` が空でもスレッドの状態とバージョンを更新します。ここで保存を省くと、変更後の料金や、どのリクエストが予約を更新するかが記録されません。
 
 #### SQLite での実装例
 
-ここまでの保存方法は、[MySQL](../../examples/storage/mysql.ts)、[PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts)、SQLite で共通です。ここでは SQLite を例に、関数 `sqliteStorage()` が返すオブジェクトを見てみましょう。
+[MySQL](../../examples/storage/mysql.ts) や [PostgreSQL](../../examples/typescript/serverless-nestjs/src/assistant/postgres.ts) でも、アプリのテーブルに合わせてメソッド `load()` と `save()` を実装します。ここでは SQLite を例に、正規化した保存先に切り替えてみましょう。
 
-[実装例 `sqlite.ts`](../../examples/storage/sqlite.ts) から、メソッド `load()` と `save()` を抜粋しました。テーブルの作成と SQL の準備は省略しています。
-
-```ts
-import type { ThreadStorage, Message } from '@agent-inside/core'
-import type { DatabaseSync } from 'node:sqlite'
-
-export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
-  // テーブルの作成と SQL の準備は省略
-  return {
-    async load(id) {
-      const row = read.get(userId, id)
-      if (!row) {
-        return undefined
-      }
-      const active = messages.all(userId, id, row.version, row.version) as Message[]
-      return {
-        state: row.state as string,
-        version: row.version as number,
-        messages: active.map(m => ({ ...m, content: JSON.parse(m.content) })),
-        ...(row.compression != null && { compression: JSON.parse(String(row.compression)) }),
-      }
-    },
-    async save(id, thread, added) {
-      const { state, version, messages, compression } = thread
-      if (db.isTransaction) {
-        throw new Error('Thread saves require autocommit')
-      }
-      const ids = JSON.stringify(messages.map(m => m.messageId))
-      const notes = compression ? JSON.stringify(compression) : null
-      db.exec('BEGIN IMMEDIATE')
-      try {
-        const result =
-          version === 0 ? insert.run(userId, id, state, notes) : update.run(state, notes, userId, id, version)
-        if (result.changes === 1) {
-          retire.run(version + 1, id, ids)
-          for (const m of added) {
-            append.run(id, m.messageId, m.role, m.content, version + 1)
-          }
-        }
-        db.exec('COMMIT')
-        return result.changes === 1
-      } catch (error) {
-        if (db.isTransaction) {
-          db.exec('ROLLBACK')
-        }
-        throw error
-      }
-    },
-  }
-}
-```
-
-メソッド `save()` では、スレッドを1件更新できた場合だけ、引数 `added` のメッセージを追加します。引数 `added` が空でも、スレッドの更新はコミットされます。
-
-冒頭の例で保存先を切り替えるには、[ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
+[ファイル `sqlite.ts`](../../examples/storage/sqlite.ts) をアプリのコードと同じディレクトリに置き、次のように読み込みます。
 
 ```diff
 - import { memoryStorage } from '@agent-inside/core'
@@ -273,7 +219,7 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
 + const storage = sqliteStorage(db, userId)
 ```
 
-関数 `sqliteStorage()` の第2引数には、認証済みの利用者 ID を渡します。この実装では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
+関数 `sqliteStorage()` が返す保存先では、利用者 ID とスレッド ID の両方が一致する行だけを読み書きします。
 
 冒頭の例を実行したあと、メソッド `db.close()` で接続を閉じてみましょう。同じファイルを開き直し、同じ利用者 ID で保存先を作ると、メソッド `load()` に先ほどのスレッド ID を渡して4件のメッセージを読み込めます。
 

@@ -76,19 +76,20 @@ server.register(existingMcpServer)
 
 ## ホストで変更を承認する
 
-[予約を変更するツールを登録し、利用者の判断を受け取ります](../typescript/approval.md#mcp-で承認を求める)。変更案を表示する前にサーバーのバージョンとスレッド ID を保存してください。
+[承認を求めるツール](../typescript/approval.md#mcp-で承認を求める)では、ホストが確認画面を開く前に、利用者と予約に対応する次の情報を記録します。
+
+| 記録する値 | 応答を受け取れなかったときの用途 |
+| --- | --- |
+| `toolId` とサーバーの `version` | 元のツールと同じ仕様で操作を復元する |
+| `threadId` | 利用者と予約に対応する保存先から元の操作を取り出す |
+| `actionId` | 画面に表示した変更案と実行結果を照合する |
 
 ### 応答を受け取れなかった場合
 
-接続が切れたら、メソッド `tools/call` を再送する前に元の操作を確認します。[承認の例](../typescript/approval.md#mcp-で承認を求める) と同じ関数 `updateBooking`、保存先を選ぶ関数 `storageFor`、サーバーのバージョン `version` を使います。型 `Context` の変数 `context` には再認証した利用者の権限と対象の予約を、変数 `threadId` には確認画面を開く前に保存した ID を指定します。
+`tools/call` を再送すると、同じ予約に別の変更案が作られるおそれがあります。本人と予約へのアクセス権を再確認し、記録したスレッド ID で元の操作を復元します。
 
-```ts
-const access = { context, storage: storageFor(context), version }
-const result = await updateBooking.restore(threadId, access)
-```
-
-- `pending` なら最新の変更案を本人に再表示し、[その変更案に対する判断](../typescript/approval.md#承認または拒否する) を受け取ります。判断時にも同じバージョンを渡します。
-- `executed` ならレシートを表示し、予約を読み直します。
-- `outcome_unknown` の場合や操作を復元できない場合は、再送せずに[元の操作を確認](../typescript/approval.md#承認後に応答が届かなかった場合)します。
+- 変更案が承認待ちなら、[最新の変更案を開いて判断を受け取ります](../typescript/approval.md#条件が変わったときに再承認を求める)。
+- 実行済みなら変更案の ID を照合し、該当するレシートを表示します。
+- 結果が不明な場合や ID が一致しない場合は、再送を保留して予約サービスに元の変更案の ID で問い合わせます。
 
 [MCP サーバーのプロパティとアクセス規則](../reference/typescript-mcp.md)
