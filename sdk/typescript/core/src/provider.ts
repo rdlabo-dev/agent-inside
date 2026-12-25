@@ -220,12 +220,14 @@ async function consumeStream(
     reset();
     observer.onTool?.(toolName);
   };
+  let cancellation: Promise<void> | undefined;
+  const cancelReader = (reason?: unknown) => (cancellation ??= reader.cancel(reason).catch(() => {}));
   const onAbort = () => {
-    void reader.cancel(signal?.reason).catch(() => {});
+    void cancelReader(signal?.reason);
   };
   if (signal) {
     if (signal.aborted) {
-      await reader.cancel(signal.reason).catch(() => {});
+      await cancelReader(signal.reason);
       reader.releaseLock();
       throw signal.reason;
     }
@@ -246,7 +248,7 @@ async function consumeStream(
           if (!sawTool && allowText && !hasFiles) {
             if (textBytes > textLimit) {
               reset();
-              await reader.cancel();
+              await cancelReader();
               return { tokens: undefined, response: { text } };
             }
             observer.onText?.(part.delta);
@@ -275,9 +277,10 @@ async function consumeStream(
     }
   } catch (error) {
     reset();
-    await reader.cancel().catch(() => {});
+    await cancelReader();
     throw error;
   } finally {
+    if (cancellation) await cancellation;
     signal?.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }

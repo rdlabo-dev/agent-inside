@@ -445,7 +445,44 @@ function parseSse(body) {
   ]);
 }
 
-// 8b. close() before the first iteration cancels the turn deterministically
+// 8b. Early break waits for provider cancellation cleanup before iteration finishes
+{
+  let cancelStarted = false;
+  let cancelFinished = false;
+  let finishCancel;
+  const cancelGate = new Promise(resolve => {
+    finishCancel = resolve;
+  });
+  const model = scriptedStream([
+    () => ({
+      stream: new ReadableStream({
+        start(controller) {
+          controller.enqueue({ type: 'stream-start', warnings: [] });
+          controller.enqueue({ type: 'text-delta', id: '1', delta: 'Partial' });
+        },
+        async cancel() {
+          cancelStarted = true;
+          await cancelGate;
+          cancelFinished = true;
+        },
+      }),
+    }),
+  ]);
+  const reply = createAgent({ model }).stream('Hello');
+  const consume = (async () => {
+    for await (const event of reply.stream) {
+      if (event.type === 'text') break;
+    }
+  })();
+  for (let i = 0; !cancelStarted && i < 100; i++) await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cancelStarted, true);
+  finishCancel();
+  await consume;
+  assert.equal(cancelFinished, true);
+  await assert.rejects(reply.result);
+}
+
+// 8c. close() before the first iteration cancels the turn deterministically
 {
   let saved = 0;
   const baseStorage = memoryStorage();

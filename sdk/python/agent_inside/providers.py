@@ -54,7 +54,7 @@ class _StreamBuffer:
     async def aclose(self):
         aclose = getattr(self._stream, "aclose", None)
         if callable(aclose):
-            with contextlib.suppress(BaseException):
+            with contextlib.suppress(Exception):
                 await aclose()
 
     async def add_text(self, chunk):

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import asyncio
-import contextlib
 import json
 import logging
 import time
@@ -267,8 +266,7 @@ class Agent:
             closing = True
             if first and not task.done():
                 task.cancel()
-            with contextlib.suppress(BaseException):
-                await task
+            await asyncio.wait({task})
             if first:
                 queue.put_nowait(None)
 

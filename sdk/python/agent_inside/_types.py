@@ -124,7 +124,7 @@ type StreamEvent = _ProgressEvent | _TextEvent | _ResetEvent
 
 @dataclass(frozen=True)
 class StreamResult[T]:
-    """A live turn stream paired with the authoritative final result. Call close when stopping early."""
+    """A live turn stream paired with the authoritative final result. Call close when stopping early; it cancels the turn and waits for cleanup."""
 
     stream: AsyncIterator[StreamEvent]
     result: Awaitable[Result[T]]

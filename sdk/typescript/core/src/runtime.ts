@@ -567,9 +567,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               return { value: queue.shift()!, done: false };
             },
             async return() {
-              closed = true;
-              cancel.abort();
-              wake();
+              await close();
               return { value: undefined, done: true };
             },
           };

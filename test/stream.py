@@ -277,6 +277,26 @@ async def main():
     assert (await tracked_reply.result).output == "Done"
     assert tracked.closed
 
+    # 4d. Cancelling while a successful provider stream closes still cancels the turn
+    class SlowCloseStream(TrackedStream):
+        def __init__(self):
+            super().__init__()
+            self.close_started = asyncio.Event()
+
+        async def aclose(self):
+            self.close_started.set()
+            await asyncio.Event().wait()
+
+    slow_close = SlowCloseStream()
+    slow_reply = Agent(_scripted_openai([slow_close])).stream("Hello")
+    await asyncio.wait_for(slow_close.close_started.wait(), timeout=3)
+    await slow_reply.close()
+    try:
+        await slow_reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
+
     # 5. Fallback for non-streaming custom model and non-streaming chat() callback
     class BufferedModel:
         async def generate(self, question, *, tools, system, history, output=None, files=()):
@@ -413,6 +433,39 @@ async def main():
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Partial"},
     ]
+
+    class HangingModel:
+        def __init__(self):
+            self.started = asyncio.Event()
+            self.cleanup_started = asyncio.Event()
+            self.release_cleanup = asyncio.Event()
+
+        async def generate(self, question, *, tools, system, history, output=None, files=()):
+            self.started.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                self.cleanup_started.set()
+                await self.release_cleanup.wait()
+                raise
+
+    hanging_model = HangingModel()
+    hanging_reply = Agent(hanging_model).stream("Hello")
+    await asyncio.wait_for(hanging_model.started.wait(), timeout=3)
+    hanging_close = asyncio.create_task(hanging_reply.close())
+    await asyncio.wait_for(hanging_model.cleanup_started.wait(), timeout=3)
+    hanging_close.cancel()
+    try:
+        await hanging_close
+        raise AssertionError("Expected close cancellation")
+    except asyncio.CancelledError:
+        pass
+    hanging_model.release_cleanup.set()
+    try:
+        await hanging_reply.result
+        raise AssertionError("Expected cancellation")
+    except asyncio.CancelledError:
+        pass
 
     # Closing before the first iteration cancels the turn deterministically.
     pre_model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
