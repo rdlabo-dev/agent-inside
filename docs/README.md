@@ -1,93 +1,96 @@
-# Agent Inside documentation
+# Agent Inside ドキュメント
 
-## Quick Start
+## クイックスタート
 
-Find a table for four in your app, in chat and over MCP.
+今夜、4人で座れる時間をアプリ、チャット、MCP から調べてみましょう。
 
-[TypeScript](typescript/README.md) · [Python](python/README.md) · [Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant)
+- [TypeScriptではじめる](typescript/README.md)
+- [Pythonではじめる](python/README.md)
 
-<a id="go-deeper"></a>
-<a id="guides-by-language"></a>
-<a id="sdk-guides"></a>
-<a id="typescript"></a>
-<a id="python"></a>
-<a id="shared-guides"></a>
-<a id="models-and-structured-output"></a>
-<a id="approval-and-recovery"></a>
+## ガイド
 
-## Guides
-
-| Guide | TypeScript | Python |
+| ガイド | TypeScript | Python |
 | --- | --- | --- |
-| Tools · Reuse functions and control access | [TypeScript](typescript/tools.md) | [Python](python/tools.md) |
-| Agent · Add chat to your app | [TypeScript](typescript/agent.md) | [Python](python/agent.md) |
-| Storage · Continue conversations and store them in your database | [TypeScript](typescript/storage.md) | [Python](python/storage.md) |
-| Approval · Review changes before saving | [TypeScript](typescript/approval.md) | [Python](python/approval.md) |
+| ツール / 既存の関数を再利用し、アクセスを制御する | [TypeScript](typescript/tools.md) | [Python](python/tools.md) |
+| エージェント / アプリにチャットを組み込む | [TypeScript](typescript/agent.md) | [Python](python/agent.md) |
+| ストレージ / 会話を永続化して再開する | [TypeScript](typescript/storage.md) | [Python](python/storage.md) |
+| 承認 / 保存前に変更内容を確認する | [TypeScript](typescript/approval.md) | [Python](python/approval.md) |
 
-<a id="api"></a>
-
-## API Reference
+## API リファレンス
 
 ### Core
 
-| Topic | TypeScript | Python |
+| 項目 | TypeScript | Python |
 | --- | --- | --- |
-| Tools | [TypeScript](reference/typescript-tools.md) | [Python](reference/python-tools.md) |
-| Agent | [TypeScript](reference/typescript-agent.md) | [Python](reference/python-agent.md) |
-| Storage | [TypeScript](reference/typescript-storage.md) | [Python](reference/python-storage.md) |
-| Approval | [TypeScript](reference/typescript-approval.md) | [Python](reference/python-approval.md) |
-| Inputs and outputs | [TypeScript](reference/typescript-inputs.md) | [Python](reference/python-inputs.md) |
-| Models and reviewers | [TypeScript](reference/typescript-models.md) | [Python](reference/python-models.md) |
+| ツール | [TypeScript](reference/typescript-tools.md) | [Python](reference/python-tools.md) |
+| エージェント | [TypeScript](reference/typescript-agent.md) | [Python](reference/python-agent.md) |
+| ストレージ | [TypeScript](reference/typescript-storage.md) | [Python](reference/python-storage.md) |
+| 承認 | [TypeScript](reference/typescript-approval.md) | [Python](reference/python-approval.md) |
+| 入出力 | [TypeScript](reference/typescript-inputs.md) | [Python](reference/python-inputs.md) |
+| モデルとレビュアー | [TypeScript](reference/typescript-models.md) | [Python](reference/python-models.md) |
 
-[Errors](guides/recovery.md#stopped-turns) · [Context and limits](guides/context.md) · [Logging](guides/context.md#observing-calls)
-
-<a id="http-and-mcp"></a>
-<a id="mcp-and-authorization"></a>
+- [エラー](guides/recovery.md#ターンが停止した場合)
+- [コンテキストと制限](guides/context.md)
+- [ログ](guides/context.md#呼び出しの記録)
 
 ### MCP
 
-- Server and tool registration · [TypeScript](reference/typescript-mcp.md) · [Python](reference/python-mcp.md)
-- [Authorization](guides/authorization.md#oauth) · [Host configuration](guides/authorization.md#host-responsibilities)
+- サーバーの作成とツールの登録
+  - [TypeScript](reference/typescript-mcp.md)
+  - [Python](reference/python-mcp.md)
+- [認可](guides/authorization.md#oauth)
+  - [ホストの設定](guides/authorization.md#ホストの責務)
 
 ### HTTP
 
-[Requests](reference/http.md#requests) · [Responses](reference/http.md#responses) · [Streaming](reference/http.md#streaming) · [Status codes](reference/http.md#http-status-codes) · [Limits](reference/http.md#limits)
+- [リクエスト](reference/http.md#リクエスト)
+- [レスポンス](reference/http.md#レスポンス)
+- [ストリーミング](reference/http.md#ストリーミング)
+- [ステータスコード](reference/http.md#http-ステータスコード)
+- [制限](reference/http.md#制限)
 
-### Adapters
+### アダプター
 
-| Adapter | TypeScript | Python |
+| アダプター | TypeScript | Python |
 | --- | --- | --- |
-| Model providers | [TypeScript](reference/typescript-models.md#swap-the-connection) | [Python](reference/python-models.md#swap-the-connection) |
-| Storage adapters | [TypeScript](reference/typescript-storage.md#built-in-adapters) | [Python](reference/python-storage.md#built-in-adapters) |
+| モデルプロバイダー | [TypeScript](reference/typescript-models.md#接続先を切り替える) | [Python](reference/python-models.md#接続先を切り替える) |
+| ストレージアダプター | [TypeScript](reference/typescript-storage.md#組み込みアダプター) | [Python](reference/python-storage.md#組み込みアダプター) |
 
-### SDK Reference
+### SDK リファレンス
 
-[TypeScript](reference/typescript.md) · [Python](reference/python.md)
+- [TypeScript](reference/typescript.md)
+- [Python](reference/python.md)
 
-#### Runtime support
+#### 動作環境
 
-- **TypeScript** examples are tested with Node.js 24.
-- **Python** wheels support standard CPython 3.12+ on Linux (glibc 2.17+, x86-64 or arm64), macOS arm64 and Windows x86-64.
+- **TypeScript** のサンプルは Node.js 24 でテストしています。
+- **Python** の wheel は標準の CPython 3.12 以降に対応しています。対象は Linux（glibc 2.17 以降、x86-64 または arm64）、macOS（arm64）、Windows（x86-64）です。
 
-## Examples
+## 実装例
 
 - [Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
-- Booking · [TypeScript](../examples/typescript/booking.mts) · [Python](../examples/python/booking.py)
-- MCP server and client · [TypeScript](examples/typescript-mcp.md) · [Python](examples/python-mcp.md) · [OAuth](guides/authorization.md)
-- Storage · [SQLite](../examples/storage/README.md#your-own-repository) · [Redis and Valkey](../examples/storage/README.md#redis-and-valkey) · [Cloudflare Durable Objects](../examples/storage/README.md#cloudflare-durable-objects)
-- [NestJS and PostgreSQL](../examples/typescript/serverless-nestjs/README.md)
+- 予約
+  - [TypeScript](../examples/typescript/booking.mts)
+  - [Python](../examples/python/booking.py)
+- MCP サーバーとクライアント
+  - [TypeScript](examples/typescript-mcp.md)
+  - [Python](examples/python-mcp.md)
+  - [OAuth](guides/authorization.md)
+- ストレージ
+  - [SQLite](../examples/storage/README.md#your-own-repository)
+  - [Redis と Valkey](../examples/storage/README.md#redis-and-valkey)
+  - [Cloudflare Durable Objects](../examples/storage/README.md#cloudflare-durable-objects)
+- [NestJS と PostgreSQL](../examples/typescript/serverless-nestjs/README.md)
 
-## Concepts
+## 基本概念
 
-- [Motivation](concepts/motivation.md)
-- [One tool, three ways](concepts/tools.md)
-- [Agent harness](concepts/agent-loop.md)
-- [Standards](concepts/standards.md)
-- [Benchmarks](concepts/benchmarks.md)
+- [開発のきっかけ](concepts/motivation.md)
+- [1つのツールを3通りの方法で使う](concepts/tools.md)
+- [エージェントハーネス](concepts/agent-loop.md)
+- [準拠する規格](concepts/standards.md)
+- [ベンチマーク](concepts/benchmarks.md)
 
-<a id="upgrade-to-03"></a>
-
-## Migration
+## 移行ガイド
 
 - [TypeScript](typescript/migration.md)
 - [Python](python/migration.md)

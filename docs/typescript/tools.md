@@ -1,115 +1,182 @@
-# Tools · TypeScript
+# ツール（TypeScript）
 
-<a id="what-is-a-tool"></a>
+[クイックスタート](README.md) では、空席を照会する関数 `tables` の中に、人数に応じて空き時間を判定する処理を書きました。
 
-## Create a tool
+```ts
+const tables = tool({
+  description: '今夜の空席を調べる',
+  enabled: true,
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+})
+```
 
-### Wrap a lookup
+ここでは、関数 `tool()` に渡す各プロパティの役割と、ツールの拡張方法やテスト方法について解説します。
 
-Suppose your restaurant already has this availability check.
+## ツールの基本構成
+
+冒頭の例で関数 `tool()` に渡した5つのプロパティには、それぞれ次の役割があります。基本プロパティに限らず、すべてのプロパティは、チャット、MCPから利用される時に、精度向上に利用されます。
+
+| プロパティ | 役割 | 関数 `tables` での例 |
+| --- | --- | --- |
+| `description` | AI チャットや MCP クライアントにツールの用途を伝える | 「今夜の空席を調べる」と説明する |
+| `enabled` | 真偽値または関数で利用条件を指定する | `true` を指定し、誰でも空席を調べられるようにする |
+| `inputSchema` | 実行前に引数を検証する | 人数を表すプロパティ `guests` が正の整数かを確認する |
+| `outputSchema` | 戻り値を検証する | 空き時間が文字列の配列かを確認する。空席がない場合の `[]` も有効 |
+| `execute` | 検証済みの引数を受け取って処理を実行する | 4人なら `19:00` と `20:00`、6人なら `20:00` だけを返す |
+
+## ツールの拡張
+
+### 1. 既存の関数を再利用する
+
+予約アプリの検索画面で、すでに空席を判定する関数 `findTables` を使っているとします。画面とツールで判定条件を別々に書くと、営業時間や人数の上限が変わるたびに両方を修正することになります。そこで既存の関数に差し替えましょう。
 
 ```ts
 function findTables(guests: number) {
-  if (guests > 6) return []
+  if (guests > 6) {
+    return []
+  }
   return guests <= 4 ? ['19:00', '20:00'] : ['20:00']
 }
 ```
 
-Use the description to tell chat and MCP when to call the function. The schemas validate the guest count and the available times.
+冒頭の関数 `tables` で、プロパティ `execute` だけを書き換えて関数 `findTables` を呼び出します。
 
-```ts
-import { memoryStorage, tool } from '@agent-inside/core'
-import { z } from 'zod'
-
-const tables = tool({
-  description: 'Find tables tonight',
-  enabled: true,
-  inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.array(z.string()),
-  execute: ({ guests }) => findTables(guests),
-})
+```diff
+  const tables = tool({
+    description: '今夜の空席を調べる',
+    enabled: true,
+    inputSchema: z.object({ guests: z.int().positive() }),
+    outputSchema: z.array(z.string()),
+-   execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
++   execute: ({ guests }) => findTables(guests),
+  })
 ```
 
-### Test the lookup without a model
+### 2. プロパティ `context` を使ってアプリの情報を渡す
 
-On SDK 0.6.1, omit `storage` from direct lookups.
+「今夜、4人で座れますか？」という質問から人数は分かりますが、利用者が空席を照会できるかどうかはアプリが判断します。関数 `tables` の第1引数にはこれまでどおり人数を渡し、第2引数のプロパティ `context` に認証済みの利用者情報を渡します。
+
+**変数 `context` には必ず型を明示してください。** ここでは、アプリでログイン中の利用者の ID と権限を表す型 `Context` を定義します。
+
+```ts
+type Context = {
+  userId: string
+  permission: 'none' | 'readonly' | 'readwrite'
+}
+
+const context: Context = {
+  userId: 'U1',
+  permission: 'readonly',
+}
+```
+
+### 3. プロパティ `enabled` でアクセスを制御する
+
+プロパティ `enabled` が `true` のままでは、権限が `none` の利用者でも空席を照会できます。そこで、利用者ごとに閲覧権限を判定する関数を指定します。
+
+関数 `tables` の第2引数に指定するプロパティ `context` の値が、次のコールバックの引数 `context` に入ります。
+
+```diff
+  const tables = tool({
+    description: '今夜の空席を調べる',
+-   enabled: true,
++   enabled: (context: Context) =>
++     context.permission === 'readonly' || context.permission === 'readwrite',
+    inputSchema: z.object({ guests: z.int().positive() }),
+    outputSchema: z.array(z.string()),
+    execute: ({ guests }) => findTables(guests),
+  })
+```
+
+先ほどの利用者 U1 の権限は `readonly` なので、判定結果は `true` です。関数 `findTables` が呼び出され、4人で座れる時間が返ります。
+
+```ts
+const times = await tables({ guests: 4 }, { context, storage })
+console.log(times) // ['19:00', '20:00']
+```
+
+権限が `none` の場合、プロパティ `enabled` に指定した関数は `false` を返します。関数 `tables` を直接呼び出すと、SDK は関数 `findTables` を実行せず、`await tables(...)` で例外 `Error: Access denied` が発生します。空の配列 `[]` が返るのは、照会できたものの空席がない場合です。
+
+## ツールのテスト
+
+### 1. モデルを使わずにテストする
+
+関数 `tables` はアプリから直接呼び出せるので、モデルや API キーがなくてもテストできます。ここでは Node.js 標準のモジュール `node:assert/strict` を使って、人数ごとに期待した空き時間が返るかを確認します。
 
 ```ts
 import assert from 'node:assert/strict'
 
-const storage = memoryStorage()
-assert.deepEqual(await tables({ guests: 4 }, { storage }), ['19:00', '20:00'])
-assert.deepEqual(await tables({ guests: 6 }, { storage }), ['20:00'])
-assert.deepEqual(await tables({ guests: 7 }, { storage }), [])
+assert.deepEqual(await tables({ guests: 4 }, { context, storage }), ['19:00', '20:00'])
+assert.deepEqual(await tables({ guests: 6 }, { context, storage }), ['20:00'])
+assert.deepEqual(await tables({ guests: 7 }, { context, storage }), [])
+await assert.rejects(tables({ guests: 0 }, { context, storage }))
 ```
 
-<a id="check-access-with-enabled-and-context"></a>
+7人の場合は空席がないため、空の配列が返ります。0人の場合は入力スキーマで検証に失敗するため、メソッド `assert.rejects()` で呼び出しが拒否されることを確認します。
 
-## Context and access control
+### 2. アクセス制御をテストする
 
-### Pass a service to a tool
-
-Only the booking ID comes from the caller. Your app supplies permissions and a service scoped to the signed-in guest through `context`.
+先ほどのテストでは、閲覧のみの権限（`readonly`）で空席を照会しました。同じ4人の問い合わせで、閲覧と変更ができる場合（`readwrite`）と、権限がない場合（`none`）も確認します。
 
 ```ts
-type Guest = {
-  canView: boolean
-  findBooking: (bookingId: string) => { guests: number; total: number }
-}
+const editor: Context = { ...context, permission: 'readwrite' }
+const denied: Context = { ...context, permission: 'none' }
+
+assert.deepEqual(await tables({ guests: 4 }, { context: editor, storage }), ['19:00', '20:00'])
+await assert.rejects(tables({ guests: 4 }, { context: denied, storage }), {
+  name: 'Error',
+  message: 'Access denied',
+})
+```
+
+## 複数のツールを利用する
+
+空席に加えて、本人の予約も照会できるようにします。予約を照会する関数 `getBooking` は、関数 `tables` と同じ型 `Context` を使います。
+
+プロパティ `enabled` で閲覧権限を確認し、コールバック `execute` で予約の所有者を確認します。第2引数に型 `ToolContext<Context>` を指定すると、アプリが渡した利用者 ID を `context.userId` で参照できます。
+
+```ts
+import type { ToolContext } from '@agent-inside/core'
 
 const getBooking = tool({
-  description: 'Get the guest count and total in dollars for a booking by ID',
-  enabled: (guest: Guest) => guest.canView,
+  description: '予約 ID から人数と合計金額（ドル）を取得する',
+  enabled: (context: Context) =>
+    context.permission === 'readonly' || context.permission === 'readwrite',
   inputSchema: z.object({ bookingId: z.string() }),
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
-  execute: ({ bookingId }, { context }) => context.findBooking(bookingId),
+  execute: ({ bookingId }, { context }: ToolContext<Context>) => {
+    if (context.userId !== 'U1' || bookingId !== 'B42') {
+      throw new Error('予約が見つかりません')
+    }
+    return { guests: 2, total: 100 }
+  },
 })
-
-const context: Guest = {
-  canView: true,
-  findBooking: () => ({ guests: 2, total: 100 }),
-}
-
-const booking = await getBooking({ bookingId: 'B42' }, { context, storage })
-console.log(booking) // { guests: 2, total: 100 }
 ```
 
-### Share one access rule
-
-A guest without permission can still check availability. The private lookup is hidden from chat and MCP and fails on direct calls.
+関数 `tables` と関数 `getBooking` を1つのオブジェクト `tools` にまとめます。プロパティ名の `tables` と `getBooking` が、AI チャットや MCP で使うツール名になります。
 
 ```ts
-const denied = { ...context, canView: false }
-await assert.rejects(getBooking({ bookingId: 'B42' }, { context: denied, storage }), /Access denied/)
-```
-
-In your app, derive permissions from the authenticated request. Check ownership in the booking service on every lookup.
-
-## Use multiple tools
-
-Register both tools with your [chat model](agent.md#create-a-chat) and MCP server. MCP requires an explicit `enabled` rule for each tool. Resolve the guest from the authenticated request on every call.
-
-```ts
-import { createAgent } from '@agent-inside/core'
-import { createMcpServer } from '@agent-inside/mcp'
-
 const tools = { tables, getBooking }
-const agent = createAgent({ model, tools })
-const server = createMcpServer({ name: 'restaurant', version: '1', tools })
-
-// In your chat handler
-const reply = await agent.run('How many guests on booking B42?', { context, storage })
-
-// In your MCP handler
-const response = await server.handle(request, { context })
 ```
 
-Test with two accounts. Both should see `tables` in `tools/list`. Only the authorized guest should see the booking lookup. Also try a booking belonging to another guest and verify that your service refuses it.
+関数 `createAgent()` と関数 `createMcpServer()` に、このオブジェクト `tools` を渡すことによって、複数のtoolを用意することができるようになります。
 
-<a id="what-is-an-action"></a>
+```ts
+const agent = createAgent({ model: openai('gpt-4.1'), tools })
+const server = createMcpServer({ name: 'restaurant', version: '1', tools })
+```
 
-### Separate lookups from changes
+どちらのツールも型 `Context` を共有しているので、呼び出しごとに認証済みの利用者情報を一度渡せば、両方のツールで使えます。
 
-“How many people are on my booking?” calls the lookup. “Change it to four” calls a separate [action with a preview](approval.md#define-an-action).
+- AI チャットではメソッド `agent.run()` の第2引数に `{ context, storage }` を渡します。
+- MCP ではメソッド `server.handle()` の第2引数に `{ context }` を渡します。
 
-[Tool options and direct calls](../reference/typescript-tools.md)
+利用者 U1 の権限が `readonly` の場合、MCP の `tools/list` には `tables` と `getBooking` が表示されます。`none` の場合はどちらも表示されず、AI チャットでもモデルにこの2つのツールは渡されません。
+
+## まとめ
+
+ここでは、既存の関数 findTables を再利用し、入出力の検証や利用者の権限に応じたアクセス制御をツールに追加しました。また、モデルや API キーを使わずに、これらの処理をテストしました。
+
+ツールが増えても、それぞれの処理や利用条件はツールごとに定義できます。アプリ、AI チャット、MCP のいずれから呼び出す場合も、同じ処理とテストを再利用できます。
