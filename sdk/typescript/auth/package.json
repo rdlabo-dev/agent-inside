@@ -1,6 +1,6 @@
 {
   "name": "@agent-inside/auth",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rdlabo-dev/agent-inside.git",
