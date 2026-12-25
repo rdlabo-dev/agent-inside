@@ -1,6 +1,6 @@
 # Store conversations in SQLite (TypeScript)
 
-Keep the original messages searchable even after the SDK summarizes a conversation. Place [`sqlite.ts`](../../examples/storage/sqlite.ts) in your app's directory and replace the in-memory store with this code.
+Keep the original messages searchable even after the SDK summarizes a conversation. Place [`sqlite.ts`](../../examples/storage/sqlite.ts) and [`notes.ts`](../../examples/storage/notes.ts) in your app's directory and replace the in-memory store with this code.
 
 ```ts
 import { DatabaseSync } from 'node:sqlite'
