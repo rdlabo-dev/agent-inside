@@ -7,10 +7,10 @@ pub(super) struct ChatFields;
 
 // Host-provided input for one turn only. Never part of a saved Session.
 #[derive(Default, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(super) struct Guidance {
     pub(super) instructions: Option<String>,
     pub(super) ephemeral: Option<serde_json::Map<String, Value>>,
-    pub(super) prior: Option<Vec<[String; 2]>>,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

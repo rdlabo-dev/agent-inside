@@ -205,7 +205,7 @@ assert.equal(offer.status, 'pending');
 assert.equal(offer.toolId, 'booking.update');
 assert.deepEqual(offer.warnings, ['Non-refundable']);
 assert.ok(offer.actionId && !('interrupt' in offer || 'preview' in offer || 'revision' in offer));
-await assert.rejects(agent.run({ actionId: offer.actionId, action: 'approve', prior: [] }), TypeError);
+await assert.rejects(agent.run({ actionId: offer.actionId, action: 'approve', history: [] }), TypeError);
 assert.deepEqual(writes, [4]);
 const scoped = createAgent(options);
 for (const invalid of [

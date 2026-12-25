@@ -1,29 +1,29 @@
 # Standards
 
-Agent Inside uses the contracts your app already implements. You can keep your validation, HTTP routes and identity provider.
+Agent Inside builds on standards your app may already support. You can keep your input validation, HTTP routes, and identity provider.
 
 ## Standard Schema and JSON Schema
 
-A validator checks a value. A model or MCP client also needs a description of the values it can send. In TypeScript, a schema can provide both.
+A validator checks values. Models and MCP clients also need a description of the values they can send. In TypeScript, one schema can serve both purposes.
 
-Direct reads use [Standard Schema V1](https://standardschema.dev/). Models, structured answers and MCP also need Standard JSON Schema V1. See [schema choices](../reference/typescript-tools.md#schemas). The [ArkType example](../../test/standard.mjs) exercises HTTP without installing Zod.
+A validator that supports [Standard Schema V1](https://standardschema.dev/) lets you reuse your app's input validation in a tool. If it also supports Standard JSON Schema V1, the SDK can generate a description for models and MCP clients from the same definition. See [choosing a schema](../reference/typescript-tools.md#schemas).
 
 ## Python type hints
 
-The SDK derives the input and output from your [function annotations](../reference/python-tools.md#schemas). The docstring tells the model what the function does. For a record, use a [TypedDict](../../test/tools.py) to describe its public fields.
+The SDK derives inputs and outputs from [function annotations](../reference/python-tools.md#schemas). Use the docstring to tell the model what the function does and a [TypedDict](../../test/tools.py) to define which fields a record exposes.
 
-## Web Standards
+## Web standards
 
-A TypeScript agent accepts a Fetch `Request` and returns a `Response` through `agent.handle(request)`. A Python agent plugs into an ASGI HTTP route. Both speak the [same chat protocol](../guides/http.md).
+In TypeScript, `agent.handle(request)` accepts a Fetch `Request` and returns a `Response`. In Python, you can mount the agent on an ASGI HTTP route. Both use the [same chat protocol](../examples/http.md).
 
 ## MCP and authorization
 
-The [MCP tools protocol](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) lets a client discover and call the operations you expose. The client runs its own loop.
+The [MCP tools specification](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) lets clients discover and call the operations you expose. The client controls the sequence of calls.
 
-For a protected resource, [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) can use your [existing issuer](../guides/authorization.md). Your app decides which records the caller may access. A token alone cannot confirm a specific change.
+You can use your [existing token issuer](../README.md#mcp) for [MCP authorization](https://modelcontextprotocol.io/specification/2026-07-28/basic/authorization) on protected resources. The app decides which records the caller can access. A token alone cannot authorize a specific change.
 
-The official SDKs handle [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and negotiation. Both bindings filter discovery, recheck access on calls, validate structured output and include JSON text. Invalid results become generic tool errors. Actions require durable storage and [host approval](../guides/approval.md#mcp).
+The official SDK handles [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http) and protocol negotiation. Your app can expose existing tools to MCP clients without implementing the transport.
 
-## Model connections
+## Connecting to models
 
-[AI SDK V4](https://ai-sdk.dev/providers/community-providers/custom-providers) and [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) supply non-streaming model responses. Validate generated arguments locally. A truncated review cannot authorize a call. The app owns provider credentials and the connection.
+Endpoints that support the [AI SDK provider specification](https://ai-sdk.dev/providers/community-providers/custom-providers) or [Chat Completions](https://platform.openai.com/docs/api-reference/chat/create) let you switch models while keeping the same tool definitions and booking service logic.

@@ -1,88 +1,492 @@
-# Agent API reference · TypeScript
+# Agents (TypeScript)
 
-## createAgent()
+Agent Inside comes with a built-in [agent harness](../concepts/agent-loop.md).
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `model` | [Language model](../reference/typescript-models.md#what-model-accepts) or [three models](models.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
-| `tools` | Named tool map | No | Empty | Register only the operations this agent needs. |
-| `reviewer` | [Language model, decision model or `DecisionProvider`](models.md#choose-a-reviewer) | No | `model.reviewer` or `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
-| `version` | string | With actions | None | Identify the stored contract. |
-| `logger` | [Logger](../guides/context.md#observing-calls) | No | None | Record diagnostics. |
+The harness coordinates the model and tools as they work through a request. Here’s what happens when someone asks, “Can you seat four tonight?”
 
-<a id="async-run"></a>
+1. The agent sends the user’s message and the available tool definitions to the model.
+2. The model selects the availability tool `tables` and proposes the arguments `{ guests: 4 }`.
+3. The agent validates the arguments and checks whether the proposed call matches the request. It runs `tables` and sends the result `['19:00', '20:00']` back to the model.
+4. The model uses that result to answer, “We have tables at 7 pm and 8 pm.”
 
-## async agent.run()
+If the model needs another tool, the agent repeats the process. This cycle of asking the model what to do and running the tools it selects is the agent loop.
 
-Pass a question and an options object when needed. See [context and history](../guides/context.md) for what the model sees.
+Agent Inside runs the loop for you. Pass a model and [the `tables` tool](README.md#define-a-tool) to `createAgent()`.
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `question` | string | Question turn | — | User’s message. |
-| `context` | App-defined | If tools need it | None | Supply current permissions and services. |
-| `storage` | [Thread storage](storage.md) | Actions or saved threads | None | Save turns under the current caller. |
-| `threadId` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](storage.md#save-and-reopen-a-conversation). |
-| `prior` | `readonly (readonly [string, string])[]` | No | Empty | [App history](storage.md#start-with-history-your-app-already-has) for the first turn only. Omit `threadId`. |
-| `instructions` | string | No | None | Trusted app guidance for this turn. |
-| `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
-| `files` | [Attachments](inputs.md#files) | No | Empty | Send files in order. |
-| `output` | Object schema | No | Text | Request a [typed reply](inputs.md#output). |
-| `onProgress` | Callback | No | None | Receive `compress`, `generate`, `review` or `read`. |
-| `tokenBudget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
-| `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
-| `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
-| `signal` | AbortSignal | No | None | Request cancellation. |
+```ts id=agent-create-agent
+import { createAgent } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
 
-### Decisions
+const agent = createAgent({
+  model: openai('gpt-4.1'),
+  tools: { tables },
+})
+```
 
-Omit the question. Supply only these fields and the same scoped `storage` and fresh `context` (and optionally `signal`). An agent needs a registered action to [accept a decision](approval.md#request-approval-from-chat).
+<!-- text=agent-async -->
+This guide explains how to configure `createAgent()`, run the agent, and continue a conversation.
 
-| Property | Type | Required | Default | Description |
-| --- | --- | --- | --- | --- |
-| `actionId` | string | Yes | — | Use the ID of the displayed offer. |
-| `action` | string | Yes | — | Send `approve` or `reject` after a choice. |
+## Configure an agent
 
-## Result
-
-Check `result.status` to decide what the app should do next.
-
-| Status | What to do |
-| --- | --- |
-| `completed` | Read `result.output` for the reply or the typed answer. |
-| `pending` | [Show the offer and ask for a decision](approval.md#confirm-or-decline). |
-| `executed` | Show the public confirmation in `output` and reload the record. |
-| `rejected` | The person declined. Leave the record unchanged. |
-| `not_executed` | The service confirmed no write occurred. Refresh before proposing a change. |
-| `outcome_unknown` | [Verify the original receipt](../guides/recovery.md#verify-the-receipt) before retrying. |
-
-| Property | Type | Available when |
+<!-- text=agent-options -->
+| Property | Purpose | In this example |
 | --- | --- | --- |
-| `status` | string | Always. See the six statuses above. |
-| `threadId` | string | When a thread ID is returned for storage. |
-| `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
-| `actionId` | string | Pending offer or receipt. |
-| `toolId` | string | Pending offer only. Identifies the action definition. |
-| `summary` | string | Pending offer only. |
-| `changes` | Object | Pending offer only. |
-| `warnings` | List of strings | Optional on a pending offer. |
-| `expiresAt` | Integer | Pending offer only. Unix time in milliseconds. |
+| `model` | Propose tool calls and turn their results into answers | Use the model returned by `openai()` |
+| `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
+| `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
+| `logger` | Record model and tool calls | [Enable logging](#log-calls-and-token-usage) as needed |
 
-## Handle a stopped turn
+## Run the agent
 
-Catch `AgentError` from `@agent-inside/core` and check `reason` and `limitReason`. Application exceptions propagate separately. [Choose a recovery step](../guides/recovery.md#stopped-turns) before retrying a write.
+Call `agent.run()` each time the user sends a message. To continue the conversation, pass the `threadId` from the previous result.
 
-## async agent.restore()
+Suppose two friends join the party after the user checks availability for four.
 
-`await agent.restore(threadId, { context, storage })` returns the [saved conversation and latest result](storage.md#save-and-reopen-a-conversation). Supply `context` when required by the tools.
+> User — Can you seat four tonight?
+>
+> Agent — We have tables at 7 pm and 8 pm.
+>
+> User — What about six?
+>
+> Agent — We can seat six at 8 pm.
 
-<a id="async-handle"></a>
+Here’s how to represent that exchange in code.
 
-## async agent.handle()
+```ts id=agent-conversation
+const messages = ['Can you seat four tonight?', 'What about six?']
 
-Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../guides/http.md).
+let threadId: string | undefined
 
-`return agent.handle(request, { context, storage })` takes a Fetch `request` and returns a `Promise<Response>`.
+for (const message of messages) {
+  const reply = await agent.run(message, {
+    storage,
+    threadId,
+  })
+  threadId = reply.threadId
 
-The host options are `context`, `storage`, `instructions`, `ephemeral`, `tokenBudget`, `preview` and `approvalTimeoutMs` with the [same defaults as a question](#async-run).
+  if (reply.status === 'completed') {
+    console.log(reply.output)
+  }
+}
+```
 
-[TypeScript reference](../reference/@agent-inside.core.md#createagent)
+A thread is a single conversation. On the first call, `threadId` is `undefined`, so the SDK creates a thread. The second call uses the ID from the first response. That gives the model enough context to interpret “What about six?” as a question about tonight’s availability.
+
+The `for` loop simulates the user sending messages. In a chat app, run the body of the loop whenever a message arrives.
+
+A turn starts when the user sends a message and ends when the agent responds. This conversation has one thread and two turns. Each turn runs the agent loop described above.
+
+<!-- text=agent-run-options -->
+| Property passed to `agent.run()` | Value |
+| --- | --- |
+| `storage` | The same conversation store for both calls |
+| `threadId` | `undefined` on the first call, then the thread ID from the first response |
+
+### Track the agent loop
+
+Add an `onProgress` callback to `agent.run()` to see how the agent works through each question.
+
+```diff id=agent-progress
+  const reply = await agent.run(message, {
+    storage,
+    threadId,
++   onProgress: stage => console.log(message, stage),
+  })
+```
+
+The callback prints each question alongside the current stage. For “What about six?”, a single call to `tables` produces this sequence.
+
+| Stage | What the agent does |
+| --- | --- |
+| `generate` | Send the question and available tools to the model and ask for the next step |
+| `review` | Check that the proposed operation matches the user’s request |
+| `read` | Call `tables` to check availability |
+| `generate` | Send the result to the model and ask for an answer |
+
+During the first `generate` stage, the model proposes calling `tables` with `{ guests: 6 }`. During the second, it turns `['20:00']` into a reply.
+
+### Retrieve a conversation
+
+When the user reopens the chat, call `agent.restore()` to retrieve the [chat history](../reference/typescript-storage.md#what-restore-returns).
+
+```ts id=agent-restore
+if (threadId) {
+  const { history } = await agent.restore(threadId, { storage })
+  for (const message of history) {
+    const speaker = message.role === 'user' ? 'User' : 'Agent'
+    console.log(speaker, message.content)
+  }
+}
+```
+
+The `history` field contains both questions and answers in chronological order. Use `role` to choose the speaker’s chat bubble and `content` for its text.
+
+The `agent.restore()` method calls neither the model nor the tools. The times shown reflect availability when the user asked.
+
+To continue chatting, pass the same store and thread ID to `agent.run()`. It loads the history automatically.
+
+### Let the model choose between tools
+
+Let the same chat answer “How many guests are on booking B42?” Define `getBooking` to look up the signed-in user’s own booking. In this example, user U1 booked a table for two under B42.
+
+The model extracts the booking ID from the question. Your app supplies the authenticated user’s ID and permissions to the tool through `context`.
+
+```ts id=agent-get-booking
+import type { ToolContext } from '@agent-inside/core'
+
+type Context = {
+  userId: string
+  permission: 'none' | 'readonly' | 'readwrite'
+}
+
+const context: Context = { userId: 'U1', permission: 'readonly' }
+
+const getBooking = tool({
+  description: 'Look up the guest count and total in dollars by booking ID',
+  enabled: (context: Context) =>
+    context.permission === 'readonly' || context.permission === 'readwrite',
+  inputSchema: z.object({ bookingId: z.string() }),
+  outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  execute: ({ bookingId }, { context }: ToolContext<Context>) => {
+    if (context.userId !== 'U1' || bookingId !== 'B42') {
+      throw new Error('Booking not found')
+    }
+    return { guests: 2, total: 100 }
+  },
+})
+```
+
+Register `tables` and `getBooking`, then ask how many people are on the booking.
+
+```ts id=agent-booking-agent
+const bookingAgent = createAgent({
+  model: openai('gpt-4.1'),
+  tools: { tables, getBooking },
+})
+
+const bookingReply = await bookingAgent.run('How many guests are on booking B42?', { context, storage })
+if (bookingReply.status === 'completed') {
+  console.log(bookingReply.output)
+}
+```
+
+The agent replies, “Booking B42 is for two guests.” Try the earlier availability questions with the same agent. The model proposes a different call depending on the question.
+
+| User’s question | Proposed tool | Arguments |
+| --- | --- | --- |
+| Can you seat four tonight? | `tables` | `{ guests: 4 }` |
+| What about six? | `tables` | `{ guests: 6 }` |
+| How many guests are on booking B42? | `getBooking` | `{ bookingId: 'B42' }` |
+
+Your app doesn’t have to parse each question and route it to a function.
+
+## Extend the agent
+
+Suppose the user selects four guests on the booking screen. Should the tool always use four, or should the model interpret the question in light of that selection?
+
+<!-- text=agent-hints -->
+| Property | Purpose | Booking screen example |
+| --- | --- | --- |
+| [`context`](tools.md#2-pass-app-data-through-context) | Give the tool values the app has decided | Check availability for exactly four guests |
+| `instructions` | Tell the model how to make a decision | Use the selected party size as the starting point for changes |
+| `ephemeral` | Give the model information for this question | Use the current selection of four to interpret “What if two more join us?” |
+
+### Give the model instructions
+
+Use `instructions` to give the model rules to follow. For example, tell it what to do when the party size is unclear.
+
+```ts id=agent-instructions
+const instructions = [
+  'Use the party size selected on the booking screen as the starting point for changes.',
+  'If the party size is unclear, ask the user.',
+].join('\n')
+
+const answer = await agent.run('What time can you seat us tonight?', {
+  storage,
+  instructions,
+})
+if (answer.status === 'completed') {
+  console.log(answer.output)
+}
+```
+
+> How many people are in your party?
+
+The question doesn’t specify a party size, and the model hasn’t seen the selection on the screen, so it asks.
+
+### Give the model information from your app
+
+A user selects four guests and asks, “What time can you seat us tonight if two more join us?” Pass the current selection in `ephemeral` so the model can work out the party size.
+
+```ts id=agent-ephemeral
+const selected = await agent.run('What time can you seat us tonight if two more join us?', {
+  storage,
+  instructions,
+  ephemeral: { guests: 4 },
+})
+if (selected.status === 'completed') {
+  console.log(selected.output)
+}
+```
+
+> We can seat six at 8 pm.
+
+The model adds two to the selected four and proposes calling `tables` with `{ guests: 6 }`. The booking screen still shows four.
+
+If the lookup must always use the exact number confirmed on screen, include that number in `context` and read it inside the tool.
+
+The SDK doesn’t send `context` directly to the model. Use `context` for values your app decides and `ephemeral` for information the model should interpret on this turn. Send the current selection again if the next question needs it.
+
+### Attach images and PDFs
+
+Find the name of a dish by comparing a photo with the restaurant’s menu. Pass the photo and a PDF of the menu together in `files` when you call `agent.run()`.
+
+Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/typescript-inputs.md#check-file-support-before-sending).
+
+<!-- text=agent-attachment-data -->
+In this example, `photoBytes` is a `Uint8Array` containing the JPEG data, and `menuPdf` is a `File` containing the menu.
+
+```ts id=agent-attachments
+const photo = { mediaType: 'image/jpeg', data: photoBytes }
+const files = [photo, menuPdf]
+const match = await agent.run('Which menu item matches the photo?', {
+  storage,
+  files,
+})
+if (match.status === 'completed') {
+  console.log(match.output)
+}
+```
+
+> The dish in the photo matches the Margherita pizza on the menu.
+
+The thread doesn’t store attachments. To ask about the photo again, attach it to the next question.
+
+### Get a typed response
+
+To populate a selection field with the dish name, specify a schema in `output`. You can then read the name directly from the result. Change the previous call to let `dishName` be `null` when nothing matches.
+
+```ts id=agent-structured-output
+const dish = await agent.run('Which menu item matches the photo? Return null for the name if none match.', {
+  storage,
+  files,
+  output: z.strictObject({ dishName: z.string().nullable() }),
+})
+if (dish.status === 'completed') {
+  console.log(dish.output.dishName ?? 'No match')
+}
+```
+
+For a match, you might see `Margherita`. You can also use `output` with plain text questions that have no attachments.
+
+## Choose a model for the task
+
+The following settings are optional. Start with the availability agent from the beginning of this guide. Use `model` to change providers and `reviewer` to have a different model check proposals.
+
+### Switch providers
+
+Keep `tables` registered and change the model. To use Google, install `@ai-sdk/google` and set the `GOOGLE_GENERATIVE_AI_API_KEY` environment variable.
+
+```ts id=agent-provider
+import { google } from '@ai-sdk/google'
+
+const gemini = google('gemini-2.5-flash')
+const alternate = createAgent({ model: gemini, tools: { tables } })
+```
+
+### Route questions by difficulty
+
+Checking availability takes less planning than organizing a dinner around schedules and budgets. Configure three tiers in `model` to let the agent choose a model for each question. This is called routing. Register [both tools from the earlier example](#let-the-model-choose-between-tools).
+
+```ts id=agent-routing
+const routed = createAgent({
+  model: {
+    routine: openai('gpt-4.1-nano'),
+    reasoning: openai('gpt-4.1-mini'),
+    advanced: openai('gpt-4.1'),
+  },
+  tools: { tables, getBooking },
+})
+
+await routed.run('When can you seat us tonight if two more join booking B42?', { context, storage })
+```
+
+The `routine` model, `gpt-4.1-nano` here, classifies the difficulty of each question. It sees only the current question during classification. Conversation history, attachments, and tool definitions stay out of this step.
+
+| Tier | Typical task | Example question |
+| --- | --- | --- |
+| `routine` | Look up one fact | Can you seat four tonight? |
+| `reasoning` | Compare results or use one result in a second lookup | When can you seat us tonight if two more join booking B42? |
+| `advanced` | Plan around multiple constraints | Plan three days of dinners within our budget and account for everyone’s preferences. |
+
+Suppose the classifier assigns the second question to `reasoning`.
+
+1. `gpt-4.1-mini` proposes `getBooking`, and the agent looks up the party size for booking B42.
+2. After learning that B42 is for two, the same model proposes calling `tables` with `{ guests: 4 }`.
+3. The model uses the result to reply, “We can seat four at 7 pm or 8 pm.”
+
+If a proposal needs revision, the agent may switch to a higher tier during the same turn. See [model selection](../reference/typescript-models.md#how-the-sdk-selects-a-model) for the detailed rules.
+
+The agent classifies each new question, even in the same thread. The extra model call counts toward the [token budget](#set-a-token-budget).
+
+### Choose a reviewer
+
+The reviewer stays the same when routing switches the model that answers a question. Here the `routine` model, `gpt-4.1-nano`, reviews proposals. Set `reviewer` on `createAgent()` to override that choice.
+
+<!-- text=agent-review -->
+If the user asks for four and the model proposes six, the reviewer can reject the call before it runs. Use the Google model `gemini` from above to review OpenAI’s proposals.
+
+```ts id=agent-reviewer
+const reviewed = createAgent({
+  model: openai('gpt-4.1'),
+  reviewer: gemini,
+  tools: { tables },
+})
+```
+
+[Providers, routing, and review](../reference/typescript-models.md)
+
+## Manage agent runs
+
+Even one availability check can involve separate model calls to select a tool, review the proposal, and generate the answer. Start by measuring the tokens used for one question.
+
+### Log calls and token usage
+
+<!-- text=agent-logging -->
+Pass `console` as the `logger` to `createAgent()` to log model and tool calls.
+
+```ts id=agent-logger
+const traced = createAgent({
+  model: openai('gpt-4.1'),
+  tools: { tables },
+  logger: console,
+})
+await traced.run('Can you seat four tonight?', { storage })
+```
+
+<!-- text=agent-log-record -->
+Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Look for these values in the logs.
+
+```json
+[{"event":"generate","tokens":320},{"event":"turn","operation":"run","totalTokens":790}]
+```
+
+The `tokens` field counts tokens for one model call. The `totalTokens` field covers the entire turn.
+
+### Set a token budget
+
+To budget 4,000 tokens for one question, set `tokenBudget` when calling `agent.run()`.
+
+```ts id=agent-token-budget
+const limited = await agent.run('Can you seat four tonight?', {
+  storage,
+  tokenBudget: 4000,
+})
+```
+
+The SDK checks usage before each model call. If you’ve used 3,900 tokens and the next call uses 200, the total reaches 4,100. If the agent needs another call, the SDK stops the turn and raises `AgentError` with `reason` set to `limit` and `limitReason` set to `token_budget`.
+
+### Set a timeout
+
+Stop the lookup and notify the user if the agent hasn’t responded within 15 seconds.
+
+```ts id=agent-timeout
+const timeout = AbortSignal.timeout(15_000)
+try {
+  const reply = await agent.run('Can you seat four tonight?', { storage, signal: timeout })
+  if (reply.status === 'completed') {
+    console.log(reply.output)
+  }
+} catch (error) {
+  if (error !== timeout.reason) {
+    throw error
+  }
+  console.warn('The request timed out.')
+}
+```
+
+<!-- text=agent-timeout -->
+`AbortSignal.timeout()` takes milliseconds. If your tool calls an external API, pass the `signal` that `execute` receives to `fetch()` so the request can stop too.
+
+### Cancel a request
+
+Let users cancel an availability check while they wait for an answer.
+
+```ts id=agent-cancel
+const controller = new AbortController()
+const pending = agent.run('Can you seat four tonight?', {
+  storage,
+  signal: controller.signal,
+})
+
+// When the user cancels
+controller.abort()
+
+try {
+  const reply = await pending
+  if (reply.status === 'completed') {
+    console.log(reply.output)
+  }
+} catch (error) {
+  if (!controller.signal.aborted || error !== controller.signal.reason) {
+    throw error
+  }
+  console.log('Availability check canceled.')
+}
+```
+
+<!-- text=agent-cancel -->
+Calling `controller.abort()` signals the agent through `signal`. The expression `await pending` throws the reason for the cancellation.
+
+A write that has already started, such as a booking change, can still complete. [Check the original operation](approval.md#recover-when-no-response-arrives-after-approval) before retrying.
+
+[Add a cancel button in the browser](../examples/http.md#add-a-cancel-button)
+
+### Handle a stopped turn
+
+If the first lookup fails, the model may lack the context to interpret “What about six?” Update the `for` loop in [Run the agent](#run-the-agent) to check why the turn stopped before sending another question.
+
+```ts id=agent-errors
+import { AgentError } from '@agent-inside/core'
+
+for (const message of messages) {
+  try {
+    const reply = await agent.run(message, { storage, threadId })
+    threadId = reply.threadId
+
+    if (reply.status === 'completed') {
+      console.log(reply.output)
+    }
+  } catch (error) {
+    if (!(error instanceof AgentError)) {
+      throw error
+    }
+
+    if (error.reason === 'thread_conflict' && threadId) {
+      const saved = await agent.restore(threadId, { storage })
+      console.log(saved.history)
+    } else if (error.reason === 'limit') {
+      console.warn(error.limitReason)
+    } else {
+      throw error
+    }
+    break
+  }
+}
+```
+
+| `reason` on `AgentError` | What your app should do |
+| --- | --- |
+| `thread_conflict` | Show the latest history. If you can’t retrieve it, check the user’s access and the thread ID. |
+| `limit` | If `limitReason` is `request_size`, shorten the input. For `token_budget`, inspect usage before changing the budget. |
+
+In either case, avoid automatically resending the same question.
+
+## Summary
+
+The agent can now answer “What about six?” using conversation history. With four guests selected on screen, “What if two more join us?” triggers the same lookup for six. Neither case requires a change to `tables`.
+
+You can also route questions by difficulty and manage execution time and token usage while keeping the same tools.
+
+To continue conversations across server restarts, see [Storage](storage.md).

@@ -3,6 +3,7 @@ import json
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
+from unittest.mock import AsyncMock
 
 from agent_inside import Agent, memory_storage, tool
 from agent_inside.providers import chat
@@ -193,19 +194,15 @@ async def guidance():
     )
     assert result.output == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
-    try:
-        await agent.run("Again", thread_id=result.thread_id, storage=storage, prior=[("spoof", "history")])
-    except (ValueError, TypeError):
-        pass
-    else:
-        raise AssertionError("accepted prior with threadId")
+    guard = Item(load=AsyncMock())
+    with TestCase().assertRaisesRegex(TypeError, "history"):
+        await agent.run("Again", thread_id=result.thread_id, storage=guard, history=[("spoof", "history")])
+    guard.load.assert_not_called()
     with TestCase().assertRaises(RuntimeError):
         await agent.run("Again", thread_id=result.thread_id, storage=storage, ephemeral={"text": "a" * 16384})
     assert len(seen) == 3
     await agent.run("Again", thread_id=result.thread_id, storage=storage)
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
-    await agent.run("And me?", prior=[("Prior request", "Prior answer")])
-    assert "Prior answer" in seen[-1]
     rules = "業" * 8192
     assert (await agent.run("Rules", instructions=rules)).status == "completed"
     assert rules in seen[-1]

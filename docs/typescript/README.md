@@ -1,76 +1,86 @@
-# Quick Start · TypeScript
+# Quick start (TypeScript)
 
-Find a table for four. Then give chat and an MCP client the same lookup.
+Define `tables` once to answer “Can you seat four tonight?” and use it in your app, chat, and MCP.
 
-## 1. Call a tool directly
+## Install
 
-Use Node.js 24. You can run this step without an API key.
+<!-- text=readme-dependencies -->
+Install Agent Inside and Zod.
 
-```sh
+```sh id=quickstart-install-core
 npm install @agent-inside/core zod
 ```
 
-Save this as `restaurant.mts`.
+## Define a tool
 
-<!-- quickstart ts -->
+Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
 
-```ts
-import { tool } from '@agent-inside/core'
+```ts id=quickstart-define-tables
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
 
+const storage = memoryStorage()
+
 const tables = tool({
-  description: 'Find tables tonight',
+  description: 'Check table availability tonight',
   enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
   outputSchema: z.array(z.string()),
   execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
+```
 
-const times = await tables({ guests: 4 })
+## Use the tool
+### 1. Call the tool directly
+
+Call `tables` to find out when a party of four can get a table.
+
+```ts id=quickstart-call-tables
+const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
-```sh
-node restaurant.mts
-```
+### 2. Use the tool in chat
 
-You should see `19:00, 20:00`. Try six guests and only `20:00` remains.
+Pass an OpenAI model and `tables` to `createAgent()` to ask the same question in chat. Your provider may charge for model calls.
 
-## 2. Use the tool in chat
-
-Set `OPENAI_API_KEY` in your server environment. This example makes paid model calls.
-
-```sh
+```sh id=quickstart-install-openai
 npm install @ai-sdk/openai
 ```
 
-Append this to `restaurant.mts` and run `node restaurant.mts` again.
-
-```ts
-import { createAgent, memoryStorage } from '@agent-inside/core'
-import { openai } from '@ai-sdk/openai'
-
-const storage = memoryStorage()
-const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
-const reply = await agent.run('A table for four tonight?', { storage })
-if (reply.status === 'completed') console.log(reply.output)
-```
-
-> We have tables at 7 PM and 8 PM.
-
-The wording can vary. `tables` supplies the times. `memoryStorage()` keeps the conversation in memory so you can [ask a follow-up](storage.md).
-
-## 3. Expose the tool over MCP
-
-For MCP alone, skip step 2. The server needs no model or API key.
+[Create an OpenAI API key](https://platform.openai.com/api-keys) and set the `OPENAI_API_KEY` environment variable.
 
 ```sh
+export OPENAI_API_KEY='your-api-key'
+```
+
+<!-- text=readme-api-key -->
+The `openai()` function reads the key from this variable automatically.
+
+```ts id=quickstart-chat
+import { createAgent } from '@agent-inside/core'
+import { openai } from '@ai-sdk/openai'
+
+const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
+const reply = await agent.run('Can you seat four tonight?', { storage })
+if (reply.status === 'completed') {
+  console.log(reply.output)
+}
+```
+
+Example response
+
+> We have tables at 7 pm and 8 pm.
+
+### 3. Expose the tool over MCP
+
+Pass `tables` to `createMcpServer()` so external AI apps that support MCP can check availability. The server needs no model or API key.
+
+```sh id=quickstart-install-mcp
 npm install @agent-inside/mcp
 ```
 
-Append this to `restaurant.mts`.
-
-```ts
+```ts id=quickstart-mcp-server
 import { createMcpServer } from '@agent-inside/mcp'
 
 const server = createMcpServer({
@@ -80,10 +90,19 @@ const server = createMcpServer({
 })
 ```
 
-The server now has a public `tables` tool. [Connect an MCP client](mcp.md) and call it with `{"guests": 4}` to get the same two times.
+<!-- text=readme-serve-mcp -->
+Mount the handler `request => server.handle(request)` at `/mcp`. [Call the tool from an MCP client](../examples/typescript-mcp.md#call-the-tool) and check that a party of four gets `19:00` and `20:00`.
 
-## What if the guest wants to change a booking?
+## Summary
 
-The guest approves $200, but the total has gone up to $220. Agent Inside asks again before saving the change.
+Your app, chat agent, and MCP server all call the same `tables` function. When availability rules change, you only need to update them in one place.
 
-[Try it without an API key](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) · [Add approval](approval.md)
+### Learn more
+
+| Goal | Guide |
+| --- | --- |
+| Reuse existing functions and control access per user | [Tools](tools.md) |
+| Add AI chat to your app | [Agents](agent.md) |
+| Save conversation history and execution state in a database | [Storage](storage.md) |
+| Ask for approval before running a tool | [Approval](approval.md) |
+| Control access to your MCP server | [MCP authentication and authorization](authorization.md) |

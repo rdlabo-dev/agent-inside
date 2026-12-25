@@ -10,8 +10,8 @@ from agent_inside.redis import redis_storage
 
 
 async def create(*, model, messages):
-    prior = [m["content"] for m in messages[1:-1]]
-    reply = SimpleNamespace(content="/".join(prior) if prior else "How many guests?", tool_calls=[])
+    history = [m["content"] for m in messages[1:-1]]
+    reply = SimpleNamespace(content="/".join(history) if history else "How many guests?", tool_calls=[])
     return SimpleNamespace(choices=[SimpleNamespace(message=reply)])
 
 
@@ -140,23 +140,30 @@ async def main():
     ]
     with TestCase().assertRaises(AgentError):
         await agent.restore(first.thread_id, storage=b)
-    seeded = await agent.run("Table", storage=a, prior=[("Earlier", "Private")])
-    assert seeded.output == "Earlier/Private"
-    follow_up = await agent.run("Four", thread_id=seeded.thread_id, storage=a)
-    assert follow_up.output == "Table/Earlier/Private"
-    saved = await agent.restore(seeded.thread_id, storage=a)
-    assert [message["content"] for message in saved.history] == ["Table", "Earlier/Private", "Four", follow_up.output]
-    assert (await a.load(first.thread_id))["version"] == 1
-    assert await a.save(seeded.thread_id, snapshot("", 2), [])
-    with TestCase().assertRaises(ValueError):
-        await agent.run("Again", thread_id=seeded.thread_id, storage=a)
-    assert (await a.load(seeded.thread_id))["state"] == ""
     with TestCase().assertRaises(AgentError) as conflict:
         await agent.run("Four", thread_id=first.thread_id, storage=b)
     assert conflict.exception.reason == "thread_conflict"
     assert "Restore" in str(conflict.exception)
+    assert (await a.load(first.thread_id))["version"] == 1
     assert (await agent.run("Four", thread_id=first.thread_id, storage=a)).output == "Table/How many guests?"
     assert (await agent.run("Four", thread_id=other.thread_id, storage=b)).output == "Birthday/How many guests?"
+    dinner = await agent.run("Table for four?", storage=a)
+    six = await agent.run("What about six?", thread_id=dinner.thread_id, storage=a)
+    recall = await agent.run("How many did I ask for first?", thread_id=dinner.thread_id, storage=a)
+    assert recall.output == "Table for four?/How many guests?/What about six?/Table for four?/How many guests?"
+    saved = await agent.restore(dinner.thread_id, storage=a)
+    assert [message["content"] for message in saved.history] == [
+        "Table for four?",
+        dinner.output,
+        "What about six?",
+        six.output,
+        "How many did I ask for first?",
+        recall.output,
+    ]
+    assert await a.save(first.thread_id, snapshot("", 2), [])
+    with TestCase().assertRaises(ValueError):
+        await agent.run("Again", thread_id=first.thread_id, storage=a)
+    assert (await a.load(first.thread_id))["state"] == ""
 
 
 if __name__ == "__main__":

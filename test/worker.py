@@ -71,8 +71,8 @@ class Model:
         self.step += 1
         if script.get("absent"):
             assert script["absent"] not in json.dumps(history)
-        if script.get("prior"):
-            assert script["prior"] in json.dumps(history), history
+        if script.get("historyContains"):
+            assert script["historyContains"] in json.dumps(history), history
         if script.get("compare") and self.step <= 4:
             return {"calls": [{"name": "tables", "args": {"guests": self.step}}]}
         if script.get("correction") and self.step > 2:

@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export PYO3_PYTHON="$PWD/.venv/bin/python"
 npm run lint
 npm run format:check
-node --test test/release.test.mjs
+node --test test/release.test.mjs test/guides.test.mjs
 .venv/bin/ruff check
 .venv/bin/ruff format --check
 .venv/bin/python sdk/python/check_imports.py

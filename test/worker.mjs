@@ -64,7 +64,9 @@ const model = new MockLanguageModelV4({
       };
     }
     if (script.absent) assert.ok(!JSON.stringify(prompt).includes(script.absent));
-    if (script.prior) assert.ok(JSON.stringify(prompt).includes(script.prior), JSON.stringify(prompt));
+    if (script.historyContains) {
+      assert.ok(JSON.stringify(prompt).includes(script.historyContains), JSON.stringify(prompt));
+    }
     const compare = script.compare && step < 4;
     const toolName = compare ? 'tables' : step === (script.compare ? 4 : 0) ? script.tool : null;
     step++;

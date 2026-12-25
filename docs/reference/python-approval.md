@@ -1,24 +1,24 @@
-# Approval API reference · Python
+# Approval API reference (Python)
 
 ## Preview fields
 
-Return these fields from the preview. The serialized offer must fit in 16 KiB.
+Return these fields from the preview. Keep the serialized proposal within 16 KiB.
 
-| Property | Type | Required | Default | Description |
+| Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `revision` | string | Yes | — | Nonblank private version covering every material term. Check it again at commit. |
 | `summary` | string | Yes | — | Nonblank description of the proposed change. |
 | `changes` | Object | Yes | — | Nonempty public fields showing the effects. |
 | `warnings` | List of strings | No | None | Show each warning before asking for a decision. |
 
-### Show the guest what will change
+### Show the changes to the user
 
 `context.quote(4)` calculates the change without saving it. Keep `revision` private. Show the guest the summary, changes and any warnings. Here `total` is in dollars. See [all preview fields](#preview-fields).
 
 ```json
 {
-  "revision": "1",
-  "summary": "Change tonight's booking?",
+  "revision": "B42:2:100:4:200",
+  "summary": "Change booking B42 for tonight?",
   "changes": {
     "guests": { "before": 2, "after": 4 },
     "total": { "before": 100, "after": 200 }
@@ -26,56 +26,40 @@ Return these fields from the preview. The serialized offer must fit in 16 KiB.
 }
 ```
 
-### Check the approved terms when saving
+### Verify the approved terms at commit
 
-In this example you define `update_booking`. The SDK adds `update_booking.restore()` to read a saved offer or receipt. The tool ID `booking.update` stays fixed. Keep existing registration names when reopening saved threads. Each thread offer gets its own `action_id` and carries the approved `revision`.
+When you define `update_booking`, the SDK adds `update_booking.restore()` to read a saved proposal or receipt. Keep the tool ID `booking.update` fixed and retain registration names when reopening saved threads. Each proposal in a thread has a unique `action_id` and carries the approved `revision`.
 
 If `revision` or `action_id` has no default, `preview=False` raises `TypeError` before execution.
 For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
 
 At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can return `{"status": "version_conflict"}`. The SDK reports `not_executed` to the caller.
 
-Keep the same contract version for the initial call, the decision and restore. Direct calls default to the tool ID.
+Use the same contract version for the initial request, the decision and restore. Direct calls default to the tool ID.
 
 ## Decision and recovery options
 
-Pass raw JSON values using Python parameter names. For a nested Pydantic model, pass the original dictionary so each preview validates the same input once. Use unique string validation aliases. The wrapper reserves `action`, `action_id`, `storage`, `version`, `preview` and `approval_timeout_ms` for host options. It also rejects the former parameters `approve`, `reject`, `hash` and `expected_version`. Use a field alias for a matching wire name.
+Pass raw JSON values using Python parameter names. For nested Pydantic models, pass the original dictionary so each preview validates the same input once. Use unique strings for validation aliases. The wrapper reserves `action`, `action_id`, `storage`, `version`, `preview` and `approval_timeout_ms` for the host. Use a field alias if a wire name conflicts.
 
-Use the [direct call options](../reference/python-tools.md#direct-call-options) for functions and forms. For chat, see [decision arguments](../python/agent.md#decisions) and [result fields](../python/agent.md#result). For MCP, see [host approval](../python/mcp.md#approve-a-change-in-the-host).
+For functions and forms, use the [direct call options](python-tools.md#direct-call-options). For chat, see [decision arguments](python-agent.md#approve-or-reject-a-proposal) and [result fields](python-agent.md#result). For MCP, see [host approval](../examples/python-mcp.md#approve-changes-in-the-host).
 
 ## Set the approval window
 
-Offers expire after 15 minutes by default. For a five-minute window, pass `approval_timeout_ms=5 * 60 * 1000`
-alongside `context` in `update_booking`, `agent.run` or the host's `handle` options. Use a positive whole number of milliseconds.
-Set the window on the proposal. A decision cannot change it.
-The clock starts when the offer is issued. Restoring it keeps its deadline. If the terms change, the new offer gets
-the same duration and requires a new decision. The next run uses the default unless you set it again.
+Proposals expire after 15 minutes by default. For a five-minute window, pass `approval_timeout_ms=5 * 60 * 1000` alongside `context` to `update_booking`, `agent.run` or the host’s `handle` options. Specify a positive integer in milliseconds.
+Set the duration when creating the proposal. It cannot change at decision time.
+The window starts when the SDK issues the proposal. Restoring it preserves the original expiry. If the terms change, the new proposal gets a fresh window of the same length and requires another decision. A new request uses the default unless you specify a duration again.
 
-## Editing a form
+## Edit a form
 
-Use the [form handler](../python/approval.md#request-approval-from-a-form) as the starting point.
+Start with the [form handler](../python/approval.md#request-approval-in-a-form).
 
-### Edit an offer
+[Replace a pending proposal](../python/approval.md#let-users-edit-a-proposal)
 
-When the guest edits the count, read `edited_guests` from your form. Decline the displayed action ID before proposing the new count. A chat message alone leaves the offer pending. Use fresh context for each operation. The SDK captures the edited arguments when processing starts. Await or schedule the coroutine before further edits.
-
-```python
-if offer.status == "pending":
-    discarded = await update_booking(action_id=offer.action_id, action="reject", context=context, storage=storage)
-    if discarded.status != "rejected":
-        raise RuntimeError("Restore the original thread")
-    offer = await update_booking(edited_guests, context=context, storage=storage)
-    if not offer.thread_id:
-        raise ValueError("Missing thread")
-```
-
-If the decline fails or its outcome is unclear, stop and restore the original thread. After a new proposal, replace the saved thread ID in the authorized session and show the new offer. Use its ID for the next decision.
-
-### Draft a change in an existing form
+### Create a proposal from an existing form
 
 Here `form` is your app’s booking form. The user can edit a suggested value before asking for a preview. A model with no tools fills the form. The form calls the function directly with the edited values.
 
-Reuse the input schema only if validation preserves the editable values. Otherwise use a plain form schema and apply the transformation once, at proposal time.
+Reuse the input schema only if validation leaves editable values unchanged. Otherwise, use a simple form schema and transform the values once when creating the proposal.
 
 ```python
 from agent_inside import Agent
@@ -83,7 +67,7 @@ from booking import update_booking
 
 async def fill_draft(model, form, storage):
     draft = await Agent(model).run(
-        "Add two guests", storage=storage, ephemeral={"guests": 2}, output=update_booking.inputs
+        "Add two more guests", storage=storage, ephemeral={"guests": 2}, output=update_booking.inputs
     )
     if isinstance(draft.output, update_booking.inputs):
         form.fill(draft.output.model_dump())
@@ -91,8 +75,12 @@ async def fill_draft(model, form, storage):
 await fill_draft(model, form, storage)
 ```
 
-## Further reading
+## Related resources
 
-[Storage and commit guarantees](../guides/approval.md#what-the-host-guarantees) · [Recovery](../guides/recovery.md)
+- [Storage and commit guarantees](../python/approval.md#save-changes-in-a-booking-service)
+- [Recovery](../python/approval.md#recover-when-no-response-arrives-after-approval)
 
-[Pricing](../../test/booking.py) · [SQLite storage](../../examples/storage/sqlite_store.py) · [Form approval](../../test/direct.py) · [Restart tests](../../test/journey.py)
+- [Price calculation](../../test/booking.py)
+- [SQLite storage](../../examples/storage/sqlite_store.py)
+- [Form approval](../../test/direct.py)
+- [Restart tests](../../test/journey.py)

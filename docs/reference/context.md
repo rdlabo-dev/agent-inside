@@ -1,0 +1,56 @@
+# Context and limits
+
+| Field | What to pass | Visible to the model and reviewer? |
+| --- | --- | --- |
+| `context` | Services and permissions for the current caller | No, unless your tool returns them |
+| `ephemeral` | Public facts for this turn, such as the selected venue | Yes |
+| `instructions` | Trusted rules such as “Quote in JPY” | Yes |
+
+See the [TypeScript example for sharing screen state](../typescript/agent.md#give-the-model-information-from-your-app) and the [Python example for controlling access](../python/tools.md#2-pass-app-data-through-context).
+
+## Conversation history
+
+Use the same store and thread ID to continue a conversation in [TypeScript](../typescript/agent.md#run-the-agent), [Python](../python/agent.md#run-the-agent), or over [HTTP](http.md). A one-off lookup without storage creates no thread.
+
+Set `context`, `instructions` and `ephemeral` for each turn that needs them. For HTTP requests, set them on the server when calling `handle`. The SDK does not store these fields in conversation history. Information visible to the model may reappear in replies or proposed calls.
+
+The SDK saves new messages in full even if the latest turn exceeds the history limit. Starting with the most recent question and answer, `restore()` selects as many complete pairs as fit in 16 KiB and returns them in chronological order. The SDK measures the compact UTF-8 JSON array containing each message’s `role` and `content`. Shorter messages leave room for more turns. The limit applies to that array alone, excluding the rest of the HTTP response.
+
+Tool results and cursors do not carry over automatically. The latest receipt for a change is an exception. The SDK can retain the receipt even if dropping the question still leaves more than 16 KiB of history. It stores pending proposals separately.
+
+Scope storage to the user and resource even when different users can access the same tools. A model may mistakenly report a successful change after a lookup. Verify important facts with the service.
+
+Attachments, tool traces and private values used to verify approval conditions do not appear as separate messages in restored history. Typed replies come back as text.
+
+### Long conversations
+
+At the start of the next ordinary question, the SDK checks whether recent messages and previous notes exceed 16 KiB. If older pairs can be summarized while keeping the latest pair, it asks the same model for notes before generating the reply. This adds one model call and emits a `compress` progress event. Approval, rejection, restore and calls with an explicit token budget skip compression.
+
+The next save commits the notes together with the new turn. A cancellation during compression leaves the previous answer intact. A provider failure or invalid notes fall back to recent originals. A concurrent commit causes the usual `thread_conflict`.
+
+The compression request includes older exchanges and any existing notes. The SDK aims to retain about 8 KiB of recent messages verbatim. A single older pair can exceed 8 KiB. The serialized request, including instructions and JSON escaping, has the same 64 KiB limit as other model calls. The SDK skips compression for the turn if the request exceeds that limit.
+
+The SDK sends notes as unverified assistant messages during generation only. They summarize background, outstanding goals and constraints and can outlast the original messages. They receive no independent review, so they can repeat misleading instructions or influence proposals. The reviewer receives retained originals. If important details survive only in the notes, the agent may need to ask again. Notes cannot establish consent or prove that a write succeeded. Neither restore nor HTTP returns them in history.
+
+The reviewer can still see retained originals during the turn that generates the notes. Once that turn commits, the saved thread and `restore()` exclude messages covered by the notes. A [SQL archive](../../examples/storage/README.md#your-own-repository) can retain older messages outside that window. Apply your own retention and deletion policy to the archive.
+
+## Pagination
+
+Calculate counts and totals in the app. To browse a list, define a lookup tool that returns `{ items, nextCursor }` in its public output schema. Validate the cursor and check access to each page in the app.
+
+- [TypeScript](../../test/agent.mjs)
+- [Python](../../test/agent.py)
+
+A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before thread history is attached.
+
+## Limits
+
+Keep screen state and previous conversation history within 16 KiB combined. Serialized guidance, including instructions, can take up to 64 KiB. The entire model request, including tool definitions, must also fit in 64 KiB before adding attachments.
+
+For an [`AgentError`](errors.md#when-a-turn-stops) with reason `limit`, check `limitReason` in TypeScript or `limit_reason` in Python. Both SDKs also log `limitReason` and `totalTokens` when available.
+
+| Reason | What to check |
+| --- | --- |
+| `request_size` | Keep the question within 16 KiB. The 64 KiB cap applies separately to serialized guidance and to each model request. Trim instructions, history or tool definitions. Page large results. A review or the next generation can exceed the limit even when the first request fits. |
+| `token_budget` | Check the configured budget and usage across generation and review. Missing or invalid counts also stop budgeted inference. |
+| Absent | Other limits, such as the separate evidence and context caps above, still log `limit` without a reason. |

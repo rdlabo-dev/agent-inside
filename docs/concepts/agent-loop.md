@@ -1,59 +1,43 @@
-# Agent Harness
+# The agent harness
 
-“What would dinner for four cost?” and “Change my booking to four” can both produce `{ "guests": 4 }`. The input schema accepts either. Only the second request asks for a change.
+“How much would it cost for four?” and “Change my booking to four guests” can both produce the input `{ "guests": 4 }`. Both pass schema validation. Only the second request asks for a change.
 
-<a id="execution"></a>
+The agent harness controls what the model sees, when a proposed tool call runs, and when to stop. Changing a booking through in-app chat involves two decisions.
 
-The harness decides how to handle a model’s proposal. Both SDKs share the same [Rust runtime](../../runtime/BOUNDARIES.md) for turn decisions and handle model calls, tools and storage in the host language. MCP clients run their own loops.
+| Who decides | Question |
+| --- | --- |
+| Reviewer | Does the operation the model proposed match the user's request? |
+| User | Should the booking change to the proposed number of guests at the quoted price? |
 
-## Tool review
+Unless you specify a reviewer, the model that proposed the call usually reviews it against the request. Direct calls and MCP calls bypass the Agent Inside chat reviewer.
 
-Before a proposed tool runs, the SDK validates its arguments and asks a reviewer to compare the call with the request and conversation. By default the same model takes a second look. For a lookup with no supplied arguments, the reviewer checks the source and scope. When space permits, it can compare descriptions of other authorized reads. After a rejection, the model can correct the arguments or gather more evidence while the turn has budget left. The reviewer can reconsider an identical read once. If the model repeats a rejected change without a new read, the harness asks it to clarify the request or explain what it cannot verify.
+## Reviewing a tool call
 
-```mermaid
-flowchart TD
-    P["Proposed call"] --> R{"Does it fit the request?"}
-    R -->|No| Retry["Retry or stop"]
-    R -->|Yes| A{"Access allowed?"}
-    A -->|No| Stop["Stop"]
-    A -->|Read| Evidence["Return public data to the model"]
-    A -->|Change| Offer["Show a preview and pause"]
-```
+Suppose the model proposes changing the guest count in response to “How much would it cost for four?” The number is correct, but the user asked for a price. Even someone with permission to change the booking may just want a quote.
 
-For “What would dinner for four cost?”, the reviewer should reject a booking change and accept a price lookup. Both use the same pricing rules.
+Before calling the tool, the harness asks the reviewer to compare the proposed operation with the conversation. If the reviewer rejects the proposal, the model can choose a pricing tool or ask the user to clarify an ambiguous request.
 
-## Answer review
+## Asking for user approval
 
-An estimate can support “It would cost ¥20,000.” It cannot support “I've changed your booking.”
+Now consider “Change my booking to four guests.” The reviewer may agree that the user requested a change, but the user has yet to see the new price.
 
-When actions are available, the harness checks answers without tool evidence for false claims that a change was made this turn. This check omits the app instructions and current screen data used during generation and tool review. Answers based on reads, including price estimates, skip this extra review. Show a saved change only from its action receipt. Answer review cannot enforce an output format. Use a schema for [structured replies](../README.md#models-and-structured-output).
-
-## Human approval
-
-A reviewer can be wrong. It cannot grant access or approve a write. When a change is proposed, the harness saves a preview and pauses. Your app submits the guest’s decision with the action ID of the current, unexpired preview, and no model runs during confirmation.
+For a tool that requires approval, the harness saves the proposal and waits for the user's decision.
 
 ```mermaid
 flowchart TD
-    Offer[Show the saved preview] --> Decision{Guest decision}
-    Decision -->|Decline| Decline[Record the refusal]
-    Decision -->|Approve| Check[Recheck access and expiry, then compare previews]
-    Check -->|Access lost or expired| Stop[Stop without writing]
-    Check -->|Terms changed| New[Save a new preview and action ID]
-    New --> Offer
-    Check -->|Same terms| Claim[Claim the action before writing]
-    Claim -->|Expired after claim| Skip[Record that no change was made]
-    Claim -->|Still valid| Write[App checks access and revision at commit]
-    Write -->|Version conflict| Skip
-    Write -->|Success| Receipt[Save the receipt]
-    Write -->|Outcome unknown| Hold[Keep the claim pending]
+    Offer["Show the current total for four"] --> Choice{"User decision"}
+    Choice -->|Reject| Stop["Keep the original booking"]
+    Choice -->|Approve| Check{"Do the terms still match?"}
+    Check -->|Yes| Save["App checks permissions and terms before updating"]
+    Check -->|Terms changed| Offer
 ```
 
-The app checks the approved revision when saving, and the [service receipt](../guides/recovery.md#verify-the-receipt) establishes what happened.
+If the total rises from $200 to $220 while the user is reading the proposal, the harness asks again even though the guest count stayed the same. Committing the approved change requires no further model call.
 
-## Step limits and retries
+## What a review can establish
 
-On the last step, the model can reply or propose a change, but cannot request another lookup. If a structured reply fails validation and a step remains, the harness retries once without tools. If the revised reply fails validation or review, the turn stops.
+A reviewer can make mistakes. The app verifies booking ownership and availability and rechecks permissions and conditions immediately before saving a change.
 
-## Trade-offs
+A quote supports the answer “The total is $200.” It cannot establish that the booking changed. Agents that handle changes also review answers. To verify that the update actually happened, check the [booking service's receipt](../reference/errors.md#when-the-outcome-is-unknown).
 
-A second opinion costs time and tokens. It can also reject a useful call. A turn allows up to five generation requests, and generation and review share a [token budget](../reference/http.md#limits). The [benchmarks](benchmarks.md) compare the outcome of the whole task with the cost of getting there.
+Reviews take time and tokens and can reject valid proposals. The [benchmarks](benchmarks.md) measure both task success and what it cost to achieve it.

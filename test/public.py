@@ -58,6 +58,7 @@ async def check() -> None:
         assert_type(answer.output, Answer)
     assert_type((await agent.run("Count", storage=storage, output=Answer)).output, Answer | str | None)
     await agent.run("Again", thread_id=answer.thread_id, storage=storage)
+    await agent.run("Again", history=[("Hello", "Hi")])  # type: ignore[call-arg]
     await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
     plain = await agent.run("Hello")
     assert_type(plain.output, str | None)

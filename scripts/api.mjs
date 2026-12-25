@@ -72,7 +72,9 @@ try {
   }
   for (const file of files) {
     // TypeDoc leaves a space after commas in multiline signatures.
-    const data = readFileSync(join(temp, file), 'utf8').replace(/[ \t]+$/gm, '');
+    const data = readFileSync(join(temp, file), 'utf8')
+      .replace(/[ \t]+$/gm, '')
+      .replace(/<a id="type-parameter-[^"]+"><\/a> /g, '');
     writeFileSync(join(dir, file), marker + '\n\n' + data);
   }
 } finally {

@@ -307,10 +307,6 @@ export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
     onProgress?: (stage: string) => void;
   };
 
-export type Initial<O extends ObjectSchema = ObjectSchema> = Controls<O> & {
-  prior?: readonly (readonly [string, string])[];
-};
-
 export type Command = {
   dialogue?: History;
   save?: Omit<Thread, 'version' | 'state'> & { state: unknown; added: number };

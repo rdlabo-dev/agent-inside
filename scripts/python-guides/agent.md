@@ -1,0 +1,247 @@
+```python id=agent-create-agent
+from openai import AsyncOpenAI
+from agent_inside import Agent
+from agent_inside.providers import create_openai
+
+client = AsyncOpenAI()
+model = create_openai(client)("gpt-4.1")
+agent = Agent(model, tools=[tables])
+```
+
+<!-- text=agent-async -->
+Run examples that use `await` inside your app’s async handler. Close the client with `await client.close()` when you’re done. This guide explains how to configure `Agent`, run the agent, and continue a conversation.
+
+<!-- text=agent-options -->
+| Argument | Purpose | In this example |
+| --- | --- | --- |
+| `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
+| `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
+| `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](../../docs/python/approval.md#request-approval-in-chat) |
+| `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
+
+```python id=agent-conversation
+messages = ["Can you seat four tonight?", "What about six?"]
+thread_id: str | None = None
+
+for message in messages:
+    reply = await agent.run(message, storage=storage, thread_id=thread_id)
+    thread_id = reply.thread_id
+    if reply.status == "completed":
+        print(reply.output)
+```
+
+<!-- text=agent-run-options -->
+| Argument to `agent.run()` | Value |
+| --- | --- |
+| `storage` | The same conversation store for both calls |
+| `thread_id` | `None` on the first call, then the thread ID from the first response |
+
+```diff id=agent-progress
+-     reply = await agent.run(message, storage=storage, thread_id=thread_id)
++     reply = await agent.run(
++         message, storage=storage, thread_id=thread_id,
++         on_progress=lambda stage: print(message, stage),
++     )
+```
+
+```python id=agent-restore
+if thread_id:
+    saved = await agent.restore(thread_id, storage=storage)
+    for message in saved.history:
+        speaker = "User" if message["role"] == "user" else "Agent"
+        print(speaker, message["content"])
+```
+
+```python id=agent-get-booking
+from dataclasses import dataclass
+from typing import Literal
+
+@dataclass
+class Context:
+    user_id: str
+    permission: Literal["none", "readonly", "readwrite"]
+
+context: Context = Context("U1", "readonly")
+
+from typing import TypedDict
+
+class Booking(TypedDict):
+    guests: int
+    total: int
+
+@tool(enabled=lambda context: context.permission in ("readonly", "readwrite"))
+def get_booking(booking_id: str, *, context: Context) -> Booking:
+    """Look up the guest count and total in dollars by booking ID"""
+    if context.user_id != "U1" or booking_id != "B42":
+        raise ValueError("Booking not found")
+    return {"guests": 2, "total": 100}
+```
+
+```python id=agent-booking-agent
+booking_agent = Agent(model, tools=[tables, get_booking])
+booking_reply = await booking_agent.run("How many guests are on booking B42?", context=context, storage=storage)
+if booking_reply.status == "completed":
+    print(booking_reply.output)
+```
+
+<!-- text=agent-hints -->
+| Argument | Purpose | Booking screen example |
+| --- | --- | --- |
+| [`context`](../../docs/python/tools.md#2-pass-app-data-through-context) | Give the tool values the app has decided | Check availability for exactly four guests |
+| `instructions` | Tell the model how to make a decision | Use the selected party size as the starting point for changes |
+| `ephemeral` | Give the model information for this question | Use the current selection of four to interpret “What if two more join us?” |
+
+```python id=agent-instructions
+instructions = (
+    "Use the party size selected on the booking screen as the starting point for changes. "
+    "If the party size is unclear, ask the user."
+)
+answer = await agent.run("What time can you seat us tonight?", storage=storage, instructions=instructions)
+if answer.status == "completed":
+    print(answer.output)
+```
+
+```python id=agent-ephemeral
+selected = await agent.run(
+    "What time can you seat us tonight if two more join us?",
+    storage=storage, instructions=instructions, ephemeral={"guests": 4},
+)
+if selected.status == "completed":
+    print(selected.output)
+```
+
+<!-- text=agent-attachment-data -->
+Both `photo_bytes` and `menu_pdf` contain raw file data as Python `bytes`.
+
+```python id=agent-attachments
+from agent_inside import Attachment
+
+files: list[Attachment] = [
+    {"media_type": "image/jpeg", "data": photo_bytes},
+    {"media_type": "application/pdf", "data": menu_pdf, "filename": "menu.pdf"},
+]
+match = await agent.run("Which menu item matches the photo?", storage=storage, files=files)
+if match.status == "completed":
+    print(match.output)
+```
+
+```python id=agent-structured-output
+from pydantic import BaseModel, ConfigDict
+
+class MenuMatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    dish_name: str | None
+
+dish = await agent.run(
+    "Which menu item matches the photo? Return null for the name if none match.",
+    files=files, output=MenuMatch, storage=storage,
+)
+if dish.status == "completed" and isinstance(dish.output, MenuMatch):
+    print(dish.output.dish_name or "No match")
+```
+
+```python id=agent-provider
+from google import genai
+from agent_inside.providers import create_google
+
+google_client = genai.Client().aio
+gemini = create_google(google_client)("gemini-2.5-flash")
+alternate = Agent(gemini, tools=[tables])
+answer = await alternate.run("Can you seat four tonight?", storage=storage)
+```
+
+```python id=agent-routing
+openai = create_openai(client)
+routed = Agent({
+    "routine": openai("gpt-4.1-nano"),
+    "reasoning": openai("gpt-4.1-mini"),
+    "advanced": openai("gpt-4.1"),
+}, tools=[tables, get_booking])
+
+await routed.run(
+    "When can you seat us tonight if two more join booking B42?",
+    context=context, storage=storage,
+)
+```
+
+<!-- text=agent-review -->
+If the user asks for four and the model proposes six, the reviewer can reject the call before it runs. Use the Google model `gemini` from above to review OpenAI’s proposals. Close the client with `await google_client.aclose()` after the last review.
+
+```python id=agent-reviewer
+reviewed = Agent(model, reviewer=gemini, tools=[tables])
+```
+
+<!-- text=agent-logging -->
+Pass a logger to `Agent` through `logger`. Set its level to `DEBUG` to capture a `generate` event for each generation as well as the summary for the entire turn.
+
+```python id=agent-logger
+import logging
+
+logging.basicConfig()
+logger = logging.getLogger("agent")
+logger.setLevel(logging.DEBUG)
+traced = Agent(model, tools=[tables], logger=logger)
+await traced.run("Can you seat four tonight?", storage=storage)
+```
+
+<!-- text=agent-log-record -->
+Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Read these values from the `agent_inside` attribute of each log record.
+
+```python id=agent-token-budget
+limited = await agent.run("Can you seat four tonight?", storage=storage, token_budget=4000)
+```
+
+```python id=agent-timeout
+import asyncio
+
+try:
+    async with asyncio.timeout(15):
+        reply = await agent.run("Can you seat four tonight?", storage=storage)
+        if reply.status == "completed":
+            print(reply.output)
+except TimeoutError:
+    print("The request timed out.")
+```
+
+<!-- text=agent-timeout -->
+`asyncio.timeout()` takes seconds. Catch `TimeoutError` outside the `async with` block.
+
+```python id=agent-cancel
+import asyncio
+
+pending = asyncio.create_task(agent.run("Can you seat four tonight?", storage=storage))
+
+# When the user cancels
+pending.cancel()
+try:
+    reply = await pending
+    if reply.status == "completed":
+        print(reply.output)
+except asyncio.CancelledError:
+    print("Availability check canceled.")
+    raise
+```
+
+<!-- text=agent-cancel -->
+Call `pending.cancel()` to request cancellation. After cleanup, re-raise the `asyncio.CancelledError` from `await pending`.
+
+```python id=agent-errors
+from agent_inside import AgentError
+
+for message in messages:
+    try:
+        reply = await agent.run(message, storage=storage, thread_id=thread_id)
+        thread_id = reply.thread_id
+        if reply.status == "completed":
+            print(reply.output)
+    except AgentError as error:
+        if error.reason == "thread_conflict" and thread_id:
+            saved = await agent.restore(thread_id, storage=storage)
+            print(saved.history)
+        elif error.reason == "limit":
+            print(error.limit_reason)
+        else:
+            raise
+        break
+```

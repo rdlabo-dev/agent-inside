@@ -1,22 +1,18 @@
-# Tool API reference · Python
+# Tool API reference (Python)
 
 ## Tool definition
 
-## Tool definition
-
-### Identify the tool with `id`
+### Identify a tool with `id`
 
 For example, `booking.get` identifies the same operation across requests. The ID is optional for a lookup and required for a tool that asks for approval. The function name gives the model and MCP client the name to call.
 
-### Describe when to call the tool in its docstring
+### Explain when to call the tool in its docstring
 
-“by ID” tells a model or MCP client when to choose this lookup over a search for available tables. Include units so callers can interpret the price.
+Include “by ID” to help models and MCP clients distinguish a booking lookup from an availability search. Specify the currency or unit for prices.
 
 ### Check access with `enabled` and `context`
 
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `can_view=False`, the call raises `PermissionError`. Declaring `context` after `*` keeps it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
-
-<a id="how-access-differs-by-caller"></a>
+The SDK passes your app’s `context` to `enabled` before running the lookup. If the check returns `False`, the call raises `PermissionError`. Declare `context` after `*` to keep it separate from model arguments. Derive permissions from the authenticated request and recheck access in your service.
 
 Omit `enabled` to allow direct calls and chat by default. Agent Inside requires an explicit access rule before exposing a tool to external MCP clients. Without one, server creation fails even for a read.
 
@@ -29,7 +25,7 @@ Omit `enabled` to allow direct calls and chat by default. Agent Inside requires 
 
 Use `enabled=True` for public data. For private data, keep the permission check even when the app hides the corresponding button.
 
-### Define the arguments with parameter annotations
+### Define inputs with parameter annotations
 
 The SDK checks arguments against the annotated types before running your function. The model sees `booking_id` as a required string. That helps it put “B42” in the right field when proposing a call.
 
@@ -37,36 +33,36 @@ The SDK checks arguments against the annotated types before running your functio
 
 The built-in chat adapters include the return schema in the tool description. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. The SDK validates the result against `Booking`. Return only the fields the caller may see. Keep staff notes and other private data out of the result.
 
-### Run your operation in the function body
+### Run the operation in the function body
 
 Your app’s `find_booking` must look up the ID within the guest’s authorized bookings. A synchronous read returns a value directly. Use `await` for an asynchronous read.
 
-### Distinguish the function name, `id` and `action_id`
+### Function name, `id` and `action_id`
 
 | Identifier | Example | Purpose |
 | --- | --- | --- |
 | Function name | `update_booking` | The name a model or MCP client calls. |
 | `id` | `"booking.update"` | Stable tool identifier. Required for actions and optional for reads. |
-| `action_id` | `result.action_id` | Identifies one offer. Use the ID of the offer the guest reviewed. |
+| `action_id` | `result.action_id` | Identifies one proposal. Use the ID the user reviewed. |
 
-Keep names and IDs stable when reopening conversations. An agent or MCP server rejects duplicate IDs, including those on reads.
+Keep the name and ID unchanged when resuming a conversation. Agents and MCP servers reject duplicate IDs, including those assigned to lookups.
 
 ## Options and calls
 
 ### `@tool()` options and function annotations
 
-| Property | Type | Required | Default | Description |
+| Definition | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `id` | string | Actions | None | Stable identifier, unique within a registry. |
-| `Docstring` | str | Chat and MCP | None | Explain when to call the tool. |
-| `enabled` | Boolean or predicate | MCP | [By caller](#how-access-differs-by-caller) | Check the current caller’s context. |
-| `Parameter annotations` | Python types | Inputs | — | Validate arguments. Use parameter defaults for optional values. |
-| `Return annotation` | Python type | Yes | — | Validate the public result. |
-| `preview` | Function | Actions | No approval step | Compute the [offer](../python/approval.md#define-an-action) without writing. |
+| Docstring | str | Chat and MCP | None | Explain when to call the tool. |
+| `enabled` | Boolean or predicate | MCP | [Depends on caller](#check-access-with-enabled-and-context) | Check the current caller’s context. |
+| Parameter annotations | Python types | Inputs | — | Validate arguments. Use parameter defaults for optional values. |
+| Return annotation | Python type | Yes | — | Validate the public result. |
+| `preview` | Function | Actions | No approval step | Compute the [proposal](../python/approval.md#ask-for-approval-before-running-a-tool) without writing. |
 
 Pass `id`, `enabled` and `preview` to the decorator. The function’s docstring and annotations supply the description and schemas. Use `inputs` to inspect the input model. See the [Python reference](../reference/python.md#tool).
 
-### Arguments to `preview` and the function
+### Arguments to `preview` and the tool function
 
 The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Only approved writes receive the latter two values.
 
@@ -74,31 +70,31 @@ The preview receives the named inputs and `context`. Declare injected `context`,
 
 Pass action controls by keyword. Enable DEBUG on the `agent_inside.tools` logger to trace direct reads and actions. Async handlers use Python task cancellation.
 
-| Property | Type | Required | Default | Description |
+| Argument | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `context` | App-defined | If needed | None | Current permissions and services. |
 | `storage` | [Thread storage](../python/storage.md) | Proposal, decision and restore | None | Scope to the caller and resource. |
 | `version` | string | No | Tool’s `id` | Contract version for stored actions. |
 | `preview` | Boolean | No | `True` | Request approval on a new proposal. |
-| `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per offer. |
-| `action_id` | string | Decision | — | Identify the pending offer. |
+| `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per proposal. |
+| `action_id` | string | Decision | — | Identify the pending proposal. |
 | `action` | string | Decision | — | `approve` or `reject`. |
 
 ### Direct call arguments and return values
 
 Always await actions. Use the current authenticated `context` and the same scoped `storage` for a saved proposal, decision and restore.
 
-#### Read
+#### Look up a booking
 
 `get_booking("B42", context=context, storage=storage)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. With `storage=`, static type checkers may miss invalid arguments or a missing `context`. Runtime validation still applies.
 
 #### Request approval
 
-`await update_booking(4, context=context, storage=storage)` returns a [Result](../python/agent.md#result). Display a `pending` offer. Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals.
+`await update_booking(4, context=context, storage=storage)` returns a [Result](python-agent.md#result). Display the proposal when the status is `pending`. Submit JSON arguments. Validators can produce Pydantic models, dates, datetimes and finite decimals.
 
 #### Approve or reject
 
-`await update_booking(action_id=action_id, action="approve", context=context, storage=storage)` returns a [Result](../python/agent.md#result). Omit the original arguments. Use `"reject"` to decline. A new `pending` result requires another decision. Only `executed` confirms a write.
+`await update_booking(action_id=action_id, action="approve", context=context, storage=storage)` returns a [Result](python-agent.md#result). Omit the original arguments. Use `"reject"` to decline. A new `pending` result requires another decision. Only `executed` confirms a write.
 
 #### Restore
 
@@ -106,14 +102,14 @@ Always await actions. Use the current authenticated `context` and the same scope
 
 #### Execute immediately
 
-The `preview` callback computes the offer. Only trusted host code may pass `preview=False` to skip approval when the app authorizes immediate execution. Give `revision` and `action_id` defaults and handle their absence. Omit `version` and `approval_timeout_ms`. The call returns validated output or `{"status": "not_executed"}`. Use [approval with storage](../python/approval.md) for durable recovery.
+The `preview` callback computes the proposal. Only trusted host code may pass `preview=False` to skip approval when the app authorizes immediate execution. Give `revision` and `action_id` defaults and handle their absence. Omit `version` and `approval_timeout_ms`. The call returns validated output or `{"status": "not_executed"}`. Use [approval with storage](../python/approval.md) for durable recovery.
 
 ### Schemas
 
 For records, a [TypedDict](../../test/tools.py) can expose available times and prices while excluding private notes.
 
-The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema's input aliases and receive serialized results. Check existing annotations when upgrading, especially any validators or aliases that were previously ignored. Use side-effect-free validators and default factories. Approval can validate again when resuming.
+The SDK preserves Pydantic `Annotated` constraints, validators and serializers. Direct Python calls use parameter names and return validated Python values. Agent and MCP callers use the schema’s input aliases and receive serialized results. Keep validators and default factories free of side effects because the SDK can repeat validation when processing approval.
 
-Use one unique, nonblank string per input alias. For example, `quantity: Annotated[int, Field(validation_alias="units")]` accepts `quantity=2` in Python and `{"units": 2}` over MCP. Approval stores the original JSON and validates it again when approving the offer. Alias paths and choices are unsupported.
+Use one unique, nonblank string per input alias. For example, `quantity: Annotated[int, Field(validation_alias="units")]` accepts `quantity=2` in Python and `{"units": 2}` over MCP. Approval stores the original JSON and validates it again when approving the proposal. Alias paths and choices are unsupported.
 
 Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.

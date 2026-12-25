@@ -13,7 +13,10 @@ const model = {
 
 function account(rows) {
   return {
-    load: id => rows.get(id),
+    load(id) {
+      effects.push('load');
+      return rows.get(id);
+    },
     save(id, thread) {
       const { version } = thread;
       effects.push('save');
@@ -129,6 +132,7 @@ for (const test of cases) {
     assert.deepEqual(await invoke(test), expect, name);
     continue;
   }
-  assert.deepEqual(effects, [], name);
+  const rejectBeforeLoad = expect === 'validation' && test.call === 'run';
+  assert.deepEqual(rejectBeforeLoad ? effects : effects.filter(effect => effect !== 'load'), [], name);
 }
 console.log(`TypeScript ${cases.length} API cases passed`);

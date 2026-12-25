@@ -70,7 +70,7 @@ def check(scenario):
                 question,
                 tool=None,
                 guests=None,
-                prior=None,
+                expected_history=None,
                 reply=None,
                 price_only=False,
                 host=command,
@@ -82,7 +82,7 @@ def check(scenario):
                     "question": question,
                     "args": args,
                     "tool": tool,
-                    "prior": prior,
+                    "historyContains": expected_history,
                     "priceOnly": price_only,
                 }
                 if reply:
@@ -118,7 +118,7 @@ def check(scenario):
                 history = transcript(thread)
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 assert request("restore", thread) == text
-                _, current = ask(thread, "Check again.", "booking", prior=text)
+                _, current = ask(thread, "Check again.", "booking", expected_history=text)
                 assert current == {"guests": 2, "totalJPY": 10000}
                 assert json.loads(request("restore", thread)) == current
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
@@ -133,8 +133,8 @@ def check(scenario):
                 thread, _ = ask("", "First-marker", reply="ok")
                 for n in range(2, 33):
                     ask(thread, f"Turn-{n}.", reply="ok")
-                ask(thread, "Turn-33.", prior="First-marker", reply="ok", host=decision_host)
-                ask(thread, "Turn-34.", prior="First-marker", reply="ok")
+                ask(thread, "Turn-33.", expected_history="First-marker", reply="ok", host=decision_host)
+                ask(thread, "Turn-34.", expected_history="First-marker", reply="ok")
                 _, stop = ask(thread, "Compare prices for one to four and estimate four.", "tables", 4, compare=True)
                 assert stop == "max_steps"
                 _, button, changes = ask(
@@ -144,11 +144,11 @@ def check(scenario):
                 assert request("restore-revoked", thread) == "thread_conflict"
                 assert request("restore", thread, command=decision_host) == [button, changes]
                 assert request("decline", thread, button) == "rejected"
-                ask(thread, "Continue.", prior="Action declined.", reply="Second-marker")
+                ask(thread, "Continue.", expected_history="Action declined.", reply="Second-marker")
                 for n in range(16):
                     ask(thread, str(n) + "x" * 900, reply="ok")
-                ask(thread, "16" + "x" * 900, prior="Second-marker", reply="ok")
-                ask(thread, "Now?", absent="Second-marker", prior="16xxx", reply="ok", host=decision_host)
+                ask(thread, "16" + "x" * 900, expected_history="Second-marker", reply="ok")
+                ask(thread, "Now?", absent="Second-marker", expected_history="16xxx", reply="ok", host=decision_host)
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 db.close()
                 print(sdk, scenario, "passed")
@@ -269,8 +269,8 @@ def check(scenario):
                         assert request("restore", thread) == expected
                         assert snapshot(thread) == receipt
             if scenario in ("approve", "conversation"):
-                prior = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
-                _, current = ask(thread, "What is the final total?", "booking", prior=prior)
+                expected_history = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
+                _, current = ask(thread, "What is the final total?", "booking", expected_history=expected_history)
                 assert current == {"guests": 4, "totalJPY": 20000}, current
             attempts = (
                 2 if scenario == "cancelled" else int(scenario in ("approve", "lost", "unconfirmed", "conversation"))

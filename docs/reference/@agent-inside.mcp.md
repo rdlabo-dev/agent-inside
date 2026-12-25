@@ -26,8 +26,8 @@ set `preview: false` and omit `approve`. An optional `logger` receives diagnosti
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-t"></a> `T` *extends* `Catalog`\<`never`\> | - |
-| <a id="type-parameter-c"></a> `C` *extends* `object` | `object` |
+| `T` *extends* `Catalog`\<`never`\> | - |
+| `C` *extends* `object` | `object` |
 
 ##### Parameters
 
@@ -85,7 +85,7 @@ Use a shared host context for registration and requests.
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-c-1"></a> `C` *extends* `object` | `object` |
+| `C` *extends* `object` | `object` |
 
 ##### Parameters
 

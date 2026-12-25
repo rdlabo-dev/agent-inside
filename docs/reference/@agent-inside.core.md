@@ -121,8 +121,8 @@ Direct reads accept storage for convenience without accessing it.
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-c"></a> `C` | - |
-| <a id="type-parameter-controls"></a> `Controls` | `object` |
+| `C` | - |
+| `Controls` | `object` |
 
 ***
 
@@ -138,9 +138,9 @@ A change that requests approval by default.
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-c-1"></a> `C` | - |
-| <a id="type-parameter-i"></a> `I` *extends* `ObjectSchema` | `ObjectSchema` |
-| <a id="type-parameter-o"></a> `O` *extends* `Schema` | `never` |
+| `C` | - |
+| `I` *extends* `ObjectSchema` | `ObjectSchema` |
+| `O` *extends* `Schema` | `never` |
 
 #### Type Declaration
 
@@ -432,7 +432,7 @@ A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-c-2"></a> `C` |
+| `C` |
 
 #### Properties
 
@@ -521,7 +521,7 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-t"></a> `T` | `string` |
+| `T` | `string` |
 
 #### Type Declaration
 
@@ -581,7 +581,7 @@ Trusted per-call application state passed to tool callbacks.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-c-3"></a> `C` |
+| `C` |
 
 #### Properties
 
@@ -612,7 +612,7 @@ to type a host function that supplies the context for chat or MCP.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-1"></a> `T` *extends* `Tools`\<`never`\> |
+| `T` *extends* `Tools`\<`never`\> |
 
 ## Functions
 
@@ -633,7 +633,7 @@ Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-2"></a> `T` *extends* `Tools`\<`never`\> |
+| `T` *extends* `Tools`\<`never`\> |
 
 ##### Parameters
 
@@ -657,7 +657,7 @@ Infer the caller context from all registered reads.
 
 | Type Parameter |
 | ------ |
-| <a id="type-parameter-t-3"></a> `T` *extends* `Tools`\<`never`\> |
+| `T` *extends* `Tools`\<`never`\> |
 
 ##### Parameters
 
@@ -681,8 +681,8 @@ Use an explicit host context for a versioned agent.
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-c-4"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-4"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| `C` *extends* `object` | `object` |
+| `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -708,8 +708,8 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-c-5"></a> `C` *extends* `object` | `object` |
-| <a id="type-parameter-t-5"></a> `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
+| `C` *extends* `object` | `object` |
+| `T` *extends* `Tools`\<`C`\> | `Tools`\<`C`\> |
 
 ##### Parameters
 
@@ -777,9 +777,9 @@ Only pass preview: false when the host authorizes immediate execution.
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-i-1"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o-1"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-6"></a> `C` *extends* `object` | `object` |
+| `I` *extends* `ObjectSchema` | - |
+| `O` *extends* `Schema` | - |
+| `C` *extends* `object` | `object` |
 
 ##### Parameters
 
@@ -804,9 +804,9 @@ Both direct and model calls validate the input and output schemas. Set `enabled`
 
 | Type Parameter | Default type |
 | ------ | ------ |
-| <a id="type-parameter-i-2"></a> `I` *extends* `ObjectSchema` | - |
-| <a id="type-parameter-o-2"></a> `O` *extends* `Schema` | - |
-| <a id="type-parameter-c-7"></a> `C` *extends* `object` | `object` |
+| `I` *extends* `ObjectSchema` | - |
+| `O` *extends* `Schema` | - |
+| `C` *extends* `object` | `object` |
 
 ##### Parameters
 

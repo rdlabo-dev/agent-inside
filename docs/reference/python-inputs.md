@@ -1,14 +1,14 @@
-# Input and output API reference · Python
+# Input and output API reference (Python)
 
-## Handle an invalid or pending reply
+## Invalid answers and pending approval
 
-Check for [pending approval](../python/agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
+Check for [pending approval](python-agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
 
 ## Attachment fields
 
 Each [`Attachment`](../reference/python.md#attachment) dictionary accepts these fields.
 
-| Property | Type | Required | Default | Description |
+| Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `media_type` | string | Yes | — | MIME type. |
 | `data` | bytes | Yes | — | File contents. |
@@ -16,8 +16,8 @@ Each [`Attachment`](../reference/python.md#attachment) dictionary accepts these 
 
 ## Check file support before sending
 
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF. The Google adapter sends inline bytes. Provider limits still apply.
+Limit file count, size and content in your app before calling the SDK. Check that both the model and reviewer support every format. The Chat Completions adapter sends images, WAV, MP3 and PDF files inline. The Google adapter sends inline bytes. Provider limits also apply.
 
-## What the conversation retains
+## What stays in the conversation
 
-Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
+The SDK sends files with each generation and review call in this turn. The thread stores the conversation, which may include details inferred from the files. Send the files again when needed because the SDK does not store attachments. The JSON chat endpoint accepts text only.

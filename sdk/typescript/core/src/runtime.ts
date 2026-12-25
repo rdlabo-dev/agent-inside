@@ -19,7 +19,7 @@ import type {
   Operation,
   HttpControls,
   Cancellation,
-  Initial,
+  Controls,
   Command,
   AgentOptions,
 } from './types.js';
@@ -42,7 +42,7 @@ async function attachment(file: Attachment | Blob): Promise<Attachment> {
 const accessKeys = ['context', 'storage'];
 const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
 // Shared run options may include private attachments and schemas. HTTP never forwards them.
-const handleKeys = [...httpKeys, 'files', 'output', 'prior'];
+const handleKeys = [...httpKeys, 'files', 'output'];
 const runKeys = [...handleKeys, 'signal', 'onProgress', 'threadId'];
 
 export function checkOptions(options: object | undefined, allowed: string[]) {
@@ -106,7 +106,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   async function drive(
     question: string,
     context: C,
-    controls: Initial = {},
+    controls: Controls = {},
     session?: {
       open: { tools: string[]; op: Operation['op']; approvalTimeoutMs?: number; preview?: boolean };
       save: (row: NonNullable<Command['save']>) => Promise<boolean>;
@@ -144,12 +144,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       const turn = new Turn();
       let checked: CheckedInput | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
-      const { instructions, ephemeral, prior } = controls;
+      const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
       let input: unknown =
-        !connection?.tiered && instructions === undefined && ephemeral === undefined && prior === undefined
+        !connection?.tiered && instructions === undefined && ephemeral === undefined
           ? open
-          : { open, tiered: connection?.tiered, guidance: { instructions, ephemeral, prior } };
+          : { open, tiered: connection?.tiered, guidance: { instructions, ephemeral } };
       try {
         for (;;) {
           signal?.throwIfAborted();
@@ -335,7 +335,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     }
   }
 
-  async function dispatch(id: string | undefined, operation: Operation, context: C, controls: Initial = {}) {
+  async function dispatch(id: string | undefined, operation: Operation, context: C, controls: Controls = {}) {
     const question = operation.op === 'run' ? operation.question : '';
     const row = await conversation(id, controls.storage);
     const { saved, fresh, save } = row;
@@ -423,7 +423,6 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         request,
         { model: !!model, storage: !!selected, actions: actions.size > 0 },
         async (input, signal, onProgress) => {
-          if (options && 'prior' in options) return { stop: 'thread_conflict' };
           const access = { storage: options?.storage, signal };
           if ('question' in input) {
             const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
@@ -447,7 +446,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     },
     async run(
       input: string | (DecisionInput & Store & { context?: C }),
-      ...[options]: RunAccess<C, Initial & { threadId?: string }>
+      ...[options]: RunAccess<C, Controls & { threadId?: string }>
     ) {
       if (typeof input !== 'string') {
         if (arguments.length !== 1 || !input || typeof input !== 'object')
@@ -461,8 +460,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
         throw new TypeError('Inherited thread ID');
       const threadId = options?.threadId;
-      if (threadId !== undefined && (typeof threadId !== 'string' || options?.prior !== undefined))
-        throw new TypeError('Expected a thread ID without prior history');
+      if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
       if (threadId !== undefined || actions.size || options?.storage)
         return dispatch(threadId, { op: 'run', question: input }, context, options).then(result);
       return drive(input, context, options).then(result);

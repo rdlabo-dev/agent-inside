@@ -7,7 +7,6 @@ import type {
   Cancellation,
   DecisionInput,
   Store,
-  Initial,
   Controls,
   HttpControls,
   ObjectSchema,
@@ -24,9 +23,8 @@ type Endpoint<C extends object, S> = {
 
 type RequiredStore<T> = [T] extends [never] ? unknown : HasKnownAction<T> extends true ? Store : unknown;
 
-type Question<T, O extends ObjectSchema> =
-  | (Initial<O> & RequiredStore<T> & { threadId?: never })
-  | (Controls<O> & Store & { threadId?: string | undefined; prior?: never });
+type Question<T, O extends ObjectSchema> = Controls<O> &
+  ((RequiredStore<T> & { threadId?: never }) | (Store & { threadId?: string | undefined }));
 
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
   restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Restored>;

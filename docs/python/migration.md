@@ -1,61 +1,69 @@
-# Migration · Python
+# Migration guide (Python)
 
-Start with your installed version. If you have persisted threads, check the storage change below before switching traffic.
+Start with your installed version. If you persist threads, check the storage format changes before switching environments.
 
-<a id="upgrading-saved-conversations"></a>
+## Migrate from 0.6.x
 
-## Upgrade from 0.6.x
+### Continue conversations with a thread ID
+
+Remove any question and answer pairs your app passes to `agent.run()`. The SDK now reads conversation history exclusively from the stored thread.
+
+- To [continue a conversation](agent.md#run-the-agent), pass `storage` from the first turn onward. On each follow-up, pass the returned `thread_id` with the same store.
+- For [temporary information](agent.md#give-the-model-information-from-your-app) such as the party size selected on screen, pass `ephemeral` on the turns that need it.
+
+The SDK does not import transcripts from other chat services. Keep those messages in your app and start a new thread for new exchanges.
 
 ### Separate old and new snapshots
 
-Use the old SDK and its original storage to finish pending offers and verify uncertain writes. New threads need a separate namespace. The new SDK cannot load old snapshots, even when they contain no compression notes. See [cutover and rollback](../guides/recovery.md#incompatible-storage-formats).
+Use the old SDK and original storage to finish pending proposals and check writes with unknown outcomes. Save new threads in a separate namespace. The new SDK cannot read old snapshots, even those without a summary. See [switching environments and rolling back](../migration.md#incompatible-storage-formats).
 
-### Update a custom storage implementation
+### Update custom storage
 
-[`ThreadStorage`](../reference/python-storage.md#load-and-save) now has two asynchronous methods, `load` and `save`. If you use a built-in adapter, it implements both for you.
+The [`ThreadStorage` protocol](../reference/python-storage.md#load-and-save) now has two asynchronous methods, `load` and `save`. Built-in adapters already implement both.
 
-| In 0.6.1 | What to change |
+| Behavior in 0.6.1 | What changed |
 | --- | --- |
-| `with_lock` | The SDK no longer calls this method. Enforce concurrency in `save`. |
-| `load(key)` returns a string for an existing thread | `load(thread_id)` returns a `Thread` or `None` if absent. |
-| `save(key, data)` replaces the string | `save(thread_id, thread, added)` checks the version and commits the next version atomically. |
-| The SDK prefixes keys by default | Custom storage receives the raw thread ID. Scope it to the authorized user and resource in your adapter. |
+| `with_lock` | The SDK no longer calls this method. Handle concurrent updates in `save`. |
+| `load(key)` returned an existing thread as a string | `load(thread_id)` returns a `Thread` or `None` if it does not exist. |
+| `save(key, data)` replaced a string | `save(thread_id, thread, added)` checks the version and commits the next version atomically. |
+| The SDK prefixed keys by default | Custom storage receives the unmodified thread ID. Scope access to the authorized user and resource in the adapter. |
 
-If you use the 0.6.0 row context manager, replace it with these two methods.
+Replace the row context manager from 0.6.0 with these two methods as well.
 
-When the incoming version is zero, create the thread only if absent. Otherwise require a matching version. Commit `version + 1` and return `True` on success. Return `False` only on conflict. A storage failure raises an exception.
+For version 0, create the thread only if it does not exist. For any other version, require a match. Commit `version + 1` and return `True` on success. Return `False` only for a conflict. Raise an exception for storage failures.
 
-### Check what restore returns
+### Check restored results
 
-Chat restore returns `history` and the latest saved result, including for read-only agents. Check `status` for `None` when no current result is available. Standalone tool restore still returns `None` for a valid thread with no current operation. [HTTP restore](../reference/http.md#requests) also returns prior messages in JSON and SSE. Check conversation access, caching and logging before upgrading.
+Restoring a chat returns `history` and the latest saved result even for read-only agents. Check that `status` is `None` when there is no current result. Restoring a standalone tool still returns `None` for a valid thread without a current operation. [HTTP restore](../reference/http.md#requests) returns past messages over both JSON and SSE. Review conversation access, caching, and logging before migrating.
 
-[Long conversations](../guides/context.md#long-conversations) can trigger an additional model call for compression.
+[Long conversations](../reference/context.md#long-conversations) may require extra model calls to compress the history.
 
-## Upgrade from 0.5.0
+## Migrate from 0.5.0
 
-### Handle stopped turns
+### Handle a stopped turn
 
-Catch [`AgentError`](../guides/recovery.md#stopped-turns) from `agent_inside`. Use `reason` and `limit_reason` for stopped turns. Update HTTP and SSE clients to distinguish `max_steps` from `limit`, read optional `limitReason` and handle `error` in place of `failed` or an empty 500 response. [JSON responses](../reference/http.md#http-status-codes) for `limit` and `max_steps` now use 422 instead of 429. Remove automatic backoff for these stops. Streaming clients still receive an error event.
+Catch [`AgentError`](../reference/errors.md#when-a-turn-stops) from `agent_inside` and inspect `reason` and `limit_reason`. In HTTP and SSE clients, distinguish `max_steps` from `limit`, read the optional `limitReason`, and handle `error` instead of expecting `failed` or an empty 500 response. The [JSON response status](../reference/http.md#http-status-codes) for `limit` and `max_steps` changed from 429 to 422. Remove automatic backoff for these stops. Streaming clients still receive error events.
 
 ### Update attachments and tool annotations
 
-Replace file tuples with [attachment dictionaries](inputs.md#files) in calls and custom providers. Use `result.status` to narrow the `Result` union before reading offer fields. Remove direct construction and `isinstance(value, Result)` checks. Give each tool registered with an agent or MCP a nonblank docstring. If you use validation aliases, supply a unique string per input.
+Replace file tuples with [attachment dictionaries](agent.md#attach-images-and-pdfs) in calls and custom providers. Narrow the `Result` union by `result.status` before reading proposal fields. Remove direct instantiation and `isinstance(value, Result)` checks. Give every tool registered with an agent or MCP a nonempty docstring. Use a unique string for each input's validation alias.
 
-### Submit a decision with its action ID
+### Send the decision with the action ID
 
-Replace `approve=key` and `reject=key` with `action_id=key, action="approve"` and `action_id=key, action="reject"`. Pass the pair with scoped storage and context to `agent.run` or the action function. Rename any business parameter called `action` on a change tool. Use a Pydantic alias to keep the wire name.
+Replace `approve=key` with `action_id=key, action="approve"` and `reject=key` with `action_id=key, action="reject"`. Rename any business parameter called `action` on a tool that makes changes. A Pydantic alias can preserve the wire name.
+Include scoped storage and context when you call `agent.run` or the action function.
 
-### Update HTTP clients and servers together
+### Update the HTTP client and server together
 
-Upgrade both sides of the [HTTP endpoint](../guides/http.md) in the same deployment. Send `actionId` and `action` in the request body. Old decision bodies return HTTP 400. The MCP host callback still returns a boolean.
+Update both sides of the [HTTP endpoint](../examples/http.md) in one deployment. Send `actionId` and `action` in the body. Legacy decisions return HTTP 400. MCP host callbacks still return a boolean.
 
-## Upgrade from 0.4.0
+## Migrate from 0.4.0
 
 ### Replace thread methods with agent calls
 
-Replace `agent.thread()` with [agent calls](storage.md#save-and-reopen-a-conversation). Remove `storage` from agent construction. Scope it to the authenticated user and resource on each call, including `handle`. You can omit `storage` for a one-off read only when the agent has no registered actions. An agent with actions requires storage on every call, even for a lookup. To continue even an in-memory conversation, supply storage and keep the returned `thread_id`.
+Replace `agent.thread()` with [calls to the agent](agent.md#run-the-agent). Remove `storage` from agent construction and pass storage scoped to the authenticated user and resource on each call, including `handle`. You can omit `storage` for a one-off lookup only if no actions are registered. With actions, every call requires storage, including lookups. To continue a conversation even in memory, pass storage and keep the returned `thread_id`.
 
-| v0.4.0 | Current |
+| v0.4.0 | Current SDK |
 | --- | --- |
 | `agent.thread().run(question)` | `agent.run(question, context=context, storage=storage)` |
 | `agent.thread(id=id).run(question)` | `agent.run(question, thread_id=id, context=context, storage=storage)` |
@@ -63,113 +71,113 @@ Replace `agent.thread()` with [agent calls](storage.md#save-and-reopen-a-convers
 | `thread.resume(action_id=key, approved=False)` | `agent.run(action_id=key, action="reject", context=context, storage=storage)` |
 | `thread.restore()` | `agent.restore(id, context=context, storage=storage)` |
 
-Await each call. Use `token_budget` and `approval_timeout_ms` for per-call limits.
+Use `await` for each call. Set per-call limits with `token_budget` and `approval_timeout_ms`.
 
-### Check saved identifiers and HTTP requests
+### Check stored IDs and HTTP requests
 
-Use the SDK-generated UUID for follow-ups. For a custom ID, recover any receipt or uncertain write on the original deployment, then start a fresh conversation without an ID. Keep the mapping to your application ID in the app.
+Use SDK-generated UUIDs for follow-up questions. If you used custom IDs, check receipts and writes with unknown outcomes in the old environment, then start a new conversation without an ID. Your app maintains the mapping to its own IDs.
 
-Action IDs are opaque strings, currently 76 characters long. Use text columns for idempotency keys and receipts and check downstream length limits. Upgrade all workers that can reopen a thread before configuring custom approval deadlines. Older runtimes can reject the duration field.
+Treat action IDs as opaque strings. They are currently 76 characters long. Use text columns for idempotency keys and receipt IDs, and check length limits in downstream systems. Update every worker that can resume a thread before changing approval timeouts. Older runtimes may reject the duration field.
 
-For [HTTP](../guides/http.md), replace the three-field decision with `actionId` and `action`. Read `status` and `output` and handle the SSE `error` event. In turn log filters, replace `resume` with `approve` and `reject`.
+For [HTTP](../examples/http.md), replace the three decision fields with `actionId` and `action`. Read `status` and `output` and handle SSE `error` events. In turn log filters, replace `resume` with `approve` and `reject`.
 
-## Update application code
+## Update your app
 
-Use this checklist wherever your app still uses the earlier APIs.
+Check each place where your app uses an older API.
 
 ### Handle results and failures
 
-Replace `finish_reason` and `action_status` with [`result.status`](agent.md#async-run). A reply is `completed`. A completed write is `executed` and a declined offer is `rejected`. Read text, typed answers and public confirmations from `output`.
+Replace `finish_reason` and `action_status` with [`result.status`](../reference/python-agent.md#async-agentrun). An answer returns `completed`, a completed write returns `executed`, and a rejected proposal returns `rejected`. Read text, typed answers, and public confirmation messages from `output`.
 
-Use the [turn log](../guides/context.md#observing-calls) for token counts. Handle `outcome_unknown` as a result and check the original service before retrying a write.
+Check token counts in the [turn logs](../reference/logging.md). Handle `outcome_unknown` as a result and check the original service before retrying the write.
 
 ### Call actions directly
 
-Agents now require a model. Replace named form proposals with [calls to the action](approval.md#call-an-action-as-a-function). MCP approval callbacks receive the pending result directly with the trusted context. Supply a storage factory scoped to that caller.
+Agents now require a model. Replace form proposals that select an action by name with a [direct action call](approval.md#test-what-happens-when-the-price-changes). MCP approval callbacks receive the pending result and trusted context directly. Supply a storage factory scoped to the caller.
 
-Functions, forms and MCP now store a single action under its stable tool ID. For new MCP offers, [restore through the action](mcp.md#recover-a-lost-reply) with the server version.
+Function calls, forms, and MCP each store a single action under a stable tool ID. To [restore a new MCP proposal through the action](../examples/python-mcp.md#recover-a-missed-response), pass the server version.
 
-### Separate estimates from approval
+### Separate quotes from approval
 
-Replace `preview_in_chat` with `preview`. For price questions, register a read that shares the pricing function and returns only public fields. Check its access independently. Include it in MCP only if those clients should see it.
+Replace `preview_in_chat` with `preview`. For pricing questions, register a lookup that reuses the price calculation and returns only public fields. Check access to the lookup independently. Register it with MCP only if clients need it.
 
-Estimates follow the ordinary read path. When actions are available, the SDK also reviews each generated answer for false completion claims after a lookup. The reviewer can miss a false claim. Use the completed action receipt to show that a change was saved.
+Treat a quote as a regular lookup. When actions are available, the SDK also checks generated answers after lookups for false claims that a change succeeded. The reviewer can miss a mistake, so use the completed action's receipt to display a saved change.
 
-Saved threads check the authorized tool names. To retain the same catalog, register the read as `preview_<name>` with the same permissions. Keep the action’s tool ID and contract version stable when the meaning is unchanged.
+Check the authorized tool names on saved threads. To preserve the list, register the lookup as `preview_<name>` with the same permissions. Keep the action's tool ID and contract version if the operation still means the same thing.
 
-### Read pending approvals
+### Read pending proposals
 
-Check `result.status == "pending"` for both the first offer and any changed terms. The former `interrupted` finish reason and the `result.interrupt` and `result.preview` properties are removed. Read `tool_id`, `summary`, `changes`, `warnings` and `expires_at` directly from the result. [Show the offer and collect a decision](approval.md#confirm-or-decline).
+Check `result.status == "pending"` both on the initial request and when terms change. The SDK removed the `interrupted` finish reason, `result.interrupt`, and `result.preview`. Read `tool_id`, `summary`, `changes`, `warnings`, and `expires_at` directly from the result, then [show the proposal and ask for a decision](approval.md#approve-or-reject).
 
-Update [JSON and SSE clients](../reference/http.md#waiting-for-approval) and log filters for `pending`. HTTP uses top-level camelCase fields.
+Update [JSON and SSE clients](../reference/http.md#pending-approval) and log filters to handle `pending`. HTTP uses top-level camelCase fields.
 
-### Move error handling into the app
+### Handle errors in your app
 
-Remove `reconcile` from tool definitions and logging filters. Catch exceptions around the action or `agent.run()` for reads, previews, approval checks and writes. Keep the thread ID and `action_id` before approving.
+Remove `reconcile` from tool definitions and log filters. Catch exceptions from lookups, previews, approval checks, and writes in the code that calls the action or `agent.run()`. Save the thread ID and `action_id` before approval.
 
-For compatible snapshots, chat receipts restore with the original registration. For a saved claim without a receipt, `restore()` now returns `outcome_unknown` without querying the service. [Verify the original operation](../guides/recovery.md#verify-the-receipt) before offering another change. The SDK never retries that write.
+For compatible snapshots, use the original tool registration to restore chat receipts. If storage contains only a claim to execute a write, `restore()` returns `outcome_unknown` without querying the service. [Check the original operation](../reference/errors.md#when-the-outcome-is-unknown) before proposing another change. The SDK will not retry the write.
 
 ### Migrate direct previews
 
-Actions request approval by default. Pass scoped `storage` to the function or agent. Only set `preview=False` in trusted host code when the app authorizes immediate execution. Immediate function calls return the validated business result without thread storage.
+Actions require approval by default. Pass scoped `storage` to the function or agent. Only trusted host code may set `preview=False`, and only when the app permits immediate execution. An immediate function call returns the validated business result without saving it to a thread.
 
-Discard outstanding hashes. [Call the function](approval.md#call-an-action-as-a-function) to show a fresh offer. Submit the displayed `action_id` through the same path. Repeat confirmation if the terms change.
+Discard outstanding hashes. [Call the function](approval.md#test-what-happens-when-the-price-changes) to display a new proposal. Send the displayed `action_id` through the same channel. Ask for a new decision if the terms change.
 
 ## Changes since 0.3.0
 
 ### Identify actions across deployments
 
-Give every action using `preview` a stable `id`, for example `@tool(id="booking.update", preview=quote)`. Reads can omit it. All supplied IDs must be unique within an agent or MCP server. Keep the existing tool name.
+Give every action that uses `preview` a stable `id`, such as `@tool(id="booking.update", preview=quote)`. Lookups can omit it. IDs must be unique within the agent or MCP server. Keep existing tool names.
 
-### Check pending writes before deployment
+### Review pending writes before deployment
 
-Before deploying, [check pending approvals and writes](../guides/recovery.md#switch-traffic-safely). If a stored offer or claimed write lacks the original tool ID, the SDK raises an exception. A configured turn logger reports `thread_conflict`. Check the original service by action ID before retrying a write.
+[Check pending approvals and writes](../migration.md#switch-environments-safely) before deployment. If a saved proposal or a write claimed for execution lacks the original tool ID, the SDK raises an exception and logs `thread_conflict` when a logger is configured. Check the original service by action ID before retrying the write.
 
 ### Check input validation
 
-Tool inputs now validate defaults too. For example, use `guests: int = 2` instead of `guests: int = "2"`.
+The SDK also validates default values for tool inputs. For example, change `guests: int = "2"` to `guests: int = 2`.
+Check Pydantic `Annotated` constraints, validators, and serializers. Direct calls use parameter names. Agents and MCP use input aliases and receive serialized results.
 
-Review Pydantic `Annotated` constraints, validators and serializers. Direct calls use parameter names. Agents and MCP use input aliases and receive serialized results.
+## Migrate from 0.2 to 0.3
 
-## Upgrade from 0.2 to 0.3
+Before migrating from 0.2, [resolve pending writes and switch storage safely](../migration.md#switch-environments-safely).
 
-[Resolve pending writes and switch storage safely](../guides/recovery.md#switch-traffic-safely) before moving from 0.2.
+### Update the application
 
-### Update your app
+Update [agent-inside](README.md) and add the [MCP extra](../examples/python-mcp.md) if needed. The wheel includes the Rust runtime.
 
-Upgrade [agent-inside](README.md) with the [MCP extra](mcp.md) if needed. The wheel includes the Rust runtime.
+Decorate typed lookups with `@tool()` and keep the docstring and return annotation. Pass the decorated functions to `Agent(model, tools=[...])`.
 
-Decorate typed lookups with `@tool()`. Keep the docstring and return annotation. Pass the decorated functions to `Agent(model, tools=[...])`.
-
-Set `enabled` explicitly for MCP. Recheck permissions in the business service. Retire old token endpoints and revoke obsolete grants and tokens before switching issuers. Require fresh authorization for the new resource.
+For MCP, set `enabled` explicitly and recheck permissions in the business service. Before switching issuers, retire the old token endpoint and revoke unused grants and tokens. Obtain fresh authorization for the new resource.
 
 ### Migrate model routing
 
-Automatic routing was removed in 0.3 and is available again. Pass [three models](models.md#route-questions-by-difficulty) as `model` to route each question. The SDK calls `routine.generate` for classification, then uses the selected model to propose a call or write a reply. Remove the old `tier` parameter from custom adapters.
+Version 0.3 removed automatic routing. In the current SDK, pass [three models](agent.md#route-questions-by-difficulty) to `model` to route each question.
+The SDK classifies questions with `routine.generate` and uses the selected model to propose calls or answer. Remove the old `tier` argument from custom adapters.
 
-### Keep a Chat Completions endpoint
+### Keep your Chat Completions endpoint
 
-Reuse your existing URL, API key and model ID. Change the connection before starting a conversation.
+Reuse your URL, API key, and model ID. Update the connection settings before starting a conversation.
 
-Replace the `agent-inside[chat]` extra with `agent-inside` and `openai`. Replace `openai_compatible` with `create_openai` from `agent_inside.providers`. Configure an `AsyncOpenAI` client with `base_url` and `api_key`, then pass `create_openai(client)(model_id)` as the [model](models.md).
+Replace `agent-inside[chat]` with `agent-inside` and `openai`. Replace `openai_compatible` with `create_openai` from `agent_inside.providers`. Set `base_url` and `api_key` on `AsyncOpenAI`, then pass `create_openai(client)(model_id)` as the [model](agent.md#choose-a-model-for-the-task).
 
-### Move an approved write
+### Migrate writes that require approval
 
-Register changes alongside reads in `tools`. Each agent action needs a preview. Set a contract `version` on the agent and pass durable `storage` on every call. Keep [human approval](../guides/approval.md) explicit.
+Register changes alongside lookups in `tools`. Every agent action requires a preview. Set the contract `version` on the agent and pass persistent `storage` on every call. Obtain explicit [user approval](approval.md).
 
-Replace `actions` and `contract_version` with `tools` and `version`. Replace the per-run `operation` and `journal` with a stored thread. Accept `context`, `revision` (formerly `expected_version`) and `action_id` as keyword-only arguments. Use `action_id` to deduplicate the write and find its receipt.
+Replace `actions` and `contract_version` with `tools` and `version`. Use a saved thread in place of per-run `operation` and `journal`. Accept `context`, `revision` (formerly `expected_version`), and `action_id` as keyword-only arguments. Use `action_id` to prevent duplicate writes and look up receipts.
 
-[Reopen the thread](approval.md#confirm-or-decline) to confirm or recover a change. Never replay a 0.2 decision against a 0.3 action.
+[Reopen the thread](approval.md#approve-or-reject) to verify or recover the change. Never apply a 0.2 decision to a 0.3 action.
 
 ### Other changes
 
-| Previous experience | 0.3 experience |
+| Previous behavior | Behavior in 0.3 |
 | --- | --- |
-| Chat and resume HTTP handlers | [One authenticated endpoint](../guides/http.md) for questions, decisions and recovery. |
-| Separate authentication or personal token stores | Reuse verified host identity or an existing OAuth issuer. No token administration. |
-| Typed replies and attachments | Pass [files and an output schema](inputs.md#send-an-image) per turn. Set upload limits in your app. |
-| Long-running conversations | [Threads](storage.md#save-and-reopen-a-conversation) retain bounded recent dialogue without automatic summaries. |
-| Automatic result slicing | Return a page from the business service and declare its cursor in the tool. |
-| Tracing | Use `on_progress` and reported token usage. No bundled exporter. |
+| Separate HTTP handlers for chat and resume | [One authenticated endpoint](../examples/http.md) handles questions, decisions, and recovery. |
+| Separate authentication or storage of personal tokens | Reuse the host's verified identity or existing OAuth issuer without managing tokens separately. |
+| Typed answers and attachments | Pass [files and an output schema](agent.md#attach-images-and-pdfs) per turn and enforce upload limits in the app. |
+| Long conversations | [Threads](agent.md#run-the-agent) retain a bounded set of recent exchanges without automatic summarization. |
+| Automatic result pagination | Return one page at a time from the business service and declare a cursor on the tool. |
+| Tracing | Use `on_progress` and reported token counts. No exporter is bundled. |
 
-For earlier integrations, see the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0).
+See the [0.2.0 source](https://github.com/rdlabo-dev/agent-inside/tree/v0.2.0) for legacy integrations.

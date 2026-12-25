@@ -1,6 +1,6 @@
 # HTTP protocol
 
-[Set up the route](../guides/http.md)
+[Set up a route](../examples/http.md)
 
 ## Requests
 
@@ -8,13 +8,13 @@ Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the
 
 | Request | JSON body |
 | --- | --- |
-| Ask | `{ "question": "A table for four?" }` |
-| Continue | `{ "threadId": "...", "question": "How about six?" }` |
+| Question | `{ "question": "Do you have a table for four?" }` |
+| Follow-up | `{ "threadId": "...", "question": "What about six?" }` |
 | Restore | `{ "threadId": "...", "restore": true }` |
 | Approve | `{ "actionId": "...", "action": "approve" }` |
 | Reject | `{ "actionId": "...", "action": "reject" }` |
 
-Use the ID of the displayed offer as `actionId`. Set `action` to `"approve"` or `"reject"` after an explicit choice. Clients cannot supply context or spending limits.
+Use the ID of the displayed proposal as `actionId`. Set `action` to `"approve"` or `"reject"` after an explicit choice. Clients cannot supply context or spending limits.
 
 ## Responses
 
@@ -34,15 +34,15 @@ Send `restore: true` with the same UUID to reopen a saved conversation, includin
   "status": "completed",
   "output": "19:00",
   "history": [
-    { "role": "user", "content": "When is a table available?" },
+    { "role": "user", "content": "What times are available?" },
     { "role": "assistant", "content": "19:00" }
   ]
 }
 ```
 
-Only restore includes `history`. See [what is retained](recovery.md#restore-the-operation) before rendering messages. A restored output can already appear as the last assistant message.
+Only restore includes `history`. See [what is retained](context.md#conversation-history) before rendering messages. A restored output can already appear as the last assistant message.
 
-### Waiting for approval
+### Pending approval
 
 When `status` is `pending`, show the summary, changes, any warnings and the expiry. Keep the displayed `actionId` for the decision. The following [ASGI example](../../test/app_http.py) uses shortened IDs.
 
@@ -52,43 +52,45 @@ When `status` is `pending`, show the summary, changes, any warnings and the expi
   "threadId": "...",
   "actionId": "...",
   "toolId": "booking.update",
-  "summary": "Seats?",
+  "summary": "Change the number of guests?",
   "changes": { "guests": 4 },
-  "warnings": ["Non-refundable"],
+  "warnings": ["Nonrefundable"],
   "expiresAt": 1797927492855
 }
 ```
 
 ### After approval
 
-Only `executed` confirms the write. A refusal returns `rejected`. A confirmed non-write returns `not_executed`. When no current result is available, restore returns the retained history with `status: null`. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending offers and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
+Only `executed` confirms the write. If the user rejects the proposal, the status is `rejected`. If the SDK confirms that no change was made, the status is `not_executed`.
+
+When no current result is available, restore returns the retained history with `status: null`. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending proposals and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
 
 ```json
 {
   "status": "executed",
-  "output": "Reserved 4",
+  "output": "Booked for four guests",
   "threadId": "..."
 }
 ```
 
 ## HTTP status codes
 
-Check `status` on HTTP 200 to distinguish replies, offers and receipts. Request checks run before streaming begins.
+Check `status` on HTTP 200 to distinguish replies, proposals and receipts. Request checks run before streaming begins.
 
-| Status | Meaning | Applies to |
+| Status | Meaning | Response format |
 | --- | --- | --- |
-| 400 | Invalid JSON or message fields, including a blank question | JSON and SSE |
+| 400 | Invalid JSON or message fields, including an empty question | JSON and SSE |
 | 405 | Method other than POST | JSON and SSE |
 | 406 | `Accept` allows neither JSON nor SSE | JSON and SSE |
 | 409 | `thread_conflict` | JSON |
 | 413 | Body exceeds 64 KiB | JSON and SSE |
 | 415 | Unsupported `Content-Type` | JSON and SSE |
 | 422 | `limit` or `max_steps` | JSON |
-| 500 | Turn or dispatch failure | JSON |
+| 500 | Turn failed to start or run | JSON |
 
-For 422, adjust the request or budget before retrying. The turn reached a processing limit. Waiting for a rate limit to reset will not resolve it. A request body over 64 KiB still returns 413 before the turn starts.
+A 422 response means the turn reached a processing limit. Adjust the request or budget before retrying. Waiting for a rate limit to reset will not help. If the body exceeds 64 KiB, the handler returns 413 before starting the turn.
 
-A [stopped turn](recovery.md#stopped-turns) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
+A [stopped turn](errors.md#when-a-turn-stops) returns a JSON object. Examples are `{"error":"thread_conflict"}`, `{"error":"limit","limitReason":"token_budget"}`, `{"error":"max_steps"}` and `{"error":"error"}`. For `limit`, `limitReason` can be `request_size`, `token_budget` or absent. A 500 response omits internal details. Request errors such as 400 and 413 have empty bodies.
 
 ## Streaming
 
@@ -102,14 +104,14 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-An optional `compress` progress event precedes `generate` when the SDK [summarizes earlier turns](context.md#long-conversations).
+When the SDK [summarizes previous turns](context.md#long-conversations), it emits a `compress` progress event before `generate`.
 
 Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above. An `error` event carries the same error object as JSON, including the limit reason when available.
 
-A disconnect stops the client waiting. In Fetch and ASGI, cancellation before dispatch prevents the write. Once execution starts, the server continues through receipt storage. A process shutdown or storage failure can still leave the outcome uncertain. [Restore an uncertain write](recovery.md) before offering another change.
+Disconnecting stops the client from waiting. In Fetch and ASGI, cancellation before execution can prevent a write. Once execution starts, the server continues through receipt storage. A process crash or storage failure can leave the outcome uncertain. [Recover the original write](errors.md#when-the-outcome-is-unknown) before proposing another change.
 
 ## Limits
 
-The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before adding attachments. Enforce attachment limits in the host. Check the [turn log](context.md#limits) for limit details and token counts.
+The runtime limits questions to 16 KiB and serialized model requests to 64 KiB before attachments. The host sets attachment limits. Check the [turn log](context.md#limits) for limit details and token counts.
 
 A host may set `tokenBudget` or `token_budget` per request. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.

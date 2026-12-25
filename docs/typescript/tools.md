@@ -1,71 +1,187 @@
-# Use an existing function · TypeScript
+# Tools (TypeScript)
 
-<a id="what-is-a-tool"></a>
+A tool is an app function with a description and schemas for its inputs and outputs. Take `tables`, which checks table availability.
 
-## Wrap a lookup
+```ts id=tools-define-tables
+import { memoryStorage, tool } from '@agent-inside/core'
+import { z } from 'zod'
 
-Suppose your restaurant already has this availability check.
+const storage = memoryStorage()
 
-```ts
+const tables = tool({
+  description: 'Check table availability tonight',
+  enabled: true,
+  inputSchema: z.object({ guests: z.int().positive() }),
+  outputSchema: z.array(z.string()),
+  execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
+})
+```
+
+<!-- text=tools-overview -->
+This guide covers the properties you pass to `tool()` and how to extend and test the resulting tool.
+
+## Anatomy of a tool
+
+<!-- text=tools-schema -->
+TypeScript infers the argument and return types of `tables` from the schemas you pass to `tool()`. Here, `guests` is a `number` and the function returns a `Promise<string[]>`.
+
+<!-- text=tools-definition -->
+| Property | Purpose | Example in `tables` |
+| --- | --- | --- |
+| `description` | Tell chat models and MCP clients what the tool does | “Check table availability tonight” |
+| `enabled` | Set availability with a boolean or function | `true` lets anyone check availability |
+| `inputSchema` | Validate arguments before execution | Require a positive integer for `guests` |
+| `outputSchema` | Validate the return value | Expect an array of time strings. An empty array `[]` is valid when no tables are available |
+| `execute` | Run the operation with validated arguments | Return `19:00` and `20:00` for four guests, or just `20:00` for six |
+
+## Extend a tool
+
+### 1. Reuse an existing function
+
+Suppose your booking app already uses `findTables` on its search screen. If you duplicate the rules in the tool, you have to update both places whenever opening hours or the maximum party size change.
+
+```ts id=tools-find-tables
 function findTables(guests: number) {
-  if (guests > 6) return []
+  if (guests > 6) {
+    return []
+  }
   return guests <= 4 ? ['19:00', '20:00'] : ['20:00']
 }
 ```
 
-Keep the booking rules there. Give the function a description and schemas for its input and result so chat and MCP can call it.
+Replace the availability logic in `tables` with a call to `findTables`.
 
-```ts
-import { tool } from '@agent-inside/core'
-import { z } from 'zod'
-
-const tables = tool({
-  description: 'Find tables tonight',
-  enabled: true,
-  inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.array(z.string()),
-  execute: ({ guests }) => findTables(guests),
-})
-
-const times = await tables({ guests: 4 })
-console.log(times.join(', ')) // 19:00, 20:00
+```diff id=tools-reuse-function
+- execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
++ execute: ({ guests }) => findTables(guests),
 ```
 
-## Check access with `enabled` and `context`
+### 2. Pass app data through `context`
 
-Availability is public. A booking belongs to a guest. Supply the guest’s permissions and lookup service from your app, so the caller only needs the booking ID.
+“Can you seat four tonight?” tells you the party size. Your app decides whether the user can check availability. Pass the party size to `tables` and supply the authenticated user's details separately through `context`.
 
-```ts
-type Guest = {
-  canView: boolean
-  findBooking: (bookingId: string) => { guests: number; total: number }
+Define a `Context` type for the signed-in user's ID and permissions. Annotate `context` explicitly so the type checker catches a missing user ID or a misspelled permission.
+
+```ts id=tools-context
+type Context = {
+  userId: string
+  permission: 'none' | 'readonly' | 'readwrite'
 }
+
+const context: Context = {
+  userId: 'U1',
+  permission: 'readonly',
+}
+```
+
+### 3. Control access with `enabled`
+
+With `enabled` set to `true`, even users with permission `none` can check availability. Supply a function that checks each user's read access.
+
+The SDK passes the `context` from your app to the function you supply as `enabled`.
+
+```diff id=tools-restrict-access
+  const tables = tool({
+    description: 'Check table availability tonight',
+-   enabled: true,
++   enabled: (context: Context) =>
++     context.permission === 'readonly' || context.permission === 'readwrite',
+    inputSchema: z.object({ guests: z.int().positive() }),
+    outputSchema: z.array(z.string()),
+    execute: ({ guests }) => findTables(guests),
+  })
+```
+
+User U1 has `readonly` access, so the check returns `true`. The tool calls `findTables` and returns the available times for four.
+
+```ts id=tools-call-with-context
+const times = await tables({ guests: 4 }, { context, storage })
+console.log(times) // ['19:00', '20:00']
+```
+
+With permission `none`, the check returns `false`. A direct call to `tables` raises `Error: Access denied` before `findTables` runs. An empty result `[]` means the lookup succeeded but no tables were available.
+
+## Test a tool
+
+### 1. Test without a model
+
+Call `tables` directly to test each party size without a model or API key.
+
+```ts id=tools-test-availability
+import assert from 'node:assert/strict'
+
+assert.deepEqual(await tables({ guests: 4 }, { context, storage }), ['19:00', '20:00'])
+assert.deepEqual(await tables({ guests: 6 }, { context, storage }), ['20:00'])
+assert.deepEqual(await tables({ guests: 7 }, { context, storage }), [])
+await assert.rejects(tables({ guests: 0 }, { context, storage }))
+```
+
+A party of seven gets an empty result because no table is large enough. A party size of zero is invalid, so the test expects an exception.
+
+### 2. Test access control
+
+The previous test used `readonly` access. Try the same request for four guests with full access (`readwrite`) and no access (`none`).
+
+```ts id=tools-test-permissions
+const editor: Context = { ...context, permission: 'readwrite' }
+const denied: Context = { ...context, permission: 'none' }
+
+assert.deepEqual(await tables({ guests: 4 }, { context: editor, storage }), ['19:00', '20:00'])
+await assert.rejects(tables({ guests: 4 }, { context: denied, storage }), {
+  name: 'Error',
+  message: 'Access denied',
+})
+```
+
+## Use multiple tools
+
+Let users look up their own bookings as well as check availability. The booking lookup tool `getBooking` uses the same `Context` type as `tables`.
+
+<!-- text=tools-ownership -->
+Check read access in `enabled` and booking ownership in `execute`. Type the second parameter as `ToolContext<Context>` to access the user ID supplied by your app through `context.userId`.
+
+```ts id=tools-get-booking
+import type { ToolContext } from '@agent-inside/core'
 
 const getBooking = tool({
-  description: 'Get the guest count and total in dollars for a booking by ID',
-  enabled: (guest: Guest) => guest.canView,
+  description: 'Look up the guest count and total in dollars by booking ID',
+  enabled: (context: Context) =>
+    context.permission === 'readonly' || context.permission === 'readwrite',
   inputSchema: z.object({ bookingId: z.string() }),
   outputSchema: z.object({ guests: z.int(), total: z.number() }),
-  execute: ({ bookingId }, { context }) => context.findBooking(bookingId),
+  execute: ({ bookingId }, { context }: ToolContext<Context>) => {
+    if (context.userId !== 'U1' || bookingId !== 'B42') {
+      throw new Error('Booking not found')
+    }
+    return { guests: 2, total: 100 }
+  },
 })
-
-const context: Guest = {
-  canView: true,
-  findBooking: () => ({ guests: 2, total: 100 }),
-}
-
-const booking = await getBooking({ bookingId: 'B42' }, { context })
-console.log(booking) // { guests: 2, total: 100 }
 ```
 
-The SDK passes your app’s `context` to `enabled` before running the lookup. With `canView: false`, the call rejects with `Error: Access denied`. Derive permissions from the authenticated request and recheck access in your service.
+Group both functions in `tools`. Chat and MCP expose them under the names `tables` and `getBooking`.
 
-The same rule hides the tool from chat and MCP when access is denied. Use an authenticated service in place of the sample data.
+```ts id=tools-collect-tools
+const tools = { tables, getBooking }
+```
 
-<a id="what-is-an-action"></a>
+<!-- text=tools-register -->
+Pass `tools` to `createAgent()` or `createMcpServer()` to register both tools.
 
-## Ask before making a change
+```ts id=tools-register-tools
+const agent = createAgent({ model: openai('gpt-4.1'), tools })
+const server = createMcpServer({ name: 'restaurant', version: '1', tools })
+```
 
-Reading the guest count leaves the booking unchanged. Changing it can affect the price. Define a separate tool, `updateBooking`, with an `id` and a `preview` function to request approval before writing. The SDK calls this kind of tool an [action](approval.md#define-an-action). The [availability check in Quick Start](README.md) only reads data.
+Because the tools share the same `Context` type, you can supply the authenticated user's details once per request.
 
-[Tool options and direct calls](../reference/typescript-tools.md)
+<!-- text=tools-context -->
+- For chat, pass `{ context, storage }` as the second argument to `agent.run()`.
+- For MCP, pass `{ context }` as the second argument to `server.handle()`.
+
+With `readonly` access, U1 sees both `tables` and `getBooking` in the MCP `tools/list` response. With `none`, neither tool appears in the list, and the chat model receives neither tool.
+
+## Summary
+
+You reused `findTables`, added input and output validation, and checked access for each user. You tested all three behaviors without a model or API key.
+
+As you add tools, each can define its own behavior and access rules. The same implementation and tests cover direct calls, chat, and MCP.

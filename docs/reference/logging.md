@@ -1,0 +1,38 @@
+# Logging
+
+Pass an existing logger to see which tools ran, what the reviewer decided and how long each step took. The SDK disables diagnostic logging by default.
+
+```ts
+const agent = createAgent({ model, tools, logger: console })
+```
+
+```python
+import logging
+
+agent = Agent(model, tools=tools, logger=logging.getLogger("agent"))
+```
+
+TypeScript sends one object to `debug`, `info` (or `log` for NestJS), `warn` or `error`. You can also pass a Pino or Winston instance. Python sends a readable message with structured fields on `record.agent_inside`. Configure levels and destinations in your app. For example, use `logging.basicConfig(level=logging.DEBUG)` in a standalone Python script. Keep logs off stdout when using a stdio transport.
+
+Enable debug for individual calls. Completed and pending turns use info. Other stops such as `outcome_unknown` use warning. Errors use error. Both SDKs use the field names below.
+
+| Field | Type | When and what the SDK records |
+| --- | --- | --- |
+| `message` | string | TypeScript entry. Python logs the readable message separately. |
+| `event` | string | Always. `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute` or `turn`. |
+| `durationMs` | number | Elapsed time for each event. |
+| `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
+| `tool` | string | Tool name when available. |
+| `verdict` | string | Review decision when available. |
+| `tokens` | number | Reported usage for a model call. |
+| `totalTokens` | number | Turn usage when known. |
+| `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](errors.md#when-a-turn-stops). |
+| `actionStatus` | string | Stored receipt status, one of `completed`, `declined` or `not_executed`. |
+| `limitReason` | string | [Specific limit](context.md#limits) when known. |
+| `failed` | Boolean | A call threw. A finish reason may be absent. |
+
+An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action.
+
+Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions. Keep thread IDs and proposal IDs out of your app’s own logs as well.
+
+Use `onProgress` or `on_progress` for UI updates during compression (`compress`), generation (`generate`), review (`review`) and lookups (`read`). An exception in a progress callback interrupts the operation. The SDK isolates logger failures so they do not affect progress updates.

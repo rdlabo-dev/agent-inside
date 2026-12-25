@@ -1,14 +1,16 @@
-# Input and output API reference · TypeScript
+# Input and output API reference (TypeScript)
 
-## Handle an invalid or pending reply
+## Invalid answers and pending approval
 
-Check for [pending approval](../typescript/agent.md#result) before using the answer. Invalid answers get one answer-only retry within the remaining budget and are never saved. A valid shape cannot establish factual accuracy. Receipts come directly from the service without another generation.
+When the [result status](typescript-agent.md#result) is `completed`, read the answer from `output`. For `pending`, show the proposal and wait for the user’s decision.
+
+If the answer fails schema validation, the SDK retries once within the remaining budget, asking only for an answer. It never saves invalid answers. A valid shape cannot establish factual accuracy. Use the service’s receipt to confirm a booking change.
 
 ## Attachment fields
 
-These fields describe an object in `files`.
+Pass an array of `File` values or objects with the following properties in `files`. See the [photo and menu example](../typescript/agent.md#attach-images-and-pdfs).
 
-| Property | Type | Required | Default | Description |
+| Field | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `mediaType` | string | Yes | — | MIME type. |
 | `data` | Uint8Array | Yes | — | File contents. |
@@ -16,8 +18,8 @@ These fields describe an object in `files`.
 
 ## Check file support before sending
 
-Enforce file counts, sizes and allowed content in your app before calling the SDK. Check that the model and reviewer both support every format. With attachments, an AI SDK unsupported-feature warning stops the turn because the warning may refer to a missing file.
+Limit file count, size and content in your app before calling the SDK. Check that both the model and reviewer support every format. If the AI SDK warns about an unsupported feature when sending attachments, the turn stops because a file may be missing.
 
-## What the conversation retains
+## What stays in the conversation
 
-Generation and review receive the files on every inference in this turn. The thread stores dialogue and can contain details inferred from the files. It never stores the attachments themselves. Supply them again if needed. The JSON chat endpoint accepts text only.
+The SDK sends files with each generation and review call in this turn. The thread stores the conversation, which may include details inferred from the files. Send the files again when needed because the SDK does not store attachments. The JSON chat endpoint accepts text only.
