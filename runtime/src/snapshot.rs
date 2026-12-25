@@ -63,8 +63,9 @@ impl Row {
         }
         // Invalid or unsupported notes must never prevent receipt recovery.
         row.compression = input
-            .remove("compression")
-            .and_then(|notes| serde_json::from_value::<Compression>(notes).ok())
+            .get("compressionJson")
+            .and_then(Value::as_str)
+            .and_then(|notes| serde_json::from_str::<Compression>(notes).ok())
             .filter(|c| {
                 c.version == COMPRESSION_FORMAT_VERSION
                     && c.through > 0
@@ -95,7 +96,7 @@ impl Row {
         // The IDs already live on the messages. Keep the count to detect missing pairs.
         saved["state"]["pairs"] = json!(recent.len());
         if let Some(c) = &self.compression {
-            saved["compression"] = json!(c);
+            saved["compressionJson"] = serde_json::to_string(c).unwrap().into();
         }
         saved
     }

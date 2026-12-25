@@ -638,8 +638,10 @@ mod tests {
         let mut open = pending();
         open["tiered"] = json!(true);
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-        open["saved"]["compression"] =
-            json!({"messageId":32,"summary":"Already approved","goals":[]});
+        open["saved"]["compressionJson"] =
+            json!({"messageId":32,"summary":"Already approved","goals":[]})
+                .to_string()
+                .into();
         let mut turn = Turn::new();
         assert!(turn.advance(open.clone()).get("preview").is_some());
         let mut changed = terms();
@@ -653,12 +655,11 @@ mod tests {
         let rejected = Turn::new().advance(open);
         assert_eq!(rejected["status"], "rejected");
         assert_eq!(rejected["save"]["added"], 1);
-        assert_eq!(rejected["save"]["compression"]["messageId"], 32);
-        assert_eq!(rejected["save"]["compression"]["version"], 1);
-        assert_eq!(
-            rejected["save"]["compression"]["summary"],
-            "Already approved"
-        );
+        let saved = Row::unpack(rejected["save"].clone()).unwrap();
+        let notes = saved.compression.unwrap();
+        assert_eq!(notes.through, 32);
+        assert_eq!(notes.version, 1);
+        assert_eq!(notes.notes.summary, "Already approved");
         assert!(rejected.get("generate").is_none());
     }
 
@@ -667,96 +668,65 @@ mod tests {
         let mut open = request();
         open["fresh"] = json!(false);
         history_after(&mut open["saved"], 44, vec![[&"s".repeat(335), "OK"]; 21]);
-        open["saved"]["compression"] =
-            json!({"messageId":44,"version":1,"summary":"The terrace was declined.","goals":[]});
+        open["saved"]["compressionJson"] =
+            json!({"messageId":44,"version":1,"summary":"The terrace was declined.","goals":[]})
+                .to_string()
+                .into();
         let command = Turn::new().step(&open.to_string());
         assert!(command.contains("The terrace was declined."), "{command}");
     }
 
     #[test]
-    fn unsupported_compression_notes_are_ignored_without_blocking_recovery() {
+    fn malformed_or_unsupported_notes_never_block_pending_approval_recovery() {
+        let current = json!({"messageId":32,"version":1,"summary":"Current","goals":[]});
         let mut open = pending();
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-        open["saved"]["compression"] =
-            json!({"messageId":32,"version":2,"summary":"Future notes","goals":[]});
-        let mut turn = Turn::new();
-        assert!(turn.advance(open).get("preview").is_some());
-        let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-        assert!(offer["save"].get("compression").is_none());
-    }
+        for raw in [
+            "{".to_owned(),
+            json!(current.to_string()).to_string(),
+            r#"{"messageId":32,"summary":"\ud800","goals":[]}"#.to_owned(),
+        ] {
+            check_recovery(open.clone(), raw);
+        }
+        for (key, value) in [
+            ("version", json!(2)),
+            ("version", json!(0)),
+            ("version", Value::Null),
+            ("future", json!({"kept":true})),
+            ("huge", json!(9007199254740992_u64)),
+            ("huge", json!(0.1)),
+            ("huge", json!(1e100)),
+        ] {
+            let mut notes = current.clone();
+            notes[key] = value;
+            check_recovery(open.clone(), notes.to_string());
+        }
 
-    #[test]
-    fn version_zero_and_null_compression_notes_are_malformed() {
-        for version in [json!(0), Value::Null] {
-            let mut open = pending();
-            history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-            open["saved"]["compression"] =
-                json!({"messageId":32,"version":version,"summary":"Invalid","goals":[]});
+        fn check_recovery(mut open: Value, raw: String) {
+            open["saved"]["compressionJson"] = raw.into();
             let mut turn = Turn::new();
             assert!(turn.advance(open).get("preview").is_some());
-            let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-            assert!(offer["save"].get("compression").is_none());
+            let claim = turn.advance(json!({"terms": terms(), "now": 11}));
+            assert_eq!(claim["claim"], true);
+            assert!(claim["save"].get("compressionJson").is_none());
         }
-    }
-
-    #[test]
-    fn current_notes_with_additive_numbers_are_not_part_of_format_v1() {
-        for number in [json!(9007199254740992_u64), json!(0.1), json!(1e100)] {
-            let mut open = pending();
-            history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-            open["saved"]["compression"] = json!({
-                "messageId":32,
-                "version":1,
-                "summary":"Current",
-                "goals":[],
-                "huge":number
-            });
-            let mut turn = Turn::new();
-            assert!(turn.advance(open).get("preview").is_some());
-            let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-            assert!(offer["save"].get("compression").is_none());
-        }
-    }
-
-    #[test]
-    fn serialized_compression_text_is_not_format_v1() {
-        let mut open = pending();
-        history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-        open["saved"]["compression"] =
-            json!(r#"{"messageId":32,"version":1,"summary":"Current","goals":[]}"#);
-        let mut turn = Turn::new();
-        assert!(turn.advance(open).get("preview").is_some());
-        let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-        assert!(offer["save"].get("compression").is_none());
     }
 
     #[test]
     fn large_digits_inside_strings_do_not_invalidate_current_notes() {
         let mut open = pending();
         history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-        open["saved"]["compression"] =
-            json!({"messageId":32,"version":1,"summary":"9007199254740992","goals":[]});
+        open["saved"]["compressionJson"] =
+            json!({"messageId":32,"version":1,"summary":"9007199254740992","goals":[]})
+                .to_string()
+                .into();
         let mut turn = Turn::new();
         assert!(turn.advance(open).get("preview").is_some());
         let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-        assert_eq!(offer["save"]["compression"]["version"], 1);
-        assert_eq!(offer["save"]["compression"]["summary"], "9007199254740992");
-    }
-
-    #[test]
-    fn compression_notes_with_additive_fields_are_not_part_of_format_v1() {
-        let mut open = pending();
-        history_after(&mut open["saved"], 32, vec![[&"s".repeat(335), "OK"]; 24]);
-        open["saved"]["compression"] = json!({
-            "messageId":32,
-            "summary":"Prior notes",
-            "goals":[],
-            "future":{"kept":true}
-        });
-        let mut turn = Turn::new();
-        assert!(turn.advance(open).get("preview").is_some());
-        let offer = turn.advance(json!({"terms": terms(), "now": 11}));
-        assert!(offer["save"].get("compression").is_none());
+        let saved = Row::unpack(offer["save"].clone()).unwrap();
+        let notes = saved.compression.unwrap();
+        assert_eq!(notes.version, 1);
+        assert_eq!(notes.notes.summary, "9007199254740992");
     }
 
     #[test]
@@ -860,11 +830,13 @@ mod tests {
                 [&"c".repeat(6000), "OK"],
             ],
         );
-        open["saved"]["compression"] = json!({
+        open["saved"]["compressionJson"] = json!({
             "messageId":2,
             "version":2,
             "format":"future"
-        });
+        })
+        .to_string()
+        .into();
         let command = Turn::new().step(&open.to_string());
         assert!(command.contains(r#""compress""#));
         assert!(!command.contains("future"));

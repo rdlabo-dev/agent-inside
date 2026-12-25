@@ -309,7 +309,7 @@ export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls &
 
 export type Command = {
   dialogue?: History;
-  save?: Omit<Thread, 'version' | 'state'> & { state: unknown; added: number };
+  save?: { messages: Message[]; state: unknown; added: number; compressionJson?: string };
   routing?: {
     classification: 'selected' | 'below_threshold' | 'invalid';
     tier: 'routine' | 'reasoning' | 'advanced';

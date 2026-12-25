@@ -1,37 +1,35 @@
 // Only the strategy below knows the model's output format. The thread owns
 // retention and the bindings see a single tool-free text request.
-use super::policy::{COMPRESSION_FORMAT_VERSION, TURN_POLICY};
+use super::policy;
 use super::types::Compression;
 use super::{Phase, Turn, types::Row};
 use serde_json::{Value, json};
 
 impl Compression {
     pub(super) fn parse(text: &str, through: u64) -> Option<Self> {
-        let policy = &TURN_POLICY.compression;
-        if text.len() > policy.response_bytes {
+        if text.len() > policy::MAX_RESPONSE_BYTES {
             return None;
         }
         Some(Self {
             through,
-            version: COMPRESSION_FORMAT_VERSION,
+            version: policy::COMPRESSION_FORMAT_VERSION,
             notes: serde_json::from_str(text).ok()?,
         })
         .filter(Self::valid)
     }
 
     pub(super) fn valid(&self) -> bool {
-        let policy = &TURN_POLICY.compression;
-        let short = |s: &String| !s.trim().is_empty() && s.len() <= policy.text_bytes;
+        let short = |s: &String| !s.trim().is_empty() && s.len() <= policy::MAX_TEXT_BYTES;
         let n = &self.notes;
-        n.summary.len() <= policy.summary_bytes
-            && n.goals.len() <= policy.goals
+        n.summary.len() <= policy::MAX_SUMMARY_BYTES
+            && n.goals.len() <= policy::MAX_GOALS
             && (!n.summary.trim().is_empty() || !n.goals.is_empty())
             && n.goals.iter().all(|g| {
                 short(&g.goal)
-                    && g.constraints.len() <= policy.constraints
+                    && g.constraints.len() <= policy::MAX_CONSTRAINTS
                     && g.constraints.iter().all(short)
             })
-            && json!(self.notes).to_string().len() <= policy.total_bytes
+            && json!(self.notes).to_string().len() <= policy::MAX_NOTES_BYTES
     }
 }
 
@@ -75,17 +73,14 @@ impl Row {
         let overhead = self.notes().map_or(0, |pair| pair_bytes(&pair));
         retained_start(
             self.recent(),
-            TURN_POLICY
-                .compression
-                .history_bytes
-                .saturating_sub(overhead),
+            policy::HISTORY_BYTES.saturating_sub(overhead),
         ) == 0
     }
 
     // Trim for restore or model input only. Never trim newly produced messages
     // before a storage adapter has had the chance to archive them.
     pub(super) fn trim(&mut self) {
-        let mut count = retained_start(&self.history, TURN_POLICY.compression.history_bytes);
+        let mut count = retained_start(&self.history, policy::HISTORY_BYTES);
         if count > 0 && count == self.history.len() && self.action.is_some() {
             count -= 1;
             self.history[count][0].clear();
@@ -104,21 +99,20 @@ impl Turn {
     pub(super) fn begin_question(&mut self, budgeted: bool) -> Value {
         let row = &mut self.session.as_mut().unwrap().row;
         let recent = row.recent();
-        let policy = &TURN_POLICY.compression;
         if !row.fits() {
             let can_compress =
-                recent.len() > 1 && pair_bytes(recent.last().unwrap()) < policy.history_bytes;
+                recent.len() > 1 && pair_bytes(recent.last().unwrap()) < policy::HISTORY_BYTES;
             if budgeted {
                 self.pending_compression = Some(super::types::CompressionOutcome::SkippedBudget);
             } else if !can_compress {
                 self.pending_compression =
                     Some(super::types::CompressionOutcome::SkippedOversizedPair);
             } else {
-                let end = retained_start(recent, policy.retain_bytes).clamp(1, recent.len() - 1);
+                let end = retained_start(recent, policy::RETAIN_BYTES).clamp(1, recent.len() - 1);
                 let through = row.replies[row.history.len() - recent.len() + end - 1];
                 let data = json!({"previous":row.compression.as_ref().map(|c| &c.notes), "dialogue":&recent[..end]});
                 self.phase = Phase::Compress { through };
-                let mut command = json!({"compress":data.to_string(),"generate":policy.instructions(),"answerOnly":true,"history":[]});
+                let mut command = json!({"compress":data.to_string(),"generate":policy::compression_instructions(),"answerOnly":true,"history":[]});
                 if self.tier.is_some() {
                     command["tier"] = json!(super::types::Tier::Routine);
                 }

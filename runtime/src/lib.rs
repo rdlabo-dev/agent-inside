@@ -39,9 +39,7 @@ fn classify(input: &Value) -> (Tier, RoutingOutcome) {
     let valid = (0.0..=1.0).contains(&choice.confidence);
     let confidence = valid.then_some(choice.confidence);
     let (tier, classification) = match choice.tier {
-        Tier::Routine
-            if valid && choice.confidence >= policy::TURN_POLICY.routing.routine_confidence =>
-        {
+        Tier::Routine if valid && choice.confidence >= policy::ROUTINE_CONFIDENCE => {
             (Tier::Routine, ClassificationOutcome::Selected)
         }
         Tier::Routine if valid => (Tier::Reasoning, ClassificationOutcome::BelowThreshold),
@@ -336,7 +334,7 @@ impl Turn {
     fn first_generation(&mut self) -> Value {
         if self.tier.is_some() {
             self.phase = Phase::Classify;
-            return json!({"classify":true,"generate":policy::TURN_POLICY.routing.instructions,"answerOnly":true,"history":[],"tier":Tier::Routine});
+            return json!({"classify":true,"generate":policy::CLASSIFY,"answerOnly":true,"history":[],"tier":Tier::Routine});
         }
         self.generate("")
     }
