@@ -177,6 +177,15 @@ type _Tools = Sequence[Callable[..., Any]]
 type _Enabled = bool | Callable[[Any], bool] | None
 
 
+class _McpToolOptions[Request, Pending, Block](TypedDict, total=False):
+    title: str
+    icons: list[dict[str, Any]]
+    annotations: dict[str, Any]
+    _meta: dict[str, Any]
+    request_input: Callable[[Request], Pending | None | Awaitable[Pending | None]]
+    content: Callable[[Any], list[Block]]
+
+
 class _Approve(Protocol):
     def __call__(self, *, offer: _Pending, context: Any) -> bool | Awaitable[bool]: ...
 

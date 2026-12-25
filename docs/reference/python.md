@@ -157,10 +157,12 @@ ephemeral: dict[str, Any] | None
 
 ### `create_mcp_server`
 
-Expose enabled tools to allowed hosts. OAuth defaults to the host of the protected resource. Call storage with the trusted caller context and require human approval for actions.
+Expose enabled tools to allowed hosts. Use tool_options for display hints, input requests and content blocks.
+Use MCPServer decorators in configure to register resources, prompts and completions. OAuth defaults to the host of the protected resource.
+Call storage with the trusted caller context and require human approval for actions.
 
 ```text
-create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str] | None = None, context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
+create_mcp_server(name: str, *, version: str, tools, tool_options=None, title: str | None = None, description: str | None = None, icons: list[types.Icon] | None = None, website_url: str | None = None, instructions: str | None = None, extensions: list[Extension] | None = None, streaming: bool = False, request_state_key: bytes | str | None = None, cache_hints: dict[CacheableMethod, CacheHint] | None = None, subscriptions: SubscriptionBus | None = None, configure: Callable[[MCPServer], None] | None = None, allowed_hosts: list[str] | None = None, context: Callable[[Any], Any] | None = None, auth: Any = None, token_verifier: Any = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Starlette
 ```
 
 ### `register_tools`
@@ -168,7 +170,7 @@ create_mcp_server(name: str, *, version: str, tools, allowed_hosts: list[str] | 
 Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context.
 
 ```text
-register_tools(server: Server, *, tools, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server
+register_tools(server: Server, *, tools, tool_options=None, context: Callable[[Any], Any] | None = None, storage=None, approve=None, preview: bool = True, logger: logging.Logger | None = None) -> Server
 ```
 
 ## `agent_inside.providers`

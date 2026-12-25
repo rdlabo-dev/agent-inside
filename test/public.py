@@ -5,6 +5,7 @@ from typing import Any, assert_type
 from agent_inside import Agent, Message, Restored, Result, Thread, ThreadStorage, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
+from mcp import types
 from pydantic import BaseModel
 
 
@@ -83,5 +84,15 @@ async def check() -> None:
         await forms.run(action_id=restored.action_id, action="approve", storage=storage)
     assert_type(await forms.run(action_id="id", action="reject", storage=storage), Result[str])
     create_mcp_server(
-        "app", version="1", tools=[change], allowed_hosts=["localhost"], storage=lambda _: storage, approve=approve
+        "app",
+        version="1",
+        title="Venue",
+        tool_options={"change": {"title": "Booking", "annotations": {"openWorldHint": False}}},
+        description="Check availability",
+        icons=[types.Icon(src="https://example.org/icon.png")],
+        website_url="https://example.org",
+        tools=[change],
+        allowed_hosts=["localhost"],
+        storage=lambda _: storage,
+        approve=approve,
     )

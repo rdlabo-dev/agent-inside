@@ -2,20 +2,50 @@ import json
 import logging
 import re
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 from urllib.parse import urlsplit
 
+from jsonschema import Draft202012Validator
 from mcp import MCPError, types
-from mcp.server import Server
+from mcp.server import Extension, MCPServer, Server
+from mcp.server.caching import CacheableMethod, CacheHint
+from mcp.server.context import ServerRequestContext
+from mcp.server.extension import compose_tool_call_handler
+from mcp.server.request_state import RequestStateBoundary, RequestStateSecurity
+from mcp.server.subscriptions import ListenHandler, SubscriptionBus
 from mcp.server.transport_security import TransportSecuritySettings
+from mcp.server.validation import wants_sampling_tools
 from mcp.shared.inbound import find_invalid_x_mcp_header, x_mcp_header_map
+from mcp_types import MISSING_REQUIRED_CLIENT_CAPABILITY
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
 from starlette.applications import Starlette
 
 from ._agent import _standalone
 from ._callbacks import resolve, tool_description
 from ._log import RECEIPT_STATUS, observe
-from ._types import _Approve, _ScopedStorage, _Tools
+from ._types import _Approve, _McpToolOptions, _ScopedStorage, _Tools
+
+
+def _check_inputs(session, pending):
+    # The low-level Python server leaves this check to the registered handler.
+    for request in (pending.input_requests or {}).values():
+        if request.method == "roots/list":
+            required = types.ClientCapabilities(roots=types.RootsCapability())
+        elif request.method == "sampling/createMessage":
+            tools = wants_sampling_tools(request.params.tools, request.params.tool_choice)
+            required = types.ClientCapabilities(
+                sampling=types.SamplingCapability(tools=types.SamplingToolsCapability() if tools else None)
+            )
+        else:
+            mode = "url" if request.params.mode == "url" else "form"
+            required = types.ClientCapabilities.model_validate({"elicitation": {mode: {}}})
+        if not session.check_client_capability(required):
+            raise MCPError(
+                MISSING_REQUIRED_CLIENT_CAPABILITY,
+                f"Missing client capability for {request.method}",
+                data={"requiredCapabilities": required.model_dump(by_alias=True, exclude_none=True)},
+            )
 
 
 class _BearerVerifier:
@@ -30,11 +60,63 @@ class _BearerVerifier:
         return await self.verifier.verify_token(token)
 
 
+class _ConfiguredServer(MCPServer):
+    """Bridge the pinned SDK's decorator API and its request-scoped tool handlers."""
+
+    def add_request_handler(self, method, params_type, handler):
+        if method in ("tools/list", "tools/call"):
+            raise ValueError("Server already handles tools")
+        self._lowlevel_server.add_request_handler(method, params_type, handler)
+
+    def add_tool(self, fn, name=None, *args, **kwargs):
+        if self._tool_manager.get_tool(name or fn.__name__) is not None:
+            raise ValueError("Duplicate tool name")
+        super().add_tool(fn, name, *args, **kwargs)
+
+    def prepare(self, configure, tools):
+        server = self._lowlevel_server
+        defaults = dict(server._request_handlers)
+        if configure is not None:
+            configure(self)
+        # MCPServer 2.4 preinstalls empty catalogs. Keep explicit handlers but
+        # don't advertise or accept subscriptions for unconfigured catalogs.
+        if not (
+            self._resource_manager.list_resources()
+            or self._resource_manager.list_templates()
+            or self._resource_providers
+        ):
+            for method in ("resources/list", "resources/read", "resources/templates/list"):
+                if server.get_request_handler(method) is defaults[method]:
+                    del server._request_handlers[method]
+        if not self._prompt_manager.list_prompts():
+            for method in ("prompts/list", "prompts/get"):
+                if server.get_request_handler(method) is defaults[method]:
+                    del server._request_handlers[method]
+        if any(self._tool_manager.get_tool(fn.__name__) is not None for fn in tools):
+            raise ValueError("Duplicate tool name")
+        # Resolve x-mcp-header against the caller-scoped combined listing.
+        server.get_tool_input_schema = None
+        return server
+
+
 def create_mcp_server(
     name: str,
     *,
     version: str,
     tools: _Tools,
+    tool_options: dict[str, _McpToolOptions[ServerRequestContext, types.InputRequiredResult, types.ContentBlock]]
+    | None = None,
+    title: str | None = None,
+    description: str | None = None,
+    icons: list[types.Icon] | None = None,
+    website_url: str | None = None,
+    instructions: str | None = None,
+    extensions: list[Extension] | None = None,
+    streaming: bool = False,
+    request_state_key: bytes | str | None = None,
+    cache_hints: dict[CacheableMethod, CacheHint] | None = None,
+    subscriptions: SubscriptionBus | None = None,
+    configure: Callable[[MCPServer], None] | None = None,
     allowed_hosts: list[str] | None = None,
     context: Callable[[Any], Any] | None = None,
     auth: Any = None,
@@ -44,7 +126,10 @@ def create_mcp_server(
     preview: bool = True,
     logger: logging.Logger | None = None,
 ) -> Starlette:
-    """Expose enabled tools to allowed hosts. OAuth defaults to the host of the protected resource. Call storage with the trusted caller context and require human approval for actions."""
+    """Expose enabled tools to allowed hosts. Use tool_options for display hints, input requests and content blocks.
+    Use MCPServer decorators in configure to register resources, prompts and completions. OAuth defaults to the host of the protected resource.
+    Call storage with the trusted caller context and require human approval for actions.
+    """
     if auth is not None or token_verifier is not None:
         if auth is None or token_verifier is None or not auth.resource_server_url or not auth.validate_token_resource:
             raise ValueError("OAuth needs a verifier and resource validation")
@@ -61,16 +146,73 @@ def create_mcp_server(
         or any(not isinstance(host, str) or not host.strip() for host in allowed_hosts)
     ):
         raise ValueError("Supply allowed_hosts or an OAuth resource URL")
-    server = Server(name, version=version)
-    register_tools(
-        server, tools=tools, context=context, storage=storage, approve=approve, preview=preview, logger=logger
+    config = dict(
+        name=name,
+        version=version,
+        title=title,
+        description=description,
+        icons=icons,
+        website_url=website_url,
+        instructions=instructions,
+        cache_hints=cache_hints,
     )
+    security = (
+        RequestStateSecurity.ephemeral()
+        if request_state_key is None
+        else RequestStateSecurity(keys=[request_state_key])
+    )
+    native = None
+    if configure is not None or extensions:
+        native = _ConfiguredServer(
+            **config,
+            extensions=extensions,
+            request_state_security=security,
+            subscriptions=subscriptions if subscriptions is not None else False,
+            log_level=None,
+        )
+        server = native.prepare(configure, tools)
+    else:
+        server = Server(**config)
+        server.middleware.append(RequestStateBoundary(security, default_audience=name))
+    _install_tools(
+        server,
+        native=native,
+        extensions=extensions,
+        tools=tools,
+        tool_options=tool_options,
+        context=context,
+        storage=storage,
+        approve=approve,
+        preview=preview,
+        logger=logger,
+    )
+    if subscriptions is not None:
+        listen = ListenHandler(subscriptions)
+
+        async def subscribe(ctx, params):
+            caps = server.get_capabilities(protocol_version=ctx.protocol_version)
+            requested = params.notifications
+            honored = types.SubscriptionFilter(
+                tools_list_changed=requested.tools_list_changed if caps.tools and caps.tools.list_changed else None,
+                prompts_list_changed=requested.prompts_list_changed
+                if caps.prompts and caps.prompts.list_changed
+                else None,
+                resources_list_changed=requested.resources_list_changed
+                if caps.resources and caps.resources.list_changed
+                else None,
+                resource_subscriptions=requested.resource_subscriptions
+                if caps.resources and caps.resources.subscribe
+                else None,
+            )
+            return await listen(ctx, params.model_copy(update={"notifications": honored}))
+
+        server.add_request_handler("subscriptions/listen", types.SubscriptionsListenRequestParams, subscribe)
     return server.streamable_http_app(
         streamable_http_path=(auth.resource_server_url.path or "/") if auth else "/mcp",
         auth=auth,
         token_verifier=_BearerVerifier(token_verifier) if token_verifier is not None else None,
         stateless_http=True,
-        json_response=True,
+        json_response=not streaming,
         json_cancel_on_disconnect=True,
         transport_security=TransportSecuritySettings(allowed_hosts=allowed_hosts),
     )
@@ -80,6 +222,8 @@ def register_tools(
     server: Server,
     *,
     tools: _Tools,
+    tool_options: dict[str, _McpToolOptions[ServerRequestContext, types.InputRequiredResult, types.ContentBlock]]
+    | None = None,
     context: Callable[[Any], Any] | None = None,
     storage: _ScopedStorage | None = None,
     approve: _Approve | None = None,
@@ -89,6 +233,24 @@ def register_tools(
     """Install the tool handlers on a host's server before connecting a transport. For actions, storage is a factory receiving the trusted caller context."""
     if any(server.get_request_handler(method) is not None for method in ("tools/list", "tools/call")):
         raise ValueError("Server already handles tools")
+    return _install_tools(
+        server,
+        tools=tools,
+        tool_options=tool_options,
+        context=context,
+        storage=storage,
+        approve=approve,
+        preview=preview,
+        logger=logger,
+    )
+
+
+def _install_tools(
+    server, *, tools, tool_options, context, storage, approve, preview, logger, native=None, extensions=None
+):
+    if native:
+        native_list = server.get_request_handler("tools/list").handler
+        native_call = server.get_request_handler("tools/call").handler
     catalog = {fn.__name__: fn for fn in tools}
     if len(catalog) != len(tools):
         raise ValueError("Duplicate tool name")
@@ -103,13 +265,35 @@ def register_tools(
     if len(set(ids)) != len(ids):
         raise ValueError("Duplicate tool id")
     runtimes = {key: _standalone(catalog[key], server.version, logger) for key in actions}
+    settings = tool_options or {}
+    renderers = {}
+    requests = {}
+    validators = {}
+    if settings.keys() - catalog.keys():
+        raise ValueError("Unknown MCP tool")
+    fields = {}
     inputs = {}
     descriptions = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
             raise ValueError(f"Declare enabled on MCP tool: {key}")
+        extra = dict(settings.get(key, {}))
+        if "content" in extra:
+            renderers[key] = extra.pop("content")
+        if "request_input" in extra:
+            requests[key] = extra.pop("request_input")
+        if extra.keys() - {"title", "icons", "annotations", "_meta"}:
+            raise ValueError(f"Unexpected tool metadata for {key}")
+        hints = types.ToolAnnotations.model_validate(extra.get("annotations", {}))
+        read = key not in actions
+        if hints.read_only_hint is not None and hints.read_only_hint != read:
+            raise ValueError(f"Contradictory readOnlyHint for {key}")
+        fields[key] = {**extra, "annotations": hints.model_copy(update={"read_only_hint": read})}
         descriptions[key] = tool_description(fn)
         schema = inputs[key] = fn.inputs.model_json_schema()
+        if key in requests:
+            # Validate the wire shape without applying the tool's Pydantic transforms twice.
+            validators[key] = Draft202012Validator(schema)
         if reason := find_invalid_x_mcp_header(schema):
             raise ValueError(f"Invalid x-mcp-header for {key}: {reason}")
         if server.get_tool_input_schema is not None and x_mcp_header_map(schema):
@@ -154,9 +338,11 @@ def register_tools(
                     description=descriptions[key],
                     input_schema=inputs[key],
                     output_schema=schema,
-                    annotations=types.ToolAnnotations(read_only_hint=key not in actions),
+                    **fields[key],
                 )
             )
+        if native:
+            offered.extend((await native_list(ctx, params)).tools)
         listing = types.ListToolsResult(tools=offered)
         if state is not None:
             state.agent_inside_listing = {entry.name: host for entry in offered}
@@ -174,6 +360,24 @@ def register_tools(
         fn = catalog.get(params.name)
         if fn is None or not fn._allowed(host):
             raise MCPError(types.INVALID_PARAMS, "Unknown tool")
+        if params.name in requests:
+            try:
+                validators[params.name].validate(params.arguments or {})
+                pending = await resolve(requests[params.name](ctx))
+                if pending is not None and not isinstance(pending, types.InputRequiredResult):
+                    raise TypeError("Expected an input request")
+            except Exception:  # noqa: BLE001 - do not expose host errors
+                return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text="Tool failed")])
+            if pending is not None:
+                if ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS:
+                    return types.CallToolResult(
+                        is_error=True,
+                        content=[
+                            types.TextContent(type="text", text="Additional input requires MCP 2026-07-28 or later.")
+                        ],
+                    )
+                _check_inputs(ctx.session, pending)
+                return pending
         try:
             if params.name in actions:
                 scoped_storage = storage(host)
@@ -214,10 +418,19 @@ def register_tools(
                 result = {"status": status, "text": outcome.output}
             else:
                 result = await observe(logger, "read", params.name, fn._invoke(params.arguments or {}, host))
-                if legacy(ctx, fn.outputs.json_schema(mode="serialization")):
-                    result = {"result": result}
-            text = json.dumps(result, allow_nan=False)
-            return types.CallToolResult(structured_content=result, content=[types.TextContent(type="text", text=text)])
+            render = renderers.get(params.name)
+            wire = result
+            if params.name not in actions and legacy(ctx, fn.outputs.json_schema(mode="serialization")):
+                wire = {"result": result}
+            if render:
+                try:
+                    reply = types.CallToolResult(structured_content=wire, content=render(deepcopy(result)))
+                    reply.model_dump_json()
+                    return reply
+                except Exception:  # noqa: BLE001 - preserve the confirmed result if presentation fails
+                    pass
+            text = json.dumps(wire, allow_nan=False)
+            return types.CallToolResult(structured_content=wire, content=[types.TextContent(type="text", text=text)])
         except Exception:  # noqa: BLE001 - never disclose host exceptions to MCP clients
             message = "Check the original change in the app. Do not retry." if params.name in actions else "Tool failed"
             return types.CallToolResult(is_error=True, content=[types.TextContent(type="text", text=message)])
@@ -226,11 +439,26 @@ def register_tools(
     # read here supplies structured content, including JSON null on modern clients.
     async def preserve_null(ctx, call_next):
         result = await call_next(ctx)
-        if ctx.method == "tools/call" and result.get("resultType") == "complete" and not result.get("isError"):
+        if (
+            ctx.method == "tools/call"
+            and (ctx.params or {}).get("name") in catalog
+            and result.get("resultType") == "complete"
+            and not result.get("isError")
+        ):
             result.setdefault("structuredContent", None)
         return result
 
+    managed = compose_tool_call_handler(extensions, call_tool) if extensions else call_tool
+
+    async def dispatch(ctx, params):
+        if native and params.name not in catalog:
+            state = request_state(ctx)
+            if hasattr(state, "agent_inside_listing") and params.name not in state.agent_inside_listing:
+                raise MCPError(types.INVALID_PARAMS, "Unknown tool")
+            return await native_call(ctx, params)
+        return await managed(ctx, params)
+
     server.middleware.append(preserve_null)
     server.add_request_handler("tools/list", types.PaginatedRequestParams, list_tools)
-    server.add_request_handler("tools/call", types.CallToolRequestParams, call_tool)
+    server.add_request_handler("tools/call", types.CallToolRequestParams, dispatch)
     return server
