@@ -98,7 +98,7 @@ Define `tables` once to answer “Can you seat four tonight?” and use it in yo
 
 ## Concepts
 
-- [Why we built Agent Inside](concepts/motivation.md)
+- [Why I built Agent Inside](concepts/motivation.md)
 - [One tool, three ways to use it](concepts/tools.md)
 - [The agent harness](concepts/agent-loop.md)
 - [Standards](concepts/standards.md)

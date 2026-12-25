@@ -14,7 +14,7 @@ Agent Inside can pause before a tool runs and ask the user for approval.
 >
 > Approve or reject
 
-If the price rises from $200 to $220 while the user is deciding, ask again at the new price. The booking stays at two guests until the user agrees to the new total.
+When the user approves the proposal, Agent Inside rechecks the price. If it has risen from $200 to $220, the SDK returns a new proposal for the user to approve. The booking stays at two guests until the user agrees to the new total.
 
 This guide shows how to request approval for a change to the guest count and resume the operation on the terms the user approved.
 

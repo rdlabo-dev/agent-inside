@@ -111,6 +111,9 @@ if selected.status == "completed":
     print(selected.output)
 ```
 
+<!-- text=agent-attachment-data -->
+Both `photo_bytes` and `menu_pdf` contain raw file data as Python `bytes`.
+
 ```python id=agent-attachments
 from agent_inside import Attachment
 

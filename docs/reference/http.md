@@ -61,7 +61,9 @@ When `status` is `pending`, show the summary, changes, any warnings and the expi
 
 ### After approval
 
-Only `executed` confirms the write. A refusal returns `rejected`. A confirmed non-write returns `not_executed`. When no current result is available, restore returns the retained history with `status: null`. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending proposals and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
+Only `executed` confirms the write. If the user rejects the proposal, the status is `rejected`. If the SDK confirms that no change was made, the status is `not_executed`.
+
+When no current result is available, restore returns the retained history with `status: null`. For `outcome_unknown`, verify the original receipt before retrying. JSON and SSE include `actionId` on pending proposals and on restored receipts. Compare it with the submitted ID when recovering a lost reply.
 
 ```json
 {

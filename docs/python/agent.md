@@ -219,7 +219,9 @@ The SDK doesn’t send `context` directly to the model. Use `context` for values
 
 Find the name of a dish by comparing a photo with the restaurant’s menu. Pass the photo and a PDF of the menu together in `files` when you call `agent.run()`.
 
-Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/python-inputs.md#check-file-support-before-sending). Here, `photo_bytes` holds JPEG data of type `bytes` and `menu_pdf` holds the menu with type `bytes`.
+Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/python-inputs.md#check-file-support-before-sending).
+
+Both `photo_bytes` and `menu_pdf` contain raw file data as Python `bytes`.
 
 ```python id=agent-attachments
 from agent_inside import Attachment

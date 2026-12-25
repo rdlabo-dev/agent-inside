@@ -242,7 +242,10 @@ The SDK doesn’t send `context` directly to the model. Use `context` for values
 
 Find the name of a dish by comparing a photo with the restaurant’s menu. Pass the photo and a PDF of the menu together in `files` when you call `agent.run()`.
 
-Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/typescript-inputs.md#check-file-support-before-sending). Here, `photoBytes` holds JPEG data of type `Uint8Array` and `menuPdf` holds the menu with type `File`.
+Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/typescript-inputs.md#check-file-support-before-sending).
+
+<!-- text=agent-attachment-data -->
+In this example, `photoBytes` is a `Uint8Array` containing the JPEG data, and `menuPdf` is a `File` containing the menu.
 
 ```ts id=agent-attachments
 const photo = { mediaType: 'image/jpeg', data: photoBytes }
