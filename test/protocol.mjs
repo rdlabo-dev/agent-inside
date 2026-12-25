@@ -2,7 +2,13 @@ import assert from 'node:assert/strict';
 import { createAgent, tool } from '@agent-inside/core';
 import { createMcpServer } from '@agent-inside/mcp';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
-import { InMemoryServerEventBus, ResourceTemplate } from '@modelcontextprotocol/server';
+import {
+  createMcpHandler,
+  InMemoryServerEventBus,
+  InMemoryTransport,
+  McpServer,
+  ResourceTemplate,
+} from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import cases from './protocol.json' with { type: 'json' };
 
@@ -275,6 +281,51 @@ for (const [region, status] of cases.headers) {
   if (status === 400) assert.equal((await response.json()).error.code, -32020);
   assert.equal(reads, status === 200 ? 1 : 0);
 }
+// Registration must not initiate a legacy exchange, even when the client offers roots.
+for (const supportsRoots of [false, true]) {
+  const server = app.register(new McpServer(cases.serverInfo));
+  const client = new Client(
+    { name: 'local', version: '1' },
+    { versionNegotiation: { mode: 'legacy' }, capabilities: supportsRoots ? { roots: {} } : {} },
+  );
+  let asked = false;
+  if (supportsRoots) {
+    client.setRequestHandler('roots/list', () => {
+      asked = true;
+      return { roots: [] };
+    });
+  }
+  const [local, remote] = InMemoryTransport.createLinkedPair();
+  const before = reads;
+  try {
+    await server.connect(remote);
+    await client.connect(local);
+    const reply = await client.callTool({ name: 'region', arguments: { name: 'East' } });
+    assert.equal(reply.isError, true);
+    assert.equal(reply.content[0].text, cases.legacyInputError);
+    assert.equal(asked, false);
+    assert.equal(reads, before);
+  } finally {
+    await client.close();
+    await server.close();
+  }
+}
+
+// A modern host receives the same input request as handle().
+{
+  const host = createMcpHandler(() => app.register(new McpServer(cases.serverInfo)));
+  const response = await host.fetch(
+    new Request(url, {
+      method: 'POST',
+      headers: { ...cases.request.headers, 'Mcp-Param-Region': 'East' },
+      body: JSON.stringify(cases.request.body),
+    }),
+  );
+  const { result } = await response.json();
+  assert.equal(result.resultType, 'input_required');
+  assert.equal(result.inputRequests.location.method, 'roots/list');
+}
+
 const questions = [];
 const agent = createAgent({
   model: {

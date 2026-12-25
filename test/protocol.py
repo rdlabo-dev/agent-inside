@@ -168,32 +168,22 @@ async def mcp():
     logger = logging.Logger("mcp", logging.DEBUG)
     logger.addHandler(Capture())
 
-    async def resources(ctx, params):
-        return types.ListResourcesResult(resources=[types.Resource(name="menu", uri="menu://today")])
-
-    async def prompts(ctx, params):
-        return types.ListPromptsResult(prompts=[types.Prompt(name="menu")])
-
-    async def templates(ctx, params):
-        template = types.ResourceTemplate(name="daily", uri_template="menu://{day}")
-        return types.ListResourceTemplatesResult(resource_templates=[template])
-
-    async def read(ctx, params):
-        return types.ReadResourceResult(contents=[types.TextResourceContents(uri=params.uri, text="tea")])
-
-    async def prompt(ctx, params):
-        return types.GetPromptResult(messages=[])
-
-    async def complete(ctx, params):
-        return types.CompleteResult(completion=types.Completion(values=["today"]))
-
     def configure(server):
-        server.add_request_handler("resources/templates/list", types.PaginatedRequestParams, templates)
-        server.add_request_handler("resources/read", types.ReadResourceRequestParams, read)
-        server.add_request_handler("prompts/get", types.GetPromptRequestParams, prompt)
-        server.add_request_handler("completion/complete", types.CompleteRequestParams, complete)
-        server.add_request_handler("resources/list", types.PaginatedRequestParams, resources)
-        server.add_request_handler("prompts/list", types.PaginatedRequestParams, prompts)
+        @server.resource("menu://today")
+        def menu():
+            return "tea"
+
+        @server.resource("menu://{day}")
+        def daily(day: str):
+            return f"menu for {day}"
+
+        @server.prompt(name="menu")
+        def prompt():
+            return "Choose a drink"
+
+        @server.completion()
+        async def complete(ref, argument, context):
+            return types.Completion(values=["today"])
 
     requests = []
 
@@ -212,18 +202,23 @@ async def mcp():
     async def status(ctx, params):
         return types.Result(meta={"demo.test/status": "open"})
 
-    class WithTool(Extension):
-        identifier = "demo.test/tools"
+    def special() -> str:
+        return "coffee"
+
+    class Collision(Extension):
+        identifier = "demo.test/collision"
 
         def tools(self):
-            return [ToolBinding(listing)]
+            return [ToolBinding(special, kwargs={"name": "listing"})]
 
     try:
-        create_mcp_server("demo", version="1", tools=[listing], extensions=[WithTool()], allowed_hosts=["demo.test"])
-    except TypeError as exc:
-        assert "needs an MCPServer" in str(exc)
+        create_mcp_server("demo", version="1", tools=[listing], extensions=[Collision()], allowed_hosts=["demo.test"])
+    except ValueError as exc:
+        assert "Duplicate tool name" in str(exc)
     else:
-        raise AssertionError("Expected unsupported extension tool to fail at setup")
+        raise AssertionError("Extension shadowed an Agent Inside tool")
+
+    intercepted = []
 
     class Menu(Extension):
         identifier = "demo.test/menu"
@@ -234,13 +229,39 @@ async def mcp():
         def resources(self):
             return [ResourceBinding(TextResource(uri="menu://special", name="special", text="coffee"))]
 
+        async def intercept_tool_call(self, params, ctx, call_next):
+            intercepted.append(params.name)
+            return await call_next(ctx)
+
         def middleware_layers(self):
             return [track]
 
     bus = InMemorySubscriptionBus()
-    minimal = create_mcp_server("minimal", version="1", tools=[listing], allowed_hosts=["demo.test"], subscriptions=bus)
-    async with minimal.router.lifespan_context(minimal):
-        await check_subscription(minimal, bus, tools_only=True)
+
+    class Specials(Extension):
+        identifier = "demo.test/specials"
+
+        def tools(self):
+            return [ToolBinding(special)]
+
+    for extensions in ([], [Specials()]):
+        minimal = create_mcp_server(
+            "minimal",
+            version="1",
+            tools=[listing],
+            allowed_hosts=["demo.test"],
+            subscriptions=bus,
+            extensions=extensions,
+        )
+        async with minimal.router.lifespan_context(minimal):
+            await check_subscription(minimal, bus, tools_only=True)
+
+    @tool(enabled=False)
+    def restricted() -> str:
+        """This must never run."""
+        reads.append("restricted")
+        return "private"
+
     info = cases["serverInfo"]
     app = create_mcp_server(
         info["name"],
@@ -253,7 +274,7 @@ async def mcp():
                 "content": lambda result: [types.ResourceLink(type="resource_link", name="menu", uri="menu://today")],
             },
         },
-        extensions=[Menu()],
+        extensions=[Menu(), Specials()],
         subscriptions=bus,
         cache_hints={"tools/list": CacheHint(ttl_ms=500)},
         instructions="Use listing for menu items.",
@@ -261,7 +282,7 @@ async def mcp():
         description=info["description"],
         website_url=info["websiteUrl"],
         icons=[types.Icon.model_validate(icon) for icon in info["icons"]],
-        tools=[listing, optional, region],
+        tools=[listing, optional, region, restricted],
         allowed_hosts=["demo.test"],
         context=context,
         logger=logger,
@@ -310,13 +331,19 @@ async def mcp():
                 assert (await client.read_resource("menu://special")).contents[0].text == "coffee"
                 assert (await client.list_prompts()).prompts[0].name == "menu"
                 assert (await client.read_resource("menu://today")).contents[0].text == "tea"
-                assert (await client.get_prompt("menu")).messages == []
+                assert (await client.get_prompt("menu")).messages[0].content.text == "Choose a drink"
+                assert (await client.read_resource("menu://friday")).contents[0].text == "menu for friday"
+                assert any(t.name == "special" for t in listing_result.tools)
+                intercepted.clear()
+                assert (await client.call_tool("special", {})).content[0].text == "coffee"
+                assert intercepted == ["special"]
                 template = (await client.list_resource_templates()).resource_templates[0].uri_template
                 ref = types.ResourceTemplateReference(uri=template)
                 suggestions = await client.complete(ref, {"name": "day", "value": "to"})
                 assert suggestions.completion.values == ["today"]
                 for name, value in cases["results"].items():
                     reply = await client.call_tool(name, {})
+                    assert intercepted[-1] == name and intercepted.count(name) == 1
                     if name == "listing":
                         assert reply.content[0].type == "resource_link"
                     assert [(e["event"], e["tool"]) for e in logs] == [("read", name)]
@@ -325,6 +352,13 @@ async def mcp():
                     assert reply.structured_content == ({"result": value} if mode == "legacy" else value)
         body = cases["request"]["body"]
         headers = {**cases["request"]["headers"], "Mcp-Param-Region": "East"}
+        assert all(t.name != "restricted" for t in listing_result.tools)
+        denied = await http.post(
+            url,
+            headers={**cases["request"]["headers"], "Mcp-Name": "restricted"},
+            json={**body, "params": {**body["params"], "name": "restricted", "arguments": {}}},
+        )
+        assert denied.json()["error"]["code"] == -32602 and not reads, denied.text
         invalid = {**body, "params": {**body["params"], "arguments": {"name": "East", "extra": True}}}
         rejected = await http.post(url, headers=headers, json=invalid)
         assert rejected.json()["result"]["isError"] and not requests and not reads, rejected.text

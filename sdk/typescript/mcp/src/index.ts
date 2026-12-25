@@ -6,6 +6,7 @@ import {
   isSpecType,
   type JsonSchemaType,
   McpServer,
+  PROTOCOL_VERSION_META_KEY,
 } from '@modelcontextprotocol/server';
 import { CfWorkerJsonSchemaValidator } from '@modelcontextprotocol/server/validators/cf-worker';
 
@@ -107,7 +108,7 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
     return { key, handler, definition, render, requestInput };
   });
 
-  function mount(server: McpServer, context: C, requestSignal?: AbortSignal, era?: 'modern' | 'legacy') {
+  function mount(server: McpServer, context: C, requestSignal?: AbortSignal) {
     options.configure?.(server);
     for (const { key, handler, definition, render, requestInput } of catalog) {
       if (!handler.allowed(context)) continue;
@@ -118,7 +119,8 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
             const pending = await requestInput(mcpReq);
             if (pending !== undefined) {
               if (pending.resultType !== 'input_required') throw new TypeError('Expected an input request');
-              if (era === 'legacy') {
+              // Only modern requests carry the SDK-decoded protocol envelope.
+              if (!mcpReq.envelope || !(PROTOCOL_VERSION_META_KEY in mcpReq.envelope)) {
                 return {
                   isError: true,
                   content: [{ type: 'text', text: 'Additional input requires MCP 2026-07-28 or later.' }],
@@ -197,7 +199,6 @@ export function createMcpServer<C extends object>(options: ServerOptions<C>) {
             }),
             access?.context as C,
             request.signal,
-            era,
           );
           const { resources, prompts } = server.server.getCapabilities();
           if (resources) server.server.registerCapabilities({ resources: { listChanged, subscribe: listChanged } });

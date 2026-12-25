@@ -27,7 +27,7 @@ The [tool that updates a booking](../typescript/approval.md#ask-for-approval-bef
 | `extensions` | List | No | — | Install extensions from the official SDK. |
 | `subscriptions` | Event bus | No | — | Publish changes to listening clients through a shared bus. |
 | `cacheHints` | Map by method | No | — | Set freshness and sharing hints for cacheable results. |
-| `streaming` | Boolean | No | `false` | Set to `true` to allow intermediate notifications over SSE on MCP 2026-07-28. Calls without notifications still return JSON. The default sends only the final result. Subscription streams always use SSE. |
+| `streaming` | Boolean | No | `false` | Set to `true` to allow intermediate notifications over SSE on MCP 2026-07-28. Simple calls may return JSON. The default sends only the final result. Subscription streams always use SSE. |
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | When a tool defines `preview` | None | Resolve the current context to [thread storage](../typescript/storage.md). |
 | `preview` | Boolean | No | `true` | Host policy for approval. |
@@ -62,7 +62,7 @@ Use `configure` for the official high-level `McpServer` registration methods. Ex
 
 For change notifications, pass an instance of `InMemoryServerEventBus` to `subscriptions` and publish events on that instance. Scope the bus to callers who may see the same events. Keep caller-specific results private when setting `cacheHints`.
 
-The HTTP adapter acknowledges only supported notification types requested by the client. Legacy connections do not advertise subscriptions or receive cache hints. If a tool requests additional input, legacy clients receive a tool result with `isError: true`. MCP 2026-07-28 clients missing the requested capability receive JSON-RPC error `-32021`.
+The HTTP adapter acknowledges only supported notification types requested by the client. Legacy connections do not advertise subscriptions or receive cache hints.
 
 See the [protocol tests](../../test/protocol.mjs) for a menu resource, a prompt, argument completion and a subscription.
 
@@ -74,6 +74,8 @@ For tools that check permissions, include `context` in the second argument to bo
 | --- | --- | --- |
 | `handle(request, { context })` | Fetch `request` | `Promise<Response>` |
 | `register(server, { context })` | Existing MCP `server` | The registered `McpServer` |
+
+Additional input requires MCP 2026-07-28 or later for both `handle()` and `register()`. If `requestInput` requests input from a legacy client, the tool returns `isError: true` without contacting the client or executing the tool. Modern clients missing the requested capability receive JSON-RPC error `-32021`.
 
 - [TypeScript reference](@agent-inside.mcp.md#createmcpserver)
 - [Registration tests](../../test/mcp-read.mjs)

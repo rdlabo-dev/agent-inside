@@ -23,11 +23,11 @@ The [tool that updates a booking](../python/approval.md#ask-for-approval-before-
 | `tools` | Sequence of tools | Yes | — | Set `enabled` on every tool. |
 | `instructions` | string | No | — | Tell clients how to use this server. |
 | `tool_options` | Map by tool name | No | — | Customize how a client sees a tool and how it requests input. |
-| `configure` | Function | No | — | Register resources, prompts and completions on the official `Server`. |
+| `configure` | Function | No | — | Register resources, prompts and completions on the official `MCPServer`. |
 | `extensions` | List | No | — | Install extensions from the official SDK. |
 | `subscriptions` | Event bus | No | — | Publish changes to listening clients through a shared bus. |
 | `cache_hints` | Map by method | No | — | Set freshness and sharing hints for cacheable results. |
-| `streaming` | Boolean | No | `False` | Set to `True` to allow intermediate notifications over SSE on MCP 2026-07-28. Calls without notifications still return JSON. The default sends only the final result. Subscription streams always use SSE. |
+| `streaming` | Boolean | No | `False` | Set to `True` to allow intermediate notifications over SSE on MCP 2026-07-28. Simple calls may return JSON. For long calls, the Python SDK may switch to SSE to send keepalive pings even without notifications. The default sends only the final result. Subscription streams always use SSE. |
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | Actions | None | Map current context to [thread storage](../python/storage.md). |
 | `preview` | Boolean | No | `True` | Host policy for approval. |
@@ -62,13 +62,29 @@ tool_options = {
 
 ## Add server capabilities
 
-The SDK calls `configure` once when building the ASGI application. Register only capabilities the caller may access. The `enabled` checks on Agent Inside tools do not apply to resources or prompts you register yourself.
+The SDK calls `configure` once when building the ASGI application. Register resources, URI templates, prompts and completions with the official `MCPServer` decorators. For example, pass `configure=configure` to `create_mcp_server()` to expose a daily menu and a prompt.
 
-The adapter uses the official low-level `Server` so Agent Inside can filter tool listings and authorize calls. Use `server.add_request_handler()` in `configure` for prompts, resources and completions. Extensions can contribute resources, middleware and custom methods. The Python SDK raises `TypeError` at startup for extensions that contribute tools because they require its high-level `MCPServer`. To share a function with Agent Inside, decorate it with `@tool` and include it in `tools`. Host extensions that require native tool registration on an official `MCPServer` with their own access checks.
+```python
+from mcp.server import MCPServer
+
+
+def configure(server: MCPServer) -> None:
+    @server.resource("menu://{day}")
+    def daily(day: str) -> str:
+        return f"Menu for {day}"
+
+    @server.prompt(name="menu")
+    def menu() -> str:
+        return "What is on the menu today?"
+```
+
+Extensions can contribute native tools, resources, middleware and custom methods. A native tool must have a different name from every Agent Inside tool. The host controls access to native tools, resources and prompts. To reuse `enabled` and the approval flow, register the function through `tools` instead.
 
 For change notifications, pass an instance of `InMemorySubscriptionBus` to `subscriptions` and publish events on that instance. Scope the bus to callers who may see the same events. Keep caller-specific results private when setting `cache_hints`.
 
-The HTTP adapter acknowledges only supported notification types requested by the client. Legacy connections do not advertise subscriptions or receive cache hints. If a tool requests additional input, legacy clients receive a tool result with `isError: true`. MCP 2026-07-28 clients missing the requested capability receive JSON-RPC error `-32021`.
+The HTTP adapter acknowledges only supported notification types requested by the client. Legacy connections do not advertise subscriptions or receive cache hints.
+
+When `request_input` returns an input request, both `create_mcp_server()` and `register_tools()` return `isError: true` to legacy clients without executing the tool. MCP 2026-07-28 clients that lack the required capability receive JSON-RPC error `-32021`.
 
 See the [protocol tests](../../test/protocol.py) for a menu resource, a prompt, argument completion and a subscription.
 
