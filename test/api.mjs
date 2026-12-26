@@ -1,13 +1,14 @@
 import assert from 'node:assert/strict';
 import { AgentError, createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
+import { tables } from './tools.ts';
 import cases from './api.json' with { type: 'json' };
 
 const effects = [];
 const model = {
-  async doGenerate() {
+  async doGenerate({ tools }) {
     effects.push('model');
-    return { content: [{ type: 'text', text: 'echo' }] };
+    return { content: [{ type: 'text', text: tools ? 'echo' : 'accept' }] };
   },
 };
 
@@ -53,6 +54,10 @@ const offer = await update({ guests: 3 }, { storage: account(pending) });
 const history = new Map();
 const first = await chat.run('first', { storage: account(history) });
 
+const original = createAgent({ model, version: '1' });
+const requests = new Map();
+const { threadId } = await original.run('Change my booking to four guests', { storage: account(requests) });
+
 async function invoke(test) {
   const rows = new Map(test.call === 'direct' ? pending : []);
   const options = Object.fromEntries(
@@ -74,6 +79,35 @@ async function invoke(test) {
       const result =
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
+    }
+    case 'addAction': {
+      const storage = account(new Map(requests));
+      const request = { threadId, storage };
+      const question = 'What did I ask for?';
+      const reason = error => error.reason;
+      const restore = await actions.restore(threadId, { storage }).catch(reason);
+      const run = await actions.run(question, request).catch(reason);
+      const reply = actions.stream(question, request);
+      const stream = await reply.result.catch(reason);
+      assert.deepEqual(await Array.fromAsync(reply.stream), []);
+      const immediate = await actions.run(question, { ...request, preview: false }).catch(reason);
+      assert.deepEqual(
+        effects.filter(effect => effect !== 'load'),
+        [],
+      );
+      const resumed = await original.run(question, request);
+      assert.equal(resumed.threadId, threadId);
+      return { restore, run, stream, immediate, resumed: resumed.status };
+    }
+    case 'addRead': {
+      const storage = account(new Map(requests));
+      const next = createAgent({ model, tools: { tables }, version: '1' });
+      const restored = await next.restore(threadId, { storage });
+      assert.deepEqual(effects, ['load']);
+      const continued = await next.run('What did I ask for?', { threadId, storage });
+      assert.equal(continued.threadId, threadId);
+      const rollback = await original.restore(threadId, { storage }).catch(error => error.reason);
+      return { restored: restored.output, continued: continued.status, rollback };
     }
     case 'decision':
       return actions.run(input);

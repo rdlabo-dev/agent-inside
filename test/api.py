@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Literal, TypedDict
 
 from agent_inside import Agent, AgentError, tool
+from tools import tables
 
 cases = json.loads(Path(__file__).with_suffix(".json").read_text())
 effects = []
@@ -50,7 +51,7 @@ def update(guests: int) -> Receipt:
     return {"status": "completed", "text": f"Guests {guests}"}
 
 
-model = SimpleNamespace(generate=generate)
+model = SimpleNamespace(generate=generate, review=lambda *args, **kwargs: "accept")
 chat = Agent(model)
 actions = Agent(model, tools=[update], version="1")
 keys = {"threadId": "thread_id", "actionId": "action_id", "approvalTimeoutMs": "approval_timeout_ms"}
@@ -60,6 +61,10 @@ async def main():
     pending, history = {}, {}
     offer = await update(3, storage=Account(pending))
     first = await chat.run("first", storage=Account(history))
+
+    original = Agent(model, version="1")
+    requests = {}
+    thread_id = (await original.run("Change my booking to four guests", storage=Account(requests))).thread_id
 
     async def invoke(test):
         call = test["call"]
@@ -76,6 +81,45 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
+        if call == "addAction":
+            storage = Account(requests.copy())
+            request = {"thread_id": thread_id, "storage": storage}
+            question = "What did I ask for?"
+
+            async def reason(result):
+                try:
+                    return await result
+                except AgentError as error:
+                    return error.reason
+
+            restore = await reason(actions.restore(thread_id, storage=storage))
+            run = await reason(actions.run(question, **request))
+            reply = actions.stream(question, **request)
+            stream = await reason(reply.result)
+            assert not [event async for event in reply.stream]
+            immediate = await reason(actions.run(question, preview=False, **request))
+            assert not effects
+            resumed = await original.run(question, **request)
+            assert resumed.thread_id == thread_id
+            return {
+                "restore": restore,
+                "run": run,
+                "stream": stream,
+                "immediate": immediate,
+                "resumed": resumed.status,
+            }
+        if call == "addRead":
+            storage = Account(requests.copy())
+            expanded = Agent(model, tools=[tables], version="1")
+            restored = await expanded.restore(thread_id, storage=storage)
+            assert not effects
+            continued = await expanded.run("What did I ask for?", thread_id=thread_id, storage=storage)
+            assert continued.thread_id == thread_id
+            try:
+                await original.restore(thread_id, storage=storage)
+            except AgentError as error:
+                return {"restored": restored.output, "continued": continued.status, "rollback": error.reason}
+            raise AssertionError("Restored after removing the added tool")
         if call == "decision":
             return await actions.run(**options, **access)
         if call == "direct":

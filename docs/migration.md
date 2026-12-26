@@ -1,5 +1,15 @@
 # Migrate saved threads
 
+## Add reads to a saved chat
+
+Keep the same thread ID, contract version and storage scope for the authenticated user and resource. A chat with no saved proposal, claimed write or receipt can resume with additional reads if every previously authorized tool name remains available.
+
+- `restore` only reads the chat. The next successful save records the expanded set. After that, rolling back to fewer tools, renaming one or revoking access to one causes `thread_conflict`.
+- Start a new chat for a newly authorized action. Adding an action to a saved chat causes `thread_conflict` on `restore`, `run` and `stream`, even with preview enabled. This keeps past requests from triggering the new action on a later turn. You can continue the original chat with the original tools.
+- A saved proposal (even expired), claimed write or receipt requires the exact original set of authorized names. Use the original configuration to resolve or recover these operations. Tool availability must also stay stable throughout a saved turn.
+
+The SDK sees authorized names. It cannot distinguish a new registration from a permission grant or detect a replacement under an existing name from the name alone. Check access in the app on every request. Start a separate thread when a change in privileges makes earlier context unsafe to reuse. Change the contract version when replacing a tool with incompatible behavior.
+
 ## Switch environments safely
 
 Compare the old and new storage formats and tool contracts. If both are compatible and [the same users still have access to the same tools](#compatible-storage-formats), keep the contract version to carry over history and pending proposals.
@@ -14,7 +24,7 @@ If the storage formats are incompatible, or if the meaning of a tool input or th
 
 ### Compatible storage formats
 
-To display history and receipts again, preserve the owner scope, authorized tool names, and contract version. Pending proposals and writes already claimed for execution also require the original tool ID. On a mismatch, the SDK stops before preview, execution, or recovery. It raises an exception and logs `thread_conflict` if a logger is configured. For a well-formed request that conflicts, the HTTP handler returns HTTP 409 or an SSE error event.
+Preserve the owner scope and contract version. Keep the authorized tool names unchanged except when [adding reads to a saved chat](#add-reads-to-a-saved-chat). Pending proposals and writes already claimed for execution also require the original tool ID. On a mismatch, the SDK stops before preview, execution, or recovery. It raises an exception and logs `thread_conflict` if a logger is configured. For a well-formed request that conflicts, the HTTP handler returns HTTP 409 or an SSE error event.
 
 ### Incompatible storage formats
 

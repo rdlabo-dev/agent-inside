@@ -99,8 +99,27 @@ impl Session {
                     return None;
                 }
                 saved.tools.sort_unstable();
-                if saved.id != id || saved.tools != tools || saved.version != version {
+                if saved.id != id || saved.version != version {
                     return None;
+                }
+                // Check the saved action before open can clear a receipt or expired offer.
+                if saved.tools != tools {
+                    let chat = input["op"] == "run"
+                        || (input["op"] == "restore" && input["conversation"] == true);
+                    if !chat || saved.action.is_some() {
+                        return None;
+                    }
+                    // Match both sorted lists in order. Only new reads can inherit this history.
+                    let mut previous = saved.tools.iter().peekable();
+                    for name in &tools {
+                        if previous.next_if_eq(&name).is_none() && actions.contains_key(name) {
+                            return None;
+                        }
+                    }
+                    if previous.next().is_some() {
+                        return None;
+                    }
+                    saved.tools = tools;
                 }
                 saved
             }
@@ -939,6 +958,52 @@ mod tests {
         assert!(Turn::new().advance(open.clone()).get("preview").is_some());
         open["tools"] = json!(["sales", "book"]);
         assert_eq!(Turn::new().advance(open), conflict());
+    }
+
+    #[test]
+    fn added_reads_preserve_existing_actions_but_cannot_replace_a_revoked_read() {
+        let mut open = request();
+        open["tools"] = json!(["stock", "book"]);
+        let mut turn = Turn::new();
+        turn.advance(open.clone());
+        turn.advance(json!({"text":"How many seats?"}));
+        open["saved"] = turn.advance(json!("accept"))["save"].take();
+        open["fresh"] = json!(false);
+        open["preview"] = json!(false);
+        open["tools"] = json!(["stock", "lookup", "book"]);
+        assert!(Turn::new().advance(open.clone()).get("generate").is_some());
+        open["op"] = json!("restore");
+        assert_eq!(Turn::new().advance(open.clone()), conflict());
+        open["conversation"] = json!(true);
+        assert_eq!(
+            Turn::new().advance(open.clone())["complete"],
+            "How many seats?"
+        );
+        open["tools"] = json!(["lookup", "book"]);
+        assert_eq!(Turn::new().advance(open), conflict());
+    }
+
+    #[test]
+    fn adding_tools_cannot_bypass_a_saved_action() {
+        let mut open = pending();
+        let mut turn = Turn::new();
+        turn.advance(open.clone());
+        let claimed = turn.advance(json!({"terms":terms(),"now":11}))["save"].take();
+        open["op"] = json!("reject");
+        let receipt = Turn::new().advance(open.clone())["save"].take();
+        open["tools"] = json!(["book", "lookup"]);
+        assert_eq!(Turn::new().advance(open.clone()), conflict());
+        open["conversation"] = json!(true);
+        for saved in [open["saved"].take(), claimed, receipt] {
+            open["saved"] = saved;
+            open["op"] = json!("restore");
+            open["now"] = json!(11);
+            assert_eq!(Turn::new().advance(open.clone()), conflict());
+            open["now"] = json!(10 + APPROVAL_MS);
+            assert_eq!(Turn::new().advance(open.clone()), conflict());
+            open["op"] = json!("run");
+            assert_eq!(Turn::new().advance(open.clone()), conflict());
+        }
     }
 
     #[test]

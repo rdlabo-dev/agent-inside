@@ -13,6 +13,8 @@
   {"name": "numericThreadId", "call": "run", "options": {"threadId": 42}, "expect": "validation"},
   {"name": "missingStorageFollowUp", "call": "run", "storage": false, "options": {"threadId": "00000000-0000-4000-8000-000000000001"}, "expect": "validation"},
   {"name": "existingThread", "call": "run", "options": {"threadId": "00000000-0000-4000-8000-000000000001"}, "storage": "saved", "expect": {"status": "completed", "thread": true}},
+  {"name": "addRead", "call": "addRead", "expect": {"restored": "echo", "continued": "completed", "rollback": "thread_conflict"}},
+  {"name": "addAction", "call": "addAction", "expect": {"restore": "thread_conflict", "run": "thread_conflict", "stream": "thread_conflict", "immediate": "thread_conflict", "resumed": "completed"}},
   {"name": "customThreadId", "call": "run", "options": {"threadId": "saved"}, "storage": "saved", "expect": "thread_conflict"},
   {"name": "missingThread", "call": "run", "options": {"threadId": "00000000-0000-4000-8000-000000000001"}, "expect": "thread_conflict"},
   {"name": "malformedActionId", "call": "decision", "options": {"actionId": "id", "action": "approve"}, "expect": "validation"},
