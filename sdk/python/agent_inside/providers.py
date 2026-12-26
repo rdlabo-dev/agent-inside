@@ -19,7 +19,8 @@ class _StreamBuffer:
     def __init__(self, stream, tools, *, output, allow_text, observer):
         from ._turn import Turn
 
-        self._text_limit = float("inf") if output is not None else Turn.text_limit()
+        self._text_limit = Turn.text_limit()
+        self._structured = output is not None
         self._stream = stream
         self._tools = tools
         self._allow_text = allow_text
@@ -61,12 +62,14 @@ class _StreamBuffer:
     def add_text(self, chunk):
         if self.saw_tool or self.bytes > self._text_limit:
             return False
-        self.parts.append(chunk)
-        self.bytes += len(chunk.encode())
+        if not self._structured:
+            self.bytes += len(chunk.encode())
         if self.bytes > self._text_limit:
             # Hidden text can still turn out to be a discarded tool preamble.
+            self.parts.clear()
             self.reset()
             return self._allow_text or not self._tools
+        self.parts.append(chunk)
         if self._allow_text:
             if self._observer and self._observer.on_text:
                 self._observer.on_text(chunk)
@@ -74,10 +77,12 @@ class _StreamBuffer:
         return False
 
     def finish_text(self):
+        if self.bytes > self._text_limit:
+            return {"textOverflow": True}
         text = "".join(self.parts)
         if self.emitted and not text.strip():
             self.reset()
-        return text
+        return {"text": text}
 
 
 def _description(spec):
@@ -308,7 +313,9 @@ def _chat(create, model, *, openai):
                         buf.mark_tool(matched_name)
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):
-                        return {"text": "".join(buf.parts)}, None
+                        if refusal or finish_reason not in (None, "stop"):
+                            return None, tokens
+                        return buf.finish_text(), None
             except BaseException:
                 buf.reset()
                 raise
@@ -339,7 +346,7 @@ def _chat(create, model, *, openai):
                     }, tokens
                 except (ValueError, TypeError):
                     return None, tokens
-            return {"text": buf.finish_text()}, tokens
+            return buf.finish_text(), tokens
 
         async def _review(
             self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
@@ -555,7 +562,9 @@ class _Gemini(ReviewAdapter):
                         buf.mark_tool(p.function_call.name)
                         calls.append(dict(name=p.function_call.name, args=p.function_call.args or {}))
                     elif getattr(p, "text", None) and buf.add_text(p.text):
-                        return {"text": "".join(buf.parts)}, None
+                        if blocked or finish_reason not in (None, "STOP"):
+                            return None, tokens
+                        return buf.finish_text(), None
         except BaseException:
             buf.reset()
             raise
@@ -571,7 +580,7 @@ class _Gemini(ReviewAdapter):
         if calls:
             buf.reset()
             return {"calls": calls}, tokens
-        return {"text": buf.finish_text()}, tokens
+        return buf.finish_text(), tokens
 
     async def _review(
         self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()

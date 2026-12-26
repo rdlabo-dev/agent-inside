@@ -206,6 +206,16 @@ async def main():
         {"type": "progress", "stage": "review"},
     ]
 
+    padded = _scripted_openai(
+        [_aiter([_openai_chunk(content=" " * 17000), _openai_chunk(content="Later", finish_reason="stop")])]
+    )
+    oversized = Agent(padded, tools=[book], version="1").stream("Hours?", storage=storage)
+    try:
+        await oversized.result
+        raise AssertionError("Expected limit")
+    except AgentError as err:
+        assert err.reason == "limit"
+
     requests = []
     model_b = _scripted_openai(
         [

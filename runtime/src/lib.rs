@@ -426,9 +426,6 @@ impl Turn {
     }
 
     fn answer(&mut self, text: &str, repaired: bool) -> Value {
-        if text.len() > LIMIT {
-            return json!({"stop":"limit"});
-        }
         if self.requires_answer_review() {
             self.phase = Phase::Answer {
                 text: text.to_owned(),
@@ -517,6 +514,16 @@ impl Turn {
                 self.pending_routing = Some(routing);
                 self.generate("")
             }
+            // An oversized answer cannot be retried as a blank response. Stream
+            // adapters discard the bytes once the same limit is exceeded.
+            Phase::Generate | Phase::AnswerOnly
+                if input["textOverflow"] == true
+                    || input["text"]
+                        .as_str()
+                        .is_some_and(|text| text.len() > LIMIT) =>
+            {
+                json!({"stop":"limit"})
+            }
             Phase::Generate => self.generated(input),
             Phase::AnswerOnly => match input["text"].as_str() {
                 Some(text) if !text.trim().is_empty() && input.get("calls").is_none() => {
@@ -594,6 +601,18 @@ mod tests {
             assert_eq!(next["routing"]["classification"], classification);
             assert_eq!(next["routing"]["tier"], tier);
             assert!(next["generate"].as_str().unwrap().contains("private"));
+        }
+    }
+
+    #[test]
+    fn oversized_text_stops_before_blank_answer_retries() {
+        for phase in [Phase::Generate, Phase::AnswerOnly] {
+            let mut turn = Turn::new();
+            turn.phase = phase;
+            assert_eq!(
+                turn.advance(json!({"text":" ".repeat(LIMIT + 1)})),
+                json!({"stop":"limit"})
+            );
         }
     }
 

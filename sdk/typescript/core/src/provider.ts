@@ -1,7 +1,7 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
 import { prepareDecision } from './decisions.js';
-import { jsonSchema } from './schema.js';
+import { finiteNumber, jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -9,7 +9,6 @@ import type {
   LanguageModelV4FinishReason,
   LanguageModelV4ToolCall,
   LanguageModelV4Usage,
-  SharedV4Warning,
 } from '@ai-sdk/provider';
 import type {
   ModelTool,
@@ -199,10 +198,11 @@ async function consumeStream(
 ) {
   const { stream } = opened;
   const allowText = cmd.stream && observer.onText && !hasFiles && !structured;
-  const textLimit = structured ? Infinity : loadTurn().text_limit();
+  const textLimit = loadTurn().text_limit();
+  const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
   const encoder = new TextEncoder();
-  let warnings: SharedV4Warning[] = [];
+  let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
   let text = '';
   let textBytes = 0;
@@ -240,18 +240,22 @@ async function consumeStream(
       if (done) break;
       switch (part.type) {
         case 'stream-start':
-          warnings = part.warnings ?? [];
+          unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
           break;
         case 'text-delta':
           if (!part.delta || sawTool || textBytes > textLimit) break;
           text += part.delta;
+          if (structured) break;
           textBytes += encoder.encode(part.delta).length;
+          // A surrogate pair split across deltas costs four bytes together, six separately.
+          if (textBytes > textLimit && text.length <= textLimit) textBytes = encoder.encode(text).length;
           if (textBytes > textLimit) {
+            text = '';
             // Hidden text can still turn out to be a discarded tool preamble.
             if (!allowText && visible.size) break;
             reset();
             await cancelReader();
-            return { counts: undefined, response: { text, calls: undefined } };
+            return { counts: undefined, response: unsupported ? undefined : overflow };
           }
           if (allowText) {
             observer.onText?.(part.delta);
@@ -294,11 +298,14 @@ async function consumeStream(
     reader.releaseLock();
   }
   const counts = tokenCounts(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);
-  const unsupported = hasFiles && warnings.some(w => w.type === 'unsupported');
+  if (unsupported) return { counts, response: undefined };
+  if (textBytes > textLimit && finishReason?.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
-  const response = unsupported
-    ? undefined
-    : modelResponse(cmd, { content, finishReason } as Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible);
+  const response = modelResponse(
+    cmd,
+    { content, finishReason } as Awaited<ReturnType<LanguageModelV4['doGenerate']>>,
+    visible,
+  );
   if (
     emitted &&
     (!response ||
@@ -332,7 +339,7 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   const { toolName: name, input: raw } = calls[0];
   let args: unknown;
   try {
-    args = JSON.parse(raw);
+    args = JSON.parse(raw, finiteNumber);
   } catch {
     return null;
   }

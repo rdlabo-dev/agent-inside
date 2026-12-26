@@ -1,4 +1,4 @@
-import { CheckedInput, validate, check, jsonSchema } from './schema.js';
+import { CheckedInput, validate, check, finiteNumber, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
@@ -82,12 +82,6 @@ export class AgentError extends Error {
     super(loadTurn().stop_message(reason, limitReason ?? ''));
     this.name = 'AgentError';
   }
-}
-
-// JSON.stringify would silently turn a non-finite amount in a proposal into null.
-function previewValue(_key: string, value: unknown) {
-  if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected finite preview numbers');
-  return value;
 }
 
 function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
@@ -236,9 +230,8 @@ export function runtime<C extends object>({
         for (;;) {
           signal?.throwIfAborted();
           checkAccess();
-          const proposal =
-            input && typeof input === 'object' && ('terms' in input || 'proposal' in input || 'calls' in input);
-          let cmd: Command = JSON.parse(turn.step(JSON.stringify(input, proposal ? previewValue : undefined)));
+          const proposal = input && typeof input === 'object' && ('terms' in input || 'proposal' in input);
+          let cmd: Command = JSON.parse(turn.step(JSON.stringify(input, proposal ? finiteNumber : undefined)));
           if (logger && (cmd.routing || cmd.compressionOutcome)) {
             const now = performance.now();
             if (cmd.routing) emit(logger, 'debug', now, { event: 'routing', ...cmd.routing });
@@ -407,7 +400,7 @@ export function runtime<C extends object>({
           if (answer && response && typeof response === 'object' && typeof response.text === 'string') {
             let raw: unknown;
             try {
-              raw = JSON.parse(response.text);
+              raw = JSON.parse(response.text, finiteNumber);
             } catch {
               input = { invalidOutput: true };
               continue;
