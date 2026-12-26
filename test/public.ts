@@ -300,13 +300,18 @@ const approvedOnly = tool({
   outputSchema: z.string(),
   preview: ({ seats }) => ({ revision: '1', summary: 'Reserve?', changes: { seats } }),
   execute({ seats }, { revision, actionId }) {
-    if (!actionId) throw new Error('Missing approval');
+    if (actionId) {
+      // @ts-expect-error An immediate managed write also receives an ID.
+      revision.toUpperCase();
+    }
+    if (!revision || !actionId) throw new Error('Missing approval');
     return [seats.toFixed(), revision.toUpperCase(), actionId.toUpperCase()].join('/');
   },
 });
 // @ts-expect-error Only explicit immediate calls can omit storage.
 approvedOnly({ seats: 2 });
 let proposed = await approvedOnly({ seats: 2 }, { storage });
+if (proposed.status === 'outcome_unknown') proposed.actionId satisfies string;
 if (proposed.status === 'pending') {
   proposed.changes.seats.toFixed();
   for (const key of Object.keys(proposed.changes)) void proposed.changes[key];

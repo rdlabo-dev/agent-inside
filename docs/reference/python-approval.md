@@ -31,7 +31,7 @@ Return these fields from the preview. Keep the serialized proposal within 16 KiB
 When you define `update_booking`, the SDK adds `update_booking.restore()` to read a saved proposal or receipt. Keep the tool ID `booking.update` fixed and retain registration names when reopening saved threads. Each proposal in a thread has a unique `action_id` and carries the approved `revision`.
 
 If `revision` or `action_id` has no default, `preview=False` raises `TypeError` before execution.
-For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
+For agent and MCP actions, declare both `revision` and `action_id` or omit both. Keep these parameters and `context` keyword-only when used. Map any business field named `action_id` to a distinct tool argument.
 
 At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can raise `VersionConflictError`. The SDK reports `not_executed` to the caller.
 

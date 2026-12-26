@@ -32,7 +32,7 @@ Calling an action function directly with `preview: false` or `preview=False` ski
 
 The SDK returns the status `outcome_unknown` when it saved the thread before starting a write but cannot confirm the outcome. Handle this as a result status, separately from `AgentError.reason`.
 
-Ask the original service to look up the approved proposal by ID. A missing receipt leaves the outcome uncertain. Even a guest count matching the request does not prove that the original write succeeded.
+Use the restored `actionId` (TypeScript) or `action_id` (Python) to look up the write in the original service under the authenticated scope. This ID identifies a claimed operation even when the agent or MCP skipped preview. It does not establish approval. A missing receipt leaves the outcome uncertain. Even a guest count matching the request does not prove that the original write succeeded.
 
 - If the service confirms the write, show the receipt and reload the booking.
 - If the service guarantees that the original write can never commit, you can ask for approval again.

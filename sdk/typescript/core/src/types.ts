@@ -67,7 +67,7 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C, Changes> = {
   restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<(Result & { usage: Usage }) | null>;
 };
 
-type Write<C> = ToolContext<C> & ({ actionId: string; revision: string } | { actionId?: never; revision?: never });
+type Write<C> = ToolContext<C> & ({ actionId: string; revision: string } | { actionId?: string; revision?: never });
 
 type Definition<I extends ObjectSchema, O extends Schema, C> = {
   id?: string;
@@ -188,13 +188,13 @@ export type Usage = {
 /**
  * SDK calls always include usage. Host-created results may omit it.
  * Read output on completion. Only executed confirms a write. For pending, show the
- * offer and use its actionId for the decision. Verify outcome_unknown with the service.
+ * offer and use its actionId for the decision. For outcome_unknown, check the actionId with the service.
  */
 export type Result<T = string, Changes = unknown> = { threadId?: string; usage?: Usage } & (
   | { status: 'completed'; output: T; actionId?: never }
   | (Offer & { status: 'pending'; actionId: string; changes: Changes; output?: never })
   | { status: 'executed' | 'rejected' | 'not_executed'; actionId: string; output: string }
-  | { status: 'outcome_unknown'; actionId?: never; output?: never }
+  | { status: 'outcome_unknown'; actionId: string; output?: never }
 );
 
 export type Stop = {
@@ -389,7 +389,8 @@ export type Command = {
   | { read: Call }
   | { complete: string; status?: never }
   | { complete: string; status: ActionStatus; actionId: string }
-  | (Omit<Stop, 'stop'> & { stop: Stop['stop'] | 'outcome_unknown' })
+  | Stop
+  | { stop: 'outcome_unknown'; actionId: string }
 );
 
 /** A single structured diagnostic with no prompt, arguments, results or credentials. */

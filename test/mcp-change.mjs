@@ -18,7 +18,7 @@ const context = {
     assert.equal(expected, String(revision));
     if (mode === 'stale') throw new VersionConflictError('secret');
     writes++;
-    assert.equal(key, displayedId);
+    assert.equal(key, mode === 'immediate' ? 'app-approval' : displayedId);
     if (mode === 'lost') throw new Error('secret');
     return { status: 'completed', text: 'Done' };
   },
@@ -140,6 +140,7 @@ try {
         assert.equal(writes, 0);
       } else {
         assert.equal(restored.status, 'outcome_unknown');
+        assert.equal(restored.actionId, displayedId);
       }
     }
   }
@@ -152,7 +153,7 @@ try {
   await assert.rejects(tools.update.restore(id, { context, storage, version: '1' }), Error);
   caller = context;
   mode = 'immediate';
-  context.approval = { revision: String(revision), actionId: displayedId };
+  context.approval = { revision: String(revision), actionId: 'app-approval' };
   const before = calls;
   app = createMcpServer({ ...options, name: 'venue', preview: false });
   assert.equal((await call()).structuredContent.status, 'completed');

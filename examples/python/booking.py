@@ -38,7 +38,7 @@ def quote(guests: int, *, context: Guest) -> dict[str, Any]:
 def update_booking(guests: Annotated[int, Field(ge=1, le=4)], *, context: Guest, action_id: str, revision: str) -> str:
     """Change the number of guests on my booking."""
     global current_guests, writes
-    if not context.can_change or not action_id:
+    if not context.can_change or not revision or not action_id:
         raise PermissionError("Approval required")
     if action_id in receipts:
         return receipts[action_id]

@@ -6,6 +6,10 @@ function wire(result: TurnResult, restoring: boolean) {
   if ('stop' in result) return { error: result.stop, limitReason: result.limitReason };
   if (restoring || result.status === 'pending') {
     const { usage: _, ...response } = result;
+    if (response.status === 'outcome_unknown') {
+      const { actionId: _private, ...publicResult } = response;
+      return publicResult;
+    }
     return response;
   }
   return { status: result.status, output: result.output, threadId: result.threadId };

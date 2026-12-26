@@ -31,7 +31,7 @@ def wire(result, restoring):
         )
         if result.warnings is not None:
             response["warnings"] = result.warnings
-    elif restoring and result.action_id:
+    elif restoring and result.status != "outcome_unknown" and result.action_id:
         response["actionId"] = result.action_id
     return response
 

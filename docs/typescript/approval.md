@@ -104,7 +104,7 @@ export const updateBooking = tool({
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
   preview: ({ guests }, { context }: ToolContext<Context>) => quote(context.booking, guests),
   execute({ guests }, { context, revision, actionId }) {
-    if (!actionId || context.permission !== 'readwrite') {
+    if (!revision || !actionId || context.permission !== 'readwrite') {
       throw new Error('Approval and write access required')
     }
     const { booking } = context
@@ -126,7 +126,7 @@ When the user approves, the SDK calls `preview` again and compares `revision` wi
 | In `preview` at approval time | The SDK returns a new proposal with status `pending`. Ask the user for approval again |
 | In `execute` just before saving | The app stops the update and signals `VersionConflictError`. The SDK returns `not_executed` to the caller |
 
-Only signal `VersionConflictError` when you know the write did not happen. An immediate call with `preview: false` passes the exception to your app. If the write may have succeeded, check the original operation before retrying.
+Only signal `VersionConflictError` when you know the write did not happen. A direct immediate call with `preview: false` passes the exception to your app. If the write may have succeeded, check the original operation before retrying.
 
 ## Test what happens when the price changes
 
@@ -295,7 +295,7 @@ const agent = createAgent({
 const chatResult = await agent.run('Change my booking to four guests.', { context, storage })
 ```
 
-To [recover a missing first reply](storage.md#recover-a-missing-first-reply), save a UUID before sending the question and pass it as `newThreadId`. Restore with the same ID before submitting another request. For immediate writes with `preview: false`, pass a stable operation ID from the app through `context`. Have the booking service use it to prevent duplicate writes and look up the receipt if the outcome is uncertain. A thread can contain multiple operations.
+To [recover a missing first reply](storage.md#recover-a-missing-first-reply), save a UUID before sending the question and pass it as `newThreadId`. Restore with the same ID before submitting another request. For immediate writes through an agent or MCP, the SDK supplies an `actionId` without a `revision`. Use that ID to look up the receipt if the outcome is uncertain. Direct immediate calls need your app’s own request ID. A thread can contain multiple operations.
 
 Show the proposal only to the user who can decide. To answer questions like “How much would it cost for four?”, register a separate read-only tool that uses the same pricing logic as `updateBooking`.
 
@@ -541,7 +541,7 @@ Check that the restored proposal ID matches the one submitted. Show the confirme
 
 If the server stops right after the booking service commits the change, the SDK may never save the result. The thread then records only that execution started, and restoring it returns `outcome_unknown`.
 
-Use the proposal ID saved before opening the dialog to look up the receipt in the booking service. If it isn’t there yet, the operation may still be in progress. Wait until you can [verify the original outcome](../reference/errors.md#when-the-outcome-is-unknown) before resending the change.
+Compare the restored `actionId` with the proposal ID saved before opening the dialog. Use that ID to look up the receipt in the booking service. If it isn’t there yet, the operation may still be in progress. Wait until you can [verify the original outcome](../reference/errors.md#when-the-outcome-is-unknown) before resending the change.
 
 ## Summary
 

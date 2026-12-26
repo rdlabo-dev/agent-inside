@@ -45,4 +45,16 @@ Replace any action that returns `{ status: 'version_conflict' }` to stop a write
 
 Before upgrading, search for `version_conflict` and test a stale revision at commit with zero writes and a `not_executed` receipt. If the old return value passes your output schema, the SDK can report `executed` even when nothing was written.
 
-Only use this exception when the approved revision is stale and the app made no change. Managed actions report `not_executed`. For immediate calls with `preview: false` or `preview=False`, catch the exception in the app. If a write might have succeeded, check the original operation before retrying.
+Only use this exception when the approved revision is stale and the app made no change. Managed actions report `not_executed`. For direct immediate calls with `preview: false` or `preview=False`, catch the exception in the app. If a write might have succeeded, check the original operation before retrying.
+
+## Check approval separately from the operation ID
+
+Before upgrading, find handlers that treat `actionId` or `action_id` alone as approval. Check the approved `revision` as well, then recheck permissions and terms before writing. Keep the revision and ID from the same approval. In Python, declare both parameters or omit both. Use `None` defaults for handlers that allow immediate execution.
+
+| Execution | SDK action ID | SDK revision |
+| --- | --- | --- |
+| Approved proposal | Reviewed proposal ID | Approved revision |
+| Immediate through an agent or MCP | Saved operation ID | Absent |
+| Immediate direct function call | Absent | Absent |
+
+Store receipts by caller scope and operation ID. If a reply is lost, use the host SDK to restore the thread. An `outcome_unknown` result now includes the saved ID. Update TypeScript mocks of this SDK result to supply `actionId`. HTTP and SSE still omit the ID for this status. [Verify the original write](reference/errors.md#when-the-outcome-is-unknown) before retrying. For older immediate writes, use the original app key if the service never received the SDK ID.

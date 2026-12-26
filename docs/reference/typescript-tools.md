@@ -37,7 +37,7 @@ For an action, the model sees the description and input schema. The SDK keeps `o
 | --- | --- | --- |
 | Registration name | `updateBooking` in `tools: { updateBooking }` | The name a model or MCP client calls. |
 | `id` | `'booking.update'` | Identifies the tool across requests. Required when defining `preview`. |
-| `actionId` | `result.actionId` | Identifies one pending proposal. Use the ID the user reviewed. |
+| `actionId` | `result.actionId` | Identifies one operation. For decisions, use the ID the user reviewed. |
 
 Keep the registration name and tool ID unchanged when resuming a saved conversation. Agents and MCP servers reject duplicate IDs, including those assigned to lookups.
 
@@ -50,7 +50,7 @@ Both handlers receive validated input as the first argument and an object with t
 | `context` | App-defined | Value supplied by the app for this call. |
 | `signal` | AbortSignal | When available for lookups, previews and immediate writes. |
 | `revision` | string | Approved writes only. Identifies the reviewed terms. |
-| `actionId` | string | Approved writes only. Identifies the approved operation. |
+| `actionId` | string | Approved writes and immediate agent or MCP writes. Use for receipt lookup. An ID alone does not prove approval. |
 
 Once an approved write starts, the SDK continues through recording the result even if the caller disconnects.
 
@@ -94,7 +94,7 @@ For a direct proposal, TypeScript infers JSON fields from `preview`. For example
 
 ### Execute immediately
 
-The `preview` function in a tool definition computes a proposal. Passing `preview: false` at call time skips this step. Only trusted host code may set it when the app authorizes immediate execution. The SDK does not issue a proposal ID, so use your app’s request ID to prevent duplicate writes.
+The `preview` function in a tool definition computes a proposal. Passing `preview: false` at call time skips this step. Only trusted host code may set it when the app authorizes immediate execution. Direct immediate calls receive no SDK action ID. Use your app’s request ID to prevent duplicate writes.
 
 For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](../typescript/approval.md#ask-for-approval-before-running-a-tool) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output. If the handler throws `VersionConflictError`, catch it in the app. Use [approval with storage](../typescript/approval.md) when you need durable recovery.
 

@@ -268,12 +268,8 @@ export function runtime<C extends object>({
             input = await observe(logger, 'execute', cmd.execute.name, () =>
               current.commit(
                 cmd.revision === null
-                  ? { context }
-                  : {
-                      context,
-                      revision: cmd.revision,
-                      actionId: cmd.actionId,
-                    },
+                  ? { context, actionId: cmd.actionId }
+                  : { context, revision: cmd.revision, actionId: cmd.actionId },
               ),
             );
             continue;
@@ -284,8 +280,8 @@ export function runtime<C extends object>({
           }
           if ('stop' in cmd) {
             reset();
-            const { stop, limitReason } = cmd;
-            return stop === 'outcome_unknown' ? { ...restored, status: stop } : { stop, limitReason };
+            if (cmd.stop === 'outcome_unknown') return { ...restored, status: cmd.stop, actionId: cmd.actionId };
+            return { stop: cmd.stop, limitReason: cmd.limitReason };
           }
           if ('read' in cmd) {
             toolProgress('read', cmd.read.name);

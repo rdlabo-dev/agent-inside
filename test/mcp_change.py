@@ -40,7 +40,7 @@ async def main():
     displayed = []
 
     def change(guests, expected, key):
-        assert key == displayed[-1]
+        assert key == ("app-approval" if mode == "immediate" else displayed[-1])
         assert guests == 4 and expected == str(revision)
         if mode == "stale":
             raise VersionConflictError("secret")
@@ -167,7 +167,7 @@ async def main():
                         await update.restore(calls[-1], version="2", context=guest, storage=storage)
                     restored = await update.restore(calls[-1], version="1", context=guest, storage=storage)
                     if mode == "lost":
-                        assert restored.status == "outcome_unknown"
+                        assert restored.status == "outcome_unknown" and restored.action_id == displayed[-1]
                     else:
                         assert restored.status == "pending" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)
@@ -186,7 +186,7 @@ async def main():
                 await update.restore(calls[-1], version="1", context=guest, storage=storage)
 
     mode = "immediate"
-    guest.approval = SimpleNamespace(revision=str(revision), action_id=displayed[-1])
+    guest.approval = SimpleNamespace(revision=str(revision), action_id="app-approval")
     app = create_mcp_server("venue", **options, preview=False, context=lambda _: guest, allowed_hosts=["demo.test"])
     async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         async with Client(

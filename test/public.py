@@ -140,6 +140,8 @@ async def check(show: bool) -> None:
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Restored)
     assert_type(restored.history[0]["content"], str)
+    if restored.status == "outcome_unknown":
+        assert_type(restored.action_id, str)
     if restored.status == "pending":
         assert_type(restored.action_id, str)
         assert_type(restored.summary, str)

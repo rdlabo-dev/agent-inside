@@ -45,7 +45,7 @@ Your app’s `find_booking` must look up the ID within the guest’s authorized 
 | --- | --- | --- |
 | Function name | `update_booking` | The name a model or MCP client calls. |
 | `id` | `"booking.update"` | Stable tool identifier. Required for actions and optional for reads. |
-| `action_id` | `result.action_id` | Identifies one proposal. Use the ID the user reviewed. |
+| `action_id` | `result.action_id` | Identifies one operation. For decisions, use the ID the user reviewed. |
 
 Keep the name and ID unchanged when resuming a conversation. Agents and MCP servers reject duplicate IDs, including those assigned to lookups.
 
@@ -66,7 +66,7 @@ Pass `id`, `enabled` and `preview` to the decorator. The function’s docstring 
 
 ### Arguments to `preview` and the tool function
 
-The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Only approved writes receive the latter two values. The SDK checks at runtime whether required approval parameters rule out immediate execution.
+The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Declare both `revision` and `action_id` or omit both. Approved writes receive the pair. Immediate agent and MCP writes receive only `action_id` when declared. Direct immediate calls receive neither. An ID alone does not prove approval. The SDK checks at runtime whether required approval parameters rule out immediate execution.
 
 ### Direct call options
 
