@@ -2,7 +2,7 @@
 
 ## What `restore` returns
 
-Pass the saved thread ID as the first argument to `agent.restore()`. In the second argument, provide storage scoped to the original conversation. If the tools need user information, include `context` with current permissions. Keep the same contract version and authorized tool names. A chat without a saved proposal, claimed write or receipt can [resume with additional tools](../migration.md#add-tools-to-a-saved-chat).
+Pass the saved thread ID as the first argument to `agent.restore()`. In the second argument, provide storage scoped to the original conversation. If the tools need user information, include `context` with current permissions. Keep the same contract version and authorized tool names. A chat without a saved proposal, claimed write or receipt can [resume with additional reads](../migration.md#add-reads-to-a-saved-chat). Start a new chat for a new action.
 
 The `agent.restore()` method reads the saved thread without calling a model or tool.
 

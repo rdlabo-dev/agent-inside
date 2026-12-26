@@ -8,9 +8,6 @@ const effects = [];
 const model = {
   async doGenerate({ tools }) {
     effects.push('model');
-    // Even a bad proposal accepted by the reviewer must not authorize an old request.
-    if (tools?.some(tool => tool.name === 'update'))
-      return { content: [{ type: 'tool-call', toolName: 'update', input: '{"guests":4}' }] };
     return { content: [{ type: 'text', text: tools ? 'echo' : 'accept' }] };
   },
 };
@@ -83,15 +80,32 @@ async function invoke(test) {
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
     }
-    case 'expand': {
+    case 'addAction': {
       const storage = account(new Map(requests));
-      const tools = test.tool === 'tables' ? { tables } : { update };
-      const next = createAgent({ model, tools, version: '1' });
+      const request = { threadId, storage };
+      const question = 'What did I ask for?';
+      const reason = error => error.reason;
+      const restore = await actions.restore(threadId, { storage }).catch(reason);
+      const run = await actions.run(question, request).catch(reason);
+      const reply = actions.stream(question, request);
+      const stream = await reply.result.catch(reason);
+      assert.deepEqual(await Array.fromAsync(reply.stream), []);
+      const immediate = await actions.run(question, { ...request, preview: false }).catch(reason);
+      assert.deepEqual(
+        effects.filter(effect => effect !== 'load'),
+        [],
+      );
+      const resumed = await original.run(question, request);
+      assert.equal(resumed.threadId, threadId);
+      return { restore, run, stream, immediate, resumed: resumed.status };
+    }
+    case 'addRead': {
+      const storage = account(new Map(requests));
+      const next = createAgent({ model, tools: { tables }, version: '1' });
       const restored = await next.restore(threadId, { storage });
       assert.deepEqual(effects, ['load']);
-      const continued = await next.run('What did I ask for?', { threadId, storage, ...options });
+      const continued = await next.run('What did I ask for?', { threadId, storage });
       assert.equal(continued.threadId, threadId);
-      assert.equal(effects.includes('execute'), false);
       const rollback = await original.restore(threadId, { storage }).catch(error => error.reason);
       return { restored: restored.output, continued: continued.status, rollback };
     }

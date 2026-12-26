@@ -31,8 +31,6 @@ class Account:
 
 def generate(question, **kwargs):
     effects.append("model")
-    if "update" in kwargs["tools"]:
-        return {"calls": [{"name": "update", "args": {"guests": 4}}]}
     return {"text": "echo"}
 
 
@@ -83,14 +81,40 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
-        if call == "expand":
+        if call == "addAction":
             storage = Account(requests.copy())
-            tools = [tables] if test["tool"] == "tables" else [update]
-            expanded = Agent(model, tools=tools, version="1")
+            request = {"thread_id": thread_id, "storage": storage}
+            question = "What did I ask for?"
+
+            async def reason(result):
+                try:
+                    return await result
+                except AgentError as error:
+                    return error.reason
+
+            restore = await reason(actions.restore(thread_id, storage=storage))
+            run = await reason(actions.run(question, **request))
+            reply = actions.stream(question, **request)
+            stream = await reason(reply.result)
+            assert not [event async for event in reply.stream]
+            immediate = await reason(actions.run(question, preview=False, **request))
+            assert not effects
+            resumed = await original.run(question, **request)
+            assert resumed.thread_id == thread_id
+            return {
+                "restore": restore,
+                "run": run,
+                "stream": stream,
+                "immediate": immediate,
+                "resumed": resumed.status,
+            }
+        if call == "addRead":
+            storage = Account(requests.copy())
+            expanded = Agent(model, tools=[tables], version="1")
             restored = await expanded.restore(thread_id, storage=storage)
             assert not effects
-            continued = await expanded.run("What did I ask for?", thread_id=thread_id, storage=storage, **options)
-            assert continued.thread_id == thread_id and "execute" not in effects
+            continued = await expanded.run("What did I ask for?", thread_id=thread_id, storage=storage)
+            assert continued.thread_id == thread_id
             try:
                 await original.restore(thread_id, storage=storage)
             except AgentError as error:

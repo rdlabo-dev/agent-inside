@@ -60,8 +60,6 @@ impl Session {
         if !actions.is_empty() && version.as_deref().is_none_or(|v| v.trim().is_empty()) {
             return None;
         }
-        let immediate =
-            matches!(input["op"].as_str(), Some("run" | "propose")) && input["preview"] == false;
         let saved = input.get_mut("saved").map(Value::take).unwrap_or_default();
         let row = match (saved, input["fresh"].as_bool()?) {
             (Value::Null, true) => Row {
@@ -111,17 +109,14 @@ impl Session {
                     if !chat || saved.action.is_some() {
                         return None;
                     }
-                    // Both lists are sorted, so each old name must occur in order.
-                    let mut current = tools.iter();
-                    for name in &saved.tools {
-                        current.find(|tool| *tool == name)?;
+                    // Match both sorted lists in order. Only new reads can inherit this history.
+                    let mut previous = saved.tools.iter().peekable();
+                    for name in &tools {
+                        if previous.next_if_eq(&name).is_none() && actions.contains_key(name) {
+                            return None;
+                        }
                     }
-                    // A prior request must not trigger a newly available write without approval.
-                    if immediate
-                        && actions
-                            .keys()
-                            .any(|name| saved.tools.binary_search(name).is_err())
-                    {
+                    if previous.next().is_some() {
                         return None;
                     }
                     saved.tools = tools;
@@ -132,7 +127,8 @@ impl Session {
         };
         Some(Self {
             saved_through: row.last,
-            immediate,
+            immediate: matches!(input["op"].as_str(), Some("run" | "propose"))
+                && input["preview"] == false,
             row,
             actions,
             question: input["question"].as_str().unwrap_or_default().to_owned(),
