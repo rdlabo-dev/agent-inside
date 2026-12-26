@@ -3,6 +3,9 @@ from functools import wraps
 from inspect import isawaitable, iscoroutinefunction, markcoroutinefunction
 from time import perf_counter
 
+# Prevent logging.lastResort from writing direct tool failures to stderr.
+logging.getLogger("agent_inside.tools").addHandler(logging.NullHandler())
+
 # Turn logs and MCP retain the stored receipt names.
 RECEIPT_STATUS = {"executed": "completed", "rejected": "declined", "not_executed": "not_executed"}
 
