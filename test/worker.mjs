@@ -3,7 +3,7 @@ import { sqliteStorage } from '../examples/storage/sqlite.ts';
 import { DatabaseSync } from 'node:sqlite';
 import { MockLanguageModelV4 } from 'ai/test';
 import assert from 'node:assert/strict';
-import { createAgent } from '@agent-inside/core';
+import { createAgent, VersionConflictError } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
 
 const [dir, mode, id, actionId] = process.argv.slice(2);
@@ -41,7 +41,7 @@ const context = {
       WHERE version=? AND version=(SELECT MAX(version) FROM booking) AND ? BETWEEN 1 AND 4`,
       )
       .run(guests, key, revision, guests);
-    if (!row.changes) return { status: 'version_conflict' };
+    if (!row.changes) throw new VersionConflictError();
     if (mode === 'lost') process.exit(86);
     return confirmation(guests);
   },

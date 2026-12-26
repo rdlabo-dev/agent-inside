@@ -90,7 +90,7 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 The `preview` function in a tool definition computes a proposal. Passing `preview: false` at call time skips this step. Only trusted host code may set it when the app authorizes immediate execution. The SDK does not issue a proposal ID, so use your app’s request ID to prevent duplicate writes.
 
-For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](../typescript/approval.md#ask-for-approval-before-running-a-tool) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output or `{ status: 'not_executed' }`. Use [approval with storage](../typescript/approval.md) when you need durable recovery.
+For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](../typescript/approval.md#ask-for-approval-before-running-a-tool) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output. If the handler throws `VersionConflictError`, catch it in the app. Use [approval with storage](../typescript/approval.md) when you need durable recovery.
 
 ## Schemas
 

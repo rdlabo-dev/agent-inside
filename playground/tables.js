@@ -1,4 +1,4 @@
-import { tool } from '@agent-inside/core';
+import { tool, VersionConflictError } from '@agent-inside/core';
 import { z } from 'zod';
 
 export const tools = {
@@ -39,7 +39,7 @@ export function createBooking() {
     execute({ guests }, { revision, actionId }) {
       if (!actionId || !revision) throw Error('Missing approval');
       if (receipts.has(actionId)) return receipts.get(actionId);
-      if (revision !== String(version)) return { status: 'version_conflict' };
+      if (revision !== String(version)) throw new VersionConflictError();
       saved = { guests, total: guests * price };
       version++;
       const receipt = {

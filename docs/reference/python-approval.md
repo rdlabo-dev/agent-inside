@@ -33,7 +33,7 @@ When you define `update_booking`, the SDK adds `update_booking.restore()` to rea
 If `revision` or `action_id` has no default, `preview=False` raises `TypeError` before execution.
 For agent and MCP actions, declare `context`, `revision` and `action_id` as keyword-only parameters. Map any business field named `action_id` to a distinct tool argument.
 
-At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can return `{"status": "version_conflict"}`. The SDK reports `not_executed` to the caller.
+At commit, `context.change` must check access, party size and the approved revision and save at most once per action ID, all atomically. If the revision changes at commit and the service confirms it wrote nothing, the handler can raise `VersionConflictError`. The SDK reports `not_executed` to the caller.
 
 Use the same contract version for the initial request, the decision and restore. Direct calls default to the tool ID.
 

@@ -1,6 +1,6 @@
 import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
-import { createAgent, tool } from '@agent-inside/core';
+import { createAgent, tool, VersionConflictError } from '@agent-inside/core';
 import { z } from 'zod';
 
 let n = 4,
@@ -347,6 +347,32 @@ for (const during of ['load', 'claim', 'execute']) {
     assert.equal(state.actionId, offer.actionId);
     assert.deepEqual(state.changes, offer.changes);
   } else assert.equal(state.status, during === 'claim' ? 'not_executed' : 'executed');
+}
+
+// Only the host write can confirm that a stale revision prevented execution.
+for (const stage of ['execute', 'validate']) {
+  const conflict = new VersionConflictError('private revision');
+  const update = tool({
+    id: 'booking.update',
+    description: 'Reserve seats',
+    inputSchema: z.object({}),
+    outputSchema: z.string().refine(() => {
+      throw conflict;
+    }),
+    preview: () => ({ revision: '1', summary: 'Reserve?', changes: { guests: 4 } }),
+    async execute() {
+      if (stage === 'execute') throw conflict;
+      return 'Saved';
+    },
+  });
+  const session = createAgent({ ...options, tools: { change: update } });
+  const { actionId, threadId } = await session.run('Reserve four', { storage });
+  const reply = session.run({ actionId, action: 'approve', storage });
+  if (stage === 'execute') assert.equal((await reply).status, 'not_executed');
+  else await assert.rejects(reply, error => error === conflict);
+  const saved = await session.restore(threadId, { storage });
+  assert.equal(saved.status, stage === 'execute' ? 'not_executed' : 'outcome_unknown');
+  assert.ok(!JSON.stringify([saved, rows.get(threadId)]).includes('private revision'));
 }
 
 // A lost reply must reach the app. Restoring or clicking again cannot dispatch another write.

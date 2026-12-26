@@ -252,7 +252,7 @@ class _Action(Protocol):
     inputs: type[BaseModel]
 
     async def restore(
-        self, thread_id: str, *, storage: ThreadStorage, context: Any = None, version: str | None = None
+        self, thread_id: str, *, storage: ThreadStorage, context: Any = None, version: str = ...
     ) -> Result[None] | None: ...
 
     @overload

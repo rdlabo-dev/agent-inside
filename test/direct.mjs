@@ -13,7 +13,7 @@ const context = { allowed: true };
 assert.deepEqual(await booking({}, { context, storage: { load: assert.fail, save: assert.fail } }), ['19:00']);
 context.allowed = false;
 await assert.rejects(booking({}, { context }));
-import { createAgent, memoryStorage, tool } from '@agent-inside/core';
+import { createAgent, memoryStorage, tool, VersionConflictError } from '@agent-inside/core';
 import { bookingTools } from './booking.ts';
 for (const fn of [tables, bookingTools.update]) {
   assert.equal('invoke' in fn, false);
@@ -119,7 +119,8 @@ await assert.rejects(bad({}));
   await assert.rejects(update({ ...decision, context, storage: other }), Error);
   await assert.rejects(update.restore(offer.threadId, { context, storage: other }), Error);
   await assert.rejects(update({ ...decision, reject: pending.actionId, ...access }));
-  await assert.rejects(update.restore(offer.threadId, { context }));
+  await assert.rejects(update.restore(offer.threadId), /storage/);
+  await assert.rejects(update.restore(offer.threadId, { context }), /storage/);
   await assert.rejects(update({ ...decision, context }));
   assert.throws(() => createAgent({ ...options, storage }));
   const approve = () => update({ ...decision, ...access, logger });
@@ -247,12 +248,26 @@ await assert.rejects(bad({}));
 }
 
 {
-  const context = {
-    canChange: true,
-    change: () => ({ status: 'version_conflict', private: 'hidden' }),
-    approval: { revision: '1', actionId: 'form-1' },
-  };
-  assert.deepEqual(await bookingTools.update({ guests: 3 }, { context, preview: false }), { status: 'not_executed' });
+  const conflict = new VersionConflictError('hidden');
+  const receipt = { status: 'version_conflict', private: 'hidden' };
+  const update = tool({
+    id: 'booking.update',
+    description: 'Change guest count',
+    inputSchema: z.object({}),
+    outputSchema: z.object({ status: z.string(), private: z.string() }),
+    preview: () => ({ summary: 'Change?', changes: { guests: 4 }, revision: '1' }),
+    async execute(_, { context }) {
+      if (context?.stale) throw conflict;
+      return receipt;
+    },
+  });
+  assert.deepEqual(await update({}, { preview: false }), receipt);
+  await assert.rejects(update({}, { preview: false, context: { stale: true } }), error => error === conflict);
+  const storage = memoryStorage();
+  const offer = await update({}, { storage });
+  const result = await update({ actionId: offer.actionId, action: 'approve', storage });
+  assert.equal(result.status, 'executed');
+  assert.ok(!JSON.stringify([result, await storage.load(offer.threadId)]).includes('hidden'));
 }
 
 {

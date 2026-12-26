@@ -1,4 +1,4 @@
-import { memoryStorage } from '@agent-inside/core';
+import { memoryStorage, VersionConflictError } from '@agent-inside/core';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -16,6 +16,7 @@ const context = {
   change(guests, expected, key) {
     assert.equal(guests, 4);
     assert.equal(expected, String(revision));
+    if (mode === 'stale') throw new VersionConflictError('secret');
     writes++;
     assert.equal(key, displayedId);
     if (mode === 'lost') throw new Error('secret');
@@ -85,7 +86,7 @@ try {
   assert.ok((await call({ approve: 'fake' })).isError);
   assert.ok((await call({ preview: false })).isError);
   assert.equal(calls, 0);
-  for (mode of ['decline', 'cancel', 'changed', 'revoked', 'approve', 'lost']) {
+  for (mode of ['decline', 'cancel', 'changed', 'revoked', 'stale', 'approve', 'lost']) {
     context.canChange = true;
     if (mode === 'cancel') {
       await assert.rejects(call(), e => e.data?.status === 499);
@@ -102,17 +103,17 @@ try {
       logs.filter(e => e.event === 'turn').map(e => e.operation),
       ['propose', mode === 'decline' ? 'reject' : 'approve'],
     );
-    assert.equal(logs.filter(e => e.event === 'execute').length, Number(mode === 'approve' || mode === 'lost'));
+    assert.equal(logs.filter(e => e.event === 'execute').length, Number(['approve', 'stale', 'lost'].includes(mode)));
     const last = logs.at(-1);
-    assert.equal(last.actionStatus, { approve: 'completed', decline: 'declined' }[mode]);
+    const status = { approve: 'completed', decline: 'declined', stale: 'not_executed' }[mode];
+    assert.equal(last.actionStatus, status);
     if (mode === 'changed') assert.equal(last.finishReason, 'pending');
     if (mode === 'lost') assert.ok(last.failed);
     assert.ok(!JSON.stringify(logs).includes(displayedId));
     assert.ok(!JSON.stringify(logs).includes('secret'));
     assert.ok(!JSON.stringify(result).includes(displayedId));
     if (mode === 'approve') assert.deepEqual(JSON.parse(result.content[0].text), result.structuredContent);
-    if (mode === 'approve' || mode === 'decline')
-      assert.equal(result.structuredContent.status, mode === 'approve' ? 'completed' : 'declined');
+    if (status) assert.equal(result.structuredContent.status, status);
     else {
       assert.ok(result.isError);
       assert.match(result.content[0].text, /Do not retry/);

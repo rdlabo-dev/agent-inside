@@ -63,7 +63,7 @@ The opening dialog gets its question from the `summary` key and its guest counts
 ```python id=approval-update-booking
 from typing import Annotated, TypedDict
 from pydantic import Field
-from agent_inside import memory_storage, tool
+from agent_inside import VersionConflictError, memory_storage, tool
 
 type Guests = Annotated[int, Field(ge=1, le=4)]
 
@@ -74,18 +74,15 @@ class Receipt(TypedDict):
 def preview(guests: Guests, *, context: Context):
     return quote(context.booking, guests)
 
-class Conflict(TypedDict):
-    status: Literal["version_conflict"]
-
 @tool(id="booking.update", enabled=lambda context: context.permission == "readwrite", preview=preview)
-def update_booking(guests: Guests, *, context: Context, revision: str, action_id: str) -> Receipt | Conflict:
+def update_booking(guests: Guests, *, context: Context, revision: str, action_id: str) -> Receipt:
     """Change the guest count on a booking."""
     if not action_id or context.permission != "readwrite":
         raise PermissionError("Approval and write access required")
     booking = context.booking
     current = quote(booking, guests)
     if revision != current["revision"]:
-        return {"status": "version_conflict"}
+        raise VersionConflictError()
     booking.guests = guests
     booking.total = current["changes"]["total"]["after"]
     return {"status": "completed", "text": f"Guest count updated to {guests}. The total is ${booking.total}."}

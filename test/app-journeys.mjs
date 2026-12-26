@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { createAgent, memoryStorage, tool } from '@agent-inside/core';
+import { createAgent, memoryStorage, tool, VersionConflictError } from '@agent-inside/core';
 import { pathToFileURL } from 'node:url';
 import { z } from 'zod';
 import { bookingTools } from './booking.ts';
@@ -112,7 +112,7 @@ export async function draft(model, screen = true) {
       };
     },
     execute({ quantity }, { revision, actionId }) {
-      if (String(record.quantity) !== revision) return { status: 'version_conflict' };
+      if (String(record.quantity) !== revision) throw new VersionConflictError();
       Object.assign(record, { quantity, key: actionId });
       return { status: 'completed' };
     },

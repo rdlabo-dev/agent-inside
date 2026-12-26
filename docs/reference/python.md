@@ -56,6 +56,11 @@ A turn stopped by the agent. Inspect reason and limit_reason before retrying.
 AgentError(reason, limit_reason=None)
 ```
 
+### `VersionConflictError`
+
+Raise before writing when the approved revision is stale. Managed actions report not_executed.
+
+
 ### `Attachment`
 
 A file for one turn. Supply media_type and data (bytes), with an optional filename.

@@ -102,7 +102,7 @@ Always await actions. Use the current authenticated `context` and the same scope
 
 #### Execute immediately
 
-The `preview` callback computes the proposal. Only trusted host code may pass `preview=False` to skip approval when the app authorizes immediate execution. Give `revision` and `action_id` defaults and handle their absence. Omit `version` and `approval_timeout_ms`. The call returns validated output or `{"status": "not_executed"}`. Use [approval with storage](../python/approval.md) for durable recovery.
+The `preview` callback computes the proposal. Only trusted host code may pass `preview=False` to skip approval when the app authorizes immediate execution. Give `revision` and `action_id` defaults and handle their absence. Omit `version` and `approval_timeout_ms`. The call returns validated output. If the handler raises `VersionConflictError`, catch it in the app. Use [approval with storage](../python/approval.md) for durable recovery.
 
 ### Schemas
 

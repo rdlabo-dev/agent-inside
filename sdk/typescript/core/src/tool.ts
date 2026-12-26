@@ -15,6 +15,11 @@ import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
+/** Throw before writing when the approved revision is stale. Managed actions report not_executed. */
+export class VersionConflictError extends Error {
+  override name = 'VersionConflictError';
+}
+
 const standaloneKeys = [...accessKeys, 'version', 'logger'];
 
 /**
@@ -75,7 +80,6 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     signal?.throwIfAborted();
     const result = await execute(args, { context, signal });
     authorize(context);
-    if (writing && conflict(result)) return { status: 'not_executed' as const };
     const output = await validate(outputSchema, result);
     authorize(context);
     return output;
@@ -99,23 +103,26 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
             async commit(write) {
               authorize(write.context);
               // Reject an unknown host field before a JS handler can commit with a missing revision.
-              const result = await execute(
-                args,
-                new Proxy(write, {
-                  get(target, key) {
-                    if (
-                      typeof key === 'string' &&
-                      key !== 'signal' &&
-                      key !== 'revision' &&
-                      key !== 'actionId' &&
-                      !Reflect.has(target, key)
-                    )
-                      throw new TypeError('Unknown action context field: ' + key);
-                    return Reflect.get(target, key);
-                  },
-                }),
-              );
-              if (conflict(result)) return { status: 'not_executed' };
+              const options = new Proxy(write, {
+                get(target, key) {
+                  if (
+                    typeof key === 'string' &&
+                    key !== 'signal' &&
+                    key !== 'revision' &&
+                    key !== 'actionId' &&
+                    !Reflect.has(target, key)
+                  )
+                    throw new TypeError('Unknown action context field: ' + key);
+                  return Reflect.get(target, key);
+                },
+              });
+              let result;
+              try {
+                result = await execute(args, options);
+              } catch (error) {
+                if (error instanceof VersionConflictError) return { status: 'not_executed' };
+                throw error;
+              }
               return { status: 'completed', result: await validate(outputSchema, result) };
             },
           };
@@ -192,7 +199,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 
     async function restore(threadId: string, ...options: RunAccess<C, Store & { version?: string; logger?: Logger }>) {
       checkOptions(options[0], standaloneKeys);
-      const { version, logger, context, storage } = options[0];
+      const { version, logger, context, storage } = options[0] ?? {};
       return (await standalone(version, logger)).restore(threadId, { context: context as C, storage });
     }
     return Object.freeze(Object.assign(call, action, { restore }));
@@ -208,10 +215,6 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   const call = (input: Input<I>, ...[options]: Access<C>) =>
     invoke(input, options?.context as C, id, options?.logger, options?.signal);
   return Object.freeze(Object.assign(call, fields, { [handlers]: Object.freeze({ allowed, invoke }) }));
-}
-
-function conflict(result: unknown) {
-  return !!result && typeof result === 'object' && 'status' in result && result.status === 'version_conflict';
 }
 
 // The thread stores the original JSON. Copy validated values for this invocation

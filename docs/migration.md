@@ -28,3 +28,11 @@ To roll back, first stop writes in the new environment and check any operations 
 
 - [TypeScript](typescript/migration.md)
 - [Python](python/migration.md)
+
+## Report a stale revision before writing
+
+Replace any action that returns `{ status: 'version_conflict' }` to stop a write. Import `VersionConflictError` from `@agent-inside/core` and use `throw new VersionConflictError()` in TypeScript. In Python, import it from `agent_inside` and use `raise VersionConflictError()`. Remove the conflict variant from your return type. The SDK now validates all returned values as application data, including objects with that status.
+
+Before upgrading, search for `version_conflict` and test a stale revision at commit with zero writes and a `not_executed` receipt. If the old return value passes your output schema, the SDK can report `executed` even when nothing was written.
+
+Only use this exception when the approved revision is stale and the app made no change. Managed actions report `not_executed`. For immediate calls with `preview: false` or `preview=False`, catch the exception in the app. If a write might have succeeded, check the original operation before retrying.
