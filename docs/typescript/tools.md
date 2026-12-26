@@ -205,6 +205,8 @@ Because the tools share the same `Context` type, you can supply the authenticate
 
 With `readonly` access, U1 sees both `tables` and `getBooking` in the MCP `tools/list` response. With `none`, neither tool appears in the list, and the chat model receives neither tool.
 
+To exercise the full chat and approval flow, [test your agent offline](../testing.md).
+
 ## Summary
 
 You reused `findTables`, added input and output validation, and checked access for each user. You tested all three behaviors without a model or API key.

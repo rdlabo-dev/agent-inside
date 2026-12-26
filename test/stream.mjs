@@ -88,11 +88,17 @@ function parseSse(body) {
   const agent = createAgent({ model });
   const reply = agent.stream('Any tables tonight?');
   const events = [];
-  for await (const event of reply.stream) events.push(event);
-  const res = await reply.result;
-  assert.equal(res.status, 'completed');
-  assert.equal(res.output, 'Tables open at 19:00 and 20:00.');
-  assert.deepEqual(res.usage, { requests: 1, inputTokens: 4, outputTokens: 6, totalTokens: 10 });
+  const iterator = reply.stream[Symbol.asyncIterator]();
+  while (true) {
+    const event = await iterator.next();
+    if (event.done) break;
+    events.push(event.value);
+  }
+  // Read the final usage only after the consumer has exhausted the stream.
+  const result = await reply.result;
+  assert.equal(result.status, 'completed');
+  assert.equal(result.output, 'Tables open at 19:00 and 20:00.');
+  assert.deepEqual(result.usage, { requests: 1, inputTokens: 4, outputTokens: 6, totalTokens: 10 });
   assert.deepEqual(events, [
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Tables open at ' },

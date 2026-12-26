@@ -42,6 +42,7 @@ extract_lookup ts docs/typescript/README.md quickstart-call-tables >> "$tmp/look
 extract_lookup python docs/python/README.md quickstart-define-tables > "$tmp/lookup.py"
 extract_lookup python docs/python/README.md quickstart-call-tables >> "$tmp/lookup.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
+cp examples/typescript/testing.mts examples/python/testing.py "$tmp/"
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
@@ -67,8 +68,8 @@ python -B test/direct.py
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
 uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
 python -B test/python_guides.py
-python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py booking.py
-tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
+python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py booking.py testing.py
+tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts testing.mts
 tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
 # Check inferred exports after moving declarations away from their source and its relative imports.
@@ -99,4 +100,6 @@ node test/approval.mjs
 python -B test/app_http.py
 python -B test/thread.py
 python -B test/api.py
+test "$(node testing.mts)" = 'One booking for four'
+test "$(python testing.py)" = 'One booking for four'
 python -B test/journey.py
