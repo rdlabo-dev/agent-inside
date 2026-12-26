@@ -191,7 +191,7 @@ export type Stop = {
 type History = { role: 'user' | 'assistant'; content: string }[];
 
 type HistoryOnly = {
-  usage: Usage;
+  usage?: Usage;
   threadId?: string;
   status: null;
   history: History;
@@ -200,9 +200,9 @@ type HistoryOnly = {
 };
 
 /** Saved chat messages and the latest result. A null status means no current result is available. */
-export type Restored = { threadId: string; history: History; usage: Usage } & (Result | HistoryOnly);
+export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);
 
-export type TurnResult = (Result<unknown> & { usage: Usage }) | HistoryOnly | Stop | null;
+export type TurnResult = ((Result<unknown> | HistoryOnly) & { usage: Usage }) | Stop | null;
 
 type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 
@@ -263,7 +263,7 @@ export type StreamEvent =
 /** A live turn stream paired with the authoritative final result. */
 export type StreamResult<T = string> = {
   stream: AsyncIterable<StreamEvent>;
-  result: Promise<Result<T> & { usage: Usage }>;
+  result: Promise<Result<T>>;
   /** Cancel the underlying turn and wait for cleanup when stopping early. */
   close: () => Promise<void>;
 };

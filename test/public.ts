@@ -42,6 +42,7 @@ import type {
   Compression,
   ProgressStage,
   Read,
+  Restored,
   StreamEvent,
   StreamResult,
   ThreadStorage,
@@ -73,7 +74,7 @@ reader.run('Table for four?', { newThreadId });
 // @ts-expect-error creation and continuation are mutually exclusive
 reader.stream('Table for four?', { newThreadId, threadId, storage });
 reader.run('What about six?', { threadId, storage });
-const streamed: StreamResult = reader.stream('What about six?', { threadId, storage });
+const streamed = reader.stream('What about six?', { threadId, storage });
 for await (const event of streamed.stream) {
   const _ev: StreamEvent = event;
   if (_ev.type === 'progress') {
@@ -83,6 +84,9 @@ for await (const event of streamed.stream) {
 }
 await streamed.close();
 const _savedResult: Result = { status: 'completed', output: 'ok' };
+const _cached: Restored = { ..._savedResult, threadId, history: [] };
+const _empty: Restored = { status: null, threadId, history: [] };
+const _mock: StreamResult = { stream: streamed.stream, result: Promise.resolve(_savedResult), close: streamed.close };
 const counts: Usage = (await streamed.result).usage;
 (await reader.run('Again')).usage.requests satisfies number;
 counts.requests satisfies number;
@@ -92,6 +96,7 @@ reader.run('What about six?', { onProgress() {} });
 // @ts-expect-error stream does not accept onProgress
 reader.stream('What about six?', { onProgress() {} });
 const savedChat = await reader.restore(threadId, { storage });
+savedChat.usage.requests satisfies number;
 const _message: { role: 'user' | 'assistant'; content: string } = savedChat.history[0];
 // @ts-expect-error restore always requires scoped storage
 reader.restore(threadId);

@@ -30,7 +30,7 @@ type Question<T, O extends ObjectSchema> = Controls<O> &
   ((RequiredStore<T> & { threadId?: never; newThreadId?: never }) | (Store & ThreadSelection));
 
 export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {
-  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Restored>;
+  restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Restored & { usage: Usage }>;
   run<O extends ObjectSchema>(
     question: string,
     ...options: RunAccess<C, Question<T, O> & { output: O }>
@@ -39,6 +39,9 @@ export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & 
   stream<O extends ObjectSchema>(
     question: string,
     ...options: RunAccess<C, Question<T, O> & { output: O }>
-  ): StreamResult<Output<O>>;
-  stream(question: string, ...options: RunAccess<C, Question<T, never>>): StreamResult;
+  ): Omit<StreamResult, 'result'> & { result: Promise<Result<Output<O>> & { usage: Usage }> };
+  stream(
+    question: string,
+    ...options: RunAccess<C, Question<T, never>>
+  ): Omit<StreamResult, 'result'> & { result: Promise<Result & { usage: Usage }> };
 } & ([T] extends [Record<string, Read<C>>] ? unknown : Decisions<C>);

@@ -603,12 +603,6 @@ history: History;
 threadId: string;
 ```
 
-##### usage
-
-```ts
-usage: Usage;
-```
-
 ***
 
 ### Result
@@ -712,7 +706,7 @@ Cancel the underlying turn and wait for cleanup when stopping early.
 ##### result
 
 ```ts
-result: Promise<Result<T> & object>;
+result: Promise<Result<T>>;
 ```
 
 ##### stream

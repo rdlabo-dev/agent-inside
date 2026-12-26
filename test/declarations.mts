@@ -25,6 +25,15 @@ export function structured() {
 export function stream() {
   return chat.stream('Hello').result;
 }
+export function live() {
+  return chat.stream('Hello');
+}
+export function structuredStream() {
+  return chat.stream('Guests?', { output: z.object({ guests: z.number() }) });
+}
+export function restored(threadId: string) {
+  return chat.restore(threadId, { storage });
+}
 export function approve(actionId: string) {
   return agent.run({ actionId, action: 'approve', storage });
 }
