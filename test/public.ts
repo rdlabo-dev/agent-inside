@@ -306,7 +306,15 @@ const approvedOnly = tool({
 });
 // @ts-expect-error Only explicit immediate calls can omit storage.
 approvedOnly({ seats: 2 });
-approvedOnly({ seats: 2 }, { storage });
+let proposed = await approvedOnly({ seats: 2 }, { storage });
+if (proposed.status === 'pending') {
+  proposed.changes.seats.toFixed();
+  for (const key of Object.keys(proposed.changes)) void proposed.changes[key];
+  // @ts-expect-error Unknown fields require narrowing.
+  proposed.changes.price.toFixed();
+  proposed = await approvedOnly({ actionId: proposed.actionId, action: 'approve', storage });
+  if (proposed.status === 'pending') proposed.changes.seats.toFixed();
+}
 tables({ guests: 2 }, { signal: request.signal, logger: console });
 
 // The host supplies one context for every tool it registers.

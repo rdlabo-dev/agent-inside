@@ -55,7 +55,7 @@ try {
   const answers = terminal[Symbol.asyncIterator]();
   while (result.status === 'pending') {
     console.log('pending |', guests, 'guests | writes', writes);
-    const { guests: party, total } = result.changes as Record<string, { before: number; after: number }>;
+    const { guests: party, total } = result.changes;
     console.log(result.summary);
     console.log(`${party.before} guests ($${total.before}) to ${party.after} guests ($${total.after})`);
     console.log('Expires', new Date(result.expiresAt).toISOString());

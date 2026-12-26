@@ -80,6 +80,8 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 `updateBooking({ guests: 4 }, { context, storage })` returns a [Result](typescript-agent.md#result). When its status is `pending`, display the proposal. Submit JSON arguments. The SDK saves the original input and validates it again on approval.
 
+For a direct proposal, TypeScript infers JSON fields from `preview`. For example, returning `changes: { seats }` with a numeric `seats` lets you use `result.changes.seats.toFixed()` after checking `result.status === 'pending'`. A direct approval that needs a new decision runs the current preview again, so it has the same type. Check the shape of changes from a restore or chat before using them.
+
 ### Approve or reject
 
 `updateBooking({ actionId, action: 'approve', context, storage })` returns a [Result](typescript-agent.md#result). Pass a single object and omit the original arguments. Use `'reject'` if the guest declines. A new `pending` result requires another decision. Only `executed` confirms a write.

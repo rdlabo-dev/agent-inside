@@ -43,11 +43,16 @@ export type Read<C> = {
   };
 };
 
-type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
+type Terms<Changes = Record<string, unknown>> = {
+  revision: string;
+  summary: string;
+  changes: Changes;
+  warnings?: string[];
+};
 
 type Contract = { version?: string; logger?: Logger };
 
-type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
+type DirectAction<I extends ObjectSchema, O extends Schema, C, Changes> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & { logger?: Logger; preview: false; storage?: ThreadStorage }>
@@ -55,12 +60,12 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { preview?: true }>
-  ): Promise<Result & { usage: Usage }>;
-  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result & { usage: Usage }>;
+  ): Promise<Result<string, Changes> & { usage: Usage }>;
+  (
+    ...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>
+  ): Promise<Result<string, Changes> & { usage: Usage }>;
   restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<(Result & { usage: Usage }) | null>;
 };
-
-type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
 
 type Write<C> = ToolContext<C> & ({ actionId: string; revision: string } | { actionId?: never; revision?: never });
 
@@ -77,16 +82,25 @@ export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, 
   execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;
 };
 
-export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
+export type Writer<I extends ObjectSchema, O extends Schema, C, Changes = Record<string, unknown>> = Definition<
+  I,
+  O,
+  C
+> & {
   id: string;
-  preview: Preview<I, C>;
+  preview: (args: Output<I>, options: ToolContext<C>) => Maybe<Terms<Changes>>;
   execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O>>;
 };
 
 /** A change that requests approval by default. */
-export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never]
+export type Action<
+  C,
+  I extends ObjectSchema = ObjectSchema,
+  O extends Schema = never,
+  Changes = Record<string, unknown>,
+> = ([O] extends [never]
   ? unknown
-  : DirectAction<I, O, C>) &
+  : DirectAction<I, O, C, Changes extends Record<string, JSONValue> ? Changes : unknown>) &
   Readonly<Definition<I, Schema, C>> & {
     readonly id: string;
     /** @internal Only the runtime can prepare an action. */
@@ -176,9 +190,9 @@ export type Usage = {
  * Read output on completion. Only executed confirms a write. For pending, show the
  * offer and use its actionId for the decision. Verify outcome_unknown with the service.
  */
-export type Result<T = string> = { threadId?: string; usage?: Usage } & (
+export type Result<T = string, Changes = unknown> = { threadId?: string; usage?: Usage } & (
   | { status: 'completed'; output: T; actionId?: never }
-  | (Offer & { status: 'pending'; actionId: string; output?: never })
+  | (Offer & { status: 'pending'; actionId: string; changes: Changes; output?: never })
   | { status: 'executed' | 'rejected' | 'not_executed'; actionId: string; output: string }
   | { status: 'outcome_unknown'; actionId?: never; output?: never }
 );

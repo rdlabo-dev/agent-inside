@@ -194,7 +194,7 @@ Direct reads accept storage for convenience without accessing it.
 ### Action
 
 ```ts
-type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never> = ([O] extends [never] ? unknown : DirectAction<I, O, C>) & Readonly<Definition<I, Schema, C>> & object;
+type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never, Changes = Record<string, unknown>> = ([O] extends [never] ? unknown : DirectAction<I, O, C, Changes extends Record<string, JSONValue> ? Changes : unknown>) & Readonly<Definition<I, Schema, C>> & object;
 ```
 
 A change that requests approval by default.
@@ -206,6 +206,7 @@ A change that requests approval by default.
 | `C` | - |
 | `I` *extends* `ObjectSchema` | `ObjectSchema` |
 | `O` *extends* `Schema` | `never` |
+| `Changes` | `Record`\<`string`, `unknown`\> |
 
 #### Type Declaration
 
@@ -608,7 +609,7 @@ threadId: string;
 ### Result
 
 ```ts
-type Result<T = string> = object & (
+type Result<T = string, Changes = unknown> = object & (
   | {
   actionId?: never;
   output: T;
@@ -636,6 +637,7 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 | Type Parameter | Default type |
 | ------ | ------ |
 | `T` | `string` |
+| `Changes` | `unknown` |
 
 #### Type Declaration
 
@@ -986,7 +988,7 @@ Create an independent in-memory store for one authorized scope in a single proce
 #### Call Signature
 
 ```ts
-function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Writer<I, O, C>): Action<C, I, O>;
+function tool<I extends ObjectSchema, O extends Schema, C extends object = object, Changes extends Record<string, unknown> = Record<string, unknown>>(options: Writer<I, O, C, Changes>): Action<C, I, O, Changes>;
 ```
 
 Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
@@ -1000,16 +1002,17 @@ Only pass preview: false when the host authorizes immediate execution.
 | `I` *extends* `ObjectSchema` | - |
 | `O` *extends* `Schema` | - |
 | `C` *extends* `object` | `object` |
+| `Changes` *extends* `Record`\<`string`, `unknown`\> | `Record`\<`string`, `unknown`\> |
 
 ##### Parameters
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `Writer`\<`I`, `O`, `C`\> |
+| `options` | `Writer`\<`I`, `O`, `C`, `Changes`\> |
 
 ##### Returns
 
-[`Action`](#action)\<`C`, `I`, `O`\>
+[`Action`](#action)\<`C`, `I`, `O`, `Changes`\>
 
 #### Call Signature
 
