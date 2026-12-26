@@ -1,17 +1,19 @@
-# Agent Inside
+<h1 align="center">
+  <img src="assets/agent-inside.svg" alt="Agent Inside" width="440">
+</h1>
 
-**An AI agent that lives inside your app.**
+<p align="center"><strong>Your app already has what an AI agent needs.</strong></p>
 
-Users can operate the app they already know in their own words. They can
-see what will change and decide whether to proceed.
+<p align="center">
+  <a href="https://docs.rdlabo.dev/projects/agent-inside/playground/">Playground</a> ·
+  <a href="#typescript">TypeScript</a> ·
+  <a href="#python">Python</a>
+</p>
 
-Agent Inside is an AI agent library for TypeScript and Python. Define
-your existing functions as tools once, and share their business logic
-and permissions across in-app chat and MCP servers.
+Agent Inside turns your existing functions into tools for AI agents.
 
-[Try the Playground](https://docs.rdlabo.dev/projects/agent-inside/playground/)
-
-> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
+Add AI chat and an MCP server to your app, using the same business logic
+and permissions you already have.
 
 ## Define once. Use it three ways.
 
@@ -155,3 +157,5 @@ See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
 - [MCP and authorization](docs/README.md#mcp)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)
+
+> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
