@@ -1,0 +1,56 @@
+{
+  "rejected": {
+    "version": 2,
+    "state": "{\"action\":{\"id\":\"v1.75c7f2c4-03b2-4740-b876-9880ad8b947d.c1bb2636-1c93-40b5-bc61-3b18a6624496\",\"state\":\"receipt\",\"status\":\"declined\"},\"id\":\"75c7f2c4-03b2-4740-b876-9880ad8b947d\",\"last\":2,\"pairs\":1,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "message_id": 1,
+        "role": "user",
+        "content": "Change to four"
+      },
+      {
+        "message_id": 2,
+        "role": "assistant",
+        "content": "Action declined."
+      }
+    ]
+  },
+  "expired": {
+    "version": 1,
+    "state": "{\"action\":{\"call\":{\"args\":{\"guests\":4},\"name\":\"update\"},\"expires\":1800000900000,\"id\":\"v1.56c3ca51-52f2-446f-aa6d-0fedcad8df61.f410e096-9da4-4abc-8f9c-b03294642de2\",\"state\":\"pending\",\"terms\":{\"changes\":{\"guests\":4},\"revision\":\"1\",\"summary\":\"Change?\"},\"toolId\":\"booking.update\"},\"id\":\"56c3ca51-52f2-446f-aa6d-0fedcad8df61\",\"last\":1,\"pairs\":0,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "message_id": 1,
+        "role": "user",
+        "content": "Change to four"
+      }
+    ]
+  },
+  "not_executed": {
+    "version": 3,
+    "state": "{\"action\":{\"id\":\"v1.e049dca3-cf51-487f-b07e-735563eaf433.fbe3efe2-62d6-4355-9978-f2a09e56d119\",\"state\":\"receipt\",\"status\":\"not_executed\"},\"id\":\"e049dca3-cf51-487f-b07e-735563eaf433\",\"last\":2,\"pairs\":1,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "message_id": 1,
+        "role": "user",
+        "content": "Change to four"
+      },
+      {
+        "message_id": 2,
+        "role": "assistant",
+        "content": "Action not executed."
+      }
+    ]
+  },
+  "unknown": {
+    "version": 1,
+    "state": "{\"action\":{\"id\":\"v1.7d697699-4b4e-45bc-af8d-c74669b4b3ce.9f780283-4eb0-4217-99e2-b34a2f5cb187\",\"name\":\"update\",\"state\":\"claimed\",\"toolId\":\"booking.update\"},\"id\":\"7d697699-4b4e-45bc-af8d-c74669b4b3ce\",\"last\":1,\"pairs\":0,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "message_id": 1,
+        "role": "user",
+        "content": "Change to four"
+      }
+    ]
+  }
+}
