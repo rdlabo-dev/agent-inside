@@ -123,27 +123,19 @@ The clients exchange responses for [fixed requests](test/compat/replay.json)
 without starting a network listener. Keep these pre-1.0 cases alongside
 the original consumers.
 
-1. Before the first 1.0 RC, run the installed-package suite on the proposed
-   release commit. Review the candidate API, existing callers, wire cases
-   and saved rows together. Follow the [API baseline procedure](test/api.md)
-   and record the commit and package versions. The candidate is provisional.
-2. Before running the release command for an RC or stable build, compare
-   the packaged surface with the reviewed candidate. Exercise a fresh
-   proposal, rejection, execution claim and receipt with synthetic data
-   in both languages.
-   Check that recovery preserves the operation ID and never repeats a write.
-   Resolve differences before tagging. The tag starts automatic verification
-   and publication.
-3. After publication, verify the package digests against the release build.
-   Rebuild the exact 1.0.0 tag to record the API locally. In a separate
-   clean consumer, install the verified published npm archives and wheel.
-   Run the consumer tests and API comparison against those installs.
-   Freeze the matching API and versioned consumer, storage and wire fixtures
-   in a reviewed PR with the source tag and digests. Check the next build
-   against this baseline before accepting further 1.x changes.
-4. Keep the 1.0.0 reference throughout 1.x. After each later stable release,
-   advance the latest stable reference in a separate reviewed change.
-   Never promote a prerelease or regenerate expectations in CI.
+Before tagging, run the installed-package suite against the reviewed
+[API references](test/api.md). Exercise a fresh proposal, rejection,
+execution claim and receipt with synthetic data in both languages. Check
+that recovery preserves the operation ID and never repeats a write.
+Resolve differences before the tag starts verification and publication.
+
+After each stable publication, verify the package digests against the release
+build. [Record the API from the exact tag](test/api.md#record-a-stable-release).
+Check the proposed baseline and consumers against the verified npm archives
+and wheel in a separate clean project. Submit the matching baseline in a
+reviewed PR with the source tag and digests. For 1.0.0, also freeze versioned
+consumer, storage and wire fixtures. Check the next development build against
+these references before accepting further 1.x changes.
 
 ## Prepare a release
 

@@ -11,11 +11,13 @@ function json(path) {
   return JSON.parse(readFileSync(path, 'utf8'));
 }
 
-function baselines({ phase, latest }, version) {
-  if (phase === 'bootstrap' && version.startsWith('0.')) return [];
-  if (phase === 'candidate' && /^(0\.|1\.0\.0(?:-|$))/.test(version)) return ['candidate'];
-  if (phase === 'stable' && /^1\.\d+\.\d+$/.test(latest)) return [...new Set(['1.0.0', latest])];
-  throw new Error('Expected a compatibility baseline for ' + version);
+const first = '1.0.0';
+const stable = /^1\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
+
+function baselines({ latest }, version) {
+  if (latest === 'candidate' && /^(0\.|1\.0\.0(?:-|$))/.test(version)) return ['candidate'];
+  if (!stable.test(latest)) throw new Error('Expected a compatibility baseline for ' + version);
+  return latest === first ? [first] : [first, 'latest'];
 }
 
 // Capture only declarations reachable from installed public imports. Compare with the compiler,
@@ -84,9 +86,12 @@ function compare({ runtime, files, probes }, current, root) {
 }
 
 function controls() {
-  assert.deepEqual(baselines({ phase: 'stable', latest: '1.0.0' }, '1.0.1'), ['1.0.0']);
-  assert.deepEqual(baselines({ phase: 'stable', latest: '1.2.0' }, '1.3.0'), ['1.0.0', '1.2.0']);
-  assert.throws(() => baselines({ phase: 'bootstrap' }, '1.0.0'));
+  assert.throws(() => baselines({}, '0.7.1'));
+  assert.deepEqual(baselines({ latest: 'candidate' }, '1.0.0-rc.1'), ['candidate']);
+  assert.throws(() => baselines({ latest: 'candidate' }, '1.0.1'));
+  assert.deepEqual(baselines({ latest: '1.0.0' }, '1.0.1'), ['1.0.0']);
+  assert.deepEqual(baselines({ latest: '1.2.0' }, '1.3.0'), ['1.0.0', 'latest']);
+  assert.throws(() => baselines({ latest: '1.2.0-rc.1' }, '1.3.0'));
   const old = {
     runtime: { test: ['call'] },
     files: {},
@@ -114,14 +119,16 @@ function controls() {
 
 controls();
 const [, , version, record] = process.argv;
-const selected = baselines(json('test/api/baseline.json'), version);
+const manifest = json('test/api/baseline.json');
+const selected = baselines(manifest, version);
 const current = {
   typescript: await capture(),
   python: JSON.parse(execFileSync('python', ['-B', 'test/api/surface.py'], { encoding: 'utf8' })),
 };
-for (const id of selected.length ? selected : [null]) {
-  const old = id ? json(`test/api/${id}.json`) : current;
-  const issues = compare(old.typescript, current.typescript, 'dist/api/' + (id ?? 'bootstrap'));
+for (const id of selected) {
+  const old = json(`test/api/${id}.json`);
+  if (id !== 'candidate') assert.equal(old.version, id === 'latest' ? manifest.latest : id);
+  const issues = compare(old.typescript, current.typescript, 'dist/api/' + id);
   if (issues.length)
     throw new Error(
       ts.formatDiagnosticsWithColorAndContext(issues, {
@@ -136,8 +143,8 @@ for (const id of selected.length ? selected : [null]) {
   });
 }
 if (record) {
-  assert.ok(!process.env.CI && (record === 'candidate' || (record === version && /^1\.\d+\.\d+$/.test(record))));
-  writeFileSync('api.json', JSON.stringify(current, null, 2) + '\n', {
+  assert.ok(!process.env.CI && record === version && stable.test(record));
+  writeFileSync('api.json', JSON.stringify({ version, ...current }, null, 2) + '\n', {
     flag: 'wx',
   });
 }

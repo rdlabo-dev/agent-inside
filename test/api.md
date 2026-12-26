@@ -10,39 +10,43 @@ The TypeScript compiler checks the old public imports against the new runtime
 exports, call signatures and type declarations. It tries the minimum and maximum
 generic arities. Keep real consumer examples for inference, conditional types
 and behavioral defaults. Python compares normalized annotations conservatively.
-Review a flagged change in context, especially a renamed internal type.
+A Python private class rename or a TypeScript tool symbol moved to a new
+declaration file can flag unchanged public behavior. Recheck the original
+consumer and a breaking example before adjusting the comparison. Preserve
+the reviewed snapshots.
 Structural assignability can miss a removed optional field. A Python alias
 can also keep its name while the fields of a union member change. Keep
 examples that construct and narrow each stream event in the
 [TypeScript](public.ts) and [Python](public.py) consumers, including progress
 with and without a description. Neither check proves semantic compatibility.
 
-## Current reference
+## References
 
-The [candidate](api/candidate.json) records the 0.7.1 development build
-of the three npm packages and the Python wheel from SDK sources at
-`d1f1b1dcebf8e1a37acbc5bad6445d7b6bf8106f`. The version in the manifests
-has not advanced since the previous release. Use the commit to reproduce
-this local build. The [release checklist](../CONTRIBUTING.md#freeze-compatibility-evidence)
-covers verification against published artifacts before freezing 1.0.0.
+[baseline.json](api/baseline.json) selects the last reviewed API. CI reads
+the selected files and fails if one is missing or has the wrong release
+version.
 
-## Recording a baseline
+| `latest` | Files compared |
+| --- | --- |
+| `"candidate"` | [candidate.json](api/candidate.json) through the 1.0.0 build |
+| `"1.0.0"` | `1.0.0.json` once |
+| Later stable 1.x version | `1.0.0.json` and `latest.json` |
 
-Use a clean worktree at the reviewed commit and run `npm run setup`.
-Recording is manual, runs the package checks first and refuses to overwrite
-an existing file. CI only reads the committed baselines.
+The candidate comes from the 0.7.1 development build at
+`d1f1b1dcebf8e1a37acbc5bad6445d7b6bf8106f`. Reproduce it from that commit.
+It stays fixed until the first stable baseline is verified.
 
-1. During 0.x, `{"phase":"bootstrap"}` exercises the comparison against the same
-   build. It makes no claim about stable compatibility and cannot pass on 1.x.
-2. Run `npm run test:packages -- --record-api candidate` for the reviewed
-   pre-release. Set [baseline.json](api/baseline.json) to `{"phase":"candidate"}`
-   to compare subsequent builds through 1.0.0 with [the candidate](api).
-3. After verifying the stable artifacts, run
-   `npm run test:packages -- --record-api 1.0.0` on the exact 1.0.0 release
-   commit. Set `{"phase":"stable","latest":"1.0.0"}`. Repeat with the actual
-   version for each new stable 1.x release. The check uses 1.0.0 and the
-   latest recorded stable release, once each. A missing baseline fails CI.
+## Record a stable release
 
-Review the new JSON alongside the manifest, run `npm test` and submit both
-together. Keep 1.0.0 fixed. Resolve a breaking change in the SDK before
-advancing the manifest.
+1. In a clean worktree at the published tag, run `npm run setup` and
+   `npm run test:packages -- --record-api 1.0.0`, substituting the exact
+   stable version. This writes `dist/api-1.0.0.json` after the checks pass.
+   Recording refuses CI, prereleases and existing output files.
+2. [Verify the published artifacts](../CONTRIBUTING.md#freeze-compatibility-evidence).
+   For 1.0.0, replace `test/api/candidate.json` with the verified file named
+   `test/api/1.0.0.json` and remove the candidate selection code and its tests.
+   For subsequent releases, copy the verified file to `test/api/latest.json`.
+   Keep `1.0.0.json` unchanged.
+3. Set `latest` to the recorded version, run `npm test` and review the
+   snapshot and manifest together. Previous snapshots remain in the Git
+   history of the baseline updates. Resolve incompatibilities before advancing.

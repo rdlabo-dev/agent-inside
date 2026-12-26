@@ -120,9 +120,9 @@ python -B test/journey.py
 
 python -B test/api/test_surface.py
 if [ "${1:-}" = --record-api ]; then
-  node test/api/check.mjs "$version" "${2:?Specify candidate or the stable SDK version}"
-  # Refuse to replace a previously reviewed baseline.
-  (set -C; cat api.json > "$root/test/api/$2.json")
+  node test/api/check.mjs "$version" "${2:?Specify the stable SDK version}"
+  # Keep the reviewed references untouched until the maintainer verifies the release.
+  (set -C; cat api.json > "$root/dist/api-$version.json")
 else
   node test/api/check.mjs "$version"
 fi
