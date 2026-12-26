@@ -2,6 +2,7 @@ import turn_wasm as wasm
 
 
 class Turn:
+    valid_thread_id = staticmethod(wasm.Turn.valid_thread_id)
     action_thread = staticmethod(wasm.Turn.action_thread)
     stop_message = staticmethod(wasm.Turn.stop_message)
     stream = staticmethod(wasm.Turn.stream)

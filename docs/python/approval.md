@@ -296,6 +296,8 @@ agent = Agent(model, tools=[update_booking], version="booking-v1")
 chat_result = await agent.run("Change my booking to four guests.", context=context, storage=storage)
 ```
 
+To [recover a missing first reply](storage.md#recover-a-missing-first-reply), save a UUID before sending the question and pass it as `new_thread_id`. Restore with the same ID before submitting another request. For immediate writes with `preview=False`, pass a stable operation ID from the app through `context`. Have the booking service use it to prevent duplicate writes and look up the receipt if the outcome is uncertain. A thread can contain multiple operations.
+
 Show the proposal only to the user who can decide. To answer questions like “How much would it cost for four?”, register a separate read-only tool that uses the same pricing logic as `update_booking`.
 
 While the status is `pending`, `decide()` calls an app function, `confirm_booking_change()`, to open the dialog. Implement it to return `True` for approval, `False` for rejection or `None` if the user closes the dialog without deciding.

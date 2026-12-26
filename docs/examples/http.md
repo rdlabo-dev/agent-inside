@@ -59,7 +59,7 @@ async function send(body, signal) {
 
 ## Ask a question
 
-Omit the thread ID on the first question. When you receive the answer, store `threadId` with the current conversation.
+By default, omit the thread ID on the first question. To [recover a missing first reply](../reference/http.md#requests), generate and store a UUID before sending it as `newThreadId`. When you receive the answer, store `threadId` with the current conversation.
 
 ```js
 const first = await send({ question: 'Can you seat four tonight?' })
