@@ -156,5 +156,6 @@ See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
 - [Developer guide](docs/README.md)
 - [Models and structured output](docs/README.md#guides)
 - [MCP and authorization](docs/README.md#mcp)
+- [τ-bench results for five agent setups](benchmark/results.md)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)

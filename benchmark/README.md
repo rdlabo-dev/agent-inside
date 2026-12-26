@@ -1,5 +1,7 @@
 # Performance on τ-bench text-v1
 
+See [results for five agent setups](results.md) for scores, trial counts and the conditions of the comparison.
+
 Run all commands from the repository root in a clean checkout after [SDK setup](../CONTRIBUTING.md#build-and-check). The [official runner](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/running-the-benchmark.md) owns the released frame, policy, simulator, tool execution, evaluator and aggregation. Python 3.12 includes the audioop import required by this revision even for text. Keep the checkout and its dependencies out of the SDK.
 
 ```sh
