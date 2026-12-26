@@ -1,4 +1,5 @@
-import { memoryStorage, VersionConflictError } from '@agent-inside/core';
+import { z } from 'zod';
+import { memoryStorage, tool, VersionConflictError } from '@agent-inside/core';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createMcpServer } from '@agent-inside/mcp';
@@ -159,6 +160,38 @@ try {
   assert.equal((await call()).structuredContent.status, 'completed');
   assert.equal(calls, before);
   assert.equal(writes, 3);
+
+  const attempts = [];
+  const reserve = tool({
+    id: 'booking.reserve',
+    description: 'Reserve seats',
+    enabled: true,
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    preview: () => assert.fail('Unexpected preview'),
+    execute(_, write) {
+      assert.ok(!('revision' in write));
+      attempts.push(write.actionId);
+      throw new Error('Lost reply for ' + write.actionId);
+    },
+  });
+  const keys = [];
+  const tracked = {
+    load: storage.load,
+    save(key, thread, added) {
+      keys.push(key);
+      return storage.save(key, thread, added);
+    },
+  };
+  app = createMcpServer({ name: 'venue', version: '1', tools: { reserve }, storage: () => tracked, preview: false });
+  const failed = await client.callTool({ name: 'reserve', arguments: {} });
+  assert.ok(failed.isError);
+  assert.equal(keys.length, 1);
+  const restored = await reserve.restore(keys[0], { storage: tracked, version: '1' });
+  assert.equal(restored.status, 'outcome_unknown');
+  assert.ok(restored.actionId);
+  assert.deepEqual(attempts, [restored.actionId]);
+  assert.ok(!JSON.stringify(failed).includes(restored.actionId));
 } finally {
   await client.close();
 }
