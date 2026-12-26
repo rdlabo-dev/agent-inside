@@ -45,15 +45,13 @@ export type Read<C> = {
 
 type Terms = { revision: string; summary: string; changes: Record<string, unknown>; warnings?: string[] };
 
-type DirectResult<O extends Schema> = Output<O> | { status: 'not_executed' };
-
 type Contract = { version?: string; logger?: Logger };
 
 type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & { logger?: Logger; preview: false; storage?: ThreadStorage }>
-  ): Promise<DirectResult<O>>;
+  ): Promise<Output<O>>;
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { preview?: true }>
@@ -82,7 +80,7 @@ export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, 
 export type Writer<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {
   id: string;
   preview: Preview<I, C>;
-  execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O> | { status: 'version_conflict' }>;
+  execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O>>;
 };
 
 /** A change that requests approval by default. */

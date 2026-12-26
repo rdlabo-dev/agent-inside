@@ -34,8 +34,8 @@ def _canonical(value, *, raw=False):
     raise TypeError("Expected JSON input with string keys")
 
 
-def _conflict(value):
-    return isinstance(value, dict) and value.get("status") == "version_conflict"
+class VersionConflictError(Exception):
+    """Raise before writing when the approved revision is stale. Managed actions report not_executed."""
 
 
 @overload
@@ -116,8 +116,6 @@ def tool(*, id=None, enabled=None, preview=None):
 
         def validate(value, context, *, managed=False):
             authorize(context)
-            if preview is not None and _conflict(value):
-                return {"status": "not_executed"}
             output = outputs.validate_python(value, strict=True)
             authorize(context)
             if managed:
@@ -169,7 +167,12 @@ def tool(*, id=None, enabled=None, preview=None):
                     authorize(context)
                     if "context" in params:
                         values["context"] = context
-                    result = await resolve(fn(**values, **(write if "revision" in params else {})))
+                    if "revision" in params:
+                        values.update(write)
+                    try:
+                        result = await resolve(fn(**values))
+                    except VersionConflictError:
+                        return {"status": "not_executed"}
                     return validate(result, context, managed=True)
 
                 return terms, commit

@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 import httpx2
-from agent_inside import memory_storage
+from agent_inside import VersionConflictError, memory_storage
 from agent_inside.mcp import create_mcp_server
 from booking import booking_tools, update
 from mcp import Client
@@ -42,6 +42,8 @@ async def main():
     def change(guests, expected, key):
         assert key == displayed[-1]
         assert guests == 4 and expected == str(revision)
+        if mode == "stale":
+            raise VersionConflictError("secret")
         writes.append(key)
         if mode == "lost":
             raise ValueError("secret")
@@ -132,7 +134,7 @@ async def main():
             assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error
             assert (await client.call_tool("update", {"approve": "fake"})).is_error
             assert not calls
-            for mode in ("decline", "changed", "revoked", "approve", "lost"):
+            for mode in ("decline", "changed", "revoked", "stale", "approve", "lost"):
                 guest.can_change = True
                 logs.clear()
                 before = len(calls)
@@ -143,18 +145,17 @@ async def main():
                     "propose",
                     "reject" if mode == "decline" else "approve",
                 ]
-                assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "lost"))
-                assert logs[-1].get("actionStatus") == {"approve": "completed", "decline": "declined"}.get(mode)
+                assert sum(e["event"] == "execute" for e in logs) == int(mode in ("approve", "stale", "lost"))
+                status = {"approve": "completed", "decline": "declined", "stale": "not_executed"}.get(mode)
+                assert logs[-1].get("actionStatus") == status
                 if mode == "changed":
                     assert logs[-1]["finishReason"] == "pending"
                 if mode == "lost":
                     assert logs[-1]["failed"]
                 assert "secret" not in str(logs) and displayed[-1] not in str(logs)
-                if mode in ("decline", "approve"):
+                if status:
                     assert json.loads(result.content[0].text) == result.structured_content
-                    assert result.structured_content["status"] == ("declined" if mode == "decline" else "completed"), (
-                        result
-                    )
+                    assert result.structured_content["status"] == status
                 else:
                     assert result.is_error and "Do not retry" in result.content[0].text
                     assert ("Review the updated terms" in result.content[0].text) == (mode == "changed")
