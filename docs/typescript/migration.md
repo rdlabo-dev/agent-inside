@@ -17,11 +17,13 @@ Start at your installed version in the table and work down. For example, if you 
 | [0.4.0](#migrate-from-040) | Continuing and restoring conversations | You can reopen the original conversation by thread ID |
 | [0.5.0](#migrate-from-050) | Sending decisions and handling errors | You send the ID of the proposal shown to the user |
 | [0.6.x](#migrate-from-06x) | Storage and history | Old and new stores are separate, and restoring a conversation displays the last answer only once |
-| [0.7.x](#migrate-from-07x) | Live progress | The UI handles progress events and awaits the final result |
+| [0.7.x](#migrate-from-07x) | Action checks and live progress | Verify approvals and stale revisions, then await the final result |
 
 After reviewing the changes for your version, [update your app](#update-your-app) and [verify the migration](#verify-the-migration) with a test booking.
 
 ## Migrate from 0.7.x
+
+For actions, [check the approved revision alongside `actionId`](../migration.md#check-approval-separately-from-the-operation-id), [throw `VersionConflictError` before a stale write](../migration.md#report-a-stale-revision-before-writing) and [use strings for large IDs](../migration.md#preserve-numeric-action-inputs).
 
 If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `onProgress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
 

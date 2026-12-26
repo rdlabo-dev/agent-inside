@@ -202,6 +202,18 @@ function parseSse(body) {
     { type: 'progress', stage: 'review' },
   ]);
 
+  const padded = scriptedStream([
+    {
+      parts: [
+        { type: 'text-delta', id: '1', delta: ' '.repeat(17000) },
+        { type: 'text-delta', id: '1', delta: 'Later' },
+        { type: 'finish', finishReason: { unified: 'stop' } },
+      ],
+    },
+  ]);
+  const oversized = createAgent({ model: padded, tools: { book }, version: '1' }).stream('Hours?', { storage });
+  await assert.rejects(oversized.result, { reason: 'limit' });
+
   // 3b. Action proposal turn -> emits tool + review + preview progress, zero text events
   const requests = [];
   const modelB = scriptedStream(
@@ -209,6 +221,7 @@ function parseSse(body) {
       {
         parts: [
           { type: 'stream-start', warnings: [] },
+          { type: 'text-delta', id: '1', delta: 'Checking...'.repeat(2000) },
           { type: 'tool-input-start', id: 'tc1', toolName: 'book' },
           { type: 'tool-call', toolCallId: 'tc1', toolName: 'book', input: '{"guests":4}' },
           {
@@ -246,7 +259,7 @@ function parseSse(body) {
     {
       parts: [
         { type: 'stream-start', warnings: [] },
-        { type: 'text-delta', id: '1', delta: '{"count":2}' },
+        { type: 'text-delta', id: '1', delta: ' '.repeat(17000) + '{"count":2}' },
         {
           type: 'finish',
           finishReason: { unified: 'stop' },
@@ -370,6 +383,18 @@ function parseSse(body) {
   for await (const event of reply.stream) events.push(event);
   await assert.rejects(reply.result, err => err instanceof AgentError && err.reason === 'limit');
   assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }, { type: 'text', text: chunk }, { type: 'reset' }]);
+}
+
+// A provider may split a UTF-16 surrogate pair between deltas.
+for (const extra of ['', '!']) {
+  const deltas = ['a'.repeat(16378), ...'🌍'.split(''), 'b', 'c', extra];
+  const parts = deltas.map(delta => ({ type: 'text-delta', id: '1', delta }));
+  const model = scriptedStream([{ parts: [...parts, { type: 'finish', finishReason: { unified: 'stop' } }] }]);
+  const storage = memoryStorage();
+  if (extra) storage.save = assert.fail;
+  const reply = createAgent({ model }).stream('Describe', { storage });
+  if (extra) await assert.rejects(reply.result, { reason: 'limit' });
+  else assert.equal((await reply.result).output, deltas.join(''));
 }
 
 // 7. HTTP SSE streaming emits progress, text, reset, result
@@ -876,6 +901,26 @@ function parseSse(body) {
     reply.result,
     err => err instanceof AgentError && err.reason === 'limit' && err.limitReason === 'token_budget',
   );
+}
+
+// An attachment hides draft text, but does not increase the answer limit.
+{
+  let pulls = 0;
+  const model = scriptedStream([
+    () => ({
+      stream: new ReadableStream({
+        pull(controller) {
+          if (++pulls > 3) throw new Error('Kept reading an oversized answer');
+          controller.enqueue({ type: 'text-delta', id: '1', delta: 'a'.repeat(9000) });
+        },
+      }),
+    }),
+  ]);
+  const reply = createAgent({ model }).stream('Describe', {
+    files: [{ mediaType: 'image/jpeg', data: new Uint8Array([1]) }],
+  });
+  await assert.rejects(reply.result, { reason: 'limit' });
+  assert.deepEqual(await Array.fromAsync(reply.stream), [{ type: 'progress', stage: 'generate' }]);
 }
 
 console.log('TypeScript streaming tests passed');

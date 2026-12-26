@@ -438,3 +438,31 @@ for (const price of [NaN, Infinity, -Infinity]) {
   const input = { actionId: 'A', action: 'approve' };
   assert.deepEqual((await vote(input, { storage })).changes, input);
 }
+
+// Invalid amounts must not be serialized as a legitimate "clear amount" request.
+{
+  const storage = memoryStorage();
+  const adjust = tool({
+    id: 'adjust',
+    description: 'Set or clear an amount',
+    inputSchema: z.object({ amount: z.number().nullable() }),
+    outputSchema: z.string(),
+    preview: changes => ({ summary: 'Adjust?', revision: '1', changes }),
+    execute: () => assert.fail('Unexpected write'),
+  });
+  for (const amount of [NaN, Infinity, -Infinity]) await assert.rejects(adjust({ amount }, { storage }), /finite/);
+  const offer = await adjust({ amount: null }, { storage });
+  assert.equal(offer.changes.amount, null);
+  // A Python worker could persist an exact integer beyond JS's safe range.
+  const row = await storage.load(offer.threadId);
+  const legacy = {
+    async load() {
+      return { ...row, state: row.state.replaceAll('"amount":null', '"amount":9007199254740993') };
+    },
+    save: assert.fail,
+  };
+  await assert.rejects(adjust.restore(offer.threadId, { storage: legacy }), { reason: 'thread_conflict' });
+  await assert.rejects(adjust({ actionId: offer.actionId, action: 'approve', storage: legacy }), {
+    reason: 'thread_conflict',
+  });
+}

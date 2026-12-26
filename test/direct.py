@@ -1,9 +1,11 @@
 import asyncio
 import logging
 import time
+from contextlib import redirect_stderr
 from datetime import date
 from decimal import Decimal
 from inspect import Parameter, Signature
+from io import StringIO
 from types import SimpleNamespace
 from typing import Annotated
 from unittest import TestCase
@@ -183,8 +185,9 @@ async def edit_draft():
     access = dict(context=context, storage=storage, version="1")
     with TestCase().assertRaisesRegex(TypeError, "context"):
         await update(4, storage=unused_store)
-    with TestCase().assertRaises(ValueError):
+    with redirect_stderr(StringIO()) as errors, TestCase().assertRaises(ValueError):
         await update("4", context=context, storage=memory_storage())
+    assert not errors.getvalue()
     assert not unused_store.mock_calls and not writes
     start = time.time_ns() // 1_000_000
     first = await update(edited["guests"], **access, approval_timeout_ms=60_000)
@@ -553,6 +556,7 @@ logger.addHandler(handler)
 logger.setLevel(logging.DEBUG)
 try:
     assert price(guests=2).price == Decimal("10000")
+    handler.emit.assert_called_once()
     entry = handler.emit.call_args.args[0].agent_inside
     assert entry["event"] == "read" and entry["tool"] == "price" and "10000" not in str(entry)
 finally:

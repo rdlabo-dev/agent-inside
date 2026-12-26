@@ -29,6 +29,8 @@ These examples use an uncached primary. Each thread has a globally unique `threa
 
 Python SQL examples share [messages.py](messages.py). Copy it alongside the chosen adapter. Use a `pg` or `asyncpg` pool for PostgreSQL. For MySQL, use a `mysql2/promise` or `aiomysql` pool with autocommit and `utf8mb4`. Drizzle users can pass the underlying promise client via `db.$client`. SQLite uses `node:sqlite` or Python's `sqlite3` with `autocommit=True`.
 
+The PostgreSQL and MySQL examples index `(thread_id, removed_version)` to skip older messages in long conversations. For existing tables, check for an equivalent index first and use your usual migration process. Rerunning `mysql.sql` leaves existing tables unchanged. Rerunning `threads.sql` can build the index on an existing table and block writes while it builds.
+
 The Redis, IndexedDB and Durable Object adapters use `agent-inside:<threadId>` by default. A custom `prefix` replaces `agent-inside`. An empty prefix uses the raw ID. Use the same scope on every request.
 
 ## Redis and Valkey

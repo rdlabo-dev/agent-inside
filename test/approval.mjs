@@ -614,3 +614,39 @@ for (const selected of [true, false]) {
   await assert.rejects(immediate.run({ actionId: pending.actionId, action: 'approve', storage, preview: false }));
   assert.equal(writes.length, before + 1);
 }
+
+// Reusing the host options for a subsequent request must not redirect the first one.
+for (const path of ['run', 'stream', 'json', 'sse']) {
+  const before = writes.length;
+  const access = { storage, preview: true };
+  async function ask() {
+    const question = 'Reserve four';
+    if (path === 'run') return agent.run(question, access);
+    if (path === 'stream') return agent.stream(question, access).result;
+    Object.defineProperties(access, { files: { get: assert.fail }, output: { get: assert.fail } });
+    const request = new Request('https://booking.example/chat', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: path === 'sse' ? 'text/event-stream' : 'application/json',
+      },
+      body: JSON.stringify({ question }),
+    });
+    const response = await agent.handle(request, access);
+    return path === 'json' ? response.json() : JSON.parse((await response.text()).split('event: result\ndata: ')[1]);
+  }
+  const job = ask();
+  access.preview = false;
+  access.storage = { load: assert.fail, save: assert.fail };
+  const result = await job;
+  assert.equal(result.status, 'pending', path);
+  assert.ok(rows.has(result.threadId));
+  assert.equal(writes.length, before);
+}
+
+{
+  const inherited = Object.assign(Object.create({ preview: false }), { storage });
+  assert.throws(() => agent.stream('Reserve four', inherited), /Inherited preview/);
+  const hidden = Object.defineProperty({ preview: true }, 'storage', { value: storage });
+  assert.equal((await agent.stream('Reserve four', hidden).result).status, 'pending');
+}

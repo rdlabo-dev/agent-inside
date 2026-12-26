@@ -15,5 +15,6 @@ CREATE TABLE IF NOT EXISTS agent_inside_messages (
   added_version INT UNSIGNED NOT NULL,
   removed_version INT UNSIGNED,
   FOREIGN KEY (thread_id) REFERENCES agent_inside_threads(thread_id),
+  KEY agent_inside_messages_visible (thread_id, removed_version),
   PRIMARY KEY (thread_id, message_id)
 ) ENGINE=InnoDB;

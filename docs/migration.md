@@ -62,6 +62,12 @@ service and keep newer rows available to a compatible reader. Never restore
 an old snapshot over a newer receipt or retry a write just because the
 previous SDK cannot open the thread.
 
+## Preserve numeric action inputs
+
+Use strings for large identifiers. Managed action arguments and preview `changes` must contain only finite numbers with an absolute value below 2⁵³. Both SDKs can then preserve integers exactly when another worker resumes an action. For example, send `"9007199254740993"` as a string from the original source, before JavaScript can round it.
+
+An older pending action outside that range returns `thread_conflict` on restore or approval. Reject it using the original ID or let it expire. If you change the input schema, [update the contract version](#switch-environments-safely) and ask for a new decision. Existing claims and receipts remain available for recovery.
+
 ## Changes by SDK
 
 - [TypeScript](typescript/migration.md)

@@ -1,4 +1,4 @@
-import { CheckedInput, validate, check, jsonSchema } from './schema.js';
+import { CheckedInput, validate, check, finiteNumber, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
@@ -58,6 +58,20 @@ const httpKeys = [
 const handleKeys = [...httpKeys, 'files', 'output'];
 const runKeys = [...handleKeys, 'signal', 'threadId', 'newThreadId'];
 
+// Bind request controls before any asynchronous work. Context permissions remain live.
+function questionControls(options?: HttpControls) {
+  const { storage, instructions, ephemeral, timeZone, tokenBudget, approvalTimeoutMs } = options ?? {};
+  return {
+    storage,
+    instructions,
+    ephemeral,
+    timeZone,
+    tokenBudget,
+    approvalTimeoutMs,
+    preview: previewOption(options),
+  };
+}
+
 // Keep SDK stops distinct from exceptions thrown by host code and from HTTP responses.
 /** A turn stopped by the agent. Inspect reason before deciding how to recover. */
 export class AgentError extends Error {
@@ -68,12 +82,6 @@ export class AgentError extends Error {
     super(loadTurn().stop_message(reason, limitReason ?? ''));
     this.name = 'AgentError';
   }
-}
-
-// JSON.stringify would silently turn a non-finite amount in a proposal into null.
-function previewValue(_key: string, value: unknown) {
-  if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected finite preview numbers');
-  return value;
 }
 
 function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
@@ -174,7 +182,7 @@ export function runtime<C extends object>({
           onReset: () => reset(),
         }
       : undefined;
-    if (session && !previewOption(controls)) session.open.preview = false;
+    if (session && controls.preview === false) session.open.preview = false;
     if (approvalTimeoutMs !== undefined) {
       if (
         !Number.isSafeInteger(approvalTimeoutMs) ||
@@ -189,21 +197,23 @@ export function runtime<C extends object>({
     const outputSchema = answer ? jsonSchema(answer, 'input') : undefined;
     if (answer && outputSchema?.type !== 'object') throw new TypeError('Expected object output');
     const Turn = loadTurn();
-    if ('images' in controls) throw new TypeError('Use files instead of images');
     signal?.throwIfAborted();
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
     // Saved turns require the opening tool set. Stateless turns require only disclosed tools.
     const requiredTools = new Set(session?.open.tools);
-    function checkAccess() {
-      let denied = false;
+    function hasAccess() {
       for (const [name, entry] of catalog) {
         const allowed = entry.tool[handlers].allowed(context);
         const required = requiredTools.has(name);
-        if (session ? allowed !== required : required && !allowed) denied = true;
+        if (session ? allowed !== required : required && !allowed) return false;
       }
-      if (denied) throw new Error('Access denied');
+      return true;
+    }
+
+    function checkAccess() {
+      if (!hasAccess()) throw new Error('Access denied');
     }
 
     async function loop(): Promise<TurnResult> {
@@ -220,23 +230,27 @@ export function runtime<C extends object>({
         for (;;) {
           signal?.throwIfAborted();
           checkAccess();
-          const proposal = input && typeof input === 'object' && 'terms' in input;
-          const cmd: Command = JSON.parse(turn.step(JSON.stringify(input, proposal ? previewValue : undefined)));
+          const proposal = input && typeof input === 'object' && ('terms' in input || 'proposal' in input);
+          let cmd: Command = JSON.parse(turn.step(JSON.stringify(input, proposal ? finiteNumber : undefined)));
           if (logger && (cmd.routing || cmd.compressionOutcome)) {
             const now = performance.now();
             if (cmd.routing) emit(logger, 'debug', now, { event: 'routing', ...cmd.routing });
             if (cmd.compressionOutcome)
               emit(logger, 'debug', now, { event: 'compression', compressionOutcome: cmd.compressionOutcome });
           }
-          if (cmd.save && !(await session!.save(cmd.save))) {
-            reset();
-            return { stop: 'thread_conflict' };
-          }
-          if ('claim' in cmd) {
-            // Settle the durable claim even if the client disconnected while saving it.
-            input = { saved: true, now: Date.now(), cancelled: signal?.aborted };
+          while ('claim' in cmd || cmd.save) {
+            if (!(await session!.save(cmd.save!))) {
+              reset();
+              return { stop: 'thread_conflict' };
+            }
+            if (!('claim' in cmd)) {
+              checkAccess();
+              break;
+            }
+            // A committed claim must settle even if access changed while saving.
+            const cancelled = signal?.aborted || !hasAccess();
             signal = undefined;
-            continue;
+            cmd = JSON.parse(turn.step(JSON.stringify({ saved: true, now: Date.now(), cancelled })));
           }
           if ('empty' in cmd) return cmd.dialogue ? { usage: totals, history: cmd.dialogue, status: null } : null;
           const restored = { usage: totals, ...(cmd.dialogue && { history: cmd.dialogue }) };
@@ -386,7 +400,7 @@ export function runtime<C extends object>({
           if (answer && response && typeof response === 'object' && typeof response.text === 'string') {
             let raw: unknown;
             try {
-              raw = JSON.parse(response.text);
+              raw = JSON.parse(response.text, finiteNumber);
             } catch {
               input = { invalidOutput: true };
               continue;
@@ -476,6 +490,7 @@ export function runtime<C extends object>({
   ) {
     if (options && ('actionId' in options || 'action' in options || 'approve' in options || 'reject' in options))
       throw new TypeError('A decision cannot include a question');
+    if (options && 'images' in options) throw new TypeError('Use files instead of images');
     checkOptions(options, runKeys);
     const context = options?.context as C;
     if (options) {
@@ -490,8 +505,13 @@ export function runtime<C extends object>({
         throw new TypeError('Expected a new thread UUID');
     }
     if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
-    const controls: (Controls & Partial<Store>) | undefined = signal ? { ...options, signal } : options;
-    if (threadId !== undefined || newThreadId !== undefined || actions.size || options?.storage)
+    const controls = {
+      ...questionControls(options),
+      files: options?.files,
+      output: options?.output,
+      signal: signal ?? options?.signal,
+    };
+    if (threadId !== undefined || newThreadId !== undefined || actions.size || controls.storage)
       return dispatch(threadId, { op: 'run', question }, context, controls, observer, newThreadId);
     return drive(question, context, controls, undefined, observer);
   }
@@ -525,25 +545,17 @@ export function runtime<C extends object>({
     async handle(request: Request, ...[options]: RunAccess<C, HttpControls>) {
       checkOptions(options, handleKeys);
       const context = options?.context as C;
-      const selected = options?.storage;
+      const captured = questionControls(options);
+      const selected = captured.storage;
       if (actions.size && !selected) throw new TypeError('Actions need storage');
       const { serve } = await import('./http.js');
       return serve(
         request,
         { model: !!model, storage: !!selected, actions: actions.size > 0 },
         async (input, signal, observer) => {
-          const access = { storage: options?.storage, signal };
+          const access = { storage: selected, signal };
           if ('question' in input) {
-            const { instructions, ephemeral, timeZone, tokenBudget, approvalTimeoutMs } = options ?? {};
-            const controls = {
-              preview: previewOption(options),
-              instructions,
-              ephemeral,
-              timeZone,
-              tokenBudget,
-              approvalTimeoutMs,
-              ...access,
-            };
+            const controls = { ...captured, signal };
             if (!selected) return drive(input.question, context, controls, undefined, observer);
             return dispatch(
               input.threadId,

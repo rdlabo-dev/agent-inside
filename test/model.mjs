@@ -16,6 +16,35 @@ assert.throws(() => createAgent(Object.create({ model: {}, storage: {} })), /sto
 await assert.rejects(createAgent({ model: {} }).run('Look', Object.create({ images: [] })), /files/);
 assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
 
+// JSON.parse accepts 1e999 as Infinity. Neither the validator nor the reviewer should see it.
+{
+  const validated = [];
+  const amount = tool({
+    description: 'Check a value',
+    inputSchema: z.object({
+      value: z.unknown().transform(value => {
+        validated.push(value);
+        return value;
+      }),
+    }),
+    outputSchema: z.number(),
+    execute: assert.fail,
+  });
+  const steps = [
+    { type: 'tool-call', toolName: 'amount', input: '{"value":1e999}' },
+    { type: 'text', text: 'Try again' },
+  ];
+  const model = {
+    async doGenerate({ tools }) {
+      assert.ok(tools);
+      return { content: [steps.shift()] };
+    },
+  };
+  const answer = await createAgent({ model, tools: { amount } }).run('Check amount');
+  assert.equal(answer.output, 'Try again');
+  assert.deepEqual(validated, []);
+}
+
 const files = [
   { mediaType: 'IMAGE/PNG', data: Uint8Array.of(1, 2, 3) },
   new File(['a'], 'first.wav', { type: 'audio/wav' }),

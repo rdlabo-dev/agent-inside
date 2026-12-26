@@ -156,11 +156,13 @@ async def main():
                 storage = SQLiteStorage(db, scope)
                 key = await exercise(storage, scope, file)
                 # A reader that saw version 2 can still finish after version 3 compressed the first pair.
-                assert db.execute(
-                    "SELECT message_id FROM agent_inside_messages WHERE thread_id=? "
-                    "AND added_version<=2 AND (removed_version IS NULL OR removed_version>2) ORDER BY message_id",
-                    (key,),
-                ).fetchall() == [(1,), (2,), (3,), (4,)]
+                db.execute("BEGIN")
+                try:
+                    db.execute("UPDATE agent_inside_threads SET version=2 WHERE thread_id=?", (key,))
+                    previous = await storage.load(key)
+                    assert [m["message_id"] for m in previous["messages"]] == [1, 2, 3, 4]
+                finally:
+                    db.execute("ROLLBACK")
                 await check_owner(storage, SQLiteStorage(db, "another-user"), key)
             finally:
                 db.close()

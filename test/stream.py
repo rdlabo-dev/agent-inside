@@ -206,11 +206,22 @@ async def main():
         {"type": "progress", "stage": "review"},
     ]
 
+    padded = _scripted_openai(
+        [_aiter([_openai_chunk(content=" " * 17000), _openai_chunk(content="Later", finish_reason="stop")])]
+    )
+    oversized = Agent(padded, tools=[book], version="1").stream("Hours?", storage=storage)
+    try:
+        await oversized.result
+        raise AssertionError("Expected limit")
+    except AgentError as err:
+        assert err.reason == "limit"
+
     requests = []
     model_b = _scripted_openai(
         [
             _aiter(
                 [
+                    _openai_chunk(content="Checking..." * 2000),
                     _openai_chunk(
                         tool_calls=[_openai_tc(0, name="book", arguments='{"guests":4}')], finish_reason="tool_calls"
                     ),
@@ -245,7 +256,7 @@ async def main():
         [
             _aiter(
                 [
-                    _openai_chunk(content='{"count":2}', finish_reason="stop"),
+                    _openai_chunk(content=" " * 17000 + '{"count":2}', finish_reason="stop"),
                     _openai_chunk(total_tokens=6),
                 ]
             )
@@ -362,6 +373,20 @@ async def main():
         {"type": "text", "text": big},
         {"type": "reset"},
     ]
+
+    async def oversized_attachment():
+        yield _openai_chunk(content=big)
+        yield _openai_chunk(content=big)
+        raise AssertionError("Kept reading an oversized answer")
+
+    model = _scripted_openai([oversized_attachment()])
+    reply = Agent(model).stream("Describe", files=[{"media_type": "image/jpeg", "data": b"x"}])
+    try:
+        await reply.result
+        raise AssertionError("Expected limit")
+    except AgentError as err:
+        assert err.reason == "limit"
+    assert [event async for event in reply.stream] == [{"type": "progress", "stage": "generate"}]
 
     # 7. ASGI SSE emits progress, text, reset, result
     model = _scripted_openai(

@@ -17,7 +17,10 @@ class SQLiteStorage:
       added_version INTEGER NOT NULL,removed_version INTEGER,
       FOREIGN KEY(thread_id) REFERENCES agent_inside_threads(thread_id),
       PRIMARY KEY(thread_id,message_id)
-    );""")
+    );
+    -- Active messages sort after every valid thread version (at most 2^53 - 1).
+    CREATE INDEX IF NOT EXISTS agent_inside_messages_visible
+      ON agent_inside_messages(thread_id, coalesce(removed_version, 1 << 53));""")
 
     async def load(self, key):
         row = self.db.execute(
@@ -27,7 +30,7 @@ class SQLiteStorage:
         if row is None:
             return None
         messages = self.db.execute(
-            "SELECT message_id,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id",
+            "SELECT message_id,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND coalesce(removed_version, 1 << 53)>? ORDER BY message_id",
             (self.user_id, key, row[1], row[1]),
         ).fetchall()
         return restore(row, messages)
@@ -51,7 +54,7 @@ class SQLiteStorage:
                 )
             if result.rowcount == 1:
                 self.db.execute(
-                    "UPDATE agent_inside_messages SET removed_version=? WHERE thread_id=? AND removed_version IS NULL AND message_id NOT IN (SELECT value FROM json_each(?))",
+                    "UPDATE agent_inside_messages SET removed_version=? WHERE thread_id=? AND coalesce(removed_version, 1 << 53)=(1 << 53) AND message_id NOT IN (SELECT value FROM json_each(?))",
                     (version + 1, key, json.dumps([m["message_id"] for m in thread["messages"]])),
                 )
                 self.db.executemany(
