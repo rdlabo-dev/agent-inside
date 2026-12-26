@@ -49,15 +49,15 @@ class _Receipt(_Result):
 
 @dataclass(frozen=True)
 class _Unknown(_Result):
+    action_id: str
     status: Literal["outcome_unknown"] = "outcome_unknown"
     output: None = None
-    action_id: None = None
 
 
 type Result[T] = _Completed[T] | _Pending | _Receipt | _Unknown
 """Check status before reading output. A pending offer includes action_id, tool_id, summary,
 changes, expires_at and optional warnings. Only executed confirms a write.
-For outcome_unknown, verify the original operation with the service before retrying."""
+For outcome_unknown, check the action_id with the service before retrying."""
 
 
 class _Message(TypedDict):

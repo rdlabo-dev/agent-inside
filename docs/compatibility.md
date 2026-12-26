@@ -32,6 +32,28 @@ The [TypeScript reference](reference/typescript.md) and
 Internal modules, generated file paths and native bindings may change between releases.
 Check [dependency compatibility](dependencies.md) before updating a provider or MCP SDK.
 
+## What callers can handle exhaustively
+
+In both SDKs the cases of `Result.status`, `StreamEvent.type`, `ProgressStage`,
+`AgentError.reason` and `AgentError.limitReason` (Python `limit_reason`) are
+closed. Adding, removing or renaming a case requires a major release.
+A minor release may add optional metadata to `Usage` or an HTTP response.
+Keep handling the existing fields and ignore unfamiliar metadata.
+
+## Python tool parameters
+
+Declare `context` as a keyword-only parameter when a tool needs host context.
+For a read, other names such as `revision`, `action_id` and `storage` can be
+business inputs. A direct read ignores the caller’s `storage` argument only
+when the function has no parameter with that name.
+
+For an action registered with an agent, declare both `revision` and `action_id`
+as keyword-only parameters or omit both. The SDK excludes these parameters
+and `context` from the action input schema. The decorator reserves `preview`,
+`storage`, `version`, `approval_timeout_ms`, `action`, `hash`, `expected_version`,
+`approve` and `reject`. Reserving an existing business input name or turning
+it into a host parameter requires a major release.
+
 ## What an upgrade preserves
 
 - **Storage.** A newer 1.x SDK can load threads saved by earlier 1.x releases

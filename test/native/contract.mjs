@@ -73,7 +73,7 @@ assert.deepEqual(execute.execute, call);
 assert.equal(replay(approval, quote, { saved: false, now: 12 }).at(-1).stop, 'thread_conflict');
 const retry = { ...approval, saved: claim.save };
 assert.deepEqual(replay(retry), [{ stop: 'thread_conflict' }]);
-assert.deepEqual(replay({ ...retry, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
+assert.deepEqual(replay({ ...retry, op: 'restore' }), [{ stop: 'outcome_unknown', actionId: offer.actionId }]);
 
 // Previously stored receipts keep their spelling across bindings. Restoring never dispatches a new call.
 for (const [status, expected] of [
@@ -115,7 +115,7 @@ const custom = structuredClone(claim.save);
 custom.state.id = 'saved';
 custom.state.action.id = open.nextId;
 const migrated = { ...resume, saved: custom, id: custom.state.id };
-assert.deepEqual(replay({ ...migrated, op: 'restore' }), [{ stop: 'outcome_unknown' }]);
+assert.deepEqual(replay({ ...migrated, op: 'restore' }), [{ stop: 'outcome_unknown', actionId: open.nextId }]);
 assert.deepEqual(replay({ ...migrated, saved: { ...custom, state: { ...custom.state, action: null } } }), [
   { stop: 'thread_conflict' },
 ]);

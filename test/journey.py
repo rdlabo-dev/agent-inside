@@ -191,11 +191,12 @@ def check(scenario):
                 assert action["toolId"] == "booking.update"
                 assert action["state"] == "claimed"
                 assert request("restore-revoked", thread) == "thread_conflict"
-                assert request("restore", thread) == "outcome_unknown"
+                status, recovered_id = request("restore", thread)
+                assert status == "outcome_unknown" and recovered_id == button
                 assert request("stale", thread, button) == "blocked"
                 assert snapshot(thread) == claimed
                 # Only the application can confirm the committed change after a crash.
-                assert db.execute("SELECT guests FROM booking WHERE receipt=?", (button,)).fetchone() == (4,)
+                assert db.execute("SELECT guests FROM booking WHERE receipt=?", (recovered_id,)).fetchone() == (4,)
             elif scenario == "before-save":
                 request(scenario, thread, button, code=85)
                 assert snapshot(thread) == pending
@@ -203,16 +204,16 @@ def check(scenario):
                 assert request("decline", thread, button) == "rejected"
             elif scenario == "after-save":
                 request(scenario, thread, button, code=85)
-                assert request("restore", thread) == "outcome_unknown"
+                assert request("restore", thread) == ["outcome_unknown", button]
                 assert request("stale", thread, button) == "blocked"
             elif scenario == "unconfirmed":
                 request("unconfirmed", thread, button, code=86)
                 unresolved = snapshot(thread)
-                assert request("restore", thread) == "outcome_unknown"
+                assert request("restore", thread) == ["outcome_unknown", button]
                 assert snapshot(thread) == unresolved
             elif scenario == "cancelled":
                 request("cancelled", thread, button, code=86)
-                assert request("restore", thread) == "outcome_unknown"
+                assert request("restore", thread) == ["outcome_unknown", button]
                 # A delayed original dispatch must still be unable to commit.
                 try:
                     db.execute("INSERT INTO booking VALUES (2,4,?)", (button,))
@@ -220,7 +221,7 @@ def check(scenario):
                     assert "Operation cancelled" in str(error)
                 else:
                     raise AssertionError("Cancelled write committed after recovery")
-                assert request("restore", thread) == "outcome_unknown"
+                assert request("restore", thread) == ["outcome_unknown", button]
                 assert request("stale", thread, button) == "blocked"
                 # The service has fenced the old operation. Collect new approval on a fresh thread.
                 thread, fresh, terms = ask("", "Change to four again.", "update", 4)
@@ -270,7 +271,9 @@ def check(scenario):
                         assert snapshot(thread) == receipt
             if scenario in ("approve", "conversation"):
                 expected_history = "Go ahead." if scenario == "conversation" else "Change my 19:00 booking to four."
-                _, current = ask(thread, "What is the final total?", "booking", expected_history=expected_history)
+                _, current = ask(
+                    thread, "What is the final total?", "booking", expected_history=expected_history, absent=button
+                )
                 assert current == {"guests": 4, "totalJPY": 20000}, current
             attempts = (
                 2 if scenario == "cancelled" else int(scenario in ("approve", "lost", "unconfirmed", "conversation"))

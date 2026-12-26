@@ -31,10 +31,9 @@ const update = tool({
     };
   },
   execute({ guests }, { context, revision, actionId }) {
-    revision ??= context.approval?.revision;
-    actionId ??= context.approval?.actionId;
-    if (!revision || !actionId) throw new Error('Missing approval');
-    return context.change(guests, revision, actionId);
+    const approval = revision ? { revision, actionId } : context.approval;
+    if (!approval?.revision || !approval.actionId) throw new Error('Missing approval');
+    return context.change(guests, approval.revision, approval.actionId);
   },
 });
 

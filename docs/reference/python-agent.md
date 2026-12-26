@@ -65,7 +65,7 @@ Check `result.status` to decide what the app should do next.
 | `usage` | Usage | [Model requests and reported tokens](../python/agent.md#log-calls-and-token-usage) for this call only. |
 | `thread_id` | string | When a thread ID is returned for storage. |
 | `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
-| `action_id` | string | Pending proposal or receipt. |
+| `action_id` | string | Pending proposal, receipt or `outcome_unknown`. |
 | `tool_id` | string | Pending proposal only. Identifies the tool definition. |
 | `summary` | string | Pending proposal only. |
 | `changes` | Object | Pending proposal only. |

@@ -8,7 +8,7 @@ When a lookup returns an array, MCP 2026-07-28 clients receive it directly.
 
 ### Allow immediate execution
 
-The [tool that updates a booking](../python/approval.md#ask-for-approval-before-running-a-tool) requires an approved revision. Only disable approval for handlers that support writes without a revision or proposal ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
+The [tool that updates a booking](../python/approval.md#ask-for-approval-before-running-a-tool) requires an approved revision. Only disable approval for handlers that support writes without a revision. The host can use the managed `action_id` for receipt lookup. MCP clients do not receive this ID. For a server where every exposed change can run immediately, set `preview=False` at registration and omit `approve`. Keep the scoped storage factory for write tracking. Clients cannot set this option through tool arguments.
 
 ## create_mcp_server
 

@@ -1,9 +1,10 @@
 """Check the installed wheel from an application using strict typing."""
 
-from typing import Any, assert_type
+from typing import Any, Literal, assert_type
 
 from agent_inside import (
     Agent,
+    AgentError,
     Compression,
     Message,
     ProgressStage,
@@ -21,6 +22,16 @@ from agent_inside.mcp import create_mcp_server
 from agent_inside.providers import chat
 from mcp import types
 from pydantic import BaseModel
+
+
+def closed_cases(result: Result[str], event: StreamEvent, stage: ProgressStage, error: AgentError) -> None:
+    assert_type(
+        result.status, Literal["completed", "pending", "executed", "rejected", "not_executed", "outcome_unknown"]
+    )
+    assert_type(event["type"], Literal["progress", "text", "reset"])
+    assert_type(stage, Literal["compress", "generate", "tool", "review", "read", "preview"])
+    assert_type(error.reason, Literal["error", "limit", "max_steps", "thread_conflict"])
+    assert_type(error.limit_reason, Literal["request_size", "token_budget"] | None)
 
 
 class Answer(BaseModel):
@@ -106,6 +117,15 @@ async def check(show: bool) -> None:
         assert_type(ev, StreamEvent)
         if ev["type"] == "progress":
             assert_type(ev["stage"], ProgressStage)
+            assert_type(ev.get("description"), str | None)
+        elif ev["type"] == "text":
+            assert_type(ev["text"], str)
+    _events: list[StreamEvent] = [
+        {"type": "progress", "stage": "generate"},
+        {"type": "progress", "stage": "tool", "description": "Check availability"},
+        {"type": "text", "text": "Open"},
+        {"type": "reset"},
+    ]
     await streamed.close()
     assert_type(await streamed.result, Result[str])
     await agent.run("Hello", on_progress=lambda _: None)  # type: ignore[call-arg]
@@ -140,6 +160,8 @@ async def check(show: bool) -> None:
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Restored)
     assert_type(restored.history[0]["content"], str)
+    if restored.status == "outcome_unknown":
+        assert_type(restored.action_id, str)
     if restored.status == "pending":
         assert_type(restored.action_id, str)
         assert_type(restored.summary, str)

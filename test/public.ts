@@ -39,6 +39,7 @@ server.handle(request);
 
 import { bookingTools } from './booking.ts';
 import type {
+  AgentError,
   Compression,
   ProgressStage,
   Read,
@@ -50,6 +51,17 @@ import type {
   Usage,
   Result,
 } from '@agent-inside/core';
+// Match both ways so consumers catch removed cases as well as new ones.
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type Check<T extends true> = T;
+type _Status = Check<
+  Same<Result['status'], 'completed' | 'pending' | 'executed' | 'rejected' | 'not_executed' | 'outcome_unknown'>
+>;
+type _Event = Check<Same<StreamEvent['type'], 'progress' | 'text' | 'reset'>>;
+type _Stage = Check<Same<ProgressStage, 'compress' | 'generate' | 'tool' | 'review' | 'read' | 'preview'>>;
+type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' | 'thread_conflict'>>;
+type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
+
 const storage: ThreadStorage = memoryStorage();
 const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
 compressionNotes.goals.map(goal => goal.goal);
@@ -78,10 +90,20 @@ const streamed = reader.stream('What about six?', { threadId, storage });
 for await (const event of streamed.stream) {
   const _ev: StreamEvent = event;
   if (_ev.type === 'progress') {
-    const _stage: ProgressStage = _ev.stage;
-    void _stage;
+    _ev.stage satisfies ProgressStage;
+    _ev.description satisfies string | undefined;
+  } else if (_ev.type === 'text') {
+    _ev.text satisfies string;
+  } else {
+    _ev.type satisfies 'reset';
   }
 }
+const _events: StreamEvent[] = [
+  { type: 'progress', stage: 'generate' },
+  { type: 'progress', stage: 'tool', description: 'Check availability' },
+  { type: 'text', text: 'Open' },
+  { type: 'reset' },
+];
 await streamed.close();
 const _savedResult: Result = { status: 'completed', output: 'ok' };
 const _cached: Restored = { ..._savedResult, threadId, history: [] };
@@ -300,13 +322,18 @@ const approvedOnly = tool({
   outputSchema: z.string(),
   preview: ({ seats }) => ({ revision: '1', summary: 'Reserve?', changes: { seats } }),
   execute({ seats }, { revision, actionId }) {
-    if (!actionId) throw new Error('Missing approval');
+    if (actionId) {
+      // @ts-expect-error An immediate managed write also receives an ID.
+      revision.toUpperCase();
+    }
+    if (!revision || !actionId) throw new Error('Missing approval');
     return [seats.toFixed(), revision.toUpperCase(), actionId.toUpperCase()].join('/');
   },
 });
 // @ts-expect-error Only explicit immediate calls can omit storage.
 approvedOnly({ seats: 2 });
 let proposed = await approvedOnly({ seats: 2 }, { storage });
+if (proposed.status === 'outcome_unknown') proposed.actionId satisfies string;
 if (proposed.status === 'pending') {
   proposed.changes.seats.toFixed();
   for (const key of Object.keys(proposed.changes)) void proposed.changes[key];

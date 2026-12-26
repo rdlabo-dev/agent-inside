@@ -167,6 +167,13 @@ impl Session {
         json!({"save":self.row.snapshot(self.saved_through),"complete":text})
     }
 
+    fn unknown_outcome(&self) -> Value {
+        let Some(Action::Claimed { id, .. }) = &self.row.action else {
+            return conflict();
+        };
+        json!({"stop":"outcome_unknown","actionId":id})
+    }
+
     fn resolve(&mut self, status: Status, public: Option<&str>) -> Value {
         let (id, question) = match self.row.action.take() {
             Some(Action::Claimed { id, question, .. })
@@ -294,7 +301,7 @@ impl Turn {
                 json!({"actionId":id,"status":status.result_status(),"complete":text.as_ref().or_else(|| s.row.history.last().map(|h| &h[1]))})
             }
             // A claim prevents replay but cannot establish whether the service committed.
-            Some(Action::Claimed { .. }) if decision.is_none() => json!({"stop":"outcome_unknown"}),
+            Some(Action::Claimed { .. }) if decision.is_none() => s.unknown_outcome(),
             Some(Action::Claimed { .. }) => conflict(),
             _ if decision.is_none() => json!({"empty":true}),
             _ => conflict(),
@@ -425,7 +432,7 @@ impl Turn {
         let status = match input["status"].as_str() {
             Some("completed") => Status::Completed,
             Some("not_executed") => Status::NotExecuted,
-            _ => return json!({"stop":"outcome_unknown"}),
+            _ => return self.session.as_ref().unwrap().unknown_outcome(),
         };
         self.session.as_mut().unwrap().resolve(status, public)
     }
@@ -1125,6 +1132,8 @@ mod tests {
         assert_eq!(Turn::new().advance(open.clone()), conflict());
         open["op"] = json!("restore");
         open["now"] = json!(APPROVAL_MS + 100);
-        assert_eq!(Turn::new().advance(open), json!({"stop":"outcome_unknown"}));
+        let id = &open["saved"]["state"]["action"]["id"];
+        let expected = json!({"stop":"outcome_unknown", "actionId":id});
+        assert_eq!(Turn::new().advance(open), expected);
     }
 }
