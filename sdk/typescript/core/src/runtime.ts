@@ -76,7 +76,7 @@ function result(turn: TurnResult): Result<unknown> {
 }
 
 function localClock(timeZone: string) {
-  if (typeof timeZone !== 'string' || /^[+-]/.test(timeZone)) throw new RangeError('Invalid timeZone');
+  if (typeof timeZone !== 'string') throw new RangeError('Invalid timeZone');
   const format = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
@@ -89,6 +89,8 @@ function localClock(timeZone: string) {
     minute: '2-digit',
     second: '2-digit',
   });
+  // Intl normalizes numeric offsets, including a Unicode minus sign.
+  if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
   const parts = Object.fromEntries(format.formatToParts(Date.now()).map(({ type, value }) => [type, value]));
   const { year, month, day, hour, minute, second, weekday, timeZoneName } = parts;
   const offset = timeZoneName.slice(3) || '+00:00';

@@ -178,7 +178,9 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const threadId = result.threadId;
   assert.doesNotMatch(JSON.stringify(await storage.load(threadId)), /Table-42|Quote in JPY|Asia\/Tokyo/);
   await assert.rejects(agent.handle(new Request('https://example.org/chat'), { history: [] }), TypeError);
-  await assert.rejects(agent.run('Again', { timeZone: 'Invalid/Zone' }), RangeError);
+  for (const timeZone of ['Invalid/Zone', '+04:00', '-04:00', '\u221204:00']) {
+    await assert.rejects(agent.run('Again', { timeZone }), RangeError);
+  }
   await assert.rejects(agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } }), Error);
 
   assert.equal(seen.length, 3);
