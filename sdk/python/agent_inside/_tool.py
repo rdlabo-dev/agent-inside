@@ -13,7 +13,7 @@ from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 from ._agent import _standalone
 from ._callbacks import resolve
 from ._log import direct_call, observe
-from ._types import _Action, _Enabled, _ReadDecorator
+from ._types import _ActionDecorator, _Enabled, _ReadDecorator
 
 
 def _canonical(value, *, raw=False):
@@ -51,7 +51,7 @@ def tool(
     id: str,
     enabled: _Enabled = None,
     preview: Callable[..., Any],
-) -> Callable[[Callable[..., Any]], _Action]: ...
+) -> _ActionDecorator: ...
 def tool(*, id=None, enabled=None, preview=None):
     """Wrap a read or change. Chat and MCP require a nonblank docstring. Changes request approval by default. Only pass preview=False for host-authorized immediate writes."""
     if preview is not None and not callable(preview):

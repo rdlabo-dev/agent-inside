@@ -24,6 +24,11 @@ assert calls == [4]
 ctx = SimpleNamespace(allowed=True)
 unused_store = Mock()
 assert booking(context=ctx, storage=unused_store) == ["19:00"]
+with TestCase().assertRaisesRegex(TypeError, "context"):
+    booking(storage=unused_store)
+with TestCase().assertRaises(ValueError):
+    tables("4", storage=unused_store)
+assert calls == [4]
 assert not unused_store.mock_calls
 
 
@@ -143,6 +148,11 @@ async def edit_draft():
     else:
         raise AssertionError("Missing model accepted")
     access = dict(context=context, storage=storage, version="1")
+    with TestCase().assertRaisesRegex(TypeError, "context"):
+        await update(4, storage=unused_store)
+    with TestCase().assertRaises(ValueError):
+        await update("4", context=context, storage=memory_storage())
+    assert not unused_store.mock_calls and not writes
     start = time.time_ns() // 1_000_000
     first = await update(edited["guests"], **access, approval_timeout_ms=60_000)
     assert first.status == "pending" and first.tool_id == "booking.update"

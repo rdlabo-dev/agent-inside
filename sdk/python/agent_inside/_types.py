@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
+from typing import Any, Literal, Never, NotRequired, Protocol, TypedDict, overload
 
 from pydantic import BaseModel
 
@@ -260,7 +260,8 @@ class _ReadDecorator(Protocol):
     def __call__[**P, R](self, fn: Callable[P, R], /) -> _Read[R, P]: ...
 
 
-class _Action(Protocol):
+class _Action[R](Protocol):
+    # Business inputs have arbitrary names. Never prevents **kwargs from swallowing misplaced controls.
     inputs: type[BaseModel]
 
     async def restore(
@@ -268,9 +269,61 @@ class _Action(Protocol):
     ) -> Result[None] | None: ...
 
     @overload
-    def __call__(self, *args: Any, preview: Literal[True] = True, **kwargs: Any) -> Awaitable[Result[None]]: ...
+    async def __call__(
+        self,
+        *,
+        action_id: str,
+        action: Literal["approve", "reject"],
+        storage: ThreadStorage,
+        context: Any = None,
+        version: str = ...,
+    ) -> Result[None]: ...
     @overload
-    def __call__(self, *args: Any, preview: bool, **kwargs: Any) -> Awaitable[Any]: ...
+    async def __call__(
+        self,
+        *args: Any,
+        storage: ThreadStorage,
+        preview: Literal[True] = True,
+        version: str = ...,
+        approval_timeout_ms: int | None = None,
+        action_id: Never = ...,
+        action: Never = ...,
+        revision: Never = ...,
+        **kwargs: Any,
+    ) -> Result[None]: ...
+    @overload
+    async def __call__(
+        self,
+        *args: Any,
+        preview: Literal[False],
+        storage: ThreadStorage | None = None,
+        version: Never = ...,
+        approval_timeout_ms: Never = ...,
+        action_id: Never = ...,
+        action: Never = ...,
+        revision: Never = ...,
+        **kwargs: Any,
+    ) -> R: ...
+    @overload
+    async def __call__(
+        self,
+        *args: Any,
+        preview: bool,
+        storage: ThreadStorage,
+        version: Never = ...,
+        approval_timeout_ms: Never = ...,
+        action_id: Never = ...,
+        action: Never = ...,
+        revision: Never = ...,
+        **kwargs: Any,
+    ) -> Result[None] | R: ...
+
+
+class _ActionDecorator(Protocol):
+    @overload
+    def __call__[R](self, fn: Callable[..., Awaitable[R]], /) -> _Action[R]: ...
+    @overload
+    def __call__[R](self, fn: Callable[..., R], /) -> _Action[R]: ...
 
 
 class _Chat(Protocol):
