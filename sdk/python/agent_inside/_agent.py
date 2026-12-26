@@ -65,6 +65,18 @@ class _UnsupportedFiles(Exception):
     pass
 
 
+def _local_clock(zone: str):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        local = datetime.fromtimestamp(now() / 1000, ZoneInfo(zone))
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError("Unknown time_zone or missing time zone data") from exc
+    weekday = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[local.weekday()]
+    return dict(zone=zone, weekday=weekday, local=local.isoformat(timespec="seconds"))
+
+
 def now():
     return time.time_ns() // 1_000_000
 
@@ -102,6 +114,7 @@ class Agent:
         model: object,
         *,
         reviewer: Any = None,
+        time_zone: str | None = None,
         tools: _Tools = (),
         version: str | None = None,
         logger: logging.Logger | None = None,
@@ -111,6 +124,7 @@ class Agent:
         if model is _STANDALONE:
             model = None
         self._logger = logger
+        self._time_zone = time_zone
         self.version = version
         self._tiers = None
         if isinstance(model, dict) and not hasattr(model, "generate"):
@@ -275,6 +289,7 @@ class Agent:
         token_budget: int | None = None,
         instructions: str | None = None,
         ephemeral: dict[str, Any] | None = None,
+        time_zone: str | None = None,
     ) -> None:
         """Serve an ASGI chat request using context from the host."""
         from ._http import serve
@@ -291,6 +306,7 @@ class Agent:
             token_budget=token_budget,
             instructions=instructions,
             ephemeral=ephemeral,
+            time_zone=time_zone,
         )
 
     def _visible_tools(self, context):
@@ -313,6 +329,7 @@ class Agent:
         files=(),
         instructions=None,
         ephemeral=None,
+        time_zone=None,
         _observer=None,
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
@@ -468,8 +485,11 @@ class Agent:
 
         fields = dict(instructions=instructions, ephemeral=ephemeral)
         guidance = {key: value for key, value in fields.items() if value is not None}
-        start = time.perf_counter() if self._logger is not None else 0
         operation = opening["op"] if opening else "run"
+        zone = self._time_zone if time_zone is None else time_zone
+        if operation == "run" and zone is not None:
+            guidance["clock"] = _local_clock(zone)
+        start = time.perf_counter() if self._logger is not None else 0
         try:
             result = await self._loop(
                 question,

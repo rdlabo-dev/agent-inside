@@ -323,6 +323,8 @@ export type HttpControls = Partial<Store> &
   ApprovalTiming & {
     instructions?: string;
     ephemeral?: Record<string, JSONValue>;
+    /** Override the agent’s IANA time zone for this question. */
+    timeZone?: string;
     tokenBudget?: number;
   };
 
@@ -397,6 +399,11 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 
 type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 
-export type ModelOptions = { model: Model | ModelTiers; reviewer?: Reviewer };
+export type ModelOptions = {
+  model: Model | ModelTiers;
+  reviewer?: Reviewer;
+  /** Include the turn start time and weekday in this IANA time zone. Omit to send no clock. */
+  timeZone?: string;
+};
 
 export type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;

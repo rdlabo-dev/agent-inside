@@ -66,7 +66,7 @@ async def check() -> None:
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
     await model.generate("Hello", tools={}, system="", history=[])
-    agent = Agent(model, tools=[lookup])
+    agent = Agent(model, tools=[lookup], time_zone="UTC")
     answer = await agent.run(
         "Count", output=Answer, files=[{"media_type": "application/pdf", "data": b"x", "filename": "menu.pdf"}]
     )
@@ -79,7 +79,7 @@ async def check() -> None:
     agent.stream("Count", new_thread_id="00000000-0000-4000-8000-000000000002", storage=storage)
     await agent.run("Again", history=[("Hello", "Hi")])  # type: ignore[call-arg]
     await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
-    plain = await agent.run("Hello")
+    plain = await agent.run("Hello", time_zone="Asia/Tokyo")
     assert_type(plain.output, str | None)
     if plain.status == "completed":
         assert_type(plain.output, str)

@@ -1,5 +1,24 @@
 [
   {
+    "question": "What day is it here?",
+    "timeZone": "Asia/Tokyo",
+    "instant": "2028-02-28T15:01:02Z",
+    "localTime": "2028-02-29T00:01:02+09:00 Tuesday (Asia/Tokyo)",
+    "steps": ["Tuesday"],
+    "text": "Tuesday",
+    "calls": []
+  },
+  {
+    "question": "Tables for four tonight?",
+    "timeZone": "Asia/Tokyo",
+    "overrideZone": "America/New_York",
+    "instant": "2026-03-08T07:00:00Z",
+    "localTime": "2026-03-08T03:00:00-04:00 Sunday (America/New_York)",
+    "steps": [["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
     "question": "When do you open?",
     "steps": ["At noon."],
     "text": "At noon.",
