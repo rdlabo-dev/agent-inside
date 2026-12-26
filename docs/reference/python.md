@@ -9,7 +9,7 @@
 Create a chat agent with a model and optional tools.
 
 ```text
-Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, reviewer: Any = None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -45,7 +45,7 @@ agent.stream(question: str, *, thread_id: str | None = None, context: Any = None
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage: ThreadStorage | None = None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage: ThreadStorage | None = None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None, time_zone: str | None = None)
 ```
 
 ### `AgentError`
@@ -180,6 +180,7 @@ output: type[T] | None
 files: Sequence[Attachment]
 instructions: str | None
 ephemeral: dict[str, Any] | None
+time_zone: str | None
 ```
 
 ## Decision options for `agent.run` only

@@ -1,4 +1,5 @@
 import { capture as diagnostics } from './turn.mjs';
+import { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
@@ -49,7 +50,9 @@ const page = tool({
 });
 
 for (const scenario of cases) {
+  const clock = scenario.instant && mock.method(Date, 'now', () => Date.parse(scenario.instant));
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
+  const requestText = scenario.localTime ? `Turn start: ${scenario.localTime}\nUser request: ${question}` : question;
   calls.length = 0;
   let generates = 0;
   let priorSchemas = cursorSchemas;
@@ -61,7 +64,11 @@ for (const scenario of cases) {
       priorSchemas = cursorSchemas;
       let step = steps.shift();
       assert.ok(step);
-      if (tools) assert.equal(prompt[1].content[0].text, question);
+      if (tools) assert.equal(prompt[1].content[0].text, requestText);
+      if (clock) {
+        clock.mock.mockImplementation(() => Date.parse(scenario.instant) + 86400000);
+        assert.doesNotMatch(prompt[0].content, /Use screen data/);
+      }
       assert.ok(!JSON.stringify(prompt).includes('privateNote'));
       if (step.tier) {
         assert.equal(prompt.length, 2);
@@ -86,7 +93,7 @@ for (const scenario of cases) {
           ['system', 'user'],
         );
         const { proposal, description, question: request, history } = JSON.parse(prompt[1].content[0].text);
-        assert.equal(request, question);
+        assert.equal(request, requestText);
         assert.equal(history.length, calls.length);
         assert.ok(proposal.name);
         if (proposal.name === 'party') {
@@ -154,11 +161,17 @@ for (const scenario of cases) {
   const selected = scenario.tiers
     ? { routine: provider('routine'), reasoning: provider('reasoning'), advanced: provider('advanced') }
     : model;
-  const agent = createAgent({ model: selected, logger, tools: { tables, booking, page, party, warehouse } });
+  const agent = createAgent({
+    model: selected,
+    timeZone: scenario.timeZone,
+    logger,
+    tools: { tables, booking, page, party, warehouse },
+  });
   const run = (async () => {
     const reply = agent.stream(question, {
       context,
       tokenBudget: scenario.tokenBudget,
+      timeZone: scenario.overrideZone,
       instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
     });
     for await (const event of reply.stream) {
@@ -205,6 +218,7 @@ for (const scenario of cases) {
   if (expectedEvents) assert.deepEqual(events, expectedEvents);
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);
+  if (clock) clock.mock.restore();
   if (scenario.tiers) assert.deepEqual(scenario.tiers, []);
 }
 console.log('TypeScript', cases.length, 'shared cases passed');
