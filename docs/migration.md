@@ -34,6 +34,34 @@ In the new environment, scope storage to the authenticated user and target resou
 
 To roll back, first stop writes in the new environment and check any operations with unknown outcomes. Access the old store only with the old code.
 
+## Moving from 0.x to 1.x
+
+Before upgrading, run a copy of representative rows through the new SDK
+in an isolated environment with synthetic services. Include an outstanding
+proposal, a claimed operation and a completed receipt. Verify that access
+is still scoped to the same user and resource, that reopening does not
+write, and that only a valid decision can commit a proposal. The
+[1.x compatibility guarantee](compatibility.md) starts with rows written
+by 1.0.0. The pre-release fixtures cover specific earlier builds only.
+
+Keep these versions separate.
+
+| Value | Owner and purpose |
+| --- | --- |
+| SDK release | Choose the npm package or Python distribution. |
+| Storage format | The SDK reads its opaque state and message records. Preserve them as supplied. |
+| Agent contract version | The host identifies compatible business semantics. |
+| Thread version | Storage atomically checks and advances this counter on save. |
+| MCP protocol version | The client and server agree on the wire contract. |
+
+During a rolling deployment, route each storage scope to one compatible
+writer generation. Keep old instances away from rows the newer SDK has
+updated unless you have verified reverse compatibility. For rollback,
+drain in-flight operations, reconcile outstanding writes with the business
+service and keep newer rows available to a compatible reader. Never restore
+an old snapshot over a newer receipt or retry a write just because the
+previous SDK cannot open the thread.
+
 ## Preserve numeric action inputs
 
 Use strings for large identifiers. Managed action arguments and preview `changes` must contain only finite numbers with an absolute value below 2⁵³. Both SDKs can then preserve integers exactly when another worker resumes an action. For example, send `"9007199254740993"` as a string from the original source, before JavaScript can round it.
