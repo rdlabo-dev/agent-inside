@@ -64,7 +64,8 @@ const agent = createAgent({
     }),
   },
   model: {
-    async doGenerate({ tools }) {
+    async doGenerate({ prompt, tools }) {
+      if (tools) assert.match(JSON.stringify(prompt), /Change to four/);
       return { content: [{ type: 'text', text: tools ? 'Continued' : 'accept' }] };
     },
   },

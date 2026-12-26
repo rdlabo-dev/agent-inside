@@ -37,6 +37,7 @@ def region(name: str) -> str:
 
 class Model:
     def generate(self, question, **kwargs):
+        assert "Change to four" in str(kwargs["history"])
         return {"text": "Continued"}
 
     def review(self, *args, **kwargs):
