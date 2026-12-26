@@ -136,6 +136,7 @@ async function request() {
       assert.deepEqual(state.history.at(-1), { role: 'assistant', content: state.output });
       return state.output;
     }
+    if (state.status === 'outcome_unknown') return [state.status, state.actionId];
     if (state.status === 'executed') {
       assert.equal(state.output, 'Booking updated for 4');
       assert.equal(db.prepare('SELECT guests FROM booking WHERE receipt=?').get(state.actionId).guests, 4);

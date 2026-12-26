@@ -29,7 +29,7 @@ class Receipt(TypedDict):
 @tool(id="booking.update", enabled=lambda booking: booking.can_change, preview=preview)
 def update(guests: int, *, context, revision=None, action_id=None) -> Receipt:
     """Change the number of guests on the selected booking"""
-    if revision is None and action_id is None:
+    if revision is None:
         approval = context.approval
         revision, action_id = approval.revision, approval.action_id
     if not revision or not action_id:

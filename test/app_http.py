@@ -7,7 +7,7 @@ from unittest import TestCase
 from uuid import uuid4
 
 import httpx2
-from agent_inside import Agent, memory_storage, tool
+from agent_inside import Agent, AgentError, memory_storage, tool
 from pydantic import Field
 
 
@@ -210,6 +210,10 @@ async def main():
     result = await post({"threadId": key, "restore": True})
     assert result["status"] == "outcome_unknown" and "actionStatus" not in result
     assert result["history"] == [{"role": "user", "content": "Reserve four"}]
+    assert (await agent.restore(key, storage=store)).action_id == offer["actionId"]
+    assert "actionId" not in result
+    with TestCase().assertRaisesRegex(TypeError, "requires"):
+        await agent.run("Reserve four", storage=store, preview=False)
     assert "Lost reply" not in str(rows[key])
     assert writes == [4, 4]
 
@@ -224,6 +228,45 @@ async def main():
     with TestCase().assertRaises(RuntimeError):
         await reserve(action_id=offer.action_id, action="approve", context=None, storage=store)
     assert writes == [4, 4, 3]
+
+    receipts = {}
+
+    @tool(id="booking.update", preview=preview)
+    def reserve(guests: int = 4, *, revision=None, action_id=None) -> str:
+        """Reserve seats."""
+        assert revision is None
+        if action_id is None:
+            return "Direct"
+        receipts[action_id] = guests
+        raise RuntimeError("Lost reply")
+
+    assert await reserve(preview=False) == "Direct"
+    agent = Agent(Model(), tools=[reserve], version="3")
+    key = str(uuid4())
+    with TestCase().assertRaisesRegex(RuntimeError, "Lost reply"):
+        await agent.run("Reserve four", storage=store, preview=False, new_thread_id=key)
+    saved = await agent.restore(key, storage=store)
+    assert saved.status == "outcome_unknown" and saved.action_id
+    assert receipts[saved.action_id] == 4
+    assert saved.action_id == json.loads(rows[key]["state"])["action"]["id"]
+    for stream in (False, True):
+        body = str(await post({"threadId": key, "restore": True}, stream=stream))
+        assert "outcome_unknown" in body and saved.action_id not in body
+    with TestCase().assertRaises(AgentError) as blocked:
+        await agent.run(action_id=saved.action_id, action="approve", storage=store)
+    assert blocked.exception.reason == "thread_conflict"
+    with TestCase().assertRaises(AgentError) as blocked:
+        await agent.run("Retry", thread_id=key, storage=store, preview=False)
+    assert blocked.exception.reason == "thread_conflict"
+    assert len(receipts) == 1
+
+    @tool(id="booking.update", preview=preview)
+    def reserve(guests: int = 4) -> int:
+        """Reserve seats without accepting injected approval parameters."""
+        return guests
+
+    agent = Agent(Model(), tools=[reserve], version="4")
+    assert (await agent.run("Reserve four", storage=store, preview=False)).status == "executed"
 
 
 asyncio.run(main())

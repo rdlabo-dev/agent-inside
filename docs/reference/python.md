@@ -109,7 +109,7 @@ A None status means no current result is available.
 
 Check status before reading output. A pending offer includes action_id, tool_id, summary,
 changes, expires_at and optional warnings. Only executed confirms a write.
-For outcome_unknown, verify the original operation with the service before retrying.
+For outcome_unknown, check the action_id with the service before retrying.
 
 
 ### `Usage`

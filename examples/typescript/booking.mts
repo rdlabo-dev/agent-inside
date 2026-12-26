@@ -25,7 +25,7 @@ const updateBooking = tool({
     };
   },
   execute({ guests: next }, { context, actionId, revision }) {
-    if (!context.canChange || !actionId) throw new Error('Approval required');
+    if (!context.canChange || !revision || !actionId) throw new Error('Approval required');
     const receipt = receipts.get(actionId);
     if (receipt) return receipt;
     if (revision !== String(writes)) throw new VersionConflictError();

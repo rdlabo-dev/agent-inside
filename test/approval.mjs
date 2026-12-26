@@ -419,9 +419,48 @@ for (const stage of ['execute', 'validate']) {
   await assert.rejects(recovery.run({ actionId: lostId, action: 'approve', storage }), /Lost reply/);
   const result = await recovery.restore(threadId, { storage });
   assert.equal(result.status, 'outcome_unknown');
+  assert.equal(result.actionId, lostId);
   await assert.rejects(recovery.run({ actionId: lostId, action: 'approve', storage }), Error);
   assert.ok(!JSON.stringify(rows.get(threadId)).includes('Lost reply'));
   assert.equal(attempts, 1);
+}
+
+// A managed immediate write has a durable lookup key, even without an approved revision.
+{
+  const receipts = new Map();
+  const change = tool({
+    id: 'booking.update',
+    description: 'Reserve seats',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    preview: () => assert.fail('Unexpected preview'),
+    execute(_, { actionId, revision }) {
+      assert.equal(revision, undefined);
+      if (actionId === undefined) return 'Direct';
+      receipts.set(actionId, 'Reserved');
+      throw new Error('Lost reply');
+    },
+  });
+  assert.equal(await change({}, { preview: false }), 'Direct');
+  const session = createAgent({ ...options, tools: { change } });
+  const threadId = crypto.randomUUID();
+  await assert.rejects(session.run('Reserve four', { storage, newThreadId: threadId, preview: false }), /Lost reply/);
+  const saved = await session.restore(threadId, { storage });
+  assert.equal(saved.status, 'outcome_unknown');
+  assert.ok(saved.actionId);
+  assert.equal(receipts.get(saved.actionId), 'Reserved');
+  assert.equal(saved.actionId, JSON.parse(rows.get(threadId).state).action.id);
+  for (const stream of [false, true]) {
+    const response = await post({ threadId, restore: true }, { storage }, stream, session);
+    const body = await response.text();
+    assert.match(body, /outcome_unknown/);
+    assert.ok(!body.includes(saved.actionId));
+  }
+  await assert.rejects(session.run({ actionId: saved.actionId, action: 'approve', storage }), {
+    reason: 'thread_conflict',
+  });
+  await assert.rejects(session.run('Retry', { threadId, storage, preview: false }), { reason: 'thread_conflict' });
+  assert.equal(receipts.size, 1);
 }
 
 // JavaScript callbacks cannot silently read missing approval fields.

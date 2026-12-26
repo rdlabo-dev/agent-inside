@@ -610,7 +610,9 @@ class Agent:
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
-                write = {} if cmd["revision"] is None else {"revision": cmd["revision"], "action_id": cmd["actionId"]}
+                write = {"action_id": cmd["actionId"]}
+                if cmd["revision"] is not None:
+                    write["revision"] = cmd["revision"]
                 value = await observe(self._logger, "execute", cmd["execute"]["name"], commit(write))
                 continue
             if "complete" in cmd:
@@ -623,9 +625,8 @@ class Agent:
             if "stop" in cmd:
                 reset()
                 if cmd["stop"] == "outcome_unknown":
-                    return (
-                        _Unknown(usage=totals) if history is None else _RestoredUnknown(history=history, usage=totals)
-                    )
+                    unknown = _Unknown(action_id=cmd["actionId"], usage=totals)
+                    return unknown if history is None else _RestoredUnknown(**vars(unknown), history=history)
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 call = cmd["read"]

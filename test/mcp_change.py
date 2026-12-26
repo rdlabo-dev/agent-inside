@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from unittest import TestCase
 
 import httpx2
-from agent_inside import VersionConflictError, memory_storage
+from agent_inside import VersionConflictError, memory_storage, tool
 from agent_inside.mcp import create_mcp_server
 from booking import booking_tools, update
 from mcp import Client
@@ -40,7 +40,7 @@ async def main():
     displayed = []
 
     def change(guests, expected, key):
-        assert key == displayed[-1]
+        assert key == ("app-approval" if mode == "immediate" else displayed[-1])
         assert guests == 4 and expected == str(revision)
         if mode == "stale":
             raise VersionConflictError("secret")
@@ -167,7 +167,7 @@ async def main():
                         await update.restore(calls[-1], version="2", context=guest, storage=storage)
                     restored = await update.restore(calls[-1], version="1", context=guest, storage=storage)
                     if mode == "lost":
-                        assert restored.status == "outcome_unknown"
+                        assert restored.status == "outcome_unknown" and restored.action_id == displayed[-1]
                     else:
                         assert restored.status == "pending" and restored.action_id != displayed[-1]
                         displayed.append(restored.action_id)
@@ -186,8 +186,36 @@ async def main():
                 await update.restore(calls[-1], version="1", context=guest, storage=storage)
 
     mode = "immediate"
-    guest.approval = SimpleNamespace(revision=str(revision), action_id=displayed[-1])
-    app = create_mcp_server("venue", **options, preview=False, context=lambda _: guest, allowed_hosts=["demo.test"])
+    guest.approval = SimpleNamespace(revision=str(revision), action_id="app-approval")
+    attempts = []
+
+    omitted = object()
+
+    def unexpected_preview(**kwargs):
+        raise AssertionError("Unexpected preview")
+
+    @tool(id="booking.reserve", enabled=True, preview=unexpected_preview)
+    def reserve(*, action_id=None, revision=omitted) -> str:
+        """Reserve seats."""
+        attempts.append((action_id, revision))
+        raise RuntimeError(f"Lost reply for {action_id}")
+
+    keys = []
+
+    async def save(key, thread, added):
+        keys.append(key)
+        return await storage.save(key, thread, added)
+
+    tracked = SimpleNamespace(load=storage.load, save=save)
+    app = create_mcp_server(
+        "venue",
+        tools=[*booking_tools, reserve],
+        version="1",
+        storage=lambda _: tracked,
+        preview=False,
+        context=lambda _: guest,
+        allowed_hosts=["demo.test"],
+    )
     async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
         async with Client(
             streamable_http_client("https://demo.test/mcp", http_client=http), mode="2026-07-28"
@@ -195,6 +223,14 @@ async def main():
             result = await client.call_tool("update", {"guests": 4})
             assert result.structured_content["status"] == "completed"
             assert len(writes) == 4
+
+            keys.clear()
+            failed = await client.call_tool("reserve", {})
+            assert failed.is_error and len(keys) == 1
+            restored = await reserve.restore(keys[0], version="1", storage=tracked)
+            assert restored.status == "outcome_unknown" and restored.action_id
+            assert attempts == [(restored.action_id, omitted)]
+            assert restored.action_id not in str(failed)
 
 
 asyncio.run(main())

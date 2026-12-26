@@ -77,7 +77,7 @@ def preview(guests: Guests, *, context: Context):
 @tool(id="booking.update", enabled=lambda context: context.permission == "readwrite", preview=preview)
 def update_booking(guests: Guests, *, context: Context, revision: str, action_id: str) -> Receipt:
     """Change the guest count on a booking."""
-    if not action_id or context.permission != "readwrite":
+    if not revision or not action_id or context.permission != "readwrite":
         raise PermissionError("Approval and write access required")
     booking = context.booking
     current = quote(booking, guests)

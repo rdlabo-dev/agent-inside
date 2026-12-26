@@ -622,7 +622,7 @@ type Result<T = string, Changes = unknown> = object & (
   status: "executed" | "rejected" | "not_executed";
 }
   | {
-  actionId?: never;
+  actionId: string;
   output?: never;
   status: "outcome_unknown";
 });
@@ -630,7 +630,7 @@ type Result<T = string, Changes = unknown> = object & (
 
 SDK calls always include usage. Host-created results may omit it.
 Read output on completion. Only executed confirms a write. For pending, show the
-offer and use its actionId for the decision. Verify outcome_unknown with the service.
+offer and use its actionId for the decision. For outcome_unknown, check the actionId with the service.
 
 #### Type Parameters
 
