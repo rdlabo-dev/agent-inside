@@ -24,6 +24,7 @@ agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
 
 Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
+Pass new_thread_id with a fresh UUID and storage to recover a first question if the reply is lost.
 Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
 Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
@@ -181,6 +182,7 @@ tool(*, id=None, enabled=None, preview=None)
 ## Question options for `agent.run` and `agent.stream`
 
 ```python
+new_thread_id: str
 preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None

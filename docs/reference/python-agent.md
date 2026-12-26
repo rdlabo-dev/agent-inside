@@ -19,6 +19,7 @@ Pass the question followed by any keyword arguments. See [context and history](c
 | `question` | string | Question turn | — | User’s message. |
 | `context` | App-defined | If tools need it | None | Pass values established by the app, current permissions and services to the tools. |
 | `storage` | [Thread storage](../python/storage.md) | Actions or saved threads | None | Save turns under the current caller. |
+| `new_thread_id` | UUID string | No | Generated with storage | [Recover a first reply](../python/storage.md#recover-a-missing-first-reply). Requires storage. Omit `thread_id`. |
 | `thread_id` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](../python/agent.md#run-the-agent). |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |

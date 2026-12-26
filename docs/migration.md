@@ -30,7 +30,7 @@ Preserve the owner scope and contract version. Keep the authorized tool names un
 
 The current SDK cannot restore v0.6.1 string snapshots, earlier chat threads, or transitional `{state, version}` records. There is no automatic conversion. Use the old SDK and original storage to recover these records, including those with custom thread IDs. Never guess a missing tool ID from the current tool list.
 
-In the new environment, scope storage to the authenticated user and target resource. Use SDK-generated UUIDs for new conversations. The HTTP handler returns 400 for non-UUID thread IDs and legacy decision requests.
+In the new environment, scope storage to the authenticated user and target resource. Use SDK-generated UUIDs or [choose a fresh UUID for the first question](reference/http.md#requests). The HTTP handler returns 400 for non-UUID thread IDs and legacy decision requests.
 
 To roll back, first stop writes in the new environment and check any operations with unknown outcomes. Access the old store only with the old code.
 

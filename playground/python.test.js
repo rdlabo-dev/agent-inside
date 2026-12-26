@@ -36,6 +36,23 @@ assert usage(0, 10**400) is None
 `);
 });
 
+test('Python can recover a first reply by its caller-supplied thread ID in Wasm', async () => {
+  await py.runPythonAsync(`
+from agent_inside import Agent, memory_storage
+from types import SimpleNamespace
+from uuid import uuid4
+
+async def recover():
+    storage = memory_storage()
+    key = str(uuid4())
+    agent = Agent(SimpleNamespace(generate=lambda *args, **kwargs: {"text": "Available"}))
+    await agent.run("Any tables?", new_thread_id=key, storage=storage)
+    assert (await agent.restore(key, storage=storage)).output == "Available"
+
+await recover()
+`);
+});
+
 test('Python MCP preview includes the output shape and hides disabled reads', async () => {
   const definitions = JSON.parse(
     await py.runPythonAsync(`

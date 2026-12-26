@@ -37,7 +37,21 @@ const invalid = tool({
 for (const mode of ['legacy', { pin: '2026-07-28' }]) {
   calls.length = 0;
   const context = { allowed: true };
-  let app = createMcpServer({ name: 'venue', version: '1', tools: { tables, booking, invalid, converted } });
+  const rendered = [];
+  let app = createMcpServer({
+    name: 'venue',
+    version: '1',
+    tools: { tables, booking, invalid, converted },
+    toolOptions: {
+      tables: {
+        content(value) {
+          rendered.push(structuredClone(value));
+          value.privateNote = 'renderer secret';
+          throw new Error('display failed');
+        },
+      },
+    },
+  });
   const url = new URL('https://demo.test/mcp');
   const client = new Client({ name: 'local', version: '1' }, { versionNegotiation: { mode } });
   try {
@@ -58,6 +72,8 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     assert.equal(info.outputSchema.properties.totalJPY.type, 'integer');
     const lookup = await client.callTool({ name: 'tables', arguments: { guests: 4 } });
     assert.deepEqual(lookup.structuredContent, { times: ['19:00', '20:00'], totalJPY: 20000 });
+    assert.deepEqual(rendered, [lookup.structuredContent]);
+    assert.doesNotMatch(JSON.stringify(info.outputSchema), /privateNote/);
     assert.deepEqual(JSON.parse(lookup.content[0].text), lookup.structuredContent);
     assert.ok((await client.callTool({ name: 'tables', arguments: { guests: '4' } })).isError);
     assert.deepEqual(calls, [4]);

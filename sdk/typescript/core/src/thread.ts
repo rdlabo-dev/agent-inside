@@ -29,10 +29,10 @@ function encodeNotes(notes: Thread['compression']) {
   }
 }
 
-export async function conversation(id: string | undefined, storage?: ThreadStorage) {
+export async function conversation(id: string | undefined, storage?: ThreadStorage, newThreadId?: string) {
   if (!storage) throw new TypeError('A saved thread needs storage');
   if (id !== undefined && !id.trim()) throw new Error('Cannot reopen thread');
-  const threadId = id ?? crypto.randomUUID();
+  const threadId = id ?? newThreadId ?? crypto.randomUUID();
   const row = await storage.load(threadId);
   if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
     throw new TypeError('Invalid thread snapshot');

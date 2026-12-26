@@ -9,12 +9,17 @@ Set `Content-Type: application/json`. Send UTF-8 JSON up to 64 KiB. Use only the
 | Request | JSON body |
 | --- | --- |
 | Question | `{ "question": "Do you have a table for four?" }` |
+| First question with a caller-generated UUID | `{ "question": "Do you have a table for four?", "newThreadId": "00000000-0000-4000-8000-000000000001" }` |
 | Follow-up | `{ "threadId": "...", "question": "What about six?" }` |
 | Restore | `{ "threadId": "...", "restore": true }` |
 | Approve | `{ "actionId": "...", "action": "approve" }` |
 | Reject | `{ "actionId": "...", "action": "reject" }` |
 
 Use the ID of the displayed proposal as `actionId`. Set `action` to `"approve"` or `"reject"` after an explicit choice. Clients cannot supply context or spending limits.
+
+To recover a lost first reply over JSON or SSE, persist a fresh UUID before sending the question with `newThreadId`. This requires scoped storage. Only a question can include this field. Combining it with `threadId` or sending an invalid UUID returns HTTP 400 before streaming.
+
+If the reply is lost, send `{ "threadId": "...", "restore": true }` with that UUID. Check the saved question and any receipt. A second creation of the same saved ID returns HTTP 409 or an SSE `thread_conflict` error. A lookup can conflict while the first request is still running. Verify any possible write before retrying.
 
 ## Responses
 
@@ -24,7 +29,7 @@ A successful read without storage returns `status` and the answer in `output`.
 {"status":"completed","output":"19:00"}
 ```
 
-With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that UUID with follow-up questions. If the first turn stops before saving, omit the ID on retry.
+With storage, `handle` returns `threadId` once the thread is saved, even for reads. Send that UUID with follow-up questions.
 
 Send `restore: true` with the same UUID to reopen a saved conversation, including on a read-only agent. Authorize access to the conversation before selecting storage. The caller receives retained user messages and assistant replies in both JSON and SSE. A non-UUID `threadId` returns HTTP 400 before streaming begins.
 

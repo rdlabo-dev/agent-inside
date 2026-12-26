@@ -322,7 +322,13 @@ export type Operation =
   | { op: 'restore'; conversation: boolean }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
-export type ChatRequest = { question: string; threadId?: string } | { threadId: string; restore: true } | DecisionInput;
+export type ThreadSelection =
+  { threadId?: string | undefined; newThreadId?: never } | { newThreadId: string; threadId?: never };
+
+export type QuestionControls = Controls & ThreadSelection;
+
+export type ChatRequest =
+  ({ question: string } & ThreadSelection) | { threadId: string; restore: true } | DecisionInput;
 
 type ApprovalTiming = {
   /** Only a trusted host can explicitly skip approval for this operation. */

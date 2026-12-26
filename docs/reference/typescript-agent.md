@@ -18,6 +18,7 @@ Pass the question as the first argument and an object containing any of the foll
 | --- | --- | --- | --- | --- |
 | `context` | App-defined | If tools need it | None | Pass values established by the app, current permissions and services to the tools. |
 | `storage` | [Thread storage](../typescript/storage.md) | Actions or saved threads | None | Save turns under the current caller. |
+| `newThreadId` | UUID string | No | Generated with storage | [Recover a first reply](../typescript/storage.md#recover-a-missing-first-reply). Requires storage. Omit `threadId`. |
 | `threadId` | UUID string | Follow-up | New thread with storage | [Continue a saved conversation](../typescript/agent.md#run-the-agent). |
 | `instructions` | string | No | None | Trusted app guidance for this turn. |
 | `ephemeral` | JSON object | No | None | Give the model [facts to consider](../typescript/agent.md#give-the-model-information-from-your-app) for this question. |

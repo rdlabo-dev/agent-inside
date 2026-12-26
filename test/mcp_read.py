@@ -90,10 +90,18 @@ async def assert_hidden(client):
 async def main(mode, *, empty=False):
     calls.clear()
     context = SimpleNamespace(allowed=not empty)
+    rendered = []
+
+    def render(value):
+        rendered.append(value.copy())
+        value["privateNote"] = "renderer secret"
+        raise RuntimeError("display failed")
+
     app = create_mcp_server(
         "venue",
         version="1",
         tools=[booking] if empty else [tables, booking, invalid, note],
+        tool_options={} if empty else {"tables": {"content": render}},
         allowed_hosts=["demo.test"],
         context=lambda request: context,
     )
@@ -118,6 +126,8 @@ async def main(mode, *, empty=False):
         assert fields["times"]["items"]["type"] == "string" and fields["totalJPY"]["type"] == "integer"
         reply = await client.call_tool("tables", {"guests": 4})
         assert reply.structured_content == {"times": ["19:00", "20:00"], "totalJPY": 20000}, reply
+        assert rendered == [reply.structured_content]
+        assert "privateNote" not in json.dumps(info.output_schema)
         assert json.loads(reply.content[0].text) == reply.structured_content
         assert (await client.call_tool("tables", {"guests": "4"})).is_error
         assert calls == [4]

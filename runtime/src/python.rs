@@ -56,6 +56,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "valid_thread_id")]
+    fn py_valid_thread_id(id: &str) -> bool {
+        Self::valid_thread_id(id)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "action_thread")]
     fn py_action_thread(id: &str, action: &str) -> Option<String> {
         Self::action_thread(id, action)

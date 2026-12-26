@@ -29,6 +29,22 @@ The agent understands that “What about six?” refers to availability tonight 
 
 Each exchange from question to answer is a turn. We’ll use these two turns to see how storage works and how to choose a storage format and a backend for your app.
 
+## Recover a missing first reply
+
+By default the SDK generates a thread ID. If you need to recover the first reply, generate a fresh UUID in your app and save it with the request before sending it. Use scoped storage that survives a restart.
+
+```python id=storage-first-request
+from uuid import uuid4
+
+new_thread_id = str(uuid4())
+# Persist new_thread_id in the user's session before calling the agent.
+first = await agent.run("Can you seat four tonight?", storage=storage, new_thread_id=new_thread_id)
+```
+
+Use `new_thread_id` only for the first question with `run` or `stream`. To continue an existing chat, use `thread_id` instead. If the reply is lost, [restore the conversation](agent.md#retrieve-a-conversation) with the saved UUID and the same scoped storage. Check the saved request and its outcome before retrying.
+
+A repeat creation with a saved UUID raises `thread_conflict`. Concurrent requests may both call the model or read tools, but only one can create the thread. A missing record can mean the first request is still running. Check the original operation before sending another change.
+
 ## How storage works
 
 The `storage` object passed to `agent.run()` implements [`ThreadStorage`](../reference/python-storage.md#threadstorage).

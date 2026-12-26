@@ -4,6 +4,7 @@ import time
 from types import SimpleNamespace
 from typing import Literal, TypedDict
 from unittest import TestCase
+from uuid import uuid4
 
 import httpx2
 from agent_inside import Agent, memory_storage, tool
@@ -140,7 +141,15 @@ async def main():
     defaults.clear()
     await post({"question": "Reserve four", "approvalTimeoutMs": 1}, 400)
     start = time.time_ns() // 1_000_000
-    offer = await post({"question": "Reserve four"}, approval_timeout_ms=60_000)
+    key = str(uuid4())
+    initial = {"question": "Reserve four", "newThreadId": key}
+    await post({**initial, "newThreadId": "invalid"}, 400, stream=True)
+    await post({**initial, "threadId": key}, 400)
+    await post({"newThreadId": key, "restore": True}, 400)
+    offer = await post(initial, approval_timeout_ms=60_000)
+    assert offer["threadId"] == key
+    assert await post(initial, 409) == {"error": "thread_conflict"}
+    assert b"thread_conflict" in await post(initial, stream=True)
     assert start + 60_000 <= offer["expiresAt"] <= time.time_ns() // 1_000_000 + 60_000
     assert defaults == [4]
     assert "totalTokens" not in offer and offer["changes"] == {"guests": 4}
@@ -181,7 +190,9 @@ async def main():
     assert "history" not in committed
     await post({"actionId": offer["actionId"], "action": "reject"}, 409)
     assert writes == [4]
-    body = await post({"question": "Reserve five"}, stream=True)
+    first_id = str(uuid4())
+    body = await post({"question": "Reserve five", "newThreadId": first_id}, stream=True)
+    assert first_id.encode() in body and (await agent.restore(first_id, storage=store)).status == "pending"
     assert b"event: progress" in body and b"event: result" in body and b"pending" in body
     assert writes == [4]
 
