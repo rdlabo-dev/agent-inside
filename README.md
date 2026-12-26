@@ -15,6 +15,8 @@ Agent Inside turns your existing functions into tools for AI agents.
 Add AI chat and an MCP server to your app, using the same business logic
 and permissions you already have.
 
+> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
+
 ## Define once. Use it three ways.
 
 The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
@@ -157,5 +159,3 @@ See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
 - [MCP and authorization](docs/README.md#mcp)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)
-
-> This repository began as [Serverless NestJS](examples/typescript/serverless-nestjs/) in 2018 and became home to Agent Inside in 2026.
