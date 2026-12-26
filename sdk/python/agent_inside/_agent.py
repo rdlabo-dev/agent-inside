@@ -168,11 +168,13 @@ class Agent:
 
     def _spec(self, name, fn, input_schema=None):
         entry = self._catalog[name]
-        return {
+        spec = {
             "description": entry["description"],
             "inputSchema": fn.inputs.model_json_schema() if input_schema is None else input_schema,
-            "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
+        if name not in self.actions:
+            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
+        return spec
 
     async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Restored:
         """Read saved messages and the latest result without calling the model or executing a tool."""
