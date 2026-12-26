@@ -17,6 +17,7 @@ const update = tool({
   preview: ({ guests }) => ({ summary: 'Update?', changes: { guests }, revision: '1' }),
   execute({ guests }, { revision }) {
     assert.equal(revision, '1');
+    assert.equal(guests, 4);
     writes++;
     return guests;
   },
