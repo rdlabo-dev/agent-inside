@@ -77,6 +77,14 @@ assert.equal(hello.output, 'next');
 const answer = await thread.run('How much?', { threadId, storage, files, output, instructions: 'Answer in JSON' });
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(turn.totalTokens, 9);
+assert.deepEqual(answer.usage, { requests: 3, inputTokens: 6, outputTokens: 3, totalTokens: 9 });
+assert.deepEqual((await thread.restore(threadId, { storage })).usage, {
+  requests: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  totalTokens: 0,
+});
+assert.ok(!JSON.stringify(await storage.load(threadId)).includes('usage'));
 assert.deepEqual(calls, [4]);
 assert.ok(!/extra|image\/png/.test(JSON.stringify(await storage.load(threadId))));
 assert.equal((await thread.run('Next', { threadId, storage })).output, 'next');
@@ -191,6 +199,25 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   assert.ok(seen.at(-1).includes(rules));
 }
 
+{
+  const agent = createAgent({
+    model: {
+      async doGenerate() {
+        return {
+          content: [{ type: 'text', text: 'ok' }],
+          usage: { inputTokens: { total: 4 }, outputTokens: { total: -1 } },
+        };
+      },
+    },
+  });
+  assert.deepEqual((await agent.run('Hello')).usage, {
+    requests: 1,
+    inputTokens: 4,
+    outputTokens: undefined,
+    totalTokens: undefined,
+  });
+}
+
 // An independent reviewer can reject a call. Its usage counts before a retry.
 {
   const model = {
@@ -218,6 +245,19 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   );
   assert.equal(turn.limitReason, 'token_budget');
   assert.equal(turn.totalTokens, 5);
+  const failure = new Error('Review unavailable');
+  const failed = createAgent({
+    logger,
+    model,
+    tools: { tables },
+    reviewer: {
+      async doGenerate() {
+        throw failure;
+      },
+    },
+  });
+  await assert.rejects(failed.run('How many?'), error => error === failure);
+  assert.equal(turn.totalTokens, undefined);
   const incomplete = createAgent({
     model,
     tools: { tables },
@@ -324,6 +364,12 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const storage = memoryStorage();
   const result = await agent.run('Plan a week', { storage });
   assert.equal(result.output, 'plan');
+  assert.deepEqual(result.usage, {
+    requests: 2,
+    inputTokens: undefined,
+    outputTokens: undefined,
+    totalTokens: undefined,
+  });
   assert.equal((await agent.run('Compare two menus', { storage, threadId: result.threadId })).output, 'comparison');
   await assert.rejects(agent.run('Tables for four?', { tokenBudget: 3 }), { limitReason: 'token_budget' });
   assert.equal(classifications, 3);

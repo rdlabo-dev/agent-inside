@@ -50,6 +50,9 @@
     "createAgent()": "Agent",
     "tool()": "@tool",
     "tokenBudget": "token_budget",
+    "usage.inputTokens": "usage.input_tokens",
+    "usage.outputTokens": "usage.output_tokens",
+    "usage.totalTokens": "usage.total_tokens",
     "approvalTimeoutMs": "approval_timeout_ms",
     "execute": "the function body"
   },

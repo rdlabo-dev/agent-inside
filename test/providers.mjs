@@ -152,6 +152,8 @@ async function lookup(options, finish = 'completed') {
     assert.deepEqual(calls, [4]);
     assert.equal(result.output, '20000');
     assert.equal(turn.totalTokens, 9);
+    assert.equal(result.usage.totalTokens, 9);
+    assert.equal(result.usage.requests, 3);
   } else {
     await assert.rejects(run, Error);
     assert.deepEqual(calls, []);

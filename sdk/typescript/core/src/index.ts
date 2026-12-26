@@ -15,6 +15,7 @@ export type {
   CompressionGoal,
   ThreadStorage,
   Result,
+  Usage,
   Restored,
   ProgressStage,
   StreamEvent,

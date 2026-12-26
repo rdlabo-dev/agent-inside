@@ -55,9 +55,9 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { preview?: true }>
-  ): Promise<Result>;
-  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result>;
-  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<Result | null>;
+  ): Promise<Result & { usage: Usage }>;
+  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result & { usage: Usage }>;
+  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<(Result & { usage: Usage }) | null>;
 };
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -100,8 +100,10 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
         propose(
           input: unknown,
           options: Cancellation & Store & { context: C; preview: boolean },
-        ): Promise<Result<unknown>>;
-        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<Result<unknown>>;
+        ): Promise<Result<unknown> & { usage: Usage }>;
+        decide(
+          options: DecisionInput & Cancellation & Store & { context: C },
+        ): Promise<Result<unknown> & { usage: Usage }>;
       };
       prepare: (
         input: unknown,
@@ -161,11 +163,20 @@ type Offer = {
   warnings?: string[];
 };
 
+/** Model requests in this call. A token count is undefined if any request omitted it or reported an invalid count. */
+export type Usage = {
+  requests: number;
+  inputTokens: number | undefined;
+  outputTokens: number | undefined;
+  totalTokens: number | undefined;
+};
+
 /**
+ * SDK calls always include usage. Host-created results may omit it.
  * Read output on completion. Only executed confirms a write. For pending, show the
  * offer and use its actionId for the decision. Verify outcome_unknown with the service.
  */
-export type Result<T = string> = { threadId?: string } & (
+export type Result<T = string> = { threadId?: string; usage?: Usage } & (
   | { status: 'completed'; output: T; actionId?: never }
   | (Offer & { status: 'pending'; actionId: string; output?: never })
   | { status: 'executed' | 'rejected' | 'not_executed'; actionId: string; output: string }
@@ -179,12 +190,19 @@ export type Stop = {
 
 type History = { role: 'user' | 'assistant'; content: string }[];
 
-type HistoryOnly = { threadId?: string; status: null; history: History; actionId?: never; output?: never };
+type HistoryOnly = {
+  usage?: Usage;
+  threadId?: string;
+  status: null;
+  history: History;
+  actionId?: never;
+  output?: never;
+};
 
 /** Saved chat messages and the latest result. A null status means no current result is available. */
 export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);
 
-export type TurnResult = Result<unknown> | HistoryOnly | Stop | null;
+export type TurnResult = ((Result<unknown> | HistoryOnly) & { usage: Usage }) | Stop | null;
 
 type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 
