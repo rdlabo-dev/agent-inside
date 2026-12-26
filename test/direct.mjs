@@ -75,8 +75,21 @@ await assert.rejects(bad({}));
   assert.equal((await update.restore(first.threadId, access)).expiresAt, first.expiresAt);
   const events = [];
   const logger = { info: entry => events.push(entry) };
+  let selected = storage;
+  const choice = {
+    actionId: first.actionId,
+    action: 'reject',
+    ...access,
+    logger,
+    get storage() {
+      return selected;
+    },
+  };
+  const submittedChoice = update(choice);
+  choice.action = 'approve';
+  selected = { load: assert.fail, save: assert.fail };
   const [declined] = await Promise.all([
-    update({ actionId: first.actionId, action: 'reject', ...access, logger }),
+    submittedChoice,
     assert.rejects(update({ actionId: first.actionId, action: 'approve', ...access }), Error),
   ]);
   assert.equal(declined.status, 'rejected');

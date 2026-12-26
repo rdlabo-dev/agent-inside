@@ -4,6 +4,7 @@ import { emit, finish, observe } from './log.js';
 import { usage } from './usage.js';
 import { connect } from './provider.js';
 
+import { accessKeys, checkOptions, decisionInput, previewOption } from './options.js';
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
 import { conversation } from './thread.js';
@@ -43,26 +44,10 @@ async function attachment(file: Attachment | Blob): Promise<Attachment> {
   return { mediaType, data: new Uint8Array(await file.arrayBuffer()), filename };
 }
 
-const accessKeys = ['context', 'storage'];
 const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
 // Shared run options may include private attachments and schemas. HTTP never forwards them.
 const handleKeys = [...httpKeys, 'files', 'output'];
 const runKeys = [...handleKeys, 'signal', 'threadId'];
-
-export function checkOptions(options: object | undefined, allowed: string[]) {
-  if (!options) return;
-  for (const key of Reflect.ownKeys(options)) {
-    if (typeof key !== 'string' || !allowed.includes(key)) throw new TypeError('Unexpected option: ' + String(key));
-  }
-}
-
-export function previewOption(options?: { preview?: boolean }) {
-  if (options && 'preview' in options && !Object.hasOwn(options, 'preview'))
-    throw new TypeError('Inherited preview option');
-  const value = options?.preview;
-  if (value !== undefined && typeof value !== 'boolean') throw new TypeError('Expected boolean preview option');
-  return value ?? true;
-}
 
 // Keep SDK stops distinct from exceptions thrown by host code and from HTTP responses.
 /** A turn stopped by the agent. Inspect reason before deciding how to recover. */
@@ -87,9 +72,6 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   const connection = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
-
-  const restoreKeys = model ? accessKeys : [...accessKeys, 'version', 'logger'];
-  const decisionKeys = [...restoreKeys, 'actionId', 'action', 'signal'];
 
   function action(name: string, context: C) {
     const tool = actions.get(name);
@@ -430,21 +412,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   }
 
   async function decide(input: DecisionInput & Cancellation & Partial<Store> & { context?: C }) {
-    checkOptions(input, decisionKeys);
-    const proto = Object.getPrototypeOf(input);
-    const idField = Object.getOwnPropertyDescriptor(input, 'actionId');
-    const actionField = Object.getOwnPropertyDescriptor(input, 'action');
-    if (
-      !actions.size ||
-      (proto !== null && proto !== Object.prototype) ||
-      !idField?.enumerable ||
-      !actionField?.enumerable ||
-      typeof idField.value !== 'string' ||
-      typeof actionField.value !== 'string'
-    )
-      throw new TypeError('Expected an actionId and action decision');
-    const actionId = idField.value;
-    const action = actionField.value as DecisionInput['action'];
+    if (!actions.size) throw new TypeError('Expected an actionId and action decision');
+    const { actionId, action } = input;
     const id = loadTurn().action_thread(actionId, action);
     if (!id) throw new TypeError('Expected a displayed action ID and approve or reject');
     return dispatch(id, { op: action, actionId }, input.context as C, {
@@ -484,14 +453,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       const { context, ...controls } = options;
       return dispatch(
         undefined,
-        { op: 'propose', proposal: { name: actions.keys().next().value!, args: structuredClone(args) } },
+        { op: 'propose', proposal: { name: actions.keys().next().value!, args } },
         context,
         controls,
       ).then(result);
     },
     /** Read the saved chat or standalone operation without executing a tool. */
     async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
-      checkOptions(options, restoreKeys);
+      checkOptions(options, accessKeys);
       if (!threadId) throw new TypeError('Expected a thread ID');
       const turn = await dispatch(threadId, { op: 'restore', conversation: !!model }, options?.context as C, {
         storage: options?.storage,
@@ -525,7 +494,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           }
           if ('restore' in input)
             return dispatch(input.threadId, { op: 'restore', conversation: !!model }, context, access);
-          return decide({ ...input, context, ...access });
+          return decide(decisionInput({ ...input, context, ...access }, accessKeys));
         },
       );
     },
@@ -585,7 +554,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       if (typeof input !== 'string') {
         if (arguments.length !== 1 || !input || typeof input !== 'object')
           throw new TypeError('Expected decision options only');
-        return result(await decide(input));
+        return result(await decide(decisionInput(input, accessKeys)));
       }
       return startQuestion(input, options).then(result);
     },
