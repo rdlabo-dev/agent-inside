@@ -14,13 +14,18 @@ for (const [i, [status, mime, raw]] of incoming.entries()) {
   assert.equal(mime, media);
   let body = raw;
   if (mime === 'text/event-stream') {
+    assert.match(raw, /\r?\n\r?\n$/);
     const frames = raw.trim().split(/\r?\n\r?\n/);
     assert.equal(frames.length, 1);
     assert.equal(frames[0].split(/\r?\n/)[0], expected.error ? 'event: error' : 'event: result');
     body = frames[0].split('data: ')[1];
   }
   const value = JSON.parse(body);
-  if (expected.jsonrpc) assert.equal(value.result.structuredContent, 'East');
+  if (expected.jsonrpc) {
+    assert.ok(!('error' in value));
+    if ('isError' in value.result) assert.equal(value.result.isError, false);
+    assert.equal(value.result.structuredContent, 'East');
+  }
   assert.partialDeepStrictEqual(value, expected);
   assert.ok(!('usage' in value));
   if (value.status === 'outcome_unknown') assert.ok(!('actionId' in value));

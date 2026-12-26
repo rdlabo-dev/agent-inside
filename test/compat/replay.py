@@ -76,12 +76,15 @@ async def main():
     for (status, mime, body), (*_, code, media, expected) in zip(json.loads(other), cases, strict=True):
         assert (status, mime) == (code, media), body
         if mime == "text/event-stream":
-            frames = body.replace("\r\n", "\n").strip().split("\n\n")
+            body = body.replace("\r\n", "\n")
+            assert body.endswith("\n\n"), body
+            frames = body.strip().split("\n\n")
             event = "error" if "error" in expected else "result"
             assert len(frames) == 1 and frames[0].startswith(f"event: {event}\n"), body
             body = frames[0].split("data: ", 1)[1]
         value = json.loads(body)
         if "jsonrpc" in expected:
+            assert "error" not in value and value["result"].get("isError", False) is False
             assert value["result"]["structuredContent"] == "East"
         assert expected.items() <= value.items(), value
         assert "usage" not in value
