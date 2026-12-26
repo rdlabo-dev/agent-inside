@@ -65,14 +65,15 @@ function reviewDescription(
 ) {
   const tool = visible.get(name)!;
   const reads = tool.read ? [...visible].filter(([, entry]) => entry.read) : [];
+  const input = inputSchema(tool);
   const facts = {
     fields,
-    input: inputSchema(tool),
+    input,
     reads:
       reads.length > 1
         ? reads.map(([id, entry]) => [
             id,
-            inputSchema(entry),
+            id === name ? input : inputSchema(entry),
             entry.outputSchema(),
             sources ? entry.description : undefined,
           ])

@@ -152,11 +152,11 @@ class Agent:
         if self.actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
 
-    def _spec(self, name, fn):
+    def _spec(self, name, fn, input_schema=None):
         entry = self._catalog[name]
         return {
             "description": entry["description"],
-            "inputSchema": fn.inputs.model_json_schema(),
+            "inputSchema": fn.inputs.model_json_schema() if input_schema is None else input_schema,
             "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
 
@@ -703,7 +703,7 @@ class Agent:
                 facts = {"fields": cmd.get("fields"), "input": visible[name].inputs.model_json_schema(), "reads": []}
                 if name in reads and len(reads) > 1:
                     for key in reads:
-                        spec = self._spec(key, visible[key])
+                        spec = self._spec(key, visible[key], facts["input"] if key == name else None)
                         facts["reads"].append(
                             [
                                 key,

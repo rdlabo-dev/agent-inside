@@ -35,8 +35,17 @@ class Page(TypedDict):
     nextCursor: str | None
 
 
+cursor_schemas = 0
+
+
+def describe_cursor(schema):
+    global cursor_schemas
+    cursor_schemas += 1
+    schema["description"] = f"Opaque page token {cursor_schemas}"
+
+
 @tool()
-def page(cursor: Annotated[str, Field(description="Opaque page token")]) -> Page:
+def page(cursor: Annotated[str, Field(json_schema_extra=describe_cursor)]) -> Page:
     """List items starting at the supplied cursor"""
     calls.append(cursor)
     n = int(cursor[1:])
@@ -46,10 +55,13 @@ def page(cursor: Annotated[str, Field(description="Opaque page token")]) -> Page
 async def check(case):
     calls.clear()
     generates = 0
+    prior_schemas = cursor_schemas
     context = Item(allowed=case.get("allowed", True))
 
     def create(*, model, messages, tools=None):
-        nonlocal generates
+        nonlocal generates, prior_schemas
+        conversions = cursor_schemas - prior_schemas
+        prior_schemas = cursor_schemas
         step = case["steps"].pop(0)
         if "tiers" in case:
             assert model == case["tiers"].pop(0)
@@ -84,7 +96,9 @@ async def check(case):
                 assert "Warehouse stock only" in review["description"]
                 assert "booking" not in review["description"]
             if name == "page":
-                assert "Opaque page token" in review["description"]
+                # A dynamic input schema is read once for this review and kept fresh across requests.
+                assert conversions == 1
+                assert f"Opaque page token {cursor_schemas}" in review["description"]
             if step == "revoke":
                 context.allowed = False
                 step = "accept"
