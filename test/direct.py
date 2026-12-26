@@ -263,7 +263,7 @@ async def direct_change():
     try:
         Agent(object(), tools=[required], version="1")
     except TypeError as error:
-        assert "action_id" in str(error)
+        assert "action_id" in str(error) and "context" not in str(error)
     else:
         raise AssertionError("Incomplete managed action registered")
 

@@ -141,7 +141,7 @@ class Agent:
                 fact["description"] = tool_description(fn)
             if hasattr(fn, "_prepare"):
                 if fn._prepare is None:
-                    raise TypeError("Agent actions need keyword-only context, revision and action_id")
+                    raise TypeError("Declare both revision and action_id as keyword-only parameters or omit both")
                 self.actions[name] = fn
                 fact["action"] = True
             facts.append(fact)

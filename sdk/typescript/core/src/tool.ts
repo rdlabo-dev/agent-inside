@@ -192,7 +192,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
 
     async function restore(threadId: string, ...options: RunAccess<C, Store & { version?: string; logger?: Logger }>) {
       checkOptions(options[0], standaloneKeys);
-      const { version, logger, context, storage } = options[0];
+      const { version, logger, context, storage } = options[0] ?? {};
       return (await standalone(version, logger)).restore(threadId, { context: context as C, storage });
     }
     return Object.freeze(Object.assign(call, action, { restore }));
