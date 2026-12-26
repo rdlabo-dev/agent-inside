@@ -115,4 +115,5 @@ python -B test/thread.py
 python -B test/api.py
 test "$(node testing.mts)" = 'One booking for four'
 test "$(python testing.py)" = 'One booking for four'
+python -B test/compat/replay.py
 python -B test/journey.py
