@@ -39,17 +39,23 @@ const agent = createAgent({ model, tools: { reserve }, version: '1' });
 const access = { context: { allowed: true }, storage: memoryStorage() };
 const question = 'Reserve four seats';
 await assert.rejects(agent.run(question, { ...access, tokenBudget: 1 }), { limitReason: 'token_budget' });
-const first = await agent.run(question, access);
+const newThreadId = crypto.randomUUID();
+const first = await agent.run(question, { ...access, newThreadId });
 assert.equal(first.status, 'pending');
+assert.equal(first.usage.totalTokens, 14);
+const saved = await agent.restore(newThreadId, access);
+assert.equal(saved.status, 'pending');
+assert.equal(saved.usage.requests, 0);
+assert.equal(saved.actionId, first.actionId);
 assert.equal(bookings.length, 0);
 
 await assert.rejects(
-  agent.run({ ...access, context: { allowed: false }, actionId: first.actionId, action: 'approve' }),
+  agent.run({ ...access, context: { allowed: false }, actionId: saved.actionId, action: 'approve' }),
   { reason: 'thread_conflict' },
 );
 assert.equal(bookings.length, 0);
 price = 25;
-const revised = await agent.run({ ...access, actionId: first.actionId, action: 'approve' });
+const revised = await agent.run({ ...access, actionId: saved.actionId, action: 'approve' });
 assert.equal(revised.status, 'pending');
 assert.notEqual(revised.actionId, first.actionId);
 assert.deepEqual(revised.changes, { total: 100 });

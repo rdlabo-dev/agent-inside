@@ -68,8 +68,8 @@ python -B test/direct.py
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
 uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
 python -B test/python_guides.py
-python -m mypy --strict test/public.py readme.py lookup.py booking.py
-tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
+python -m mypy --strict test/public.py readme.py lookup.py booking.py testing.py
+tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts testing.mts
 tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
 node test/agent.mjs
@@ -95,8 +95,6 @@ node test/approval.mjs
 python -B test/app_http.py
 python -B test/thread.py
 python -B test/api.py
-tsc --strict --noEmit --skipLibCheck --target es2023 --module nodenext testing.mts
-python -m mypy --strict testing.py
 test "$(node testing.mts)" = 'One booking for four'
 test "$(python testing.py)" = 'One booking for four'
 python -B test/journey.py

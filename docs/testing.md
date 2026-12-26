@@ -15,7 +15,7 @@ Both print `One booking for four` after the assertions pass. Each run uses fresh
 
 ## What to check
 
-1. A one-token budget stops the model before review. With a normal budget, the first proposal leaves the bookings list empty. Revoking access blocks approval.
+1. A one-token budget stops the model before review. Without the limit, generation and review use 14 scripted tokens together. Recovering the pending offer by its preassigned thread ID makes zero model calls. Revoking access blocks approval. No booking exists yet.
 2. The price increases from 20 to 25 per guest. Approving the old offer produces a new action ID and a total of 100. No booking exists yet.
 3. Rejecting the revised offer leaves the list empty.
 4. A fresh request is approved twice with the same action ID. Both calls report the same outcome and the list contains exactly one booking for four.

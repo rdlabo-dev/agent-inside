@@ -1,5 +1,6 @@
 import asyncio
 from typing import Any
+from uuid import uuid4
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 
@@ -36,18 +37,23 @@ async def main() -> None:
         assert error.limit_reason == "token_budget"
     else:
         raise AssertionError("Expected a budget stop")
-    first = await agent.run(question, context=True, storage=storage)
+    new_thread_id = str(uuid4())
+    first = await agent.run(question, context=True, storage=storage, new_thread_id=new_thread_id)
     assert first.status == "pending" and not bookings
+    assert first.usage.total_tokens == 14
+    saved = await agent.restore(new_thread_id, context=True, storage=storage)
+    assert saved.status == "pending" and saved.action_id == first.action_id
+    assert saved.usage.requests == 0
 
     try:
-        await agent.run(action_id=first.action_id, action="approve", context=False, storage=storage)
+        await agent.run(action_id=saved.action_id, action="approve", context=False, storage=storage)
     except AgentError as error:
         assert error.reason == "thread_conflict"
     else:
         raise AssertionError("Expected access denial")
     assert not bookings
     price = 25
-    revised = await agent.run(action_id=first.action_id, action="approve", context=True, storage=storage)
+    revised = await agent.run(action_id=saved.action_id, action="approve", context=True, storage=storage)
     assert revised.status == "pending" and revised.action_id != first.action_id
     assert revised.changes == {"total": 100} and not bookings
     declined = await agent.run(action_id=revised.action_id, action="reject", context=True, storage=storage)
