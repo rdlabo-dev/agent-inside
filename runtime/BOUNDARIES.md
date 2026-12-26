@@ -61,6 +61,11 @@ the shared runtime can make it from facts the host already has.
   `Turn.limit_reason` checks question and request sizes first, then returns
   `token_budget` if a configured budget is spent or usage is unknown. Human
   decisions and restores do not consume inference budget.
+- Pass an optional `maxSteps` beside `open` and `guidance` for a question.
+  Rust counts steps, including corrections. Routing, compression and
+  review leave the count unchanged. After a successful read on the last
+  step, Rust requests one tool-free answer. The usual request, token,
+  access and answer review checks still apply.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.

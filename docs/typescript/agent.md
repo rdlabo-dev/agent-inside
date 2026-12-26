@@ -33,6 +33,7 @@ This guide explains how to configure `createAgent()`, run the agent, and continu
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model returned by `openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
 | `logger` | Record model and tool calls | [Enable logging](#log-calls-and-token-usage) as needed |
@@ -394,6 +395,24 @@ Suppose the first generation uses 320 tokens and the entire turn, including revi
 ```
 
 The `tokens` field counts tokens for one model call. The `totalTokens` field covers the entire turn.
+
+### Limit steps per question
+
+By default, the agent can take up to five steps per question. At each step the model can answer or choose one tool. If your agent often needs to [read several pages](../reference/context.md#pagination), set `limits.maxSteps` to an integer from 1 to 255 when you create it.
+
+```ts id=agent-step-limit
+const search = createAgent({
+  model: openai('gpt-4.1'),
+  tools: { tables },
+  limits: { maxSteps: 10 },
+})
+```
+
+The limit resets for every question through `run()`, `stream()` or `handle()`. A correction uses another step. Reviews, tool execution, model routing, history compression and approval decisions use no steps.
+
+If the last step completes a lookup, the model gets one more request to answer without tools. With a limit of 1, an availability lookup, its review and the answer use three model requests. A direct reply or a change proposal needs no extra generation.
+
+If the agent needs another step, the SDK raises `AgentError` with `reason` set to `max_steps`. The token budget still applies to every request, including the final answer.
 
 ### Set a token budget
 

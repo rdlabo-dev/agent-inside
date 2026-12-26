@@ -85,7 +85,7 @@ impl Turn {
             tier: None,
             guidance: Guidance::default(),
             session: None,
-            remaining: 5,
+            remaining: policy::DEFAULT_MAX_STEPS,
             rejected: vec![],
             history: vec![],
             pending_routing: None,
@@ -375,22 +375,21 @@ impl Turn {
         }
         self.remaining -= 1;
         self.phase = Phase::Generate;
+        self.generation_request(correction)
+    }
+
+    fn generation_request(&self, instruction: &str) -> Value {
         let source = if self.guidance.ephemeral.is_some() {
             "Use screen data for the current state and selected target. Verify missing facts with authorized reads. The user must specify the desired change, directly or by reference. If missing, ask for it without proposing a change."
         } else {
             "Verify current facts with authorized tools."
         };
         let mut system = format!("{source} {GENERATE}");
-        if !correction.is_empty() {
+        if !instruction.is_empty() {
             system.push(' ');
-            system.push_str(correction);
+            system.push_str(instruction);
         }
-        let mut cmd = if self.remaining == 0 {
-            system.push_str(" Last step. No further lookups. If replying, use verified evidence or explain what cannot be verified.");
-            json!({"generate":system, "history":self.history, "actionsOnly":true})
-        } else {
-            json!({"generate":system, "history":self.history})
-        };
+        let mut cmd = json!({"generate":system, "history":self.history});
         if !self.requires_answer_review() {
             cmd["stream"] = json!(true);
         }
@@ -400,16 +399,21 @@ impl Turn {
     fn record_read(&mut self, call: Value, result: &Value) -> Value {
         self.rejected.clear();
         self.history.push(json!({"call":call,"result":result}));
-        self.generate("")
+        if self.remaining > 0 {
+            return self.generate("");
+        }
+        // The last lookup still needs an answer. It cannot open another tool step.
+        let cmd = self.generation_request(
+            "No more tools. Answer from verified evidence or explain what could not be verified.",
+        );
+        self.answer_only(cmd)
     }
 
-    fn answer_only(&mut self, instruction: &str) -> Value {
-        if self.remaining == 0 {
-            return json!({"stop":"max_steps"});
+    fn answer_only(&mut self, mut cmd: Value) -> Value {
+        if cmd.get("generate").is_some() {
+            self.phase = Phase::AnswerOnly;
+            cmd["answerOnly"] = json!(true);
         }
-        let mut cmd = self.generate(instruction);
-        self.phase = Phase::AnswerOnly;
-        cmd["answerOnly"] = json!(true);
         cmd
     }
 
@@ -418,7 +422,8 @@ impl Turn {
             (Some(Value::String(text)), None) if !text.trim().is_empty() => self.answer(text, false),
             (None, Some(Value::Array(calls))) if calls.len() == 1 => self.proposal(&calls[0]),
             (None, None) if input["invalidOutput"] == true && self.remaining > 0 => {
-                self.answer_only("Invalid answer format. Return only an answer matching the requested schema.")
+                let cmd = self.generate("Invalid answer format. Return only an answer matching the requested schema.");
+                self.answer_only(cmd)
             }
             (None, None) if input["invalidOutput"] == true => json!({"stop":"error"}),
             _ => self.generate("Invalid input. Use one offered tool with supported arguments or ask for missing details."),
@@ -443,11 +448,7 @@ impl Turn {
         let Some(name) = call_name(call) else {
             return self.generate("invalid input");
         };
-        // Only a change can reach approval without another generation.
         let action = self.session.as_ref().is_some_and(|s| s.is_action(name));
-        if self.remaining == 0 && !action {
-            return json!({"stop":"max_steps"});
-        }
         if self.history.iter().any(|entry| entry["call"] == *call) {
             return self
                 .generate("Already answered. Use the result or request only missing information.");
@@ -456,7 +457,8 @@ impl Turn {
         // different arguments or fresh evidence (record_read clears rejections).
         let limit = if action { 1 } else { 2 };
         if self.rejected.iter().filter(|c| *c == call).count() >= limit {
-            return self.answer_only("That proposal was rejected. Ask for clarification or explain what cannot be verified.");
+            let cmd = self.generate("That proposal was rejected. Ask for clarification or explain what cannot be verified.");
+            return self.answer_only(cmd);
         }
         self.phase = Phase::Review(call.clone());
         // A validated empty lookup still needs a scope check, but has no values to ground.
@@ -477,6 +479,12 @@ impl Turn {
     }
 
     fn start(&mut self, mut input: Value) -> Value {
+        if let Some(raw) = input.get("maxSteps") {
+            let Some(steps @ 1..) = raw.as_u64().and_then(|n| u8::try_from(n).ok()) else {
+                return json!({"stop":"error"});
+            };
+            self.remaining = steps;
+        }
         if input["tiered"] == true {
             self.tier = Some(Tier::Routine);
         }
@@ -528,6 +536,9 @@ impl Turn {
             Phase::AnswerOnly => match input["text"].as_str() {
                 Some(text) if !text.trim().is_empty() && input.get("calls").is_none() => {
                     self.answer(text, true)
+                }
+                _ if self.remaining == 0 && (input.is_null() || input.get("calls").is_some()) => {
+                    json!({"stop":"max_steps"})
                 }
                 _ => json!({"stop":"error"}),
             },
@@ -706,6 +717,30 @@ mod tests {
     }
 
     #[test]
+    fn step_limit_is_a_positive_byte_checked_before_routing() {
+        for invalid in [
+            json!(0),
+            json!(-1),
+            json!(256),
+            json!(1.5),
+            json!(true),
+            json!("1"),
+            Value::Null,
+        ] {
+            let input = json!({"open":null,"guidance":{},"tiered":true,"maxSteps":invalid});
+            assert_eq!(Turn::new().advance(input), json!({"stop":"error"}));
+        }
+        let mut turn = Turn::new();
+        let mut cmd = turn.advance(json!({"open":null,"guidance":{},"maxSteps":255}));
+        for _ in 1..=255 {
+            assert!(cmd.get("generate").is_some());
+            assert!(cmd.get("answerOnly").is_none());
+            cmd = turn.advance(Value::Null);
+        }
+        assert_eq!(cmd, json!({"stop":"max_steps"}));
+    }
+
+    #[test]
     fn format_repair_cannot_propose_an_operation_or_exceed_the_turn() {
         let mut turn = Turn::new();
         turn.advance(Value::Null);
@@ -718,14 +753,7 @@ mod tests {
             "error"
         );
         let mut turn = Turn::new();
-        turn.remaining = 1;
-        let last = turn.advance(Value::Null);
-        assert!(
-            last["generate"]
-                .as_str()
-                .unwrap()
-                .contains("No further lookups")
-        );
+        turn.advance(json!({"open":null,"guidance":{},"maxSteps":1}));
         assert_eq!(turn.advance(json!({"invalidOutput":true}))["stop"], "error");
     }
 

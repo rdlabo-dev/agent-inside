@@ -3,7 +3,7 @@ import { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
-import { AgentError, createAgent, tool } from '@agent-inside/core';
+import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { tables, booking, calls } from './tools.ts';
 import cases from './cases.json' with { type: 'json' };
 
@@ -45,7 +45,7 @@ const page = tool({
   execute({ cursor }) {
     calls.push(cursor);
     const n = Number(cursor.slice(1));
-    return { items: [n], nextCursor: n < 5 ? 'p' + (n + 1) : null };
+    return { items: [n], nextCursor: n < 6 ? 'p' + (n + 1) : null };
   },
 });
 
@@ -89,7 +89,7 @@ for (const scenario of cases) {
       } else if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
         step = text;
-      } else if (tools && ++generates === 5) {
+      } else if (tools && ++generates === (scenario.maxSteps ?? 5) + 1) {
         assert.deepEqual(tools, []);
       } else if (tools && scenario.expenses) {
         assert.deepEqual(
@@ -190,6 +190,7 @@ for (const scenario of cases) {
     : model;
   const agent = createAgent({
     model: selected,
+    limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
     logger,
     tools: scenario.expenses
@@ -251,6 +252,34 @@ for (const scenario of cases) {
   if (scenario.tiers) assert.deepEqual(scenario.tiers, []);
 }
 console.log('TypeScript', cases.length, 'shared cases passed');
+
+// Each question has its own counter, even when the same agent is busy or the thread is reused.
+{
+  const model = {
+    async doGenerate({ tools }) {
+      const usage = { inputTokens: { total: 1 }, outputTokens: { total: 0 } };
+      if (!tools) return { usage, content: [{ type: 'text', text: 'accept' }] };
+      if (!tools.length) return { usage, content: [{ type: 'text', text: '19:00 is open' }] };
+      return { usage, content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }] };
+    },
+  };
+  for (const maxSteps of [0, -1, 256, 1.5, NaN, Infinity, true, false, '2', null])
+    assert.throws(() => createAgent({ model, limits: { maxSteps } }), /maxSteps/);
+  for (const limits of [1, [], null, { max_steps: 1 }]) assert.throws(() => createAgent({ model, limits }), TypeError);
+  assert.throws(() => createAgent({ model, maxSteps: 1 }), /maxSteps/);
+  createAgent({ model, limits: { maxSteps: 255 } });
+
+  const limits = { maxSteps: 1 };
+  const agent = createAgent({ model, tools: { tables }, limits });
+  limits.maxSteps = 2;
+  const storage = memoryStorage();
+  const [first, parallel] = await Promise.all([agent.run('First', { storage }), agent.stream('Parallel').result]);
+  const next = await agent.run('Next', { storage, threadId: first.threadId });
+  for (const reply of [first, parallel, next]) assert.equal(reply.usage.requests, 3);
+  calls.length = 0;
+  await assert.rejects(agent.run('Budget', { tokenBudget: 2 }), { reason: 'limit', limitReason: 'token_budget' });
+  assert.deepEqual(calls, [4]);
+}
 
 // The review or the generation after a read may be the first oversized request.
 // A result that exceeds the separate runtime evidence cap has no model limit reason.

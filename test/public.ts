@@ -76,7 +76,9 @@ const _saved: Promise<boolean> = storage.save(
   },
   [],
 );
-const reader = createAgent({ model });
+const reader = createAgent({ model, limits: { maxSteps: 10 } });
+// @ts-expect-error the step count must be a number
+createAgent({ model, limits: { maxSteps: '2' } });
 const threadId = 'thread';
 const newThreadId = crypto.randomUUID();
 reader.run('Table for four?', { newThreadId, storage });
@@ -86,6 +88,8 @@ reader.run('Table for four?', { newThreadId });
 // @ts-expect-error creation and continuation are mutually exclusive
 reader.stream('Table for four?', { newThreadId, threadId, storage });
 reader.run('What about six?', { threadId, storage });
+// @ts-expect-error only agent creation sets the generation limit
+reader.run('What about six?', { limits: { maxSteps: 2 } });
 const streamed = reader.stream('What about six?', { threadId, storage });
 for await (const event of streamed.stream) {
   const _ev: StreamEvent = event;

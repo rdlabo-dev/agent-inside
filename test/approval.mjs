@@ -61,7 +61,7 @@ const model = {
 }
 
 const options = { model, tools: { change }, version: '1' };
-const agent = createAgent(options);
+const agent = createAgent({ ...options, limits: { maxSteps: 1 } });
 
 // Neither reviewer acceptance nor a human decision can override a failed business check.
 await assert.rejects(agent.run('Reserve four', { storage }), /Not enough seats/);
@@ -167,20 +167,25 @@ assert.deepEqual(savedChat, {
 const streamChat = await (await post(restoreChat, {}, true, chat)).text();
 assert.deepEqual(JSON.parse(streamChat.split('data: ')[1]), savedChat);
 
+let missingAttempts = 0;
 const missing = createAgent({
   ...options,
+  limits: { maxSteps: 2 },
   model: {
     async doGenerate() {
+      missingAttempts++;
       return { content: [{ type: 'tool-call', toolName: 'missing', input: '{}' }] };
     },
   },
 });
 const exhausted = await post({ question: 'Unavailable' }, { storage }, false, missing);
+assert.equal(missingAttempts, 2);
 assert.equal(exhausted.status, 422);
 assert.deepEqual(await exhausted.json(), { error: 'max_steps' });
 const stoppedStream = await post({ question: 'Unavailable' }, { storage }, true, missing);
 assert.equal(stoppedStream.status, 200);
 assert.match(await stoppedStream.text(), /event: error.*"error":"max_steps"/s);
+assert.equal(missingAttempts, 4);
 const blocked = await post({ question: 'change' }, { tokenBudget: 0 });
 assert.equal(blocked.status, 422);
 const denied = await blocked.json();
@@ -189,8 +194,10 @@ assert.deepEqual(denied, { error: 'limit', limitReason: 'token_budget' });
 const oversized = await post({ question: 'change' }, { instructions: 'x'.repeat(65000) }, true);
 assert.match(await oversized.text(), /event: error.*"limitReason":"request_size"/s);
 assert.equal((await post({ question: 'Reserve five', approvalTimeoutMs: 1 })).status, 400);
+assert.equal((await post({ question: 'Reserve five', maxSteps: 10 })).status, 400);
 const newThreadId = crypto.randomUUID();
 for (const invalid of [
+  { question: 'Reserve five', limits: { maxSteps: 10 } },
   { question: 'Reserve five', newThreadId: 'invalid' },
   { question: 'Reserve five', newThreadId, threadId },
   { restore: true, newThreadId },

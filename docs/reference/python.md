@@ -9,7 +9,7 @@
 Create a chat agent with a model and optional tools.
 
 ```text
-Agent(model: object, *, reviewer: Any = None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, reviewer: Any = None, limits=None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`

@@ -182,12 +182,13 @@ async def main():
             ),
         ]
     )
-    agent = Agent(model, tools=[tables])
+    agent = Agent(model, tools=[tables], limits={"max_steps": 1})
     reply = agent.stream("Any table for 4?", context={"guest": "Ada"})
     events = [event async for event in reply.stream]
     res = await reply.result
     assert res.status == "completed"
     assert res.output == "19:00 is open."
+    assert res.usage.requests == 3
     assert events == [
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Let me check..."},

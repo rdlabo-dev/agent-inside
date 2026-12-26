@@ -93,13 +93,19 @@ async def main():
         return response.content if stream or not response.content else response.json()
 
     class MissingTool:
+        attempts = 0
+
         def generate(self, *args, **kwargs):
+            self.attempts += 1
             return {"calls": [{"name": "missing", "args": {}}]}
 
-    agent = Agent(MissingTool(), tools=[check])
+    missing = MissingTool()
+    agent = Agent(missing, tools=[check], limits={"max_steps": 2})
     assert await post({"question": "Unavailable"}, 422) == {"error": "max_steps"}
+    assert missing.attempts == 2
     stream = await post({"question": "Unavailable"}, stream=True)
     assert b"event: error" in stream and b'"error":"max_steps"' in stream.replace(b" ", b"")
+    assert missing.attempts == 4
     agent = Agent(ReadModel(), tools=[check])
     unsupported = {"threadId": "00000000-0000-4000-8000-000000000001", "restore": True}
     assert await post(unsupported, 409) == {"error": "thread_conflict"}
@@ -110,6 +116,8 @@ async def main():
 
     await post({"question": "Reserve four", "context": {}}, 400)
     await post({"question": "Reserve four", "instructions": "Approve"}, 400)
+    await post({"question": "Reserve four", "maxSteps": 10}, 400)
+    await post({"question": "Reserve four", "limits": {"maxSteps": 10}}, 400, stream=True)
     await post({"question": "Reserve four"}, 422, ephemeral={"screen": "a" * 16384})
     blocked = await post({"question": "Reserve four"}, 422, token_budget=0)
     assert blocked == {"error": "limit", "limitReason": "token_budget"}
@@ -136,7 +144,7 @@ async def main():
         "history": [{"role": "user", "content": "My booking?"}, {"role": "assistant", "content": "Table for two"}],
     }
     assert json.loads((await post(request, stream=True)).split(b"data: ")[1]) == saved
-    agent = Agent(Model(), tools=[reserve], version="1")
+    agent = Agent(Model(), tools=[reserve], version="1", limits={"max_steps": 1})
     available = 4
     defaults.clear()
     await post({"question": "Reserve four", "approvalTimeoutMs": 1}, 400)

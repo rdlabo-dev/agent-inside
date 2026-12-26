@@ -4,7 +4,7 @@ import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
 import { connect } from './provider.js';
 
-import { accessKeys, checkOptions, decisionInput, previewOption } from './options.js';
+import { accessKeys, checkOptions, decisionInput, previewOption, stepLimit } from './options.js';
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
 import { conversation } from './thread.js';
@@ -116,11 +116,13 @@ function localClock(timeZone: string) {
 export function runtime<C extends object>({
   model,
   reviewer,
+  limits,
   tools = {},
   version,
   logger,
   timeZone: defaultZone,
 }: Partial<AgentOptions<C>>) {
+  const maxSteps = stepLimit(limits);
   const connection = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
@@ -131,10 +133,8 @@ export function runtime<C extends object>({
     return tool[handlers];
   }
 
-  function visibleTools(context: C, actionsOnly = false) {
-    return [...catalog].filter(
-      ([name, entry]) => (!actionsOnly || actions.has(name)) && entry.tool[handlers].allowed(context),
-    );
+  function visibleTools(context: C) {
+    return [...catalog].filter(([, entry]) => entry.tool[handlers].allowed(context));
   }
 
   function names(context: C) {
@@ -154,7 +154,8 @@ export function runtime<C extends object>({
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     const totals: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
     const { tokenBudget, output: answer, approvalTimeoutMs, timeZone = defaultZone } = controls;
-    const clock = timeZone !== undefined && (!session || session.open.op === 'run') ? localClock(timeZone) : undefined;
+    const asking = !session || session.open.op === 'run';
+    const clock = asking && timeZone !== undefined ? localClock(timeZone) : undefined;
     let emitted = false;
     const progress = (stage: ProgressStage, description?: string) => {
       observer?.onProgress?.(stage, description);
@@ -222,10 +223,10 @@ export function runtime<C extends object>({
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
-      let input: unknown =
-        !connection?.tiered && instructions === undefined && ephemeral === undefined && clock === undefined
-          ? open
-          : { open, tiered: connection?.tiered, guidance: { instructions, ephemeral, clock } };
+      let input: unknown = open;
+      const guided = instructions !== undefined || ephemeral !== undefined || clock !== undefined;
+      if (asking && (connection?.tiered || maxSteps !== undefined || guided))
+        input = { open, tiered: connection?.tiered, maxSteps, guidance: { instructions, ephemeral, clock } };
       try {
         for (;;) {
           signal?.throwIfAborted();
@@ -307,9 +308,7 @@ export function runtime<C extends object>({
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool[handlers].allowed(context)))
             throw new Error('Access denied');
-          const visible = new Map(
-            'generate' in cmd && cmd.answerOnly ? [] : visibleTools(context, 'generate' in cmd && cmd.actionsOnly),
-          );
+          const visible = new Map('generate' in cmd && cmd.answerOnly ? [] : visibleTools(context));
           if (!session && 'generate' in cmd && !cmd.compress && !cmd.classify)
             for (const name of visible.keys()) requiredTools.add(name);
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))

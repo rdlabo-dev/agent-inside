@@ -160,6 +160,10 @@ class _Stop:
     limit_reason: _LimitReason | None = None
 
 
+class _AgentLimits(TypedDict, total=False):
+    max_steps: int
+
+
 class _QuestionOptions[T](TypedDict, total=False):
     new_thread_id: str
     preview: bool

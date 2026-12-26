@@ -20,12 +20,14 @@
   },
   {
     "question": "When do you open?",
+    "maxSteps": 1,
     "steps": ["At noon."],
     "text": "At noon.",
     "calls": []
   },
   {
     "question": "What would dinner for twice my party of two cost?",
+    "maxSteps": 2,
     "tiers": ["routine", "reasoning", "routine", "reasoning"],
     "steps": [{ "tier": "reasoning", "confidence": 1 }, ["tables", { "guests": 4 }], "accept", "$result"],
     "text": "20000",
@@ -47,6 +49,7 @@
   },
   {
     "question": "Check availability",
+    "maxSteps": 1,
     "tokenBudget": 0,
     "stop": "limit",
     "limitReason": "token_budget",
@@ -180,6 +183,27 @@
     "calls": []
   },
   {
+    "question": "Can you seat four?",
+    "maxSteps": 1,
+    "steps": [["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Can you seat four and six?",
+    "maxSteps": 1,
+    "steps": [["tables", { "guests": 4 }], "accept", ["tables", { "guests": 6 }]],
+    "stop": "max_steps",
+    "calls": [4]
+  },
+  {
+    "question": "Can you seat four?",
+    "maxSteps": 2,
+    "steps": [["tables", { "guests": 5 }], "arguments", ["tables", { "guests": 4 }], "accept", "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
     "question": "List the first four items.",
     "steps": [
       ["page", { "cursor": "p1" }],
@@ -204,15 +228,23 @@
   },
   {
     "question": "List the first five items.",
-    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next"],
-    "stop": "max_steps",
+    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$items"],
+    "text": "1,2,3,4,5",
     "events": [
+      "generate", "review", "read",
       "generate", "review", "read",
       "generate", "review", "read",
       "generate", "review", "read",
       "generate", "review", "read",
       "generate"
     ],
-    "calls": ["p1", "p2", "p3", "p4"]
+    "calls": ["p1", "p2", "p3", "p4", "p5"]
+  },
+  {
+    "question": "List the first six items.",
+    "maxSteps": 10,
+    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$items"],
+    "text": "1,2,3,4,5,6",
+    "calls": ["p1", "p2", "p3", "p4", "p5", "p6"]
   }
 ]

@@ -136,13 +136,14 @@ function parseSse(body) {
       ],
     },
   ]);
-  const agent = createAgent({ model, tools: { tables: readTables() } });
+  const agent = createAgent({ model, tools: { tables: readTables() }, limits: { maxSteps: 1 } });
   const reply = agent.stream('Any table for 4?', { context: { guest: 'Ada' } });
   const events = [];
   for await (const event of reply.stream) events.push(event);
   const res = await reply.result;
   assert.equal(res.status, 'completed');
   assert.equal(res.output, '19:00 is open.');
+  assert.equal(res.usage.requests, 3);
   assert.deepEqual(events, [
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Let me check...' },

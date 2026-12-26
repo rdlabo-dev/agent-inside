@@ -8,7 +8,7 @@ from typing import Annotated, TypedDict
 from unittest import TestCase
 from unittest.mock import patch
 
-from agent_inside import Agent, AgentError, tool
+from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat
 from pydantic import Field
 from tools import booking, calls, tables
@@ -86,7 +86,7 @@ def page(cursor: Annotated[str, Field(json_schema_extra=describe_cursor)]) -> Pa
     """List items starting at the supplied cursor"""
     calls.append(cursor)
     n = int(cursor[1:])
-    return {"items": [n], "nextCursor": f"p{n + 1}" if n < 5 else None}
+    return {"items": [n], "nextCursor": f"p{n + 1}" if n < 6 else None}
 
 
 async def check(case, clock=None):
@@ -120,7 +120,7 @@ async def check(case, clock=None):
         elif step == "$answerOnly":
             assert not tools
             step = case["text"]
-        elif is_generate and generates == 5:
+        elif is_generate and generates == case.get("maxSteps", 5) + 1:
             assert not tools
         elif tools and "expenses" in case:
             assert [t["function"]["name"] for t in tools] == list(case["expenses"])
@@ -191,7 +191,8 @@ async def check(case, clock=None):
     tools = (
         [expenses[key] for key in case["expenses"]] if "expenses" in case else [tables, booking, page, party, warehouse]
     )
-    agent = Agent(model, time_zone=case.get("timeZone"), logger=logger, tools=tools)
+    limits = {"max_steps": case["maxSteps"]} if "maxSteps" in case else None
+    agent = Agent(model, limits=limits, time_zone=case.get("timeZone"), logger=logger, tools=tools)
     try:
         streamed = agent.stream(
             case["question"],
@@ -238,6 +239,39 @@ for case in cases:
     else:
         asyncio.run(check(case))
 print("Python", len(cases), "shared cases passed")
+
+
+async def generation_limits():
+    async def generate(question, *, tools, **kwargs):
+        await asyncio.sleep(0)
+        if tools:
+            return {"calls": [{"name": "tables", "args": {"guests": 4}}]}, 1
+        return {"text": "19:00 is open"}, 1
+
+    model = Item(generate=generate, review=lambda *args, **kwargs: ("accept", 1))
+    for max_steps in (0, -1, 256, 1.5, 2.0, True, False, "2", None):
+        with TestCase().assertRaisesRegex(ValueError, "max_steps"):
+            Agent(model, limits={"max_steps": max_steps})
+    for invalid in (1, [], {"maxSteps": 1}):
+        with TestCase().assertRaises(TypeError):
+            Agent(model, limits=invalid)
+    Agent(model, limits={"max_steps": 255})
+
+    limits = {"max_steps": 1}
+    agent = Agent(model, tools=[tables], limits=limits)
+    limits["max_steps"] = 2
+    storage = memory_storage()
+    first, parallel = await asyncio.gather(agent.run("First", storage=storage), agent.stream("Parallel").result)
+    following = await agent.run("Next", storage=storage, thread_id=first.thread_id)
+    assert [reply.usage.requests for reply in (first, parallel, following)] == [3, 3, 3]
+    calls.clear()
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.run("Budget", token_budget=2)
+    assert stopped.exception.reason == "limit" and stopped.exception.limit_reason == "token_budget"
+    assert calls == [4]
+
+
+asyncio.run(generation_limits())
 
 
 async def oversized_requests():

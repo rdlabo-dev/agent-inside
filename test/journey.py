@@ -135,8 +135,8 @@ def check(scenario):
                     ask(thread, f"Turn-{n}.", reply="ok")
                 ask(thread, "Turn-33.", expected_history="First-marker", reply="ok", host=decision_host)
                 ask(thread, "Turn-34.", expected_history="First-marker", reply="ok")
-                _, stop = ask(thread, "Compare prices for one to four and estimate four.", "tables", 4, compare=True)
-                assert stop == "max_steps"
+                _, price = ask(thread, "Compare prices for one to five.", "tables", 5, compare=True, price_only=True)
+                assert price == 25000 and transcript(thread)[-1] == "25000"
                 _, button, changes = ask(
                     thread, "Compare prices for one to four and change to four.", "update", 4, compare=True
                 )
