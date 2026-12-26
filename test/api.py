@@ -5,6 +5,7 @@ from types import SimpleNamespace
 from typing import Literal, TypedDict
 
 from agent_inside import Agent, AgentError, tool
+from tools import tables
 
 cases = json.loads(Path(__file__).with_suffix(".json").read_text())
 effects = []
@@ -30,6 +31,8 @@ class Account:
 
 def generate(question, **kwargs):
     effects.append("model")
+    if "update" in kwargs["tools"]:
+        return {"calls": [{"name": "update", "args": {"guests": 4}}]}
     return {"text": "echo"}
 
 
@@ -50,7 +53,7 @@ def update(guests: int) -> Receipt:
     return {"status": "completed", "text": f"Guests {guests}"}
 
 
-model = SimpleNamespace(generate=generate)
+model = SimpleNamespace(generate=generate, review=lambda *args, **kwargs: "accept")
 chat = Agent(model)
 actions = Agent(model, tools=[update], version="1")
 keys = {"threadId": "thread_id", "actionId": "action_id", "approvalTimeoutMs": "approval_timeout_ms"}
@@ -60,6 +63,10 @@ async def main():
     pending, history = {}, {}
     offer = await update(3, storage=Account(pending))
     first = await chat.run("first", storage=Account(history))
+
+    original = Agent(model, version="1")
+    requests = {}
+    thread_id = (await original.run("Change my booking to four guests", storage=Account(requests))).thread_id
 
     async def invoke(test):
         call = test["call"]
@@ -76,6 +83,19 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
+        if call == "expand":
+            storage = Account(requests.copy())
+            tools = [tables] if test["tool"] == "tables" else [update]
+            expanded = Agent(model, tools=tools, version="1")
+            restored = await expanded.restore(thread_id, storage=storage)
+            assert not effects
+            continued = await expanded.run("What did I ask for?", thread_id=thread_id, storage=storage, **options)
+            assert continued.thread_id == thread_id and "execute" not in effects
+            try:
+                await original.restore(thread_id, storage=storage)
+            except AgentError as error:
+                return {"restored": restored.output, "continued": continued.status, "rollback": error.reason}
+            raise AssertionError("Restored after removing the added tool")
         if call == "decision":
             return await actions.run(**options, **access)
         if call == "direct":

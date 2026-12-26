@@ -1,13 +1,17 @@
 import assert from 'node:assert/strict';
 import { AgentError, createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
+import { tables } from './tools.ts';
 import cases from './api.json' with { type: 'json' };
 
 const effects = [];
 const model = {
-  async doGenerate() {
+  async doGenerate({ tools }) {
     effects.push('model');
-    return { content: [{ type: 'text', text: 'echo' }] };
+    // Even a bad proposal accepted by the reviewer must not authorize an old request.
+    if (tools?.some(tool => tool.name === 'update'))
+      return { content: [{ type: 'tool-call', toolName: 'update', input: '{"guests":4}' }] };
+    return { content: [{ type: 'text', text: tools ? 'echo' : 'accept' }] };
   },
 };
 
@@ -53,6 +57,10 @@ const offer = await update({ guests: 3 }, { storage: account(pending) });
 const history = new Map();
 const first = await chat.run('first', { storage: account(history) });
 
+const original = createAgent({ model, version: '1' });
+const requests = new Map();
+const { threadId } = await original.run('Change my booking to four guests', { storage: account(requests) });
+
 async function invoke(test) {
   const rows = new Map(test.call === 'direct' ? pending : []);
   const options = Object.fromEntries(
@@ -74,6 +82,18 @@ async function invoke(test) {
       const result =
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
+    }
+    case 'expand': {
+      const storage = account(new Map(requests));
+      const tools = test.tool === 'tables' ? { tables } : { update };
+      const next = createAgent({ model, tools, version: '1' });
+      const restored = await next.restore(threadId, { storage });
+      assert.deepEqual(effects, ['load']);
+      const continued = await next.run('What did I ask for?', { threadId, storage, ...options });
+      assert.equal(continued.threadId, threadId);
+      assert.equal(effects.includes('execute'), false);
+      const rollback = await original.restore(threadId, { storage }).catch(error => error.reason);
+      return { restored: restored.output, continued: continued.status, rollback };
     }
     case 'decision':
       return actions.run(input);

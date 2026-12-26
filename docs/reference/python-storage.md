@@ -2,7 +2,7 @@
 
 ## What `restore` returns
 
-Pass the saved `thread_id` with the same scoped `storage` and fresh authenticated `context`. Keep the same registered tool names and contract version. `agent.restore` reads the saved thread without calling the model or executing a tool.
+Pass the saved `thread_id` with the same scoped `storage` and fresh authenticated `context`. Keep the same contract version and authorized tool names. A chat without a saved proposal, claimed write or receipt can [resume with additional tools](../migration.md#add-tools-to-a-saved-chat). `agent.restore` reads the saved thread without calling the model or executing a tool.
 
 - `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`.
 - `status` and the other [result fields](python-agent.md#result) describe the latest saved turn. A pending proposal is separate from the messages. The guest’s question is the last message until the proposal is resolved.
