@@ -6,7 +6,10 @@ const stock = tool({
   description: 'Get stock',
   inputSchema: type({ sku: 'string' }),
   outputSchema: type({ quantity: 'number' }),
-  execute: () => ({ quantity: 2 }),
+  execute() {
+    const record = { quantity: 2, supplierId: 'supplier-secret' };
+    return { quantity: record.quantity };
+  },
 });
 await assert.rejects(stock({ sku: 1 }));
 assert.deepEqual(await stock({ sku: 'A' }), { quantity: 2 });
@@ -26,6 +29,7 @@ const chat = createAgent({
   tools: { stock },
   model: {
     async doGenerate({ prompt, tools }) {
+      assert.doesNotMatch(JSON.stringify({ prompt, tools }), /supplierId|supplier-secret/);
       if (!tools) return { content: [{ type: 'text', text: 'accept' }] };
       const last = prompt.at(-1);
       if (last.role === 'tool')
