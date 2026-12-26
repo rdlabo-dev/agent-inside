@@ -11,7 +11,11 @@ exports, call signatures and type declarations. It tries the minimum and maximum
 generic arities. Keep real consumer examples for inference, conditional types
 and behavioral defaults. Python compares normalized annotations conservatively.
 Review a flagged change in context, especially a renamed internal type.
-Neither check proves semantic compatibility.
+Structural assignability can miss a removed optional field. A Python alias
+can also keep its name while the fields of a union member change. Keep
+examples that construct and narrow each stream event in the
+[TypeScript](public.ts) and [Python](public.py) consumers, including progress
+with and without a description. Neither check proves semantic compatibility.
 
 ## Recording a baseline
 
