@@ -50,18 +50,21 @@ def stream_turn[T](run: Callable[[_StreamObserver], Coroutine[Any, Any, Result[T
     class EventStream:
         def __init__(self):
             self.done = False
+            self.read_lock = asyncio.Lock()
 
         def __aiter__(self):
             return self
 
         async def __anext__(self) -> StreamEvent:
-            if self.done:
-                raise StopAsyncIteration
-            item = await queue.get()
-            if item is None:
-                self.done = True
-                raise StopAsyncIteration
-            return item
+            # Only one reader consumes the end marker. Later reads see done.
+            async with self.read_lock:
+                if self.done:
+                    raise StopAsyncIteration
+                item = await queue.get()
+                if item is None:
+                    self.done = True
+                    raise StopAsyncIteration
+                return item
 
         async def aclose(self) -> None:
             self.done = True
