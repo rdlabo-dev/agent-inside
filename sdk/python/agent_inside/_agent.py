@@ -17,10 +17,10 @@ from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
 from ._limits import Limit, check_request, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
+from ._stream import stream_turn
 from ._types import (
     Restored,
     Result,
-    StreamEvent,
     StreamResult,
     ThreadStorage,
     _Approval,
@@ -218,29 +218,8 @@ class Agent:
         for name in options:
             if name not in _QuestionOptions.__annotations__:
                 raise TypeError(f"Unexpected option: {name}")
-        queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-        producing = True
-        closing = False
 
-        def push(event: StreamEvent) -> None:
-            if producing and not closing:
-                queue.put_nowait(event)
-
-        def push_progress(stage, description=None):
-            event: StreamEvent = (
-                {"type": "progress", "stage": stage, "description": description}
-                if description
-                else {"type": "progress", "stage": stage}
-            )
-            push(event)
-
-        observer = _StreamObserver(
-            on_progress=push_progress,
-            on_text=lambda text: push({"type": "text", "text": text}),
-            on_reset=lambda: push({"type": "reset"}),
-        )
-
-        async def _execute() -> Result[T]:
+        async def execute(observer: _StreamObserver) -> Result[T]:
             return _result(
                 await self._run(
                     question,
@@ -252,46 +231,7 @@ class Agent:
                 )
             )
 
-        def finish(task):
-            # The task can be cancelled before _execute starts.
-            nonlocal producing
-            producing = False
-            queue.put_nowait(None)
-            if not task.cancelled():
-                task.exception()
-
-        task = asyncio.create_task(_execute())
-        task.add_done_callback(finish)
-
-        async def close() -> None:
-            nonlocal closing
-            first = not closing
-            closing = True
-            if first and not task.done():
-                task.cancel()
-            await asyncio.wait({task})
-
-        class EventStream:
-            def __init__(self):
-                self.done = False
-
-            def __aiter__(self):
-                return self
-
-            async def __anext__(self) -> StreamEvent:
-                if self.done:
-                    raise StopAsyncIteration
-                item = await queue.get()
-                if item is None:
-                    self.done = True
-                    raise StopAsyncIteration
-                return item
-
-            async def aclose(self) -> None:
-                self.done = True
-                await close()
-
-        return StreamResult(stream=EventStream(), result=task, close=close)
+        return stream_turn(execute)
 
     async def _run(self, question=None, *, thread_id=None, context=None, storage=None, **options):
         if "action_id" in options or "action" in options:
