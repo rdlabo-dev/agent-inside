@@ -8,7 +8,7 @@
 | `description` | string | Yes | — | Explain when to call the tool. |
 | `enabled` | Boolean or function | MCP | [Depends on caller](#access-control-and-visibility) | Controls access. The function receives `context`. |
 | `inputSchema` | Object schema | Yes | — | Validate arguments. |
-| `outputSchema` | Schema | Yes | — | Validate the public result. |
+| `outputSchema` | Schema | Yes | — | Validate the result. |
 | `preview` | Function | For approval | No approval step | Compute a [proposal](../typescript/approval.md#ask-for-approval-before-running-a-tool) without writing. |
 | `execute` | Function | Yes | — | Run the operation with validated arguments. |
 
@@ -27,7 +27,9 @@ A denied direct call throws `Error: Access denied` before `execute` runs. [Check
 
 When you [register multiple tools](../typescript/tools.md#use-multiple-tools), the agent and MCP server infer a type that combines the requirements of all tools. If a booking lookup needs `userId` and `permission` and a venue search needs `venueId`, pass all three properties together. You can annotate `context` with [`ToolServices<typeof tools>`](@agent-inside.core.md#toolservices).
 
-The built-in chat adapters include the output schema in the tool description. In a booking lookup, for example, use `execute` to search only the caller’s bookings and return only public fields such as the guest count and price.
+For a read, the model sees the output schema in the tool description. Include only fields the caller may see, such as guest count and price for their booking.
+
+For an action, the model sees the description and input schema. The SDK keeps `outputSchema` out of the model request and uses it to validate the result after `execute`.
 
 ## Registration name, `id` and `actionId`
 

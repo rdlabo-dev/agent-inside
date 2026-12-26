@@ -155,13 +155,15 @@ function parseSse(body) {
     id: 'booking.create',
     description: 'Create a booking',
     inputSchema: z.object({ guests: z.number().int().positive() }),
-    outputSchema: z.object({ booked: z.boolean() }),
+    outputSchema: z.object({
+      ledgerId: z.string().meta({ description: 'Internal billing key', examples: ['bill-42'] }),
+    }),
     preview: ({ guests }) => ({
       summary: `Book for ${guests}`,
       changes: { guests },
       revision: 'r1',
     }),
-    execute: () => ({ booked: true }),
+    execute: () => ({ ledgerId: 'bill-42' }),
   });
 
   // 3a. Text answer turn -> zero text events before answer.review
@@ -194,27 +196,35 @@ function parseSse(body) {
   ]);
 
   // 3b. Action proposal turn -> emits tool + review + preview progress, zero text events
-  const modelB = scriptedStream([
-    {
-      parts: [
-        { type: 'stream-start', warnings: [] },
-        { type: 'tool-input-start', id: 'tc1', toolName: 'book' },
-        { type: 'tool-call', toolCallId: 'tc1', toolName: 'book', input: '{"guests":4}' },
-        {
-          type: 'finish',
-          finishReason: { unified: 'tool-calls' },
-          usage: { inputTokens: { total: 4 }, outputTokens: { total: 6 } },
-        },
-      ],
-    },
-    { text: 'accept' }, // tool.review
-  ]);
+  const requests = [];
+  const modelB = scriptedStream(
+    [
+      {
+        parts: [
+          { type: 'stream-start', warnings: [] },
+          { type: 'tool-input-start', id: 'tc1', toolName: 'book' },
+          { type: 'tool-call', toolCallId: 'tc1', toolName: 'book', input: '{"guests":4}' },
+          {
+            type: 'finish',
+            finishReason: { unified: 'tool-calls' },
+            usage: { inputTokens: { total: 4 }, outputTokens: { total: 6 } },
+          },
+        ],
+      },
+      { text: 'accept' }, // tool.review
+    ],
+    { onCall: (_, options) => requests.push(options) },
+  );
   const agentB = createAgent({ model: modelB, tools: { book }, version: '1' });
   const replyB = agentB.stream('Book a table for 4', { context: {}, storage });
   const eventsB = [];
   for await (const event of replyB.stream) eventsB.push(event);
   const resB = await replyB.result;
   assert.equal(resB.status, 'pending');
+  const [spec] = requests[0].tools;
+  assert.match(spec.description, /Create a booking/);
+  assert.ok(spec.inputSchema.properties.guests);
+  assert.doesNotMatch(JSON.stringify(requests), /ledgerId|Internal billing key|bill-42/);
   assert.deepEqual(eventsB, [
     { type: 'progress', stage: 'generate' },
     { type: 'progress', stage: 'tool', description: 'Create a booking' },
