@@ -23,6 +23,24 @@ The [TypeScript](test/tools.ts) and [Python](test/tools.py) fixtures expose avai
 
 The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The MCP change tests also cover host approval, rejection, changed terms, revoked access and lost replies. They do not implement a complete authorization server or certify every protocol feature.
 
+### Measure local overhead
+
+After `npm run setup`, run `npm ci --prefix playground`, `npm run build --prefix playground`
+and `node playground/measure.mjs` on Linux or macOS. Pass a previous
+`dist/measurements.json` as the last argument to compare runs. Verify shows a base
+column when the exact main commit has cached measurements. Results are informational.
+
+Each entry uses a separate minified ES2022 build. Initial bytes count statically
+imported chunks once. Emitted bytes include all output chunks. Both use gzip
+per file. MCP and auth target Node, the others target browsers. Package, Wasm
+and linked Playground asset sizes are reported as file bytes.
+
+Timings are medians across seven fresh processes with a fixed offline response.
+First includes agent creation and one turn after import. Warm averages 500
+turns after 100 warmups. Node streams the same 16 KiB through a fresh memory
+store and drains the events after the result. Compare on equivalent hosts.
+Use τ-bench separately for model latency, task quality and cost.
+
 ### Approval and recovery
 
 [test/journey.py](test/journey.py) starts a fresh process for each request. It counts service attempts separately from commits, forces process exits before and after the durable claim and service write, and checks conversation continuity after recovery. The lost reply and updated quote scenarios also switch languages for the decision and return to the original binding for restoration.

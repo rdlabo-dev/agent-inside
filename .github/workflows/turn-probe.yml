@@ -124,6 +124,26 @@ jobs:
         working-directory: playground
       - run: node --test views.test.js
         working-directory: playground
+      - *uv
+      - uses: actions/cache/restore@v4
+        if: github.event_name == 'pull_request'
+        with:
+          path: dist/measurements.json
+          key: sdk-measurements-${{ github.event.pull_request.base.sha }}
+      - name: Report offline performance and package sizes
+        run: |
+          uv venv --python 3.12 .venv
+          uv pip install dist/*.whl
+          if [ -f dist/measurements.json ]; then
+            node playground/measure.mjs dist/measurements.json
+          else
+            node playground/measure.mjs
+          fi
+      - uses: actions/cache/save@v4
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        with:
+          path: dist/measurements.json
+          key: sdk-measurements-${{ github.sha }}
 
   nestjs:
     name: NestJS and PostgreSQL
