@@ -127,7 +127,9 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
       options.tools = [...visible].map(([name, tool]) => ({
         type: 'function',
         name,
-        description: loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema())),
+        description: tool.read
+          ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
+          : tool.description,
         inputSchema: inputSchema(tool),
       }));
     }

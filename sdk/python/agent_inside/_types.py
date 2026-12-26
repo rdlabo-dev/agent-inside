@@ -168,6 +168,7 @@ class _QuestionOptions[T](TypedDict, total=False):
     files: Sequence[Attachment]
     instructions: str | None
     ephemeral: dict[str, Any] | None
+    time_zone: str | None
 
 
 class _RunOptions[T](_QuestionOptions[T], total=False):

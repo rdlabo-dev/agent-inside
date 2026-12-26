@@ -184,6 +184,7 @@ Suppose the user selects four guests on the booking screen. Should the tool alwa
 | --- | --- | --- |
 | [`context`](tools.md#2-pass-app-data-through-context) | Give the tool values the app has decided | Check availability for exactly four guests |
 | `instructions` | Tell the model how to make a decision | Use the selected party size as the starting point for changes |
+| [`time_zone`](../reference/context.md#local-time) | Give the model the local date, time and weekday | Interpret “tomorrow” in the venue’s time zone |
 | `ephemeral` | Give the model information for this question | Use the current selection of four to interpret “What if two more join us?” |
 
 ### Give the model instructions

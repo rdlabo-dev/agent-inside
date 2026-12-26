@@ -44,7 +44,15 @@ async function attachment(file: Attachment | Blob): Promise<Attachment> {
   return { mediaType, data: new Uint8Array(await file.arrayBuffer()), filename };
 }
 
-const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
+const httpKeys = [
+  ...accessKeys,
+  'instructions',
+  'ephemeral',
+  'timeZone',
+  'tokenBudget',
+  'preview',
+  'approvalTimeoutMs',
+];
 // Shared run options may include private attachments and schemas. HTTP never forwards them.
 const handleKeys = [...httpKeys, 'files', 'output'];
 const runKeys = [...handleKeys, 'signal', 'threadId'];
@@ -68,7 +76,36 @@ function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
   return turn;
 }
 
-export function runtime<C extends object>({ model, reviewer, tools = {}, version, logger }: Partial<AgentOptions<C>>) {
+function localClock(timeZone: string) {
+  if (typeof timeZone !== 'string') throw new RangeError('Invalid timeZone');
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    timeZoneName: 'longOffset',
+    weekday: 'long',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  // Intl normalizes numeric offsets, including a Unicode minus sign.
+  if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
+  const parts = Object.fromEntries(format.formatToParts(Date.now()).map(({ type, value }) => [type, value]));
+  const { year, month, day, hour, minute, second, weekday, timeZoneName } = parts;
+  const offset = timeZoneName.slice(3) || '+00:00';
+  return { zone: timeZone, weekday, local: `${year}-${month}-${day}T${hour}:${minute}:${second}${offset}` };
+}
+
+export function runtime<C extends object>({
+  model,
+  reviewer,
+  tools = {},
+  version,
+  logger,
+  timeZone: defaultZone,
+}: Partial<AgentOptions<C>>) {
   const connection = model && connect(model, reviewer);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
@@ -101,7 +138,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
   ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
     const totals: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
-    const { tokenBudget, output: answer, approvalTimeoutMs } = controls;
+    const { tokenBudget, output: answer, approvalTimeoutMs, timeZone = defaultZone } = controls;
+    const clock = timeZone !== undefined && (!session || session.open.op === 'run') ? localClock(timeZone) : undefined;
     let emitted = false;
     const progress = (stage: ProgressStage, description?: string) => {
       observer?.onProgress?.(stage, description);
@@ -168,9 +206,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
       let input: unknown =
-        !connection?.tiered && instructions === undefined && ephemeral === undefined
+        !connection?.tiered && instructions === undefined && ephemeral === undefined && clock === undefined
           ? open
-          : { open, tiered: connection?.tiered, guidance: { instructions, ephemeral } };
+          : { open, tiered: connection?.tiered, guidance: { instructions, ephemeral, clock } };
       try {
         for (;;) {
           signal?.throwIfAborted();
@@ -483,11 +521,12 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         async (input, signal, observer) => {
           const access = { storage: options?.storage, signal };
           if ('question' in input) {
-            const { instructions, ephemeral, tokenBudget, approvalTimeoutMs } = options ?? {};
+            const { instructions, ephemeral, timeZone, tokenBudget, approvalTimeoutMs } = options ?? {};
             const controls = {
               preview: previewOption(options),
               instructions,
               ephemeral,
+              timeZone,
               tokenBudget,
               approvalTimeoutMs,
               ...access,

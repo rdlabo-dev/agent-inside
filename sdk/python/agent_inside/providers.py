@@ -80,9 +80,10 @@ class _StreamBuffer:
 def _description(spec):
     from ._turn import Turn
 
-    return Turn.describe(
-        spec["description"] or "", json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":"))
-    )
+    description = spec["description"] or ""
+    if "outputSchema" not in spec:
+        return description
+    return Turn.describe(description, json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":")))
 
 
 def _chat_file(index, *, media_type, data, filename=None):

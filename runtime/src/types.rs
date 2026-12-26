@@ -10,7 +10,15 @@ pub(super) struct ChatFields;
 #[serde(deny_unknown_fields)]
 pub(super) struct Guidance {
     pub(super) instructions: Option<String>,
+    pub(super) clock: Option<Clock>,
     pub(super) ephemeral: Option<serde_json::Map<String, Value>>,
+}
+
+#[derive(Deserialize)]
+pub(super) struct Clock {
+    pub(super) zone: String,
+    pub(super) local: String,
+    pub(super) weekday: String,
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]

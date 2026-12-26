@@ -217,7 +217,8 @@ const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 },
 });
 if (draft.status === 'completed') draft.output.guests.toFixed();
-createAgent({ model, reviewer: model, tools: { tables } }).run('Which?', {
+createAgent({ model, reviewer: model, tools: { tables }, timeZone: 'UTC' }).run('Which?', {
+  timeZone: 'Asia/Tokyo',
   instructions: 'Use JPY',
   ephemeral: { day: 'Tonight' },
 });
