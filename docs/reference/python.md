@@ -9,7 +9,7 @@
 Create a chat agent with a model and optional tools.
 
 ```text
-Agent(model: object, *, reviewer: Any = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, reviewer: Any = None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -24,6 +24,7 @@ agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
 
 Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
+Pass new_thread_id with a fresh UUID and storage to recover a first question if the reply is lost.
 Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
 Pass preview=False only for host-authorized immediate changes.
 Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
@@ -45,7 +46,7 @@ agent.stream(question: str, *, thread_id: str | None = None, context: Any = None
 Serve an ASGI chat request using context from the host.
 
 ```text
-agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage: ThreadStorage | None = None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None)
+agent.handle(scope: Any, receive: Any, send: Any, *, context: Any = None, storage: ThreadStorage | None = None, approval_timeout_ms: int | None = None, preview: bool = True, token_budget: int | None = None, instructions: str | None = None, ephemeral: dict[str, Any] | None = None, time_zone: str | None = None)
 ```
 
 ### `AgentError`
@@ -173,6 +174,7 @@ tool(*, id=None, enabled=None, preview=None)
 ## Question options for `agent.run` and `agent.stream`
 
 ```python
+new_thread_id: str
 preview: bool
 approval_timeout_ms: int | None
 token_budget: int | None
@@ -180,6 +182,7 @@ output: type[T] | None
 files: Sequence[Attachment]
 instructions: str | None
 ephemeral: dict[str, Any] | None
+time_zone: str | None
 ```
 
 ## Decision options for `agent.run` only

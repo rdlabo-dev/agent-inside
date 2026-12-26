@@ -8,6 +8,8 @@ const effects = [];
 const model = {
   async doGenerate({ tools }) {
     effects.push('model');
+    if (tools?.some(tool => tool.name === 'update'))
+      return { content: [{ type: 'tool-call', toolName: 'update', input: '{"guests":4}' }] };
     return { content: [{ type: 'text', text: tools ? 'echo' : 'accept' }] };
   },
 };
@@ -79,6 +81,40 @@ async function invoke(test) {
       const result =
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
+    }
+    case 'lost': {
+      const store = account(rows);
+      const unreliable = {
+        ...store,
+        save(id, thread) {
+          const saved = store.save(id, thread);
+          if (saved && thread.version === 1) throw new Error('Lost receipt');
+          return saved;
+        },
+      };
+      await assert.rejects(actions.run('Change to four', { ...options, storage: unreliable }), /Lost receipt/);
+      const saved = await actions.restore(options.newThreadId, access);
+      assert.equal(saved.output, 'Guests 4');
+      await assert.rejects(actions.run('Change to four', input), { reason: 'thread_conflict' });
+      return { status: saved.status, writes: effects.filter(effect => effect === 'execute').length };
+    }
+    case 'race': {
+      const questions = ['Table for four?', 'Table for six?'];
+      const results = await Promise.allSettled([
+        chat.run(questions[0], input),
+        chat.stream(questions[1], input).result,
+      ]);
+      const id = input.newThreadId;
+      const winner = results.findIndex(r => r.status === 'fulfilled');
+      assert.equal(results[winner]?.value.threadId, id);
+      assert.equal(rows.get(id).version, 1);
+      const saved = await chat.restore(id, access);
+      assert.equal(saved.history[0].content, questions[winner]);
+      effects.length = 0;
+      await assert.rejects(chat.run(questions[winner], input), { reason: 'thread_conflict' });
+      await assert.rejects(chat.restore(id, { storage: account(new Map()) }), { reason: 'thread_conflict' });
+      assert.deepEqual(effects, ['load', 'load']);
+      return results.map(r => (r.status === 'fulfilled' ? r.value.status : r.reason.reason)).sort();
     }
     case 'addAction': {
       const storage = account(new Map(requests));

@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Literal, TypedDict
+from unittest import TestCase
 
 from agent_inside import Agent, AgentError, tool
 from tools import tables
@@ -31,6 +32,8 @@ class Account:
 
 def generate(question, **kwargs):
     effects.append("model")
+    if "update" in kwargs["tools"]:
+        return {"calls": [{"name": "update", "args": {"guests": 4}}]}
     return {"text": "echo"}
 
 
@@ -54,7 +57,12 @@ def update(guests: int) -> Receipt:
 model = SimpleNamespace(generate=generate, review=lambda *args, **kwargs: "accept")
 chat = Agent(model)
 actions = Agent(model, tools=[update], version="1")
-keys = {"threadId": "thread_id", "actionId": "action_id", "approvalTimeoutMs": "approval_timeout_ms"}
+keys = {
+    "newThreadId": "new_thread_id",
+    "threadId": "thread_id",
+    "actionId": "action_id",
+    "approvalTimeoutMs": "approval_timeout_ms",
+}
 
 
 async def main():
@@ -81,6 +89,50 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
+        if call == "lost":
+
+            class Unreliable(Account):
+                async def save(self, key, data, added):
+                    saved = await super().save(key, data, added)
+                    if saved and data["version"] == 1:
+                        raise RuntimeError("Lost receipt")
+                    return saved
+
+            with TestCase().assertRaisesRegex(RuntimeError, "Lost receipt"):
+                await actions.run("Change to four", storage=Unreliable(rows), **options)
+            saved = await actions.restore(options["new_thread_id"], **access)
+            assert saved.output == "Guests 4"
+            with TestCase().assertRaises(AgentError) as duplicate:
+                await actions.run("Change to four", **access, **options)
+            assert duplicate.exception.reason == "thread_conflict"
+            return {"status": saved.status, "writes": effects.count("execute")}
+        if call == "race":
+
+            class RacingAccount(Account):
+                async def load(self, key):
+                    row = await super().load(key)
+                    await asyncio.sleep(0)
+                    return row
+
+            questions = ["Table for four?", "Table for six?"]
+            storage = RacingAccount(rows)
+            results = await asyncio.gather(
+                chat.run(questions[0], storage=storage, **options),
+                chat.stream(questions[1], storage=storage, **options).result,
+                return_exceptions=True,
+            )
+            key = options["new_thread_id"]
+            winner = next(i for i, r in enumerate(results) if not isinstance(r, Exception))
+            assert results[winner].thread_id == key and rows[key]["version"] == 1
+            saved = await chat.restore(key, storage=storage)
+            assert saved.history[0]["content"] == questions[winner]
+            effects.clear()
+            with TestCase().assertRaises(AgentError) as replay:
+                await chat.run(questions[winner], storage=storage, **options)
+            with TestCase().assertRaises(AgentError) as foreign:
+                await chat.restore(key, storage=Account({}))
+            assert replay.exception.reason == foreign.exception.reason == "thread_conflict" and not effects
+            return sorted(r.reason if isinstance(r, AgentError) else r.status for r in results)
         if call == "addAction":
             storage = Account(requests.copy())
             request = {"thread_id": thread_id, "storage": storage}

@@ -3,10 +3,19 @@
 | Field | What to pass | Visible to the model and reviewer? |
 | --- | --- | --- |
 | `context` | Services and permissions for the current caller | No, unless your tool returns them |
+| `timeZone` / `time_zone` | Optional IANA zone for the local date, time and weekday | Yes, for generation and tool review |
 | `ephemeral` | Public facts for this turn, such as the selected venue | Yes |
 | `instructions` | Trusted rules such as “Quote in JPY” | Yes |
 
 See the [TypeScript example for sharing screen state](../typescript/agent.md#give-the-model-information-from-your-app) and the [Python example for controlling access](../python/tools.md#2-pass-app-data-through-context).
+
+## Local time
+
+For “Do you have a table tomorrow?”, set the venue’s time zone once with `createAgent({ model, timeZone: 'Asia/Tokyo' })` or `Agent(model, time_zone="Asia/Tokyo")`. Omit it to send no clock. If the venue changes, pass the same option to `run`, `stream` or the server’s `handle` for that question only.
+
+The SDK reads the clock once per question. Generation and tool review see the same local timestamp, UTC offset, weekday and zone. The SDK leaves your screen data intact and does not save the clock separately in history. The model may mention it in replies. Check booking dates and deadlines in the app before committing changes.
+
+An unknown zone fails before inference. Python uses `zoneinfo`. Install `tzdata` if the host lacks an IANA database, as on many Windows installations.
 
 ## Conversation history
 

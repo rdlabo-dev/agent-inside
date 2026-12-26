@@ -68,6 +68,8 @@ class Model:
 
     def generate(self, question, *, history, **kwargs):
         assert script
+        if "update" in kwargs["tools"]:
+            assert "outputSchema" not in kwargs["tools"]["update"]
         self.step += 1
         if script.get("absent"):
             assert script["absent"] not in json.dumps(history)

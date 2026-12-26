@@ -83,7 +83,7 @@ assert answer.status == "completed" and answer.output == "We close at 8 PM."
 | `system` | Both | Instructions for this call. |
 | `history` | Both | Ordered conversation and tool results. |
 | `files` | Both, optional | [Attachments](../python/agent.md#attach-images-and-pdfs), empty by default. |
-| `tools` | `generate` | Available tool definitions. |
+| `tools` | `generate` | Each available tool has a `description` and `inputSchema`. Only reads include `outputSchema`. |
 | `output` | `generate`, optional | Requested reply schema, absent for ordinary text. |
 | `proposal` | `review` | Candidate to evaluate. |
 | `description` | `review` | Description supplied for review. |

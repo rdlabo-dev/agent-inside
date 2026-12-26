@@ -104,6 +104,8 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
         if "error" in item:
             return item
         if "question" in item:
+            if "newThreadId" in item:
+                controls["new_thread_id"] = item["newThreadId"]
             result = await agent._run(
                 item["question"],
                 thread_id=item.get("threadId"),

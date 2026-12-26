@@ -162,7 +162,8 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   const result = await agent.run('For these guests?', {
     storage,
     instructions: 'Quote in JPY',
-    ephemeral: { screen: 'Table-42' },
+    ephemeral: { screen: 'Table-42', clock: 'app-clock' },
+    timeZone: 'Asia/Tokyo',
     context: { key: 'private-key' },
   });
   assert.equal(result.output, '20000');
@@ -170,16 +171,21 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   for (const input of seen) {
     assert.match(input, /Quote in JPY/);
     assert.match(input, /Table-42/);
+    assert.match(input, /Asia\/Tokyo/);
+    assert.match(input, /app-clock/);
     assert.doesNotMatch(input, /private-key/);
   }
   const threadId = result.threadId;
-  assert.doesNotMatch(JSON.stringify(await storage.load(threadId)), /Table-42|Quote in JPY/);
+  assert.doesNotMatch(JSON.stringify(await storage.load(threadId)), /Table-42|Quote in JPY|Asia\/Tokyo/);
   await assert.rejects(agent.handle(new Request('https://example.org/chat'), { history: [] }), TypeError);
+  for (const timeZone of ['Invalid/Zone', '+04:00', '-04:00', '\u221204:00']) {
+    await assert.rejects(agent.run('Again', { timeZone }), RangeError);
+  }
   await assert.rejects(agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } }), Error);
 
   assert.equal(seen.length, 3);
   await agent.run('Again', { threadId, storage });
-  assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY/);
+  assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY|Asia\/Tokyo/);
   const rules = '業'.repeat(8192);
   assert.equal((await agent.run('Rules', { instructions: rules })).status, 'completed');
   assert.ok(seen.at(-1).includes(rules));

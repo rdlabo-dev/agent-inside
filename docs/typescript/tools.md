@@ -101,6 +101,31 @@ console.log(times) // ['19:00', '20:00']
 
 With permission `none`, the check returns `false`. A direct call to `tables` raises `Error: Access denied` before `findTables` runs. An empty result `[]` means the lookup succeeded but no tables were available.
 
+## Return only public fields
+
+Suppose the app needs a supplier ID, but people checking a wine price only need its name and price. Keep the full record in the app. Select the allowed fields inside the read before the result reaches chat or MCP. A validator can accept extra fields and leave them in place.
+
+```ts id=tools-public-fields
+function findWine(id: number) {
+  return { id, name: 'Riesling', price: 3200, supplierId: 'internal' }
+}
+
+const wine = tool({
+  description: 'Look up a wine and its public price in JPY',
+  enabled: true,
+  inputSchema: z.object({ id: z.int() }),
+  outputSchema: z.object({ name: z.string(), price: z.int() }),
+  execute: ({ id }) => {
+    const { name, price } = findWine(id)
+    return { name, price }
+  },
+})
+
+console.log(await wine({ id: 1 })) // { name: 'Riesling', price: 3200 }
+```
+
+A direct call to the tool also returns only those fields. Call the original function in the authorized part of the app that needs the full record. Keep private names, examples and defaults out of the public schema and description. MCP clients can read structured results even when you customize the displayed text.
+
 ## Test a tool
 
 ### 1. Test without a model

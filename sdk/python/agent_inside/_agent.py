@@ -65,6 +65,18 @@ class _UnsupportedFiles(Exception):
     pass
 
 
+def _local_clock(zone: str):
+    from datetime import datetime
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    try:
+        local = datetime.fromtimestamp(now() / 1000, ZoneInfo(zone))
+    except ZoneInfoNotFoundError as exc:
+        raise ValueError("Unknown time_zone or missing time zone data") from exc
+    weekday = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")[local.weekday()]
+    return dict(zone=zone, weekday=weekday, local=local.isoformat(timespec="seconds"))
+
+
 def now():
     return time.time_ns() // 1_000_000
 
@@ -102,6 +114,7 @@ class Agent:
         model: object,
         *,
         reviewer: Any = None,
+        time_zone: str | None = None,
         tools: _Tools = (),
         version: str | None = None,
         logger: logging.Logger | None = None,
@@ -111,6 +124,7 @@ class Agent:
         if model is _STANDALONE:
             model = None
         self._logger = logger
+        self._time_zone = time_zone
         self.version = version
         self._tiers = None
         if isinstance(model, dict) and not hasattr(model, "generate"):
@@ -154,11 +168,13 @@ class Agent:
 
     def _spec(self, name, fn, input_schema=None):
         entry = self._catalog[name]
-        return {
+        spec = {
             "description": entry["description"],
             "inputSchema": fn.inputs.model_json_schema() if input_schema is None else input_schema,
-            "outputSchema": fn.outputs.json_schema(mode="serialization"),
         }
+        if name not in self.actions:
+            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
+        return spec
 
     async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Restored:
         """Read saved messages and the latest result without calling the model or executing a tool."""
@@ -194,6 +210,7 @@ class Agent:
     ) -> Result[T]:
         """Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
+        Pass new_thread_id with a fresh UUID and storage to recover a first question if the reply is lost.
         Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
@@ -248,7 +265,14 @@ class Agent:
             return await self._request(thread_id, {"op": action, "actionId": action_id}, context, storage=storage)
         if not isinstance(question, str):
             raise TypeError("Expected a question")
-        if thread_id is not None or self.actions or storage is not None:
+        if "new_thread_id" in options:
+            from ._turn import Turn
+
+            if thread_id is not None:
+                raise TypeError("Choose either thread_id or new_thread_id")
+            if type(options["new_thread_id"]) is not str or not Turn.valid_thread_id(options["new_thread_id"]):
+                raise TypeError("Expected a new thread UUID")
+        if thread_id is not None or "new_thread_id" in options or self.actions or storage is not None:
             return await self._request(
                 thread_id, {"op": "run", "question": question}, context, storage=storage, **options
             )
@@ -267,6 +291,7 @@ class Agent:
         token_budget: int | None = None,
         instructions: str | None = None,
         ephemeral: dict[str, Any] | None = None,
+        time_zone: str | None = None,
     ) -> None:
         """Serve an ASGI chat request using context from the host."""
         from ._http import serve
@@ -283,6 +308,7 @@ class Agent:
             token_budget=token_budget,
             instructions=instructions,
             ephemeral=ephemeral,
+            time_zone=time_zone,
         )
 
     def _visible_tools(self, context):
@@ -305,6 +331,7 @@ class Agent:
         files=(),
         instructions=None,
         ephemeral=None,
+        time_zone=None,
         _observer=None,
     ):
         if self.model is None and (not opening or opening["op"] == "run"):
@@ -460,8 +487,11 @@ class Agent:
 
         fields = dict(instructions=instructions, ephemeral=ephemeral)
         guidance = {key: value for key, value in fields.items() if value is not None}
-        start = time.perf_counter() if self._logger is not None else 0
         operation = opening["op"] if opening else "run"
+        zone = self._time_zone if time_zone is None else time_zone
+        if operation == "run" and zone is not None:
+            guidance["clock"] = _local_clock(zone)
+        start = time.perf_counter() if self._logger is not None else 0
         try:
             result = await self._loop(
                 question,
@@ -696,7 +726,7 @@ class Agent:
             raise ValueError("Cannot reopen thread")
         fresh = thread_id is None
         if fresh:
-            thread_id = str(uuid4())
+            thread_id = controls.pop("new_thread_id", None) or str(uuid4())
         conversation = Conversation(storage, thread_id)
         saved = await conversation.load()
 

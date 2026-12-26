@@ -191,11 +191,15 @@ async def guidance():
         "For these guests?",
         storage=storage,
         instructions="Quote in JPY",
-        ephemeral={"screen": "Table-42"},
+        ephemeral={"screen": "Table-42", "clock": "app-clock"},
+        time_zone="Asia/Tokyo",
         context={"key": "private-key"},
     )
     assert result.output == "20000" and len(seen) == 3
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
+    assert all("Asia/Tokyo" in s and "app-clock" in s for s in seen)
+    with TestCase().assertRaises(ValueError):
+        await agent.run("Again", time_zone="Invalid/Zone")
     guard = Item(load=AsyncMock())
     with TestCase().assertRaisesRegex(TypeError, "history"):
         await agent.run("Again", thread_id=result.thread_id, storage=guard, history=[("spoof", "history")])
@@ -204,7 +208,7 @@ async def guidance():
         await agent.run("Again", thread_id=result.thread_id, storage=storage, ephemeral={"text": "a" * 16384})
     assert len(seen) == 3
     await agent.run("Again", thread_id=result.thread_id, storage=storage)
-    assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1]
+    assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1] and "Asia/Tokyo" not in seen[-1]
     rules = "業" * 8192
     assert (await agent.run("Rules", instructions=rules)).status == "completed"
     assert rules in seen[-1]

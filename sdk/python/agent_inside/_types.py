@@ -150,6 +150,7 @@ class _Stop:
 
 
 class _QuestionOptions[T](TypedDict, total=False):
+    new_thread_id: str
     preview: bool
     approval_timeout_ms: int | None
     token_budget: int | None
@@ -157,6 +158,7 @@ class _QuestionOptions[T](TypedDict, total=False):
     files: Sequence[Attachment]
     instructions: str | None
     ephemeral: dict[str, Any] | None
+    time_zone: str | None
 
 
 class _RunOptions[T](_QuestionOptions[T], total=False):

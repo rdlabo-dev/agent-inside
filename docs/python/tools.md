@@ -95,6 +95,37 @@ print(times)  # ['19:00', '20:00']
 
 With permission `none`, the check returns `False`. A direct call to `tables` raises `PermissionError: Access denied` before `find_tables` runs. An empty result `[]` means the lookup succeeded but no tables were available.
 
+## Return only public fields
+
+Suppose the app needs a supplier ID, but people checking a wine price only need its name and price. Keep the full record in the app. Select the allowed fields inside the read before the result reaches chat or MCP. A validator can accept extra fields and leave them in place.
+
+```python id=tools-public-fields
+from typing import TypedDict
+
+class Wine(TypedDict):
+    id: int
+    name: str
+    price: int
+    supplier_id: str
+
+def find_wine(id: int) -> Wine:
+    return {"id": id, "name": "Riesling", "price": 3200, "supplier_id": "internal"}
+
+class PublicWine(TypedDict):
+    name: str
+    price: int
+
+@tool(enabled=True)
+def wine(id: int) -> PublicWine:
+    """Look up a wine and its public price in JPY."""
+    record = find_wine(id)
+    return {"name": record["name"], "price": record["price"]}
+
+print(wine(1))  # {'name': 'Riesling', 'price': 3200}
+```
+
+A direct call to the tool also returns only those fields. Call the original function in the authorized part of the app that needs the full record. Keep private names, examples and defaults out of the public schema and description. MCP clients can read structured results even when you customize the displayed text.
+
 ## Test a tool
 
 ### 1. Test without a model

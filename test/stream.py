@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 def _openai_chunk(*, content=None, tool_calls=None, finish_reason=None, total_tokens=None):
@@ -171,10 +171,13 @@ async def main():
     def preview_book(guests: int, *, context):
         return {"summary": f"Book for {guests}", "changes": {"guests": guests}, "revision": "r1"}
 
+    class Receipt(BaseModel):
+        ledgerId: str = Field(description="Internal billing key", examples=["bill-42"])
+
     @tool(id="booking.create", preview=preview_book)
-    def book(guests: int, *, context, revision: str, action_id: str) -> dict:
+    def book(guests: int, *, context, revision: str, action_id: str) -> Receipt:
         """Create a booking."""
-        return {"booked": True}
+        return Receipt(ledgerId="bill-42")
 
     storage = memory_storage()
     model_a = _scripted_openai(
@@ -200,6 +203,7 @@ async def main():
         {"type": "progress", "stage": "review"},
     ]
 
+    requests = []
     model_b = _scripted_openai(
         [
             _aiter(
@@ -211,13 +215,18 @@ async def main():
                 ]
             ),
             _openai_reply(text="accept"),  # tool.review
-        ]
+        ],
+        on_call=requests.append,
     )
     agent_b = Agent(model_b, tools=[book], version="1")
     reply_b = agent_b.stream("Book a table for 4", context={}, storage=storage)
     events_b = [event async for event in reply_b.stream]
     res_b = await reply_b.result
     assert res_b.status == "pending"
+    spec = requests[0]["tools"][0]["function"]
+    assert "Create a booking" in spec["description"]
+    assert "guests" in spec["parameters"]["properties"]
+    assert all(value not in json.dumps(requests) for value in ("ledgerId", "Internal billing key", "bill-42"))
     assert events_b == [
         {"type": "progress", "stage": "generate"},
         {"type": "progress", "stage": "tool", "description": "Create a booking."},
