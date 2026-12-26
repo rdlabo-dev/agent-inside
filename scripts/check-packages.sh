@@ -42,6 +42,7 @@ extract_lookup ts docs/typescript/README.md quickstart-call-tables >> "$tmp/look
 extract_lookup python docs/python/README.md quickstart-define-tables > "$tmp/lookup.py"
 extract_lookup python docs/python/README.md quickstart-call-tables >> "$tmp/lookup.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
+cp examples/typescript/testing.mts examples/python/testing.py "$tmp/"
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
@@ -94,4 +95,8 @@ node test/approval.mjs
 python -B test/app_http.py
 python -B test/thread.py
 python -B test/api.py
+tsc --strict --noEmit --skipLibCheck --target es2023 --module nodenext testing.mts
+python -m mypy --strict testing.py
+test "$(node testing.mts)" = 'One booking for four'
+test "$(python testing.py)" = 'One booking for four'
 python -B test/journey.py
