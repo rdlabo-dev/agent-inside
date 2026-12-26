@@ -81,15 +81,14 @@ class Model:
             return {"text": script["correction"]}
         if "reply" in script and not script.get("tool"):
             return {"text": script["reply"]}
-        if history and "result" in history[-1] and not script.get("compare"):
+        if script.get("compare") and self.step == 6:
+            assert not kwargs["tools"]
+        if history and "result" in history[-1] and (not script.get("compare") or self.step == 6):
             if "reply" in script:
                 return {"text": script["reply"]}
             result = history[-1]["result"]
             return {"text": json.dumps(result["totalJPY"] if script["priceOnly"] else result)}
-        if script.get("compare"):
-            assert list(kwargs["tools"]) == ["update"]
-        else:
-            assert script["tool"] in kwargs["tools"], kwargs["tools"]
+        assert script["tool"] in kwargs["tools"], kwargs["tools"]
         return {"calls": [{"name": script["tool"], "args": script["args"]}]}
 
     def review(self, question, proposal, **kwargs):
@@ -107,21 +106,16 @@ async def request():
     agent = Agent(model, logger=logger, tools=booking_tools, version="booking-v1")
 
     if script:
-        run = agent.run(
+        result = await agent.run(
             script["question"],
             thread_id=ids[0] or None,
             context=context,
             storage=storage,
             approval_timeout_ms=script.get("approvalTimeoutMs"),
         )
-        if script.get("compare") and script["tool"] != "update":
-            with TestCase().assertRaises(RuntimeError):
-                await run
-            assert (model.step, model.reviews, context.reads) == (5, 4, 0)
-            return [ids[0], turn["finishReason"]]
-        result = await run
         if script.get("compare"):
-            assert (model.step, model.reviews, context.reads) == (5, 5, 1)
+            expected = (5, 5, 1) if script["tool"] == "update" else (6, 6, 0)
+            assert (model.step, model.reviews, context.reads) == expected
         if result.status == "pending":
             return [result.thread_id, result.action_id, result.changes]
         assert result.status == "completed", result

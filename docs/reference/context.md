@@ -50,7 +50,9 @@ Calculate counts and totals in the app. To browse a list, define a lookup tool t
 - [TypeScript](../../test/agent.mjs)
 - [Python](../../test/agent.py)
 
-A turn allows five generations. Four page reads leave one generation for an answer if no corrections were needed. The last generation offers only authorized changes. A model that still requests a read stops with `max_steps` before review or execution. A proposed change can still go through review and preview for human approval. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before thread history is attached.
+With the default of five steps, the agent can read up to five pages if it needs no corrections. After the fifth read, it gets one more generation to answer with all tools disabled. To allow more pages, set [`limits.maxSteps`](../typescript/agent.md#limit-steps-per-question) or [`limits["max_steps"]`](../python/agent.md#limit-steps-per-question) when creating the agent.
+
+An authorized change on the fifth step still goes through review and the configured approval flow. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before thread history is attached.
 
 ## Limits
 

@@ -169,6 +169,15 @@ const corrected = replay(open, proposal, 'arguments', { calls: [revised] }, 'acc
 assert.deepEqual(corrected.at(-1).preview, revised);
 const lookup = { calls: [{ name: 'availability', args: {} }] };
 const withLookup = { ...open, tools: ['book', 'availability'] };
+const atLimit = replay(
+  { open: { ...withLookup, preview: false }, maxSteps: 1, guidance: {} },
+  lookup,
+  'accept',
+  { result: { available: true } },
+  proposal,
+);
+assert.equal(atLimit.at(-2).answerOnly, true);
+assert.deepEqual(atLimit.at(-1), { stop: 'max_steps' });
 const readRetry = replay(withLookup, lookup, 'intent', lookup, 'intent', lookup);
 assert.deepEqual(Object.keys(readRetry[1].criteria).sort(), ['accept', 'intent']);
 assert.equal(readRetry[1].sources, true);

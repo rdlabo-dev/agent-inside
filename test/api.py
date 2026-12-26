@@ -62,6 +62,7 @@ keys = {
     "threadId": "thread_id",
     "actionId": "action_id",
     "approvalTimeoutMs": "approval_timeout_ms",
+    "maxSteps": "max_steps",
 }
 
 

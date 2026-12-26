@@ -24,6 +24,7 @@ from ._types import (
     StreamResult,
     ThreadStorage,
     Usage,
+    _AgentLimits,
     _Approval,
     _Completed,
     _HistoryOnly,
@@ -115,6 +116,7 @@ class Agent:
         model: object,
         *,
         reviewer: Any = None,
+        limits: _AgentLimits | None = None,
         time_zone: str | None = None,
         tools: _Tools = (),
         version: str | None = None,
@@ -122,6 +124,15 @@ class Agent:
     ):
         if model is None:
             raise TypeError("A model is required")
+        self._max_steps = None
+        if limits is not None:
+            if not isinstance(limits, dict) or limits.keys() - _AgentLimits.__annotations__.keys():
+                raise TypeError("Expected a limits dictionary with optional max_steps")
+            if "max_steps" in limits:
+                steps = limits["max_steps"]
+                if type(steps) is not int or not 1 <= steps <= 255:
+                    raise ValueError("Expected limits['max_steps'] to be an integer from 1 to 255")
+                self._max_steps = steps
         if model is _STANDALONE:
             model = None
         self._logger = logger
@@ -489,18 +500,23 @@ class Agent:
         zone = self._time_zone if time_zone is None else time_zone
         if operation == "run" and zone is not None:
             guidance["clock"] = _local_clock(zone)
+        value = opening
+        tiered = self._tiers is not None
+        if operation == "run" and (guidance or tiered or self._max_steps is not None):
+            value = {"open": opening, "guidance": guidance, "tiered": tiered}
+            if self._max_steps is not None:
+                value["maxSteps"] = self._max_steps
         start = time.perf_counter() if self._logger is not None else 0
         try:
             result = await self._loop(
                 question,
                 context,
-                opening,
+                value,
                 save,
                 infer,
                 _tool_progress,
                 reset,
                 adapter,
-                guidance,
                 has_access,
                 disclosed_tools,
                 totals,
@@ -531,13 +547,12 @@ class Agent:
         self,
         question,
         context,
-        opening,
+        value,
         save,
         infer,
         progress,
         reset,
         adapter,
-        guidance,
         has_access,
         disclosed_tools,
         totals,
@@ -545,8 +560,6 @@ class Agent:
         from ._turn import Turn
 
         turn = Turn()
-        tiered = self._tiers is not None
-        value = {"open": opening, "guidance": guidance, "tiered": tiered} if guidance or tiered else opening
         output = None
         checked = None
 
@@ -724,8 +737,6 @@ class Agent:
 
         if cmd.get("answerOnly"):
             visible = {}
-        elif cmd.get("actionsOnly"):
-            visible = {name: fn for name, fn in visible.items() if name in self.actions}
         disclosed_tools.update(visible)
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, question, tools=specs, system=cmd["generate"], history=history)

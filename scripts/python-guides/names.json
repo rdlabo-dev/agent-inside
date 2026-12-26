@@ -50,6 +50,7 @@
     "createAgent()": "Agent",
     "tool()": "@tool",
     "tokenBudget": "token_budget",
+    "limits.maxSteps": "limits[\"max_steps\"]",
     "usage.inputTokens": "usage.input_tokens",
     "usage.outputTokens": "usage.output_tokens",
     "usage.totalTokens": "usage.total_tokens",

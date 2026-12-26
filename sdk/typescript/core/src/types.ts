@@ -297,7 +297,6 @@ export type Inference = (
       classify?: boolean;
       tier?: keyof ModelTiers;
       answerOnly?: boolean;
-      actionsOnly?: boolean;
       stream?: boolean;
     }
   | {
@@ -435,6 +434,10 @@ type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 export type ModelOptions = {
   model: Model | ModelTiers;
   reviewer?: Reviewer;
+  limits?: {
+    /** Steps per question (1–255, default 5). A final lookup gets one tool-free reply. */
+    maxSteps?: number;
+  };
   /** Include the turn start time and weekday in this IANA time zone. Omit to send no clock. */
   timeZone?: string;
 };

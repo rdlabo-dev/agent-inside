@@ -91,7 +91,7 @@ async def check(show: bool) -> None:
     _, reviewed = await model.review("Hello", {}, system="", history=[], description="")
     assert_type(generated, int | None)
     assert_type(reviewed, int | None)
-    agent = Agent(model, tools=[lookup], time_zone="UTC")
+    agent = Agent(model, tools=[lookup], time_zone="UTC", limits={"max_steps": 10})
     answer = await agent.run(
         "Count", output=Answer, files=[{"media_type": "application/pdf", "data": b"x", "filename": "menu.pdf"}]
     )
@@ -133,6 +133,8 @@ async def check(show: bool) -> None:
     assert_type(agent.stream("Count", output=Answer), StreamResult[Answer])
     agent.stream("Hello", action_id="id", action="approve")  # type: ignore[call-arg]
     await agent.run("Hello", token_budget="1")  # type: ignore[arg-type]
+    Agent(model, limits={"max_steps": "1"})  # type: ignore[arg-type]
+    await agent.run("Hello", limits={"max_steps": 2})  # type: ignore[call-arg]
     Agent(model, storage=storage)  # type: ignore[call-arg]
     Agent(tools=[change], version="1")  # type: ignore[call-arg]
     forms = Agent(model, tools=[change], version="1")

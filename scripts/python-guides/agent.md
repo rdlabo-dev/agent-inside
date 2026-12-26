@@ -16,6 +16,7 @@ Run examples that use `await` inside your app’s async handler. Close the clien
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](../../docs/python/approval.md#request-approval-in-chat) |
 | `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
@@ -196,6 +197,10 @@ await traced.run("Can you seat four tonight?", storage=storage)
 
 <!-- text=agent-log-record -->
 Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Read these values from the `agent_inside` attribute of each log record.
+
+```python id=agent-step-limit
+search = Agent(model, tools=[tables], limits={"max_steps": 10})
+```
 
 ```python id=agent-token-budget
 limited = await agent.run("Can you seat four tonight?", storage=storage, token_budget=4000)

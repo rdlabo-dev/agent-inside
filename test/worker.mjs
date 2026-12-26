@@ -70,12 +70,8 @@ const model = new MockLanguageModelV4({
     const compare = script.compare && step < 4;
     const toolName = compare ? 'tables' : step === (script.compare ? 4 : 0) ? script.tool : null;
     step++;
-    if (script.compare && step === 5)
-      assert.deepEqual(
-        tools.map(t => t.name),
-        ['update'],
-      );
-    else if (toolName)
+    if (script.compare && step === 6) assert.deepEqual(tools, []);
+    if (toolName)
       assert.ok(
         tools.some(t => t.name === toolName),
         JSON.stringify(tools),
@@ -108,19 +104,14 @@ const agent = createAgent({ logger, model, tools: bookingTools, version: 'bookin
 
 async function request() {
   if (script) {
-    const run = agent.run(script.question, {
+    const result = await agent.run(script.question, {
       threadId: id || undefined,
       context,
       storage,
       approvalTimeoutMs: script.approvalTimeoutMs,
     });
-    if (script.compare && script.tool !== 'update') {
-      await assert.rejects(run, Error);
-      assert.deepEqual([step, reviews, currentReads], [5, 4, 0]);
-      return [id, turn.finishReason];
-    }
-    const result = await run;
-    if (script.compare) assert.deepEqual([step, reviews, currentReads], [5, 5, 1]);
+    if (script.compare)
+      assert.deepEqual([step, reviews, currentReads], script.tool === 'update' ? [5, 5, 1] : [6, 6, 0]);
     if (result.status === 'pending') return [result.threadId, result.actionId, result.changes];
     assert.equal(result.status, 'completed', JSON.stringify(result));
     return [result.threadId, script.reply ? result.output : JSON.parse(result.output)];
