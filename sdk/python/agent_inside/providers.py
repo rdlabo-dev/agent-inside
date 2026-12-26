@@ -16,10 +16,10 @@ from ._types import Usage, _Chat, _Provider
 class _StreamBuffer:
     """Shared stream text/tool/reset state across Python provider adapters."""
 
-    def __init__(self, stream, tools, *, allow_text, observer):
+    def __init__(self, stream, tools, *, output, allow_text, observer):
         from ._turn import Turn
 
-        self._text_limit = Turn.text_limit()
+        self._text_limit = float("inf") if output is not None else Turn.text_limit()
         self._stream = stream
         self._tools = tools
         self._allow_text = allow_text
@@ -59,12 +59,15 @@ class _StreamBuffer:
                 await aclose()
 
     def add_text(self, chunk):
+        if self.saw_tool or self.bytes > self._text_limit:
+            return False
         self.parts.append(chunk)
         self.bytes += len(chunk.encode())
-        if not self.saw_tool and self._allow_text:
-            if self.bytes > self._text_limit:
-                self.reset()
-                return True
+        if self.bytes > self._text_limit:
+            # Hidden text can still turn out to be a discarded tool preamble.
+            self.reset()
+            return self._allow_text or not self._tools
+        if self._allow_text:
             if self._observer and self._observer.on_text:
                 self._observer.on_text(chunk)
             self.emitted = True
@@ -268,7 +271,7 @@ def _chat(create, model, *, openai):
             finish_reason = None
             refusal = False
             tool_calls = {}
-            buf = _StreamBuffer(response, tools, allow_text=allow_text, observer=observer)
+            buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
 
             try:
                 async for chunk in response:
@@ -529,7 +532,7 @@ class _Gemini(ReviewAdapter):
         blocked = False
         finish_reason = None
         calls = []
-        buf = _StreamBuffer(stream, tools, allow_text=allow_text, observer=observer)
+        buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
 
         try:
             async for chunk in stream:

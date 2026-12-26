@@ -209,6 +209,7 @@ function parseSse(body) {
       {
         parts: [
           { type: 'stream-start', warnings: [] },
+          { type: 'text-delta', id: '1', delta: 'Checking...'.repeat(2000) },
           { type: 'tool-input-start', id: 'tc1', toolName: 'book' },
           { type: 'tool-call', toolCallId: 'tc1', toolName: 'book', input: '{"guests":4}' },
           {
@@ -246,7 +247,7 @@ function parseSse(body) {
     {
       parts: [
         { type: 'stream-start', warnings: [] },
-        { type: 'text-delta', id: '1', delta: '{"count":2}' },
+        { type: 'text-delta', id: '1', delta: ' '.repeat(17000) + '{"count":2}' },
         {
           type: 'finish',
           finishReason: { unified: 'stop' },
@@ -876,6 +877,26 @@ function parseSse(body) {
     reply.result,
     err => err instanceof AgentError && err.reason === 'limit' && err.limitReason === 'token_budget',
   );
+}
+
+// An attachment hides draft text, but does not increase the answer limit.
+{
+  let pulls = 0;
+  const model = scriptedStream([
+    () => ({
+      stream: new ReadableStream({
+        pull(controller) {
+          if (++pulls > 3) throw new Error('Kept reading an oversized answer');
+          controller.enqueue({ type: 'text-delta', id: '1', delta: 'a'.repeat(9000) });
+        },
+      }),
+    }),
+  ]);
+  const reply = createAgent({ model }).stream('Describe', {
+    files: [{ mediaType: 'image/jpeg', data: new Uint8Array([1]) }],
+  });
+  await assert.rejects(reply.result, { reason: 'limit' });
+  assert.deepEqual(await Array.fromAsync(reply.stream), [{ type: 'progress', stage: 'generate' }]);
 }
 
 console.log('TypeScript streaming tests passed');

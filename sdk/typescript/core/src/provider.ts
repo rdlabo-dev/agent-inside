@@ -167,7 +167,6 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
           'doStream' in provider &&
           typeof provider.doStream === 'function'
         ) {
-          const allowText = Boolean(cmd.stream && observer.onText && !output);
           signal?.throwIfAborted();
           let opened: Awaited<ReturnType<LanguageModelV4['doStream']>> | undefined;
           try {
@@ -176,7 +175,7 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
             if (!(error instanceof Error) || error.message !== 'Not implemented') throw error;
           }
           if (opened) {
-            return consumeStream(opened, cmd, visible, files.length > 0, allowText, observer, signal);
+            return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
           }
         }
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
@@ -194,12 +193,13 @@ async function consumeStream(
   cmd: Extract<Inference, { generate: string }>,
   visible: Catalog,
   hasFiles: boolean,
-  allowText: boolean,
+  structured: boolean,
   observer: StreamObserver,
   signal?: AbortSignal,
 ) {
   const { stream } = opened;
-  const textLimit = loadTurn().text_limit();
+  const allowText = cmd.stream && observer.onText && !hasFiles && !structured;
+  const textLimit = structured ? Infinity : loadTurn().text_limit();
   const reader = stream.getReader();
   const encoder = new TextEncoder();
   let warnings: SharedV4Warning[] = [];
@@ -243,15 +243,17 @@ async function consumeStream(
           warnings = part.warnings ?? [];
           break;
         case 'text-delta':
-          if (!part.delta) break;
+          if (!part.delta || sawTool || textBytes > textLimit) break;
           text += part.delta;
           textBytes += encoder.encode(part.delta).length;
-          if (!sawTool && allowText && !hasFiles) {
-            if (textBytes > textLimit) {
-              reset();
-              await cancelReader();
-              return { counts: undefined, response: { text, calls: undefined } };
-            }
+          if (textBytes > textLimit) {
+            // Hidden text can still turn out to be a discarded tool preamble.
+            if (!allowText && visible.size) break;
+            reset();
+            await cancelReader();
+            return { counts: undefined, response: { text, calls: undefined } };
+          }
+          if (allowText) {
             observer.onText?.(part.delta);
             emitted = true;
           }
