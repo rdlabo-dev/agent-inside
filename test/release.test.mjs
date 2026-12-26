@@ -142,8 +142,21 @@ esac
     `version=${next}-rc.1\npython=${next}rc1\nchannel=next`,
   );
   assert.throws(() => release('minor', body), /exact version/);
+  const patch = version.replace(/\.0$/, '.1');
+  assert.throws(() => release(patch, body), /newer/);
+  retry(version);
+  assert.equal(readFileSync(join(dir, 'commands'), 'utf8').trim(), 'run rerun 42 --failed\nrun rerun 42 --failed');
+  assert.throws(() => retry(base), /Retry requires/);
   assert.equal(git('rev-parse', 'HEAD'), candidate);
   assert.equal(git('status', '--porcelain'), '');
+  // A reviewed return to stable sources on main can ship a patch without the RC changes.
+  git('restore', '--source=' + main, '--', '.');
+  git('commit', '-am', 'fix: prepare stable sources for a patch');
+  git('push', 'origin', 'main');
+  release(patch, body);
+  assert.equal(JSON.parse(read('package.json')).version, patch);
+  assert.throws(() => retry(version), /Retry requires/);
+  assert.throws(() => release(next + '-rc.1', body), /newer/);
   release(next + '-rc.10', body);
   assert.throws(() => release(next + '-rc.2', body), /newer/);
   assert.throws(() => release(next + '-rc.01', body));

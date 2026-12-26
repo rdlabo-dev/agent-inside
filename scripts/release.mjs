@@ -24,12 +24,14 @@ const tags = git('ls-remote', '--refs', 'origin', 'refs/tags/v*')
   .map(line => releaseVersion(line.split('refs/tags/v')[1]))
   .filter(Boolean)
   .sort(compareVersions);
-const current = JSON.parse(readFileSync('package.json')).version;
+const current = releaseVersion(JSON.parse(readFileSync('package.json')).version);
+if (!current) throw new Error('Invalid package version');
 const latest = tags.at(-1);
-const stable = tags.findLast(tag => tag.channel === 'latest') ?? releaseVersion(current);
+const stable = tags.findLast(tag => tag.channel === 'latest');
 if (retry) {
-  if (request !== current || request !== latest?.version)
-    throw new Error('Retry requires the current version and a matching latest tag.');
+  const currentCandidate = current.channel === 'next' && request === current.version && request === latest?.version;
+  if (request !== stable?.version && !currentCandidate)
+    throw new Error('Retry requires the latest stable tag or the current release candidate.');
   // PyPI accepts only tag refs. Reuse the push run, even if main has moved on.
   const tag = 'v' + request;
   const commit = git('ls-remote', 'origin', 'refs/tags/' + tag + '^{}').split('\t')[0];
@@ -57,15 +59,17 @@ if (retry) {
   execFileSync('gh', ['run', 'rerun', String(run.databaseId), '--failed'], { stdio: 'inherit' });
   process.exit(0);
 }
-const baseline = stable.parts;
+const baseline = stable ?? current;
 const index = increments.indexOf(request);
-if (index >= 0 && (latest?.channel === 'next' || releaseVersion(current)?.channel === 'next'))
+if (index >= 0 && (latest?.channel === 'next' || current.channel === 'next'))
   throw new Error('After a release candidate, specify the exact version.');
-const version = index < 0 ? request : baseline.map((n, i) => (i < index ? n : i === index ? n + 1 : 0)).join('.');
+const version = index < 0 ? request : baseline.parts.map((n, i) => (i < index ? n : i === index ? n + 1 : 0)).join('.');
 const tag = 'v' + version;
 const candidate = releaseVersion(version);
 if (!candidate) throw new Error('Invalid release version');
-for (const previous of [latest, releaseVersion(current)]) {
+// Rectifying the stable line requires stable sources on main. Never relabel a newer RC as a patch.
+const published = candidate.channel === 'latest' ? stable : latest;
+for (const previous of [published, current]) {
   if (previous && compareVersions(candidate, previous) <= 0)
     throw new Error('Expected a version newer than ' + previous.version);
 }
@@ -74,7 +78,7 @@ const input = process.stdin.isTTY ? '' : readFileSync(0, 'utf8').replaceAll('\r\
 if (!input) throw new Error('Pass Markdown release notes on stdin before tagging.');
 const repo = 'https://github.com/rdlabo-dev/agent-inside';
 const notes = input.replaceAll('](docs/', `](${repo}/blob/${tag}/docs/`);
-const compare = `[Compare changes](${repo}/compare/v${stable.version}...${tag})`;
+const compare = `[Compare changes](${repo}/compare/v${baseline.version}...${tag})`;
 
 const files = setVersion(version);
 git('add', '--', ...files);
