@@ -108,6 +108,8 @@ async def main():
                     _openai_chunk(content="Tables open at "),
                     _openai_chunk(content="19:00 and 20:00.", finish_reason="stop"),
                     _openai_chunk(total_tokens=10),
+                    SimpleNamespace(usage={}, choices=[]),
+                    SimpleNamespace(usage=SimpleNamespace(total_tokens=None), choices=[]),
                 ]
             )
         ],
@@ -120,6 +122,7 @@ async def main():
     events = [event async for event in reply.stream]
     assert res.status == "completed"
     assert res.output == "Tables open at 19:00 and 20:00."
+    assert vars(res.usage) == {"requests": 1, "input_tokens": None, "output_tokens": None, "total_tokens": 10}
     assert seen_payloads[0]["stream"] is True
     assert seen_payloads[0]["stream_options"] == {"include_usage": True}
     assert events == [
@@ -765,6 +768,8 @@ async def main():
                     finish_reason="STOP",
                     total_tokens=8,
                 ),
+                SimpleNamespace(usage_metadata={}, candidates=[]),
+                SimpleNamespace(usage_metadata=SimpleNamespace(total_token_count=None), candidates=[]),
             ]
         )
 
@@ -778,6 +783,7 @@ async def main():
     g_res = await g_reply.result
     assert g_res.status == "completed"
     assert g_res.output == "Hello world!"
+    assert g_res.usage.total_tokens == 8 and g_res.usage.requests == 1
     assert g_events == [
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Hello "},

@@ -13,6 +13,7 @@ from agent_inside import (
     StreamResult,
     Thread,
     ThreadStorage,
+    Usage,
     memory_storage,
     tool,
 )
@@ -65,7 +66,10 @@ async def check() -> None:
     lookup(2)  # type: ignore[call-overload]
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
-    await model.generate("Hello", tools={}, system="", history=[])
+    _, generated = await model.generate("Hello", tools={}, system="", history=[])
+    _, reviewed = await model.review("Hello", {}, system="", history=[], description="")
+    assert_type(generated, int | None)
+    assert_type(reviewed, int | None)
     agent = Agent(model, tools=[lookup], time_zone="UTC")
     answer = await agent.run(
         "Count", output=Answer, files=[{"media_type": "application/pdf", "data": b"x", "filename": "menu.pdf"}]
@@ -80,6 +84,9 @@ async def check() -> None:
     await agent.run("Again", history=[("Hello", "Hi")])  # type: ignore[call-arg]
     await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
     plain = await agent.run("Hello", time_zone="Asia/Tokyo")
+    assert_type(plain.usage, Usage)
+    assert_type(plain.usage.requests, int)
+    assert_type(plain.usage.total_tokens, int | None)
     assert_type(plain.output, str | None)
     if plain.status == "completed":
         assert_type(plain.output, str)

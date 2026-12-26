@@ -13,6 +13,7 @@ from ._types import (
     StreamResult,
     Thread,
     ThreadStorage,
+    Usage,
 )
 
 __all__ = [
@@ -26,6 +27,7 @@ __all__ = [
     "ProgressStage",
     "Restored",
     "Result",
+    "Usage",
     "StreamEvent",
     "StreamResult",
     "Thread",

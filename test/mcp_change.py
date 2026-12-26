@@ -160,6 +160,7 @@ async def main():
                     assert result.is_error and "Do not retry" in result.content[0].text
                     assert ("Review the updated terms" in result.content[0].text) == (mode == "changed")
                 assert "secret" not in str(result) and displayed[-1] not in str(result)
+                assert "usage" not in str(result)
                 assert len(writes) - prior_writes == int(mode in ("approve", "lost"))
                 if mode in ("lost", "changed"):
                     with TestCase().assertRaises(RuntimeError):

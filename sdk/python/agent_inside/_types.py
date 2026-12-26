@@ -5,8 +5,19 @@ from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 from pydantic import BaseModel
 
 
+@dataclass
+class Usage:
+    """Model requests in this call. A token count is None if any request omitted it or reported an invalid count."""
+
+    requests: int
+    input_tokens: int | None
+    output_tokens: int | None
+    total_tokens: int | None
+
+
 @dataclass(frozen=True, kw_only=True)
 class _Result:
+    usage: Usage
     thread_id: str | None = None
 
 

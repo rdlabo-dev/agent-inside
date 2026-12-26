@@ -1,5 +1,7 @@
 import json
 
+from ._types import Usage
+
 
 def usage(left, right):
     from ._turn import Turn
@@ -10,6 +12,17 @@ def usage(left, right):
         return Turn.usage(left, right)
     except OverflowError:
         return None
+
+
+def record(totals, tokens):
+    # Custom models may supply only a total.
+    counts = tokens if isinstance(tokens, Usage) else Usage(1, None, None, tokens)
+    tokens = usage(0, counts.total_tokens)
+    totals.requests += 1
+    totals.input_tokens = usage(totals.input_tokens, counts.input_tokens)
+    totals.output_tokens = usage(totals.output_tokens, counts.output_tokens)
+    totals.total_tokens = usage(totals.total_tokens, tokens)
+    return tokens
 
 
 class Limit(Exception):

@@ -627,6 +627,7 @@ type Result<T = string> = object & (
 });
 ```
 
+SDK calls always include usage. Host-created results may omit it.
 Read output on completion. Only executed confirms a write. For pending, show the
 offer and use its actionId for the decision. Verify outcome_unknown with the service.
 
@@ -642,6 +643,12 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 
 ```ts
 threadId?: string;
+```
+
+##### usage?
+
+```ts
+usage?: Usage;
 ```
 
 ***
@@ -790,6 +797,42 @@ to type a host function that supplies the context for chat or MCP.
 | Type Parameter |
 | ------ |
 | `T` *extends* `Tools`\<`never`\> |
+
+***
+
+### Usage
+
+```ts
+type Usage = object;
+```
+
+Model requests in this call. A token count is undefined if any request omitted it or reported an invalid count.
+
+#### Properties
+
+##### inputTokens
+
+```ts
+inputTokens: number | undefined;
+```
+
+##### outputTokens
+
+```ts
+outputTokens: number | undefined;
+```
+
+##### requests
+
+```ts
+requests: number;
+```
+
+##### totalTokens
+
+```ts
+totalTokens: number | undefined;
+```
 
 ## Functions
 

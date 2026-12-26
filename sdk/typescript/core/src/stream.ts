@@ -1,10 +1,10 @@
-import type { Result, StreamEvent, StreamObserver, StreamResult } from './types.js';
+import type { Result, StreamEvent, StreamObserver, Usage } from './types.js';
 
 // The turn can finish before its events are read. Only an explicit close cancels it.
 export function streamTurn(
   caller: AbortSignal | undefined,
-  run: (observer: StreamObserver, signal: AbortSignal) => Promise<Result<unknown>>,
-): StreamResult<unknown> {
+  run: (observer: StreamObserver, signal: AbortSignal) => Promise<Result<unknown> & { usage: Usage }>,
+) {
   const cancel = new AbortController();
   const signal = caller ? AbortSignal.any([caller, cancel.signal]) : cancel.signal;
   const queue: StreamEvent[] = [];

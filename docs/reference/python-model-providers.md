@@ -96,4 +96,4 @@ When connecting to a real provider, forward the system instructions, question, h
 | `generate` | `{"text": "..."}` or `{"calls": [{"name": "tables", "args": {"guests": 4}}]}`. Advertise only the supplied tools. If `output` is present, put the JSON matching that schema in `text`. |
 | `review` | The verdict requested by `system` for the proposal and its description. Return `None` if the review failed. An accepted proposal still needs any required human approval. |
 
-Return each value paired with the total tokens for that call. Use `None` for unknown usage. A budgeted turn stops if required usage is unavailable. Let task cancellation propagate through your async client. See [scripted provider cases](../../test/model.py).
+Return each value paired with the total tokens for that call. Use `None` for unknown usage. Built-in adapters keep the same integer or `None` return contract. Read `result.usage` on the agent result for any reported breakdown. A budgeted turn stops if required usage is unavailable. Let task cancellation propagate through your async client. See [scripted provider cases](../../test/model.py).

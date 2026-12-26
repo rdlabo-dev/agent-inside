@@ -4,7 +4,10 @@ import type { ChatRequest, StreamObserver, TurnResult } from './types.js';
 function wire(result: TurnResult, restoring: boolean) {
   if (!result) return null;
   if ('stop' in result) return { error: result.stop, limitReason: result.limitReason };
-  if (restoring || result.status === 'pending') return result;
+  if (restoring || result.status === 'pending') {
+    const { usage: _, ...response } = result;
+    return response;
+  }
   return { status: result.status, output: result.output, threadId: result.threadId };
 }
 

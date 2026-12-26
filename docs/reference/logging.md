@@ -30,7 +30,7 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | `confidence` | number | Raw classifier-reported confidence when valid. It is not a calibrated probability. |
 | `compressionOutcome` | string | Compression outcome, one of `accepted`, `invalid`, `unavailable`, `skipped_budget`, `skipped_request_size`, `skipped_oversized_pair`. |
 | `tokens` | number | Reported usage for a model call. |
-| `totalTokens` | number | Turn usage when known. |
+| `totalTokens` | number | Turn usage when known. An unreported or failed model call makes the total unknown, even when earlier calls reported usage. |
 | `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](errors.md#when-a-turn-stops). |
 | `actionStatus` | string | Stored receipt status, one of `completed`, `declined` or `not_executed`. |
 | `limitReason` | string | [Specific limit](context.md#limits) when known. |

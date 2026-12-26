@@ -343,6 +343,10 @@ Even one availability check can involve separate model calls to select a tool, r
 
 ### Log calls and token usage
 
+Read `result.usage` after `agent.run()` or after awaiting a stream’s result. `requests` counts model calls in this turn, including routing, compression, reviews and retries. For a lookup followed by a review and another generation, expect three requests. Tool execution itself adds none.
+
+Check `usage.input_tokens`, `usage.output_tokens` and `usage.total_tokens` independently. A missing or invalid count makes that field `None` for the turn. Some providers report only a total. Calls without model requests, including `restore`, return zero counts. The SDK keeps usage out of saved threads, HTTP responses, server-sent events and MCP responses.
+
 Pass a logger to `Agent` through `logger`. Set its level to `DEBUG` to capture a `generate` event for each generation as well as the summary for the entire turn.
 
 ```python id=agent-logger

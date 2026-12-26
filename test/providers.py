@@ -169,7 +169,8 @@ async def decisions():
             for case in cases:
                 calls.clear()
                 if case["finish"] == "completed":
-                    assert (await agent.run("A table for four?")).status == "completed"
+                    result = await agent.run("A table for four?")
+                    assert result.status == "completed"
                 else:
                     with TestCase().assertRaises(RuntimeError):
                         await agent.run("A table for four?")
@@ -177,6 +178,7 @@ async def decisions():
                 assert calls == ([4] if case["finish"] == "completed" else [])
                 if calls:
                     assert turn["totalTokens"] == 9
+                    assert result.usage.total_tokens == 9 and result.usage.requests == 3
 
             blocked = Agent(Item(), reviewer=reviewer, tools=[tables])
             with TestCase().assertRaises(RuntimeError):

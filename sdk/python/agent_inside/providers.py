@@ -10,7 +10,7 @@ from typing import Any
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
-from ._types import _Chat, _Provider
+from ._types import Usage, _Chat, _Provider
 
 
 class _StreamBuffer:
@@ -104,6 +104,36 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
+def _chat_usage(report):
+    return Usage(
+        1,
+        getattr(report, "prompt_tokens", None),
+        getattr(report, "completion_tokens", None),
+        getattr(report, "total_tokens", None),
+    )
+
+
+def _gemini_usage(report):
+    return Usage(
+        1,
+        getattr(report, "prompt_token_count", None),
+        getattr(report, "candidates_token_count", None),
+        getattr(report, "total_token_count", None),
+    )
+
+
+def _stream_usage(previous, current):
+    # Reports are cumulative. A trailing empty usage block does not revoke a reported count.
+    if previous is not None:
+        if current.input_tokens is None:
+            current.input_tokens = previous.input_tokens
+        if current.output_tokens is None:
+            current.output_tokens = previous.output_tokens
+        if current.total_tokens is None:
+            current.total_tokens = previous.total_tokens
+    return current
+
+
 def _invalid_constant(token):
     raise ValueError(token)
 
@@ -154,7 +184,7 @@ def _chat(create, model, *, openai):
         return payload
 
     def _extract_message(response, options):
-        tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
+        tokens = _chat_usage(getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = response.choices[0]
@@ -214,16 +244,16 @@ def _chat(create, model, *, openai):
         _can_stream = True
 
     class Chat(ReviewAdapter):
-        async def generate(self, question, *, tools, system, history, output=None, files=()):
+        async def _generate(self, question, *, tools, system, history, output=None, files=()):
             options = _build_options(tools, output)
             reply, tokens = await request(system, question, history, files, **options)
             return _parse_message(reply, tokens)
 
-        async def generate_stream(
+        async def _generate_stream(
             self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
         ):
             if not _can_stream:
-                return await self.generate(
+                return await self._generate(
                     question, tools=tools, system=system, history=history, output=output, files=files
                 )
             options = _build_options(tools, output)
@@ -244,9 +274,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        total = getattr(usage_obj, "total_tokens", None)
-                        if total is not None:
-                            tokens = total
+                        tokens = _stream_usage(tokens, _chat_usage(usage_obj))
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
@@ -310,7 +338,7 @@ def _chat(create, model, *, openai):
                     return None, tokens
             return {"text": buf.finish_text()}, tokens
 
-        async def review(
+        async def _review(
             self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
         ):
             review = _review_input(question, history, proposal, description, brief) + verdict_request
@@ -332,7 +360,7 @@ def decision(resource: Any, *, model: str) -> ChoiceReviewer:
         result = await resolve(resource.create(**payload))
         usage = getattr(result, "usage", None)
         counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
-        tokens = add_tokens(*counts)
+        tokens = Usage(1, *counts, add_tokens(*counts))
         answers = getattr(result, "answers", None)
         return result, answers if isinstance(answers, list) else None, tokens
 
@@ -409,7 +437,17 @@ def create_google(client: Any) -> _Provider:
                 answers = result.answers or {}
                 blocked = getattr(result.prompt_feedback, "block_reason", None)
                 answers = answers if not blocked and isinstance(answers, dict) else None
-                return result, answers, getattr(result.usage, "total_tokens", None)
+                report = getattr(result, "usage", None)
+                return (
+                    result,
+                    answers,
+                    Usage(
+                        1,
+                        getattr(report, "total_input_tokens", None),
+                        getattr(report, "total_output_tokens", None),
+                        getattr(report, "total_tokens", None),
+                    ),
+                )
 
             return _choice_reviewer(ask)
 
@@ -462,7 +500,7 @@ class _Gemini(ReviewAdapter):
     async def _request(self, system, question, history, files, **config):
         payload = self._payload(system, question, history, files, **config)
         result = await self.models.generate_content(**payload)
-        tokens = getattr(result.usage_metadata, "total_token_count", None)
+        tokens = _gemini_usage(getattr(result, "usage_metadata", None))
         if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:
             return None, tokens
         candidate = result.candidates[0]
@@ -474,15 +512,15 @@ class _Gemini(ReviewAdapter):
             return {"calls": calls}, tokens
         return {"text": "".join(p.text or "" for p in output)}, tokens
 
-    async def generate(self, question, *, tools, system, history, output=None, files=()):
+    async def _generate(self, question, *, tools, system, history, output=None, files=()):
         return await self._request(system, question, history, files, **self._config(tools, output))
 
-    async def generate_stream(
+    async def _generate_stream(
         self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
     ):
         stream_fn = getattr(self.models, "generate_content_stream", None)
         if not callable(stream_fn):
-            return await self.generate(
+            return await self._generate(
                 question, tools=tools, system=system, history=history, output=output, files=files
             )
         payload = self._payload(system, question, history, files, **self._config(tools, output))
@@ -495,9 +533,9 @@ class _Gemini(ReviewAdapter):
 
         try:
             async for chunk in stream:
-                total = getattr(getattr(chunk, "usage_metadata", None), "total_token_count", None)
-                if total is not None:
-                    tokens = total
+                report = getattr(chunk, "usage_metadata", None)
+                if report is not None:
+                    tokens = _stream_usage(tokens, _gemini_usage(report))
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
@@ -532,7 +570,7 @@ class _Gemini(ReviewAdapter):
             return {"calls": calls}, tokens
         return {"text": buf.finish_text()}, tokens
 
-    async def review(
+    async def _review(
         self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
     ):
         review = _review_input(question, history, proposal, description, brief) + verdict_request
