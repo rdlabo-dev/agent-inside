@@ -291,6 +291,20 @@ await assert.rejects(bad({}));
   await assert.rejects(update({ guests: 4, tags: ['invalid'] }, { storage }), /JSON input/);
 }
 
+// JSON would silently replace a non-finite price with null before approval.
+for (const price of [NaN, Infinity, -Infinity]) {
+  const update = tool({
+    id: 'quote',
+    description: 'Change price',
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    preview: () => ({ summary: 'Change?', revision: '1', changes: { items: [{ price }] } }),
+    execute: () => assert.fail('Invalid quote executed'),
+  });
+  const storage = { ...memoryStorage(), save: () => assert.fail('Invalid quote saved') };
+  await assert.rejects(update({}, { storage }), /finite/);
+}
+
 {
   const events = [];
   const controller = new AbortController();
