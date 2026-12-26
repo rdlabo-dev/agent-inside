@@ -24,9 +24,22 @@ const warehouse = tool({
   },
 });
 
+const cursorInput = z.object({ cursor: z.string() }).strict()['~standard'];
+let cursorSchemas = 0;
 const page = tool({
   description: 'List items starting at the supplied cursor',
-  inputSchema: z.object({ cursor: z.string().describe('Opaque page token') }),
+  inputSchema: {
+    '~standard': {
+      ...cursorInput,
+      jsonSchema: {
+        input(options) {
+          const schema = cursorInput.jsonSchema.input(options);
+          schema.properties.cursor.description = 'Opaque page token ' + ++cursorSchemas;
+          return schema;
+        },
+      },
+    },
+  },
   outputSchema: z.object({ items: z.array(z.number()), nextCursor: z.string().nullable() }),
   execute({ cursor }) {
     calls.push(cursor);
@@ -39,10 +52,13 @@ for (const scenario of cases) {
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
   calls.length = 0;
   let generates = 0;
+  let priorSchemas = cursorSchemas;
   const context = { allowed };
   const model = new MockLanguageModelV4({
     modelId: 'offline',
     async doGenerate({ prompt, tools }) {
+      const conversions = cursorSchemas - priorSchemas;
+      priorSchemas = cursorSchemas;
       let step = steps.shift();
       assert.ok(step);
       if (tools) assert.equal(prompt[1].content[0].text, question);
@@ -80,7 +96,11 @@ for (const scenario of cases) {
           assert.match(description, /totalJPY/);
           assert.doesNotMatch(description, /booking/);
         }
-        if (proposal.name === 'page') assert.match(description, /Opaque page token/);
+        if (proposal.name === 'page') {
+          // A dynamic input schema is read once for this review and kept fresh across requests.
+          assert.equal(conversions, 1);
+          assert.ok(description.includes('Opaque page token ' + cursorSchemas));
+        }
         if (step === 'revoke') {
           context.allowed = false;
           step = 'accept';
