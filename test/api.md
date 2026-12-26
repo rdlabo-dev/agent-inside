@@ -17,6 +17,15 @@ examples that construct and narrow each stream event in the
 [TypeScript](public.ts) and [Python](public.py) consumers, including progress
 with and without a description. Neither check proves semantic compatibility.
 
+## Current reference
+
+The [candidate](api/candidate.json) records the 0.7.1 development build
+of the three npm packages and the Python wheel from SDK sources at
+`d1f1b1dcebf8e1a37acbc5bad6445d7b6bf8106f`. The version in the manifests
+has not advanced since the previous release. Use the commit to reproduce
+this local build. The [release checklist](../CONTRIBUTING.md#freeze-compatibility-evidence)
+covers verification against published artifacts before freezing 1.0.0.
+
 ## Recording a baseline
 
 Use a clean worktree at the reviewed commit and run `npm run setup`.

@@ -1,0 +1,1872 @@
+{
+  "typescript": {
+    "runtime": {
+      "@agent-inside/auth": [
+        "protectMcp"
+      ],
+      "@agent-inside/core": [
+        "AgentError",
+        "VersionConflictError",
+        "createAgent",
+        "durableStorage",
+        "memoryStorage",
+        "tool",
+        "webStorage"
+      ],
+      "@agent-inside/core/openrouter": [
+        "openRouterJev"
+      ],
+      "@agent-inside/core/vercel": [
+        "vercelDecisions"
+      ],
+      "@agent-inside/core/cloudflare": [
+        "workersJev",
+        "workersProvider"
+      ],
+      "@agent-inside/core/redis": [
+        "redisStorage"
+      ],
+      "@agent-inside/mcp": [
+        "createMcpServer"
+      ]
+    },
+    "files": {
+      "auth/dist/index.d.ts": [
+        "import { type AuthInfo, type OAuthTokenVerifier } from '@modelcontextprotocol/server';",
+        "export declare function protectMcp({ resource, issuer, verifier, scopes, }: {",
+        "    resource: URL;",
+        "    issuer: URL;",
+        "    verifier: OAuthTokenVerifier;",
+        "    scopes?: string[];",
+        "}, handle: (request: Request, identity: Omit<AuthInfo, 'token'>) => Promise<Response>): (request: Request) => Promise<Response>;",
+        ""
+      ],
+      "core/dist/handlers.d.ts": [
+        "export declare const handlers: unique symbol;",
+        ""
+      ],
+      "core/dist/types.d.ts": [
+        "import type { StandardSchemaV1, StandardJSONSchemaV1 } from '@standard-schema/spec';",
+        "import type { Experimental_DecisionModelV4, LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';",
+        "import type { handlers } from './handlers.js';",
+        "export type Schema<I = unknown> = StandardSchemaV1<I, unknown> & {",
+        "    readonly '~standard': {",
+        "        readonly jsonSchema?: StandardJSONSchemaV1.Converter;",
+        "    };",
+        "};",
+        "export type ObjectSchema = Schema<object>;",
+        "export type Input<S extends Schema> = StandardSchemaV1.InferInput<S>;",
+        "export type Output<S extends Schema> = StandardSchemaV1.InferOutput<S>;",
+        "type Maybe<T> = T | Promise<T>;",
+        "export type ToolContext<C> = {",
+        "    context: C;",
+        "    signal?: AbortSignal;",
+        "};",
+        "export type RunAccess<C, Options> = object extends C ? [",
+        "    Options",
+        "] extends [",
+        "    Store | {",
+        "        preview: false;",
+        "    } | {",
+        "        output: ObjectSchema;",
+        "    }",
+        "] ? [",
+        "    options: Options & {",
+        "        context?: C;",
+        "    }",
+        "] : [",
+        "    options?: Options & {",
+        "        context?: C;",
+        "    }",
+        "] : [",
+        "    options: Options & {",
+        "        context: C;",
+        "    }",
+        "];",
+        "export type Access<C, Controls = {",
+        "    signal?: AbortSignal;",
+        "    logger?: Logger;",
+        "    storage?: ThreadStorage;",
+        "}> = RunAccess<C, Controls>;",
+        "export type Read<C> = {",
+        "    readonly id?: string;",
+        "    readonly description: string;",
+        "    readonly enabled?: boolean | ((context: C) => boolean);",
+        "    readonly inputSchema: ObjectSchema;",
+        "    readonly outputSchema: Schema;",
+        "    readonly [handlers]: {",
+        "        allowed: (context: C) => boolean;",
+        "        invoke: (input: unknown, context: C, name?: string, logger?: Logger, signal?: AbortSignal) => Promise<unknown>;",
+        "    };",
+        "};",
+        "type Terms<Changes = Record<string, unknown>> = {",
+        "    revision: string;",
+        "    summary: string;",
+        "    changes: Changes;",
+        "    warnings?: string[];",
+        "};",
+        "type Contract = {",
+        "    version?: string;",
+        "    logger?: Logger;",
+        "};",
+        "type DirectAction<I extends ObjectSchema, O extends Schema, C, Changes> = {",
+        "    (input: Input<I>, ...options: Access<C, Cancellation & {",
+        "        logger?: Logger;",
+        "        preview: false;",
+        "        storage?: ThreadStorage;",
+        "    }>): Promise<Output<O>>;",
+        "    (input: Input<I>, ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & {",
+        "        preview?: true;",
+        "    }>): Promise<Result<string, Changes> & {",
+        "        usage: Usage;",
+        "    }>;",
+        "    (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result<string, Changes> & {",
+        "        usage: Usage;",
+        "    }>;",
+        "    restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<(Result & {",
+        "        usage: Usage;",
+        "    }) | null>;",
+        "};",
+        "type Write<C> = ToolContext<C> & ({",
+        "    actionId: string;",
+        "    revision: string;",
+        "} | {",
+        "    actionId?: string;",
+        "    revision?: never;",
+        "});",
+        "type Definition<I extends ObjectSchema, O extends Schema, C> = {",
+        "    id?: string;",
+        "    description: string;",
+        "    enabled?: boolean | ((context: C) => boolean);",
+        "    inputSchema: I;",
+        "    outputSchema: O;",
+        "};",
+        "export type Reader<I extends ObjectSchema, O extends Schema, C> = Definition<I, O, C> & {",
+        "    preview?: never;",
+        "    execute: (input: Output<I>, options: ToolContext<C>) => Maybe<Input<O>>;",
+        "};",
+        "export type Writer<I extends ObjectSchema, O extends Schema, C, Changes = Record<string, unknown>> = Definition<I, O, C> & {",
+        "    id: string;",
+        "    preview: (args: Output<I>, options: ToolContext<C>) => Maybe<Terms<Changes>>;",
+        "    execute: (input: Output<I>, options: Write<C>) => Maybe<Input<O>>;",
+        "};",
+        "export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = never, Changes = Record<string, unknown>> = ([",
+        "    O",
+        "] extends [",
+        "    never",
+        "] ? unknown : DirectAction<I, O, C, Changes extends Record<string, JSONValue> ? Changes : unknown>) & Readonly<Definition<I, Schema, C>> & {",
+        "    readonly id: string;",
+        "    readonly [handlers]: {",
+        "        allowed: (context: C) => boolean;",
+        "        managed(version: string, logger?: Logger): {",
+        "            propose(input: unknown, options: Cancellation & Store & {",
+        "                context: C;",
+        "                preview: boolean;",
+        "            }): Promise<Result<unknown> & {",
+        "                usage: Usage;",
+        "            }>;",
+        "            decide(options: DecisionInput & Cancellation & Store & {",
+        "                context: C;",
+        "            }): Promise<Result<unknown> & {",
+        "                usage: Usage;",
+        "            }>;",
+        "        };",
+        "        prepare: (input: unknown, context: C, signal?: AbortSignal, preview?: boolean) => Promise<{",
+        "            terms?: Terms;",
+        "            commit: (options: Write<C>) => Promise<{",
+        "                status: 'completed';",
+        "                result: unknown;",
+        "            } | {",
+        "                status: 'not_executed';",
+        "            }>;",
+        "        }>;",
+        "    };",
+        "};",
+        "export type Tools<C> = Record<string, Read<C> | Action<C>>;",
+        "type TypedCheck<F> = F extends (context: infer C) => boolean ? unknown extends C ? (context: object) => boolean : F : never;",
+        "type AccessChecks<T extends Tools<never>> = T extends unknown ? T[keyof T & (string | number)][typeof handlers]['allowed'] : never;",
+        "export type ToolServices<T extends Tools<never>> = TypedCheck<AccessChecks<T>> extends (context: infer C extends object) => boolean ? C : object;",
+        "type ActionKeys<T> = {",
+        "    [K in keyof T & string]: T[K] extends Action<never> ? K : never;",
+        "}[keyof T & string];",
+        "export type HasKnownAction<T> = string extends keyof T ? false : [",
+        "    ActionKeys<T>",
+        "] extends [",
+        "    never",
+        "] ? false : true;",
+        "export type ModelTool = {",
+        "    read: boolean;",
+        "    description: string;",
+        "    label?: string;",
+        "    inputSchema: ObjectSchema;",
+        "    outputSchema: () => unknown;",
+        "};",
+        "type Offer = {",
+        "    toolId: string;",
+        "    expiresAt: number;",
+        "    summary: string;",
+        "    changes: Record<string, unknown>;",
+        "    warnings?: string[];",
+        "};",
+        "export type Usage = {",
+        "    requests: number;",
+        "    inputTokens: number | undefined;",
+        "    outputTokens: number | undefined;",
+        "    totalTokens: number | undefined;",
+        "};",
+        "export type Result<T = string, Changes = unknown> = {",
+        "    threadId?: string;",
+        "    usage?: Usage;",
+        "} & ({",
+        "    status: 'completed';",
+        "    output: T;",
+        "    actionId?: never;",
+        "} | (Offer & {",
+        "    status: 'pending';",
+        "    actionId: string;",
+        "    changes: Changes;",
+        "    output?: never;",
+        "}) | {",
+        "    status: 'executed' | 'rejected' | 'not_executed';",
+        "    actionId: string;",
+        "    output: string;",
+        "} | {",
+        "    status: 'outcome_unknown';",
+        "    actionId: string;",
+        "    output?: never;",
+        "});",
+        "export type Stop = {",
+        "    stop: 'error' | 'thread_conflict' | 'max_steps' | 'limit';",
+        "    limitReason?: 'request_size' | 'token_budget';",
+        "};",
+        "type History = {",
+        "    role: 'user' | 'assistant';",
+        "    content: string;",
+        "}[];",
+        "type HistoryOnly = {",
+        "    usage?: Usage;",
+        "    threadId?: string;",
+        "    status: null;",
+        "    history: History;",
+        "    actionId?: never;",
+        "    output?: never;",
+        "};",
+        "export type Restored = {",
+        "    threadId: string;",
+        "    history: History;",
+        "} & (Result | HistoryOnly);",
+        "export type TurnResult = ((Result<unknown> | HistoryOnly) & {",
+        "    usage: Usage;",
+        "}) | Stop | null;",
+        "type ActionStatus = Extract<Result, {",
+        "    actionId: string;",
+        "    output: string;",
+        "}>['status'];",
+        "type ReceiptStatus = 'completed' | 'declined' | 'not_executed';",
+        "export type Message = {",
+        "    messageId: number;",
+        "    role: 'user' | 'assistant';",
+        "    content: string;",
+        "};",
+        "export type CompressionGoal = {",
+        "    goal: string;",
+        "    constraints: string[];",
+        "};",
+        "export type Compression = {",
+        "    messageId: number;",
+        "    version?: number;",
+        "    summary: string;",
+        "    goals: CompressionGoal[];",
+        "};",
+        "export type Thread = {",
+        "    state: string;",
+        "    messages: Message[];",
+        "    compression?: Compression;",
+        "    version: number;",
+        "};",
+        "export interface ThreadStorage {",
+        "    load(id: string): Promise<Thread | undefined>;",
+        "    save(id: string, thread: Thread, added: Message[]): Promise<boolean>;",
+        "}",
+        "export type Review = {",
+        "    instructions: string;",
+        "    messages: LanguageModelV4Prompt;",
+        "    criteria: Record<string, string>;",
+        "};",
+        "export type DecisionProvider = (input: Review, signal?: AbortSignal) => Promise<{",
+        "    choice: string | null;",
+        "    tokens?: number;",
+        "}>;",
+        "export type DecisionModel = Experimental_DecisionModelV4;",
+        "type Call = {",
+        "    name: string;",
+        "    args: Record<string, JSONValue>;",
+        "};",
+        "export type Attachment = {",
+        "    mediaType: string;",
+        "    data: Uint8Array;",
+        "    filename?: string;",
+        "};",
+        "export type Entry = {",
+        "    call: Call;",
+        "    result: JSONValue;",
+        "} | {",
+        "    user: string;",
+        "    assistant: string;",
+        "};",
+        "export type ProgressStage = 'compress' | 'generate' | 'tool' | 'review' | 'read' | 'preview';",
+        "export type StreamEvent = {",
+        "    type: 'progress';",
+        "    stage: ProgressStage;",
+        "    description?: string;",
+        "} | {",
+        "    type: 'text';",
+        "    text: string;",
+        "} | {",
+        "    type: 'reset';",
+        "};",
+        "export type StreamResult<T = string> = {",
+        "    stream: AsyncIterable<StreamEvent>;",
+        "    result: Promise<Result<T>>;",
+        "    close: () => Promise<void>;",
+        "};",
+        "export type StreamObserver = {",
+        "    onProgress?: (stage: ProgressStage, description?: string) => void;",
+        "    onTool?: (toolName?: string) => void;",
+        "    onText?: (delta: string) => void;",
+        "    onReset?: () => void;",
+        "};",
+        "export type Inference = ({",
+        "    generate: string;",
+        "    history: Entry[];",
+        "    compress?: string;",
+        "    classify?: boolean;",
+        "    tier?: keyof ModelTiers;",
+        "    answerOnly?: boolean;",
+        "    actionsOnly?: boolean;",
+        "    stream?: boolean;",
+        "} | {",
+        "    review: string;",
+        "    agentBrief?: string;",
+        "    verdictRequest?: string;",
+        "    fields?: string[];",
+        "    sources?: boolean;",
+        "    history: Entry[];",
+        "    criteria: Record<string, string>;",
+        "    proposal: Call | {",
+        "        answer: string;",
+        "    };",
+        "}) & {",
+        "    screen?: string;",
+        "};",
+        "export type Catalog = ReadonlyMap<string, ModelTool>;",
+        "export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & {",
+        "    reviewer?: DecisionProvider;",
+        "};",
+        "export type Reviewer = DecisionProvider | DecisionModel | Model;",
+        "export type Binding<Model extends string> = {",
+        "    run(model: Model, input: Record<string, unknown>, options: {",
+        "        gateway: {",
+        "            id: string;",
+        "            skipCache: boolean;",
+        "            collectLog: boolean;",
+        "        };",
+        "    }): Promise<unknown>;",
+        "};",
+        "export type DecisionInput = {",
+        "    actionId: string;",
+        "    action: 'approve' | 'reject';",
+        "};",
+        "export type Store = {",
+        "    storage: ThreadStorage;",
+        "};",
+        "export type Operation = {",
+        "    op: 'run';",
+        "    question: string;",
+        "} | {",
+        "    op: DecisionInput['action'];",
+        "    actionId: string;",
+        "} | {",
+        "    op: 'restore';",
+        "    conversation: boolean;",
+        "} | {",
+        "    op: 'propose';",
+        "    proposal: {",
+        "        name: string;",
+        "        args: unknown;",
+        "    };",
+        "};",
+        "export type ThreadSelection = {",
+        "    threadId?: string | undefined;",
+        "    newThreadId?: never;",
+        "} | {",
+        "    newThreadId: string;",
+        "    threadId?: never;",
+        "};",
+        "export type QuestionControls = Controls & ThreadSelection;",
+        "export type ChatRequest = ({",
+        "    question: string;",
+        "} & ThreadSelection) | {",
+        "    threadId: string;",
+        "    restore: true;",
+        "} | DecisionInput;",
+        "type ApprovalTiming = {",
+        "    preview?: boolean;",
+        "    approvalTimeoutMs?: number;",
+        "};",
+        "export type HttpControls = Partial<Store> & ApprovalTiming & {",
+        "    instructions?: string;",
+        "    ephemeral?: Record<string, JSONValue>;",
+        "    timeZone?: string;",
+        "    tokenBudget?: number;",
+        "};",
+        "export type Cancellation = {",
+        "    signal?: AbortSignal;",
+        "};",
+        "export type Controls<O extends ObjectSchema = ObjectSchema> = HttpControls & Cancellation & {",
+        "    files?: readonly (Attachment | Blob)[];",
+        "    output?: O;",
+        "};",
+        "export type Command = {",
+        "    dialogue?: History;",
+        "    save?: {",
+        "        messages: Message[];",
+        "        state: unknown;",
+        "        added: number;",
+        "        compressionJson?: string;",
+        "    };",
+        "    routing?: {",
+        "        classification: 'selected' | 'below_threshold' | 'invalid';",
+        "        tier: 'routine' | 'reasoning' | 'advanced';",
+        "        confidence?: number;",
+        "    };",
+        "    compressionOutcome?: 'accepted' | 'invalid' | 'unavailable' | 'skipped_budget' | 'skipped_request_size' | 'skipped_oversized_pair';",
+        "} & ({",
+        "    preview: Call;",
+        "} | {",
+        "    prepare: Call;",
+        "} | {",
+        "    claim: true;",
+        "} | {",
+        "    execute: Call;",
+        "    revision: string | null;",
+        "    actionId: string;",
+        "} | {",
+        "    pending: Offer;",
+        "    actionId: string;",
+        "} | {",
+        "    empty: true;",
+        "} | Inference | {",
+        "    read: Call;",
+        "} | {",
+        "    complete: string;",
+        "    status?: never;",
+        "} | {",
+        "    complete: string;",
+        "    status: ActionStatus;",
+        "    actionId: string;",
+        "} | Stop | {",
+        "    stop: 'outcome_unknown';",
+        "    actionId: string;",
+        "});",
+        "export type LogEntry = {",
+        "    message: string;",
+        "    durationMs: number;",
+        "    event: 'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'turn';",
+        "    operation?: Operation['op'];",
+        "    tool?: string;",
+        "    verdict?: string;",
+        "    purpose?: 'classify' | 'compress';",
+        "    tier?: 'routine' | 'reasoning' | 'advanced';",
+        "    classification?: 'selected' | 'below_threshold' | 'invalid';",
+        "    confidence?: number;",
+        "    compressionOutcome?: Command['compressionOutcome'];",
+        "    tokens?: number;",
+        "    totalTokens?: number;",
+        "    finishReason?: Stop['stop'] | 'completed' | 'pending' | 'outcome_unknown';",
+        "    actionStatus?: ReceiptStatus;",
+        "    limitReason?: Stop['limitReason'];",
+        "    failed?: boolean;",
+        "};",
+        "export type LogFields = Omit<LogEntry, 'message' | 'durationMs'>;",
+        "export type Logger = {",
+        "    debug(entry: LogEntry): unknown;",
+        "    warn(entry: LogEntry): unknown;",
+        "    error(entry: LogEntry): unknown;",
+        "} & ({",
+        "    info(entry: LogEntry): unknown;",
+        "} | {",
+        "    log(entry: LogEntry): unknown;",
+        "});",
+        "export type ActionOptions<C extends object, T = Tools<C>> = {",
+        "    logger?: Logger;",
+        "    version: string;",
+        "    tools: Tools<C> & T;",
+        "};",
+        "type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;",
+        "export type ModelOptions = {",
+        "    model: Model | ModelTiers;",
+        "    reviewer?: Reviewer;",
+        "    timeZone?: string;",
+        "};",
+        "export type AgentOptions<C extends object, T = Tools<C>> = ModelOptions & Partial<ActionOptions<C, T>>;",
+        "export {};",
+        ""
+      ],
+      "core/dist/thread.d.ts": [
+        "import type { Thread, ThreadStorage, Command } from './types.js';",
+        "export declare function keyValueStorage(backend: {",
+        "    load(key: string): Promise<Thread | undefined>;",
+        "    save(key: string, next: Thread, expected: number): Promise<boolean>;",
+        "}, prefix?: string): ThreadStorage;",
+        "export declare function matchesVersion(row: {",
+        "    version: number;",
+        "} | undefined, expected: number): boolean;",
+        "export declare function conversation(id: string | undefined, storage?: ThreadStorage, newThreadId?: string): Promise<{",
+        "    id: string;",
+        "    fresh: boolean;",
+        "    saved: {",
+        "        state: any;",
+        "        messages: import(\"./types.js\").Message[];",
+        "        compressionJson: string | undefined;",
+        "    } | null;",
+        "    save(value: NonNullable<Command[\"save\"]>): Promise<boolean>;",
+        "    readonly persisted: boolean;",
+        "}>;",
+        "export declare function memoryStorage(): ThreadStorage;",
+        ""
+      ],
+      "core/dist/durable-object.d.ts": [
+        "import type { ThreadStorage } from './types.js';",
+        "export declare function durableStorage(store: {",
+        "    get<T>(key: string): Promise<T | undefined>;",
+        "    transaction<T>(work: (tx: {",
+        "        get<T>(key: string): Promise<T | undefined>;",
+        "        put(key: string, value: unknown): Promise<void>;",
+        "    }) => Promise<T>): Promise<T>;",
+        "}, options?: {",
+        "    prefix?: string;",
+        "}): ThreadStorage;",
+        ""
+      ],
+      "core/dist/web.d.ts": [
+        "import type { ThreadStorage } from './types.js';",
+        "export declare function webStorage(options?: {",
+        "    prefix?: string;",
+        "}): ThreadStorage;",
+        ""
+      ],
+      "core/dist/tool.d.ts": [
+        "import type { ObjectSchema, Schema, Input, Output } from './types.js';",
+        "import type { Access, Read, Reader, Writer, Action } from './types.js';",
+        "export declare class VersionConflictError extends Error {",
+        "    name: string;",
+        "}",
+        "export declare function tool<I extends ObjectSchema, O extends Schema, C extends object = object, Changes extends Record<string, unknown> = Record<string, unknown>>(options: Writer<I, O, C, Changes>): Action<C, I, O, Changes>;",
+        "export declare function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(options: Reader<I, O, C>): Omit<Read<C>, 'inputSchema' | 'outputSchema'> & {",
+        "    readonly inputSchema: I;",
+        "    readonly outputSchema: O;",
+        "} & ((input: Input<I>, ...access: Access<C>) => Promise<Output<O>>);",
+        ""
+      ],
+      "core/dist/runtime.d.ts": [
+        "import type { RunAccess, Store, DecisionInput, Result, TurnResult, Usage, Stop, HttpControls, Cancellation, QuestionControls, AgentOptions } from './types.js';",
+        "export declare class AgentError extends Error {",
+        "    readonly reason: Stop['stop'];",
+        "    readonly limitReason?: Stop['limitReason'];",
+        "    constructor(reason: Stop['stop'], limitReason?: Stop['limitReason']);",
+        "}",
+        "export declare function runtime<C extends object>({ model, reviewer, tools, version, logger, timeZone: defaultZone, }: Partial<AgentOptions<C>>): {",
+        "    decide(input: Parameters<(input: DecisionInput & Cancellation & Partial<Store> & {",
+        "        context?: C;",
+        "    }) => Promise<TurnResult>>[0]): Promise<Result<unknown> & {",
+        "        usage: Usage;",
+        "    }>;",
+        "    propose(args: unknown, options: Cancellation & Store & {",
+        "        context: C;",
+        "        preview: boolean;",
+        "        approvalTimeoutMs?: number;",
+        "    }): Promise<({",
+        "        threadId?: string;",
+        "        usage?: Usage;",
+        "    } & {",
+        "        status: \"executed\" | \"rejected\" | \"not_executed\";",
+        "        actionId: string;",
+        "        output: string;",
+        "    } & {",
+        "        usage: Usage;",
+        "    }) | ({",
+        "        threadId?: string;",
+        "        usage?: Usage;",
+        "    } & {",
+        "        status: \"outcome_unknown\";",
+        "        actionId: string;",
+        "        output?: never;",
+        "    } & {",
+        "        usage: Usage;",
+        "    }) | ({",
+        "        threadId?: string;",
+        "        usage?: Usage;",
+        "    } & {",
+        "        toolId: string;",
+        "        expiresAt: number;",
+        "        summary: string;",
+        "        changes: Record<string, unknown>;",
+        "        warnings?: string[];",
+        "    } & {",
+        "        status: \"pending\";",
+        "        actionId: string;",
+        "        changes: unknown;",
+        "        output?: never;",
+        "    } & {",
+        "        usage: Usage;",
+        "    }) | ({",
+        "        threadId?: string;",
+        "        usage?: Usage;",
+        "    } & {",
+        "        status: \"completed\";",
+        "        output: unknown;",
+        "        actionId?: never;",
+        "    } & {",
+        "        usage: Usage;",
+        "    })>;",
+        "    restore(threadId: string, ...[options]: RunAccess<C, Store>): Promise<((Result<unknown, unknown> | {",
+        "        usage?: Usage;",
+        "        threadId?: string;",
+        "        status: null;",
+        "        history: {",
+        "            role: \"user\" | \"assistant\";",
+        "            content: string;",
+        "        }[];",
+        "        actionId?: never;",
+        "        output?: never;",
+        "    }) & {",
+        "        usage: Usage;",
+        "    }) | null>;",
+        "    handle(request: Request, ...[options]: RunAccess<C, HttpControls>): Promise<Response>;",
+        "    stream(question: string, ...[options]: RunAccess<C, QuestionControls>): {",
+        "        stream: AsyncIterable<import(\"./types.js\").StreamEvent>;",
+        "        result: Promise<Result<unknown> & {",
+        "            usage: Usage;",
+        "        }>;",
+        "        close: () => Promise<void>;",
+        "    };",
+        "    run(input: string | (DecisionInput & Store & {",
+        "        context?: C;",
+        "    }), ...[options]: RunAccess<C, QuestionControls>): Promise<Result<unknown> & {",
+        "        usage: Usage;",
+        "    }>;",
+        "};",
+        ""
+      ],
+      "core/dist/agent/types.d.ts": [
+        "import type { RunAccess, Read, HasKnownAction, Result, Usage, Restored, StreamResult, Cancellation, DecisionInput, Store, ThreadSelection, Controls, HttpControls, ObjectSchema, Output } from '../types.js';",
+        "type Decisions<C extends object> = {",
+        "    run(...options: RunAccess<C, DecisionInput & Cancellation & Store>): Promise<Result & {",
+        "        usage: Usage;",
+        "    }>;",
+        "};",
+        "type Endpoint<C extends object, S> = {",
+        "    handle(request: Request, ...options: RunAccess<C, HttpControls & S>): Promise<Response>;",
+        "};",
+        "type RequiredStore<T> = [",
+        "    T",
+        "] extends [",
+        "    never",
+        "] ? unknown : HasKnownAction<T> extends true ? Store : unknown;",
+        "type Question<T, O extends ObjectSchema> = Controls<O> & ((RequiredStore<T> & {",
+        "    threadId?: never;",
+        "    newThreadId?: never;",
+        "}) | (Store & ThreadSelection));",
+        "export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & {",
+        "    restore(threadId: string, ...options: RunAccess<C, Store>): Promise<Restored & {",
+        "        usage: Usage;",
+        "    }>;",
+        "    run<O extends ObjectSchema>(question: string, ...options: RunAccess<C, Question<T, O> & {",
+        "        output: O;",
+        "    }>): Promise<Result<Output<O>> & {",
+        "        usage: Usage;",
+        "    }>;",
+        "    run(question: string, ...options: RunAccess<C, Question<T, never>>): Promise<Result & {",
+        "        usage: Usage;",
+        "    }>;",
+        "    stream<O extends ObjectSchema>(question: string, ...options: RunAccess<C, Question<T, O> & {",
+        "        output: O;",
+        "    }>): Omit<StreamResult, 'result'> & {",
+        "        result: Promise<Result<Output<O>> & {",
+        "            usage: Usage;",
+        "        }>;",
+        "    };",
+        "    stream(question: string, ...options: RunAccess<C, Question<T, never>>): Omit<StreamResult, 'result'> & {",
+        "        result: Promise<Result & {",
+        "            usage: Usage;",
+        "        }>;",
+        "    };",
+        "} & ([",
+        "    T",
+        "] extends [",
+        "    Record<string, Read<C>>",
+        "] ? unknown : Decisions<C>);",
+        "export {};",
+        ""
+      ],
+      "core/dist/agent/index.d.ts": [
+        "import { AgentError } from '../runtime.js';",
+        "import type { ToolServices, Tools, HasKnownAction, ActionOptions, ModelOptions, AgentOptions } from '../types.js';",
+        "import type { Chat } from './types.js';",
+        "export default AgentError;",
+        "export declare function createAgent<T extends Tools<never>>(options: ModelOptions & ActionOptions<ToolServices<T>, T>): Chat<ToolServices<T>, T>;",
+        "export declare function createAgent<T extends Tools<never>>(options: AgentOptions<ToolServices<T>, T> & {",
+        "    tools: T;",
+        "} & (HasKnownAction<T> extends true ? never : unknown)): Chat<ToolServices<T>>;",
+        "export declare function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & ActionOptions<C, T>): Chat<C, T>;",
+        "export declare function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: AgentOptions<C, T> & (HasKnownAction<T> extends true ? never : unknown)): Chat<C>;",
+        ""
+      ],
+      "core/dist/index.d.ts": [
+        "export { memoryStorage } from './thread.js';",
+        "export { durableStorage } from './durable-object.js';",
+        "export { webStorage } from './web.js';",
+        "export { tool, VersionConflictError } from './tool.js';",
+        "export { createAgent, default as AgentError } from './agent/index.js';",
+        "export type { ToolContext, ToolServices, Read, Action, Access, Thread, Message, Compression, CompressionGoal, ThreadStorage, Result, Usage, Restored, ProgressStage, StreamEvent, StreamResult, DecisionProvider, Logger, LogEntry, } from './types.js';",
+        ""
+      ],
+      "core/dist/decisions.d.ts": [
+        "import type { Review, DecisionProvider, DecisionModel } from './types.js';",
+        "export declare function prepareDecision(provider: DecisionProvider | DecisionModel, review: Review): {",
+        "    input: Review;",
+        "    send: (signal?: AbortSignal) => Promise<{",
+        "        choice: string | null;",
+        "        tokens?: number;",
+        "    }>;",
+        "} | {",
+        "    input: {",
+        "        state: {",
+        "            type: \"text\";",
+        "            text: string;",
+        "        }[];",
+        "        questions: {",
+        "            review: {",
+        "                type: \"choice\";",
+        "                instructions: string;",
+        "                criteria: Record<string, string>;",
+        "            };",
+        "        };",
+        "    };",
+        "    send(abortSignal?: AbortSignal): Promise<{",
+        "        inputTokens: unknown;",
+        "        outputTokens: unknown;",
+        "        tokens: number | undefined;",
+        "        choice: string | null;",
+        "    } | {",
+        "        choice: null;",
+        "        tokens: undefined;",
+        "    }>;",
+        "} | null;",
+        "export declare function choiceInput({ messages, instructions, criteria }: Review): {",
+        "    state: {",
+        "        messages: import(\"@ai-sdk/provider\").LanguageModelV4Prompt;",
+        "    };",
+        "    questions: {",
+        "        review: {",
+        "            type: \"choice\";",
+        "            instructions: string;",
+        "            criteria: Record<string, string>;",
+        "        };",
+        "    };",
+        "};",
+        "export declare function decisionResult(body: unknown, input: unknown, output: unknown): {",
+        "    inputTokens: unknown;",
+        "    outputTokens: unknown;",
+        "    tokens: number | undefined;",
+        "    choice: string | null;",
+        "};",
+        ""
+      ],
+      "core/dist/openrouter.d.ts": [
+        "import { choiceInput } from './decisions.js';",
+        "import type { DecisionProvider } from './types.js';",
+        "export declare function openRouterJev(decisions: {",
+        "    create(input: {",
+        "        decisionsV1Request: ReturnType<typeof choiceInput> & {",
+        "            model: string;",
+        "        };",
+        "    }, options?: {",
+        "        signal: AbortSignal;",
+        "    }): Promise<{",
+        "        answers: unknown;",
+        "        truncated?: boolean;",
+        "        usage: {",
+        "            inputTokens: number;",
+        "            outputTokens: number;",
+        "        };",
+        "    }>;",
+        "}): DecisionProvider;",
+        ""
+      ],
+      "core/dist/vercel.d.ts": [
+        "import type { DecisionProvider } from './types.js';",
+        "export declare function vercelDecisions(key: string): DecisionProvider;",
+        ""
+      ],
+      "core/dist/cloudflare.d.ts": [
+        "import type { LanguageModelV4 } from '@ai-sdk/provider';",
+        "import type { DecisionProvider, Binding } from './types.js';",
+        "declare const jev = \"typesafe/jev-1.14.0\";",
+        "export declare function workersJev(ai: Binding<typeof jev>, gatewayId: string): DecisionProvider;",
+        "export declare function workersProvider(ai: Binding<typeof jev> & Binding<`openai/${string}`>, gatewayId: string, model: string): Pick<LanguageModelV4, 'doGenerate'> & {",
+        "    reviewer: DecisionProvider;",
+        "};",
+        "export {};",
+        ""
+      ],
+      "core/dist/redis.d.ts": [
+        "import type { ThreadStorage } from './types.js';",
+        "export declare function redisStorage(client: {",
+        "    eval(script: string, options: {",
+        "        keys: string[];",
+        "        arguments: string[];",
+        "    }): Promise<unknown>;",
+        "}, options?: {",
+        "    prefix?: string;",
+        "}): ThreadStorage;",
+        ""
+      ],
+      "mcp/dist/types.d.ts": [
+        "import type { Implementation, McpServer, Tool, ContentBlock, McpServerOptions, ServerEventBus, ServerContext as NativeContext, InputRequiredResult } from '@modelcontextprotocol/server';",
+        "import type { Access, Read, Action, Result, Logger, ThreadStorage } from '@agent-inside/core';",
+        "export type Catalog<C extends object> = Record<string, Read<C> | Action<C>>;",
+        "export type ServerContext<C, S> = (unknown extends C ? object : C) & S;",
+        "export type InferredOptions<C extends object, S extends object> = ServerOptions<C, S, NoInfer<C & S>>;",
+        "export type ServerOptions<C extends object, S extends object = object, Required extends object = C> = Implementation & {",
+        "    logger?: Logger;",
+        "    instructions?: string;",
+        "    extensions?: McpServerOptions['extensions'];",
+        "    streaming?: boolean;",
+        "    requestStateKey?: Uint8Array | string;",
+        "    cacheHints?: McpServerOptions['cacheHints'];",
+        "    subscriptions?: ServerEventBus;",
+        "    configure?: (server: McpServer) => void;",
+        "    toolOptions?: Record<string, Pick<Tool, 'title' | 'icons' | 'annotations' | '_meta'> & {",
+        "        requestInput?: (request: NativeContext['mcpReq']) => InputRequiredResult | undefined | Promise<InputRequiredResult | undefined>;",
+        "        content?: (result: unknown) => ContentBlock[];",
+        "    }>;",
+        "} & ({",
+        "    tools: Record<string, Read<Required>>;",
+        "    storage?: (context: C & S) => ThreadStorage;",
+        "    approve?: never;",
+        "    preview?: boolean;",
+        "} | {",
+        "    tools: Catalog<Required>;",
+        "    storage: (context: C & S) => ThreadStorage;",
+        "    approve?: never;",
+        "    preview: false;",
+        "} | {",
+        "    tools: Catalog<Required>;",
+        "    storage: (context: C & S) => ThreadStorage;",
+        "    preview?: true;",
+        "    approve: (offer: Extract<Result, {",
+        "        status: 'pending';",
+        "    }> & {",
+        "        threadId: string;",
+        "        context: ServerContext<C, S>;",
+        "    }) => boolean | Promise<boolean>;",
+        "});",
+        "export type Server<C extends object> = {",
+        "    register(server: McpServer, ...access: Access<C, object>): McpServer;",
+        "    handle(request: Request, ...access: Access<C, object>): Promise<Response>;",
+        "};",
+        ""
+      ],
+      "mcp/dist/index.d.ts": [
+        "import type { ToolServices } from '@agent-inside/core';",
+        "import type { Catalog, InferredOptions, ServerOptions, ServerContext, Server } from './types.js';",
+        "export declare function createMcpServer<T extends Catalog<never>, C extends object = object>(options: {",
+        "    tools: T;",
+        "} & InferredOptions<C, NoInfer<ToolServices<T>>>): Server<ServerContext<C, ToolServices<T>>>;",
+        "export declare function createMcpServer<C extends object = object>(options: ServerOptions<C>): Server<C>;",
+        ""
+      ]
+    },
+    "probes": [
+      "check<typeof import('./auth/dist/index.js'), typeof import('@agent-inside/auth')>();",
+      "check<typeof import('./core/dist/index.js'), typeof import('@agent-inside/core')>();",
+      "check<import('./core/dist/index.js').VersionConflictError, import('@agent-inside/core').VersionConflictError>();",
+      "check<import('@agent-inside/core').VersionConflictError, import('./core/dist/index.js').VersionConflictError>();",
+      "check<import('./core/dist/index.js').AgentError, import('@agent-inside/core').AgentError>();",
+      "check<import('@agent-inside/core').AgentError, import('./core/dist/index.js').AgentError>();",
+      "check<import('./core/dist/index.js').ToolContext<any>, import('@agent-inside/core').ToolContext<any>>();",
+      "check<import('@agent-inside/core').ToolContext<any>, import('./core/dist/index.js').ToolContext<any>>();",
+      "check<import('./core/dist/index.js').ToolServices<any>, import('@agent-inside/core').ToolServices<any>>();",
+      "check<import('@agent-inside/core').ToolServices<any>, import('./core/dist/index.js').ToolServices<any>>();",
+      "check<import('./core/dist/index.js').Read<any>, import('@agent-inside/core').Read<any>>();",
+      "check<import('@agent-inside/core').Read<any>, import('./core/dist/index.js').Read<any>>();",
+      "check<import('./core/dist/index.js').Action<any, any, any, any>, import('@agent-inside/core').Action<any, any, any, any>>();",
+      "check<import('@agent-inside/core').Action<any, any, any, any>, import('./core/dist/index.js').Action<any, any, any, any>>();",
+      "check<import('./core/dist/index.js').Action<any>, import('@agent-inside/core').Action<any>>();",
+      "check<import('@agent-inside/core').Action<any>, import('./core/dist/index.js').Action<any>>();",
+      "check<import('./core/dist/index.js').Access<any, any>, import('@agent-inside/core').Access<any, any>>();",
+      "check<import('@agent-inside/core').Access<any, any>, import('./core/dist/index.js').Access<any, any>>();",
+      "check<import('./core/dist/index.js').Access<any>, import('@agent-inside/core').Access<any>>();",
+      "check<import('@agent-inside/core').Access<any>, import('./core/dist/index.js').Access<any>>();",
+      "check<import('./core/dist/index.js').Thread, import('@agent-inside/core').Thread>();",
+      "check<import('@agent-inside/core').Thread, import('./core/dist/index.js').Thread>();",
+      "check<import('./core/dist/index.js').Message, import('@agent-inside/core').Message>();",
+      "check<import('@agent-inside/core').Message, import('./core/dist/index.js').Message>();",
+      "check<import('./core/dist/index.js').Compression, import('@agent-inside/core').Compression>();",
+      "check<import('@agent-inside/core').Compression, import('./core/dist/index.js').Compression>();",
+      "check<import('./core/dist/index.js').CompressionGoal, import('@agent-inside/core').CompressionGoal>();",
+      "check<import('@agent-inside/core').CompressionGoal, import('./core/dist/index.js').CompressionGoal>();",
+      "check<import('./core/dist/index.js').ThreadStorage, import('@agent-inside/core').ThreadStorage>();",
+      "check<import('@agent-inside/core').ThreadStorage, import('./core/dist/index.js').ThreadStorage>();",
+      "check<import('./core/dist/index.js').Result<any, any>, import('@agent-inside/core').Result<any, any>>();",
+      "check<import('@agent-inside/core').Result<any, any>, import('./core/dist/index.js').Result<any, any>>();",
+      "check<import('./core/dist/index.js').Result, import('@agent-inside/core').Result>();",
+      "check<import('@agent-inside/core').Result, import('./core/dist/index.js').Result>();",
+      "check<import('./core/dist/index.js').Usage, import('@agent-inside/core').Usage>();",
+      "check<import('@agent-inside/core').Usage, import('./core/dist/index.js').Usage>();",
+      "check<import('./core/dist/index.js').Restored, import('@agent-inside/core').Restored>();",
+      "check<import('@agent-inside/core').Restored, import('./core/dist/index.js').Restored>();",
+      "check<import('./core/dist/index.js').ProgressStage, import('@agent-inside/core').ProgressStage>();",
+      "check<import('@agent-inside/core').ProgressStage, import('./core/dist/index.js').ProgressStage>();",
+      "check<import('./core/dist/index.js').StreamEvent, import('@agent-inside/core').StreamEvent>();",
+      "check<import('@agent-inside/core').StreamEvent, import('./core/dist/index.js').StreamEvent>();",
+      "check<import('./core/dist/index.js').StreamResult<any>, import('@agent-inside/core').StreamResult<any>>();",
+      "check<import('@agent-inside/core').StreamResult<any>, import('./core/dist/index.js').StreamResult<any>>();",
+      "check<import('./core/dist/index.js').StreamResult, import('@agent-inside/core').StreamResult>();",
+      "check<import('@agent-inside/core').StreamResult, import('./core/dist/index.js').StreamResult>();",
+      "check<import('./core/dist/index.js').DecisionProvider, import('@agent-inside/core').DecisionProvider>();",
+      "check<import('@agent-inside/core').DecisionProvider, import('./core/dist/index.js').DecisionProvider>();",
+      "check<import('./core/dist/index.js').Logger, import('@agent-inside/core').Logger>();",
+      "check<import('@agent-inside/core').Logger, import('./core/dist/index.js').Logger>();",
+      "check<import('./core/dist/index.js').LogEntry, import('@agent-inside/core').LogEntry>();",
+      "check<import('@agent-inside/core').LogEntry, import('./core/dist/index.js').LogEntry>();",
+      "check<typeof import('./core/dist/openrouter.js'), typeof import('@agent-inside/core/openrouter')>();",
+      "check<typeof import('./core/dist/vercel.js'), typeof import('@agent-inside/core/vercel')>();",
+      "check<typeof import('./core/dist/cloudflare.js'), typeof import('@agent-inside/core/cloudflare')>();",
+      "check<typeof import('./core/dist/redis.js'), typeof import('@agent-inside/core/redis')>();",
+      "check<typeof import('./mcp/dist/index.js'), typeof import('@agent-inside/mcp')>();"
+    ]
+  },
+  "python": {
+    "agent_inside.Agent": [
+      {
+        "class": true,
+        "params": {}
+      }
+    ],
+    "agent_inside.Agent.__init__": [
+      {
+        "async": false,
+        "params": {
+          "logger": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Logger | NoneType"
+          },
+          "model": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "object"
+          },
+          "reviewer": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "time_zone": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "tools": {
+            "default": "()",
+            "kind": "KEYWORD_ONLY",
+            "type": "_Tools"
+          },
+          "version": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          }
+        },
+        "return": "None"
+      }
+    ],
+    "agent_inside.Agent.handle": [
+      {
+        "async": true,
+        "params": {
+          "approval_timeout_ms": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | int"
+          },
+          "context": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "ephemeral": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | dict[str, Any]"
+          },
+          "instructions": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "preview": {
+            "default": "True",
+            "kind": "KEYWORD_ONLY",
+            "type": "bool"
+          },
+          "receive": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 2,
+            "type": "Any"
+          },
+          "scope": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "Any"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "send": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 3,
+            "type": "Any"
+          },
+          "storage": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | ThreadStorage"
+          },
+          "time_zone": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "token_budget": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | int"
+          }
+        },
+        "return": "NoneType"
+      }
+    ],
+    "agent_inside.Agent.restore": [
+      {
+        "async": true,
+        "params": {
+          "context": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "storage": {
+            "kind": "KEYWORD_ONLY",
+            "type": "ThreadStorage"
+          },
+          "thread_id": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "str"
+          }
+        },
+        "return": "Restored"
+      }
+    ],
+    "agent_inside.Agent.run": [
+      {
+        "async": true,
+        "params": {
+          "action": {
+            "optional": true,
+            "type": "Literal['approve', 'reject']"
+          },
+          "action_id": {
+            "optional": true,
+            "type": "str"
+          },
+          "approval_timeout_ms": {
+            "optional": true,
+            "type": "NoneType | int"
+          },
+          "context": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "ephemeral": {
+            "optional": true,
+            "type": "NoneType | dict[str, Any]"
+          },
+          "files": {
+            "optional": true,
+            "type": "Sequence[Attachment]"
+          },
+          "instructions": {
+            "optional": true,
+            "type": "NoneType | str"
+          },
+          "new_thread_id": {
+            "optional": true,
+            "type": "str"
+          },
+          "output": {
+            "optional": true,
+            "type": "NoneType | type[T]"
+          },
+          "preview": {
+            "optional": true,
+            "type": "bool"
+          },
+          "question": {
+            "default": "None",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "NoneType | str"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "storage": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | ThreadStorage"
+          },
+          "thread_id": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "time_zone": {
+            "optional": true,
+            "type": "NoneType | str"
+          },
+          "token_budget": {
+            "optional": true,
+            "type": "NoneType | int"
+          }
+        },
+        "return": "Result[T]"
+      }
+    ],
+    "agent_inside.Agent.stream": [
+      {
+        "async": false,
+        "params": {
+          "approval_timeout_ms": {
+            "optional": true,
+            "type": "NoneType | int"
+          },
+          "context": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "ephemeral": {
+            "optional": true,
+            "type": "NoneType | dict[str, Any]"
+          },
+          "files": {
+            "optional": true,
+            "type": "Sequence[Attachment]"
+          },
+          "instructions": {
+            "optional": true,
+            "type": "NoneType | str"
+          },
+          "new_thread_id": {
+            "optional": true,
+            "type": "str"
+          },
+          "output": {
+            "optional": true,
+            "type": "NoneType | type[T]"
+          },
+          "preview": {
+            "optional": true,
+            "type": "bool"
+          },
+          "question": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "str"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "storage": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | ThreadStorage"
+          },
+          "thread_id": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "time_zone": {
+            "optional": true,
+            "type": "NoneType | str"
+          },
+          "token_budget": {
+            "optional": true,
+            "type": "NoneType | int"
+          }
+        },
+        "return": "StreamResult[T]"
+      }
+    ],
+    "agent_inside.AgentError": [
+      {
+        "class": true,
+        "params": {}
+      }
+    ],
+    "agent_inside.AgentError.__init__": [
+      {
+        "async": false,
+        "params": {
+          "limit_reason": {
+            "default": "None",
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 2,
+            "type": "NoneType | _LimitReason"
+          },
+          "reason": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "_Reason"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          }
+        },
+        "return": "None"
+      }
+    ],
+    "agent_inside.Attachment": [
+      {
+        "params": {
+          "data": {
+            "optional": false,
+            "type": "bytes"
+          },
+          "filename": {
+            "optional": true,
+            "type": "str"
+          },
+          "media_type": {
+            "optional": false,
+            "type": "str"
+          }
+        }
+      }
+    ],
+    "agent_inside.Compression": [
+      {
+        "params": {
+          "goals": {
+            "optional": false,
+            "type": "list[CompressionGoal]"
+          },
+          "message_id": {
+            "optional": false,
+            "type": "int"
+          },
+          "summary": {
+            "optional": false,
+            "type": "str"
+          },
+          "version": {
+            "optional": true,
+            "type": "int"
+          }
+        }
+      }
+    ],
+    "agent_inside.CompressionGoal": [
+      {
+        "params": {
+          "constraints": {
+            "optional": false,
+            "type": "list[str]"
+          },
+          "goal": {
+            "optional": false,
+            "type": "str"
+          }
+        }
+      }
+    ],
+    "agent_inside.Message": [
+      {
+        "params": {
+          "content": {
+            "optional": false,
+            "type": "str"
+          },
+          "message_id": {
+            "optional": false,
+            "type": "int"
+          },
+          "role": {
+            "optional": false,
+            "type": "Literal['assistant', 'user']"
+          }
+        }
+      }
+    ],
+    "agent_inside.ProgressStage": [
+      {
+        "alias": "Literal['compress', 'generate', 'preview', 'read', 'review', 'tool']",
+        "params": {}
+      }
+    ],
+    "agent_inside.Restored": [
+      {
+        "alias": "_HistoryOnly | _RestoredPending | _RestoredReceipt | _RestoredReply | _RestoredUnknown",
+        "params": {}
+      }
+    ],
+    "agent_inside.Result": [
+      {
+        "alias": "_Completed[T] | _Pending | _Receipt | _Unknown",
+        "params": {}
+      }
+    ],
+    "agent_inside.StreamEvent": [
+      {
+        "alias": "_ProgressEvent | _ResetEvent | _TextEvent",
+        "params": {}
+      }
+    ],
+    "agent_inside.StreamResult": [
+      {
+        "class": true,
+        "params": {
+          "close": {
+            "optional": true,
+            "type": "Callable[[], Awaitable[None]]"
+          },
+          "result": {
+            "optional": true,
+            "type": "Awaitable[Result[T]]"
+          },
+          "stream": {
+            "optional": true,
+            "type": "AsyncIterator[StreamEvent]"
+          }
+        }
+      }
+    ],
+    "agent_inside.StreamResult.__init__": [
+      {
+        "async": false,
+        "params": {
+          "close": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 3,
+            "type": "Callable[[], Awaitable[None]]"
+          },
+          "result": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 2,
+            "type": "Awaitable[Result[T]]"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "stream": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "AsyncIterator[StreamEvent]"
+          }
+        },
+        "return": "NoneType"
+      }
+    ],
+    "agent_inside.Thread": [
+      {
+        "params": {
+          "compression": {
+            "optional": true,
+            "type": "Compression"
+          },
+          "messages": {
+            "optional": false,
+            "type": "list[Message]"
+          },
+          "state": {
+            "optional": false,
+            "type": "str"
+          },
+          "version": {
+            "optional": false,
+            "type": "int"
+          }
+        }
+      }
+    ],
+    "agent_inside.ThreadStorage": [
+      {
+        "class": true,
+        "params": {}
+      }
+    ],
+    "agent_inside.ThreadStorage.__init__": [
+      {
+        "async": false,
+        "params": {
+          "1": {
+            "kind": "VAR_POSITIONAL",
+            "optional": true,
+            "type": "None"
+          },
+          "2": {
+            "kind": "VAR_KEYWORD",
+            "optional": true,
+            "type": "None"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          }
+        },
+        "return": "None"
+      }
+    ],
+    "agent_inside.ThreadStorage.load": [
+      {
+        "async": true,
+        "params": {
+          "0": {
+            "kind": "POSITIONAL_ONLY",
+            "position": 0,
+            "type": "None"
+          },
+          "1": {
+            "kind": "POSITIONAL_ONLY",
+            "position": 1,
+            "type": "str"
+          }
+        },
+        "return": "NoneType | Thread"
+      }
+    ],
+    "agent_inside.ThreadStorage.save": [
+      {
+        "async": true,
+        "params": {
+          "0": {
+            "kind": "POSITIONAL_ONLY",
+            "position": 0,
+            "type": "None"
+          },
+          "1": {
+            "kind": "POSITIONAL_ONLY",
+            "position": 1,
+            "type": "str"
+          },
+          "2": {
+            "kind": "POSITIONAL_ONLY",
+            "position": 2,
+            "type": "Thread"
+          },
+          "3": {
+            "kind": "POSITIONAL_ONLY",
+            "position": 3,
+            "type": "list[Message]"
+          }
+        },
+        "return": "bool"
+      }
+    ],
+    "agent_inside.Usage": [
+      {
+        "class": true,
+        "params": {
+          "input_tokens": {
+            "optional": true,
+            "type": "NoneType | int"
+          },
+          "output_tokens": {
+            "optional": true,
+            "type": "NoneType | int"
+          },
+          "requests": {
+            "optional": true,
+            "type": "int"
+          },
+          "total_tokens": {
+            "optional": true,
+            "type": "NoneType | int"
+          }
+        }
+      }
+    ],
+    "agent_inside.Usage.__init__": [
+      {
+        "async": false,
+        "params": {
+          "input_tokens": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 2,
+            "type": "NoneType | int"
+          },
+          "output_tokens": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 3,
+            "type": "NoneType | int"
+          },
+          "requests": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 1,
+            "type": "int"
+          },
+          "self": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "None"
+          },
+          "total_tokens": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 4,
+            "type": "NoneType | int"
+          }
+        },
+        "return": "NoneType"
+      }
+    ],
+    "agent_inside.VersionConflictError": [
+      {
+        "class": true,
+        "params": {}
+      }
+    ],
+    "agent_inside.mcp.create_mcp_server": [
+      {
+        "async": false,
+        "params": {
+          "allowed_hosts": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | list[str]"
+          },
+          "approve": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | _Approve"
+          },
+          "auth": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "cache_hints": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | dict[Literal['prompts/list', 'resources/list', 'resources/read', 'resources/templates/list', 'server/discover', 'tools/list'], CacheHint]"
+          },
+          "configure": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Callable[[MCPServer], None] | NoneType"
+          },
+          "context": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Callable[[Any], Any] | NoneType"
+          },
+          "description": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "extensions": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | list[Extension]"
+          },
+          "icons": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | list[Icon]"
+          },
+          "instructions": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "logger": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Logger | NoneType"
+          },
+          "name": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "str"
+          },
+          "preview": {
+            "default": "True",
+            "kind": "KEYWORD_ONLY",
+            "type": "bool"
+          },
+          "request_state_key": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | bytes | str"
+          },
+          "storage": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | _ScopedStorage"
+          },
+          "streaming": {
+            "default": "False",
+            "kind": "KEYWORD_ONLY",
+            "type": "bool"
+          },
+          "subscriptions": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | SubscriptionBus"
+          },
+          "title": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "token_verifier": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Any"
+          },
+          "tool_options": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | dict[str, _McpToolOptions[ServerRequestContext, InputRequiredResult, AudioContent | EmbeddedResource | ImageContent | ResourceLink | TextContent]]"
+          },
+          "tools": {
+            "kind": "KEYWORD_ONLY",
+            "type": "_Tools"
+          },
+          "version": {
+            "kind": "KEYWORD_ONLY",
+            "type": "str"
+          },
+          "website_url": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          }
+        },
+        "return": "Starlette"
+      }
+    ],
+    "agent_inside.mcp.register_tools": [
+      {
+        "async": false,
+        "params": {
+          "approve": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | _Approve"
+          },
+          "context": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Callable[[Any], Any] | NoneType"
+          },
+          "logger": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "Logger | NoneType"
+          },
+          "preview": {
+            "default": "True",
+            "kind": "KEYWORD_ONLY",
+            "type": "bool"
+          },
+          "server": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "Server"
+          },
+          "storage": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | _ScopedStorage"
+          },
+          "tool_options": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | dict[str, _McpToolOptions[ServerRequestContext, InputRequiredResult, AudioContent | EmbeddedResource | ImageContent | ResourceLink | TextContent]]"
+          },
+          "tools": {
+            "kind": "KEYWORD_ONLY",
+            "type": "_Tools"
+          }
+        },
+        "return": "Server"
+      }
+    ],
+    "agent_inside.memory_storage": [
+      {
+        "async": false,
+        "params": {},
+        "return": "ThreadStorage"
+      }
+    ],
+    "agent_inside.providers.chat": [
+      {
+        "async": false,
+        "params": {
+          "create": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "Callable[Ellipsis, Any]"
+          },
+          "model": {
+            "kind": "KEYWORD_ONLY",
+            "type": "str"
+          }
+        },
+        "return": "_Chat"
+      }
+    ],
+    "agent_inside.providers.create_google": [
+      {
+        "async": false,
+        "params": {
+          "client": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "Any"
+          }
+        },
+        "return": "_Provider"
+      }
+    ],
+    "agent_inside.providers.create_openai": [
+      {
+        "async": false,
+        "params": {
+          "client": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "Any"
+          }
+        },
+        "return": "_Provider"
+      }
+    ],
+    "agent_inside.providers.decision": [
+      {
+        "async": false,
+        "params": {
+          "model": {
+            "kind": "KEYWORD_ONLY",
+            "type": "str"
+          },
+          "resource": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "Any"
+          }
+        },
+        "return": "ChoiceReviewer"
+      }
+    ],
+    "agent_inside.redis.redis_storage": [
+      {
+        "async": false,
+        "params": {
+          "client": {
+            "kind": "POSITIONAL_OR_KEYWORD",
+            "position": 0,
+            "type": "_RedisClient"
+          },
+          "prefix": {
+            "default": "'agent-inside'",
+            "kind": "KEYWORD_ONLY",
+            "type": "str"
+          }
+        },
+        "return": "ThreadStorage"
+      }
+    ],
+    "agent_inside.tool": [
+      {
+        "async": false,
+        "params": {
+          "enabled": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "_Enabled"
+          },
+          "id": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType | str"
+          },
+          "preview": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "NoneType"
+          }
+        },
+        "return": "_ReadDecorator"
+      },
+      {
+        "async": false,
+        "params": {
+          "enabled": {
+            "default": "None",
+            "kind": "KEYWORD_ONLY",
+            "type": "_Enabled"
+          },
+          "id": {
+            "kind": "KEYWORD_ONLY",
+            "type": "str"
+          },
+          "preview": {
+            "kind": "KEYWORD_ONLY",
+            "type": "Callable[Ellipsis, Any]"
+          }
+        },
+        "return": "_ActionDecorator"
+      }
+    ]
+  }
+}
