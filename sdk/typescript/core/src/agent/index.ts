@@ -1,6 +1,9 @@
-import { runtime } from '../runtime.js';
+import { AgentError, runtime } from '../runtime.js';
 import type { ToolServices, Tools, HasKnownAction, ActionOptions, ModelOptions, AgentOptions } from '../types.js';
 import type { Chat } from './types.js';
+
+// Export the same class by value so bundlers can drop the agent module on tool-only imports.
+export default AgentError;
 
 /**
  * Chat with actions. Pass scoped storage on each call. Pass the displayed action ID to

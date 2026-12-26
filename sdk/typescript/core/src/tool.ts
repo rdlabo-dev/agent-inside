@@ -1,4 +1,4 @@
-import { runtime, previewOption, checkOptions } from './runtime.js';
+import { accessKeys, decisionInput, previewOption, checkOptions } from './options.js';
 import { observe } from './log.js';
 import type {
   Logger,
@@ -14,6 +14,8 @@ import type {
 import { CheckedInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
+
+const standaloneKeys = [...accessKeys, 'version', 'logger'];
 
 /**
  * Preview changes by default. Pass scoped storage and approve or reject the displayed action ID.
@@ -86,10 +88,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       id: id!,
       [handlers]: {
         allowed,
-        managed(version, logger) {
-          const { propose, decide } = standalone(version, logger);
-          return { propose, decide };
-        },
+        managed,
         async prepare(input, context, signal, show = true) {
           const args = snapshot(await parse(input));
           authorize(context);
@@ -138,7 +137,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     ) {
       if (arguments.length === 1 && input && typeof input === 'object' && ('actionId' in input || 'action' in input)) {
         const decision = input as DecisionInput & Store & { version?: string; context?: C; logger?: Logger };
-        return standalone(decision.version, decision.logger).decide(decision);
+        return managed(decision.version, decision.logger).decide(decision);
       }
       if ('hash' in options) throw new TypeError('Unknown action option');
       checkOptions(options, ['context', 'logger', 'signal', 'storage', 'preview', 'version', 'approvalTimeoutMs']);
@@ -148,7 +147,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       authorize(context);
       if (show) {
         if (!storage) throw new TypeError('A preview needs storage');
-        return standalone(version, logger).propose(input, {
+        return managed(version, logger).propose(input, {
           context,
           storage,
           signal,
@@ -165,12 +164,36 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       });
     }
 
-    function standalone(version = action.id, logger?: Logger) {
+    async function standalone(version = action.id, logger?: Logger) {
+      const { runtime } = await import('./runtime.js');
       return runtime<C>({ tools: { [action.id]: action }, version, logger });
     }
 
+    // Keep one runtime for MCP's proposal and decision. Capture inputs before the first await.
+    function managed(
+      version?: string,
+      logger?: Logger,
+    ): Pick<Awaited<ReturnType<typeof standalone>>, 'propose' | 'decide'> {
+      let instance: ReturnType<typeof standalone> | undefined;
+      function load() {
+        return (instance ??= standalone(version, logger));
+      }
+      return {
+        async propose(input, options) {
+          const args = structuredClone(input);
+          return (await load()).propose(args, options);
+        },
+        async decide(input) {
+          const choice = decisionInput(input, standaloneKeys);
+          return (await load()).decide(choice);
+        },
+      };
+    }
+
     async function restore(threadId: string, ...options: RunAccess<C, Store & { version?: string; logger?: Logger }>) {
-      return standalone(options[0].version, options[0].logger).restore(threadId, ...options);
+      checkOptions(options[0], standaloneKeys);
+      const { version, logger, context, storage } = options[0];
+      return (await standalone(version, logger)).restore(threadId, { context: context as C, storage });
     }
     return Object.freeze(Object.assign(call, action, { restore }));
   }
