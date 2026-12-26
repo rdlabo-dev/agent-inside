@@ -116,3 +116,12 @@ python -B test/api.py
 test "$(node testing.mts)" = 'One booking for four'
 test "$(python testing.py)" = 'One booking for four'
 python -B test/journey.py
+
+python -B test/api/test_surface.py
+if [ "${1:-}" = --record-api ]; then
+  node test/api/check.mjs "$version" "${2:?Specify candidate or the stable SDK version}"
+  # Refuse to replace a previously reviewed baseline.
+  (set -C; cat api.json > "$root/test/api/$2.json")
+else
+  node test/api/check.mjs "$version"
+fi
