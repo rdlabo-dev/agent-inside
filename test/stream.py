@@ -115,8 +115,9 @@ async def main():
     )
     agent = Agent(model)
     reply = agent.stream("Any tables tonight?")
-    events = [event async for event in reply.stream]
+    # Reading the result first keeps the buffered events available in order.
     res = await reply.result
+    events = [event async for event in reply.stream]
     assert res.status == "completed"
     assert res.output == "Tables open at 19:00 and 20:00."
     assert seen_payloads[0]["stream"] is True
@@ -643,6 +644,23 @@ async def main():
     def gated_tables(guests: int) -> list[str]:
         """List open tables for the party size."""
         return ["19:00"]
+
+    # A saved turn is bound to the exact tool set, even when access expands.
+    expanded = {"allowed": False}
+
+    async def expand_access():
+        expanded["allowed"] = True
+        yield _openai_chunk(content="Unconfirmed", finish_reason="stop")
+
+    changed = Agent(_scripted_openai([expand_access()]), tools=[gated_tables]).stream(
+        "Any tables?", context=expanded, storage=memory_storage()
+    )
+    try:
+        await changed.result
+        raise AssertionError("Expected access denial")
+    except PermissionError as exc:
+        assert "Access denied" in str(exc)
+    assert [event async for event in changed.stream] == [{"type": "progress", "stage": "generate"}]
 
     access = {"allowed": True}
 

@@ -721,9 +721,10 @@ function parseSse(body) {
     },
   ]);
   const wsReply = createAgent({ model: wsModel }).stream('Hello');
+  // A late consumer must still see the reset and retry in order.
+  const wsRes = await wsReply.result;
   const wsEvents = [];
   for await (const event of wsReply.stream) wsEvents.push(event);
-  const wsRes = await wsReply.result;
   assert.equal(wsRes.status, 'completed');
   assert.equal(wsRes.output, 'Recovered.');
   assert.deepEqual(wsEvents, [
@@ -745,6 +746,28 @@ function parseSse(body) {
     outputSchema: z.array(z.string()),
     execute: () => ['19:00'],
   });
+  // A saved turn is bound to the exact tool set, even when access expands.
+  const expanded = { allowed: false };
+  const model = scriptedStream([
+    () => ({
+      stream: streamFrom(
+        [
+          { type: 'text-delta', id: '1', delta: 'Unconfirmed' },
+          { type: 'finish', finishReason: { unified: 'stop' } },
+        ],
+        () => {
+          expanded.allowed = true;
+        },
+      ),
+    }),
+  ]);
+  const changed = createAgent({ model, tools: { tables: gatedTables } }).stream('Any tables?', {
+    context: expanded,
+    storage: memoryStorage(),
+  });
+  await assert.rejects(changed.result, /Access denied/);
+  assert.deepEqual(await Array.fromAsync(changed.stream), [{ type: 'progress', stage: 'generate' }]);
+
   const revokeBeforeTool = scriptedStream([
     () => ({
       stream: streamFrom(

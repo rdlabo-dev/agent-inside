@@ -429,7 +429,7 @@ class Agent:
             if opening:
                 denied = current != opening["tools"]
             else:
-                denied = any(name not in current for name in disclosed_tools)
+                denied = not disclosed_tools.issubset(current)
             if denied:
                 raise PermissionError("Access denied")
 

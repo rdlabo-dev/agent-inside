@@ -149,15 +149,16 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
     const questionBytes = new TextEncoder().encode(question).length;
-    const disclosedTools = new Set<string>();
+    // Saved turns require the opening tool set. Stateless turns require only disclosed tools.
+    const requiredTools = new Set(session?.open.tools);
     function checkAccess() {
-      const current = names(context);
-      if (
-        session
-          ? JSON.stringify(current) !== JSON.stringify(session.open.tools)
-          : [...disclosedTools].some(name => !current.includes(name))
-      )
-        throw new Error('Access denied');
+      let denied = false;
+      for (const [name, entry] of catalog) {
+        const allowed = entry.tool[handlers].allowed(context);
+        const required = requiredTools.has(name);
+        if (session ? allowed !== required : required && !allowed) denied = true;
+      }
+      if (denied) throw new Error('Access denied');
     }
 
     async function loop(): Promise<TurnResult> {
@@ -253,8 +254,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           const visible = new Map(
             'generate' in cmd && cmd.answerOnly ? [] : visibleTools(context, 'generate' in cmd && cmd.actionsOnly),
           );
-          if ('generate' in cmd && !cmd.compress && !cmd.classify)
-            for (const [name] of visible) disclosedTools.add(name);
+          if (!session && 'generate' in cmd && !cmd.compress && !cmd.classify)
+            for (const name of visible.keys()) requiredTools.add(name);
           if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
             throw new Error('Access denied');
           if (!connection) throw new Error('Unexpected inference');
@@ -503,6 +504,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       const cancel = new AbortController();
       const signal = options?.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
       const queue: StreamEvent[] = [];
+      let head = 0;
       const waiting: ((item: IteratorResult<StreamEvent>) => void)[] = [];
       let closed = false;
       const finish = () => {
@@ -534,7 +536,15 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         [Symbol.asyncIterator]() {
           return {
             async next() {
-              if (queue.length) return { value: queue.shift()!, done: false };
+              if (queue.length) {
+                const value = queue[head++];
+                // Compact in batches so a slow reader drains a burst in linear time.
+                if (head * 2 >= queue.length) {
+                  queue.splice(0, head);
+                  head = 0;
+                }
+                return { value, done: false };
+              }
               if (closed) return { value: undefined, done: true };
               return new Promise<IteratorResult<StreamEvent>>(resolve => waiting.push(resolve));
             },
