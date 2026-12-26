@@ -8,7 +8,7 @@ from typing import Annotated
 from unittest import TestCase
 from unittest.mock import Mock
 
-from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
 from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
@@ -229,8 +229,36 @@ async def edit_draft():
     context.change = save
     assert (await update(4, context=context, preview=False))["text"] == "Saved"
     assert writes == [3, 4]
-    context.change = lambda *_: {"status": "version_conflict", "private": "hidden"}
-    assert await update(4, context=context, preview=False) == {"status": "not_executed"}
+
+    receipt = {"status": "version_conflict", "private": "hidden"}
+
+    @tool(id="booking.change", preview=lambda **kw: {"summary": "Change?", "changes": {"guests": 4}, "revision": "1"})
+    async def record(*, context=None) -> dict[str, str]:
+        if context:
+            raise VersionConflictError("hidden")
+        return receipt
+
+    assert await record(preview=False) == receipt
+    with TestCase().assertRaisesRegex(VersionConflictError, "hidden"):
+        await record(context=True, preview=False)
+    for stale, status in [(False, "executed"), (True, "not_executed")]:
+        storage = memory_storage()
+        offer = await record(context=stale, storage=storage)
+        result = await record(action_id=offer.action_id, action="approve", context=stale, storage=storage)
+        assert result.status == status
+        assert "hidden" not in repr((result, await storage.load(offer.thread_id)))
+
+    def validate_saved(value):
+        raise VersionConflictError("output validation")
+
+    @tool(id="booking.save", preview=lambda **kw: {"summary": "Save?", "changes": {"guests": 4}, "revision": "1"})
+    def save_booking() -> Annotated[str, AfterValidator(validate_saved)]:
+        return "Saved"
+
+    offer = await save_booking(storage=storage)
+    with TestCase().assertRaisesRegex(VersionConflictError, "output validation"):
+        await save_booking(action_id=offer.action_id, action="approve", storage=storage)
+    assert (await save_booking.restore(offer.thread_id, storage=storage)).status == "outcome_unknown"
 
 
 asyncio.run(edit_draft())

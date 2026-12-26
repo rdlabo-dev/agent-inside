@@ -2,19 +2,15 @@ import asyncio
 import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any
 
-from agent_inside import memory_storage, tool
+from agent_inside import VersionConflictError, memory_storage, tool
 from pydantic import Field
 
 
 @dataclass
 class Guest:
     can_change: bool = False
-
-
-class Conflict(TypedDict):
-    status: Literal["version_conflict"]
 
 
 # One booking and one guest. Restarting the script resets everything.
@@ -39,9 +35,7 @@ def quote(guests: int, *, context: Guest) -> dict[str, Any]:
 
 
 @tool(id="booking.update", enabled=lambda guest: guest.can_change, preview=quote)
-def update_booking(
-    guests: Annotated[int, Field(ge=1, le=4)], *, context: Guest, action_id: str, revision: str
-) -> str | Conflict:
+def update_booking(guests: Annotated[int, Field(ge=1, le=4)], *, context: Guest, action_id: str, revision: str) -> str:
     """Change the number of guests on my booking."""
     global current_guests, writes
     if not context.can_change or not action_id:
@@ -49,7 +43,7 @@ def update_booking(
     if action_id in receipts:
         return receipts[action_id]
     if revision != str(writes):
-        return {"status": "version_conflict"}
+        raise VersionConflictError()
     current_guests = guests
     writes += 1
     receipts[action_id] = f"Saved for {guests}"

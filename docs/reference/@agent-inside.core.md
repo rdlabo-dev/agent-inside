@@ -53,6 +53,71 @@ readonly limitReason?: "request_size" | "token_budget";
 readonly reason: "error" | "thread_conflict" | "max_steps" | "limit";
 ```
 
+***
+
+### VersionConflictError
+
+Throw before writing when the approved revision is stale. Managed actions report not_executed.
+
+#### Extends
+
+- `Error`
+
+#### Constructors
+
+##### Constructor
+
+```ts
+new VersionConflictError(message?: string): VersionConflictError;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `message?` | `string` |
+
+###### Returns
+
+[`VersionConflictError`](#versionconflicterror)
+
+###### Inherited from
+
+`Error.constructor`
+
+##### Constructor
+
+```ts
+new VersionConflictError(message?: string, options?: ErrorOptions): VersionConflictError;
+```
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `message?` | `string` |
+| `options?` | `ErrorOptions` |
+
+###### Returns
+
+[`VersionConflictError`](#versionconflicterror)
+
+###### Inherited from
+
+`Error.constructor`
+
+#### Properties
+
+##### name
+
+```ts
+name: string = 'VersionConflictError';
+```
+
+###### Overrides
+
+`Error.name`
+
 ## Interfaces
 
 ### ThreadStorage

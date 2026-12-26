@@ -7,7 +7,7 @@ type Booking = {
   canChange: boolean;
   approval?: { revision: string; actionId: string };
   current(): { version: number; guests: number };
-  change(guests: number, revision: string, key: string): z.output<typeof receipt> | { status: 'version_conflict' };
+  change(guests: number, revision: string, key: string): z.output<typeof receipt>;
 };
 
 const update = tool({

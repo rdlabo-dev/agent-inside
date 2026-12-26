@@ -1,6 +1,6 @@
 from typing import Annotated, Literal, TypedDict
 
-from agent_inside import tool
+from agent_inside import VersionConflictError, tool
 from pydantic import Field
 
 
@@ -53,7 +53,7 @@ def update_booking(guests: Annotated[int, Field(ge=1, le=4)], *, context, revisi
     if action_id in context.receipts:
         return context.receipts[action_id]
     if revision != str(context.version):
-        return {"status": "version_conflict"}
+        raise VersionConflictError()
     total = guests * context.price
     context.saved = {"guests": guests, "total": total}
     context.version += 1

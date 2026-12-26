@@ -20,7 +20,7 @@ After approval, the SDK passes `actionId` and `revision` to the `execute` callba
 | Condition | Status |
 | --- | --- |
 | Recalculating the preview at approval time reveals different terms | `pending` with a new `actionId` |
-| The service detects a conflict just before commit and returns `{ status: 'version_conflict' }` without writing | `not_executed` |
+| The service detects a conflict just before commit and throws `VersionConflictError` without writing | `not_executed` |
 | The service confirms the approved change | `executed` |
 | The user declines | `rejected` |
 | The outcome of the write cannot be verified | `outcome_unknown` |

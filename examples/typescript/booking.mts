@@ -1,5 +1,5 @@
 import { createInterface } from 'node:readline';
-import { memoryStorage, tool } from '@agent-inside/core';
+import { memoryStorage, tool, VersionConflictError } from '@agent-inside/core';
 import { z } from 'zod';
 
 // One booking and one guest. Restarting the script resets everything.
@@ -28,7 +28,7 @@ const updateBooking = tool({
     if (!context.canChange || !actionId) throw new Error('Approval required');
     const receipt = receipts.get(actionId);
     if (receipt) return receipt;
-    if (revision !== String(writes)) return { status: 'version_conflict' };
+    if (revision !== String(writes)) throw new VersionConflictError();
     guests = next;
     writes++;
     const text = 'Saved for ' + guests;

@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 from unittest import TestCase
 
-from agent_inside import Agent, AgentError
+from agent_inside import Agent, AgentError, VersionConflictError
 from booking import booking_tools
 from sqlite_store import SQLiteStorage
 from turn import capture
@@ -54,7 +54,7 @@ class Booking:
             (guests, key, revision, guests),
         )
         if not row.rowcount:
-            return {"status": "version_conflict"}
+            raise VersionConflictError()
         if mode == "lost":
             os._exit(86)
         return confirmation(guests)

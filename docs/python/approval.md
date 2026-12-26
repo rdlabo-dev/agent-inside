@@ -105,7 +105,7 @@ Define `update_booking` to change the guest count. When you supply a `preview` c
 ```python id=approval-update-booking
 from typing import Annotated, TypedDict
 from pydantic import Field
-from agent_inside import memory_storage, tool
+from agent_inside import VersionConflictError, memory_storage, tool
 
 type Guests = Annotated[int, Field(ge=1, le=4)]
 
@@ -116,18 +116,15 @@ class Receipt(TypedDict):
 def preview(guests: Guests, *, context: Context):
     return quote(context.booking, guests)
 
-class Conflict(TypedDict):
-    status: Literal["version_conflict"]
-
 @tool(id="booking.update", enabled=lambda context: context.permission == "readwrite", preview=preview)
-def update_booking(guests: Guests, *, context: Context, revision: str, action_id: str) -> Receipt | Conflict:
+def update_booking(guests: Guests, *, context: Context, revision: str, action_id: str) -> Receipt:
     """Change the guest count on a booking."""
     if not action_id or context.permission != "readwrite":
         raise PermissionError("Approval and write access required")
     booking = context.booking
     current = quote(booking, guests)
     if revision != current["revision"]:
-        return {"status": "version_conflict"}
+        raise VersionConflictError()
     booking.guests = guests
     booking.total = current["changes"]["total"]["after"]
     return {"status": "completed", "text": f"Guest count updated to {guests}. The total is ${booking.total}."}
@@ -138,7 +135,9 @@ When the user approves, the SDK calls `preview` again and compares `revision` wi
 | When to check | What happens if the terms have changed |
 | --- | --- |
 | In `preview` at approval time | The SDK returns a new proposal with status `pending`. Ask the user for approval again |
-| In the function body just before saving | The app stops the update and returns `{"status": "version_conflict"}`. The SDK returns `not_executed` to the caller |
+| In the function body just before saving | The app stops the update and signals `VersionConflictError`. The SDK returns `not_executed` to the caller |
+
+Only signal `VersionConflictError` when you know the write did not happen. An immediate call with `preview=False` passes the exception to your app. If the write may have succeeded, check the original operation before retrying.
 
 ## Test what happens when the price changes
 
@@ -438,7 +437,7 @@ Even if the user approves a $220 booking for four, only two seats might be left 
 
 Include every condition that could affect approval in the `revision` returned by `quote()`. In addition to the booking ID, guest counts and prices, this may include availability and fees. In the function body, lock the booking, availability and pricing rows and check write access and current terms in the same transaction.
 
-If you can no longer seat four, leave the booking unchanged and return `{"status": "version_conflict"}`. The app receives `not_executed` and tells the user the booking hasn’t changed.
+If you can no longer seat four, leave the booking unchanged and signal `VersionConflictError`. The app receives `not_executed` and tells the user the booking hasn’t changed.
 
 For a conditional request such as “Cancel only if I get a full refund,” verify that the condition holds both when preparing the proposal and just before saving.
 

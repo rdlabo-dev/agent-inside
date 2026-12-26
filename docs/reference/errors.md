@@ -2,6 +2,8 @@
 
 Catch tool exceptions where your app calls the SDK. Lookups, the initial preview, recalculating a preview at approval time and writes can all throw. The app decides whether to retry.
 
+Use `VersionConflictError` from `@agent-inside/core` or `agent_inside` only when the approved revision is stale and the app has confirmed that it wrote nothing. A managed action translates this exception from the write handler into `not_executed`. Direct calls with `preview: false` or `preview=False` pass the exception to the caller. A failure during output validation can happen after a write, so check the original operation before retrying.
+
 ## When a turn stops
 
 Catch `AgentError` from `@agent-inside/core` or `agent_inside` and inspect `reason`. Exception messages provide guidance for developers. Their wording can change, so branch on the fields. Application exceptions and cancellation propagate separately. If you receive `outcome_unknown`, check the original write.

@@ -127,7 +127,7 @@ shared.run('Change my booking', { context: guest });
 // @ts-expect-error direct actions require their application context
 bookingTools.update({ guests: 4 });
 await bookingTools.update({ guests: 4 }, { context: guest, storage });
-await bookingTools.update({ guests: 4 }, { context: guest, preview: false });
+(await bookingTools.update({ guests: 4 }, { context: guest, preview: false })).text satisfies string;
 // @ts-expect-error previews need storage
 bookingTools.update({ guests: 4 }, { context: guest, preview: true });
 // @ts-expect-error direct actions cannot accept a confirmation hash

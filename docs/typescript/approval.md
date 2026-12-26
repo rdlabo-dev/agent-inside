@@ -93,7 +93,7 @@ The opening dialog gets its question from the `summary` property and its guest c
 Define `updateBooking` to change the guest count. When you supply a `preview` callback, also set a stable `id` to identify the tool.
 
 ```ts id=approval-update-booking
-import { tool, type ToolContext } from '@agent-inside/core'
+import { tool, type ToolContext, VersionConflictError } from '@agent-inside/core'
 import { z } from 'zod'
 
 export const updateBooking = tool({
@@ -110,7 +110,7 @@ export const updateBooking = tool({
     const { booking } = context
     const current = quote(booking, guests)
     if (revision !== current.revision) {
-      return { status: 'version_conflict' as const }
+      throw new VersionConflictError()
     }
     booking.guests = guests
     booking.total = current.changes.total.after
@@ -124,7 +124,9 @@ When the user approves, the SDK calls `preview` again and compares `revision` wi
 | When to check | What happens if the terms have changed |
 | --- | --- |
 | In `preview` at approval time | The SDK returns a new proposal with status `pending`. Ask the user for approval again |
-| In `execute` just before saving | The app stops the update and returns `{ status: 'version_conflict' }`. The SDK returns `not_executed` to the caller |
+| In `execute` just before saving | The app stops the update and signals `VersionConflictError`. The SDK returns `not_executed` to the caller |
+
+Only signal `VersionConflictError` when you know the write did not happen. An immediate call with `preview: false` passes the exception to your app. If the write may have succeeded, check the original operation before retrying.
 
 ## Test what happens when the price changes
 
@@ -470,7 +472,7 @@ Even if the user approves a $220 booking for four, only two seats might be left 
 
 Include every condition that could affect approval in the `revision` returned by `quote()`. In addition to the booking ID, guest counts and prices, this may include availability and fees. In `execute`, lock the booking, availability and pricing rows and check write access and current terms in the same transaction.
 
-If you can no longer seat four, leave the booking unchanged and return `{ status: 'version_conflict' }`. The app receives `not_executed` and tells the user the booking hasn’t changed.
+If you can no longer seat four, leave the booking unchanged and signal `VersionConflictError`. The app receives `not_executed` and tells the user the booking hasn’t changed.
 
 For a conditional request such as “Cancel only if I get a full refund,” verify that the condition holds both when preparing the proposal and just before saving.
 
