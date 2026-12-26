@@ -118,3 +118,28 @@ app = create_mcp_server(
 <!-- text=tools-context -->
 - For chat, pass `context` and `storage` as keyword arguments to `agent.run()`.
 - For MCP, the `authenticated_guest` function supplied as `context` returns the authenticated user's details for each request.
+
+```python id=tools-public-fields
+from typing import TypedDict
+
+class Wine(TypedDict):
+    id: int
+    name: str
+    price: int
+    supplier_id: str
+
+def find_wine(id: int) -> Wine:
+    return {"id": id, "name": "Riesling", "price": 3200, "supplier_id": "internal"}
+
+class PublicWine(TypedDict):
+    name: str
+    price: int
+
+@tool(enabled=True)
+def wine(id: int) -> PublicWine:
+    """Look up a wine and its public price in JPY."""
+    record = find_wine(id)
+    return {"name": record["name"], "price": record["price"]}
+
+print(wine(1))  # {'name': 'Riesling', 'price': 3200}
+```
