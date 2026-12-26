@@ -2,7 +2,8 @@ import type {
   RunAccess,
   Read,
   HasKnownAction,
-  CallResult,
+  Result,
+  Usage,
   Restored,
   StreamResult,
   Cancellation,
@@ -15,7 +16,7 @@ import type {
 } from '../types.js';
 
 type Decisions<C extends object> = {
-  run(...options: RunAccess<C, DecisionInput & Cancellation & Store>): Promise<CallResult>;
+  run(...options: RunAccess<C, DecisionInput & Cancellation & Store>): Promise<Result & { usage: Usage }>;
 };
 
 type Endpoint<C extends object, S> = {
@@ -32,8 +33,8 @@ export type Chat<C extends object, T = never> = Endpoint<C, RequiredStore<T>> & 
   run<O extends ObjectSchema>(
     question: string,
     ...options: RunAccess<C, Question<T, O> & { output: O }>
-  ): Promise<CallResult<Output<O>>>;
-  run(question: string, ...options: RunAccess<C, Question<T, never>>): Promise<CallResult>;
+  ): Promise<Result<Output<O>> & { usage: Usage }>;
+  run(question: string, ...options: RunAccess<C, Question<T, never>>): Promise<Result & { usage: Usage }>;
   stream<O extends ObjectSchema>(
     question: string,
     ...options: RunAccess<C, Question<T, O> & { output: O }>

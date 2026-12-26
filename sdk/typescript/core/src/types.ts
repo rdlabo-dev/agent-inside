@@ -55,9 +55,9 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { preview?: true }>
-  ): Promise<CallResult>;
-  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<CallResult>;
-  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<CallResult | null>;
+  ): Promise<Result & { usage: Usage }>;
+  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result & { usage: Usage }>;
+  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<(Result & { usage: Usage }) | null>;
 };
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -100,8 +100,10 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
         propose(
           input: unknown,
           options: Cancellation & Store & { context: C; preview: boolean },
-        ): Promise<CallResult<unknown>>;
-        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<CallResult<unknown>>;
+        ): Promise<Result<unknown> & { usage: Usage }>;
+        decide(
+          options: DecisionInput & Cancellation & Store & { context: C },
+        ): Promise<Result<unknown> & { usage: Usage }>;
       };
       prepare: (
         input: unknown,
@@ -181,8 +183,6 @@ export type Result<T = string> = { threadId?: string; usage?: Usage } & (
   | { status: 'outcome_unknown'; actionId?: never; output?: never }
 );
 
-export type CallResult<T = string> = Result<T> & { usage: Usage };
-
 export type Stop = {
   stop: 'error' | 'thread_conflict' | 'max_steps' | 'limit';
   limitReason?: 'request_size' | 'token_budget';
@@ -202,7 +202,7 @@ type HistoryOnly = {
 /** Saved chat messages and the latest result. A null status means no current result is available. */
 export type Restored = { threadId: string; history: History; usage: Usage } & (Result | HistoryOnly);
 
-export type TurnResult = CallResult<unknown> | HistoryOnly | Stop | null;
+export type TurnResult = (Result<unknown> & { usage: Usage }) | HistoryOnly | Stop | null;
 
 type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 

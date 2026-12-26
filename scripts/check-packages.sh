@@ -71,6 +71,9 @@ python -m mypy --strict test/public.py readme.py lookup.py booking.py
 tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
 tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
+# Check inferred exports after moving declarations away from their source and its relative imports.
+tsc --strict --module nodenext --target es2023 --declaration --emitDeclarationOnly --outDir dist/consumer test/declarations.mts
+tsc --strict --module nodenext --target es2023 --noEmit dist/consumer/declarations.d.mts
 node test/agent.mjs
 python -B test/agent.py
 node test/stream.mjs
