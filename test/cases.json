@@ -77,6 +77,26 @@
     "calls": ["party", 4]
   },
   {
+    "question": "How much was actually transferred for claim R04?",
+    "expenses": {
+      "claimed": ["Read claim totals", "claimId", "Submitted claim number", 2508],
+      "transferred": ["Read transfers", "claimId", "Paid claim number", 2608]
+    },
+    "steps": [["claimed", {"claimId": "R04"}], "intent", ["transferred", {"claimId": "R04"}], "accept", "$result"],
+    "text": "2608",
+    "calls": ["transferred:R04"]
+  },
+  {
+    "question": "How much was paid in March 2026 by transfer date?",
+    "expenses": {
+      "posted": ["Read postings", "period", "Posting month", 2710],
+      "paid": ["Read payments", "period", "Transfer month", 2810]
+    },
+    "steps": [["posted", {"period": "2026-03"}], "intent", ["paid", {"period": "2026-03"}], "accept", "$result"],
+    "text": "2810",
+    "calls": ["paid:2026-03"]
+  },
+  {
     "question": "How many bottles are available in the shop?",
     "steps": [["warehouse", {}], "intent", ["warehouse", {}], "intent", ["warehouse", {}], "$answerOnly"],
     "text": "Cannot verify shop stock.",
