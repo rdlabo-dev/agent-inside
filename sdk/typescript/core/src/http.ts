@@ -61,9 +61,10 @@ export async function serve(
   const signal = AbortSignal.any([request.signal, cancel.signal]);
   const stream = new ReadableStream({
     async start(controller) {
+      const encoder = new TextEncoder();
       const emit = (event: string, value: unknown) => {
         if (!signal.aborted)
-          controller.enqueue(new TextEncoder().encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
+          controller.enqueue(encoder.encode('event: ' + event + '\ndata: ' + JSON.stringify(value) + '\n\n'));
       };
       try {
         const response = await run(signal, {
