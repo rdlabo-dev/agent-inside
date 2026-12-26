@@ -42,6 +42,7 @@ await assert.rejects(agent.run(question, { ...access, tokenBudget: 1 }), { limit
 const newThreadId = crypto.randomUUID();
 const first = await agent.run(question, { ...access, newThreadId });
 assert.equal(first.status, 'pending');
+assert.deepEqual(first.changes, { total: 80 });
 assert.equal(first.usage.totalTokens, 14);
 const saved = await agent.restore(newThreadId, access);
 assert.equal(saved.status, 'pending');
@@ -66,6 +67,7 @@ assert.equal(bookings.length, 0);
 
 const next = await agent.run(question, access);
 assert.equal(next.status, 'pending');
+assert.equal(bookings.length, 0);
 const decision = { ...access, actionId: next.actionId, action: 'approve' as const };
 assert.equal((await agent.run(decision)).status, 'executed');
 assert.equal((await agent.run(decision)).status, 'executed');

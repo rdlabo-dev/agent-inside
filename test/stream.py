@@ -778,13 +778,17 @@ async def main():
         decisions=None,
     )
     g_agent = Agent(create_google(google_client)("gemini-test"))
-    g_reply = g_agent.stream("Greet me")
-    g_events = [event async for event in g_reply.stream]
-    g_res = await g_reply.result
-    assert g_res.status == "completed"
-    assert g_res.output == "Hello world!"
-    assert g_res.usage.total_tokens == 8 and g_res.usage.requests == 1
-    assert g_events == [
+    reply = g_agent.stream("Greet me")
+    events = []
+    iterator = aiter(reply.stream)
+    while (event := await anext(iterator, None)) is not None:
+        events.append(event)
+    # Read the final usage only after the consumer has exhausted the stream.
+    result = await reply.result
+    assert result.status == "completed"
+    assert result.output == "Hello world!"
+    assert vars(result.usage) == {"requests": 1, "input_tokens": None, "output_tokens": None, "total_tokens": 8}
+    assert events == [
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Hello "},
         {"type": "text", "text": "world!"},
