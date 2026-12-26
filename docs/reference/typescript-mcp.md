@@ -32,7 +32,7 @@ The [tool that updates a booking](../typescript/approval.md#ask-for-approval-bef
 | `logger` | [Logger](logging.md) | No | None | Record calls and turns. |
 | `storage` | Function | When a tool defines `preview` | None | Resolve the current context to [thread storage](../typescript/storage.md). |
 | `preview` | Boolean | No | `true` | Host policy for approval. |
-| `approve` | Function | Actions with preview | None | Receive a pending proposal including `threadId` and `context`. Return a promise of a boolean. Omit for immediate writes. |
+| `approve` | Function | Actions with preview | None | Receive a pending proposal including `threadId` and `context`. Return a boolean directly or asynchronously. Omit for immediate writes. |
 
 The fields from `name` through `websiteUrl` identify the server. MCP 2026-07-28 clients receive them in `_meta["io.modelcontextprotocol/serverInfo"]`. Clients using the earlier initialization handshake receive `serverInfo` in the `initialize` result.
 

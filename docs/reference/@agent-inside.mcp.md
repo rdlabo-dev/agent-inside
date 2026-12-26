@@ -21,7 +21,7 @@ Clients can also display the server title, description, icons and websiteUrl.
 Use toolOptions for display hints, input requests and content blocks. Register prompts and resources with configure.
 The server infers one context from the tools. The storage factory and approval callback receive that same context.
 Read-only servers need no storage or approval callback. For actions, supply `storage(context)` for each caller
-and an async `approve(offer)` that returns the user's choice as a boolean. For immediate changes only,
+and an `approve(offer)` that returns the user's choice as a boolean or a promise of one. For immediate changes only,
 set `preview: false` and omit `approve`. An optional `logger` receives diagnostics.
 
 ##### Type Parameters

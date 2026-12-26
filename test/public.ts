@@ -185,7 +185,7 @@ createMcpServer({
   tools,
   storage: storageFor,
   version,
-  async approve(offer) {
+  approve(offer) {
     offer.summary.toUpperCase();
     offer.threadId.toUpperCase();
     offer.context.current();
