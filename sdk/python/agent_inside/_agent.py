@@ -194,6 +194,7 @@ class Agent:
     ) -> Result[T]:
         """Pass a question and optional thread_id with scoped storage to continue a conversation. Pass trusted application state in context.
 
+        Pass new_thread_id with a fresh UUID and storage to recover a first question if the reply is lost.
         Supply scoped storage for actions. Omit the question and pass action_id=result.action_id and action="approve" or action="reject" for a decision.
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
@@ -248,7 +249,14 @@ class Agent:
             return await self._request(thread_id, {"op": action, "actionId": action_id}, context, storage=storage)
         if not isinstance(question, str):
             raise TypeError("Expected a question")
-        if thread_id is not None or self.actions or storage is not None:
+        if "new_thread_id" in options:
+            from ._turn import Turn
+
+            if thread_id is not None:
+                raise TypeError("Choose either thread_id or new_thread_id")
+            if type(options["new_thread_id"]) is not str or not Turn.valid_thread_id(options["new_thread_id"]):
+                raise TypeError("Expected a new thread UUID")
+        if thread_id is not None or "new_thread_id" in options or self.actions or storage is not None:
             return await self._request(
                 thread_id, {"op": "run", "question": question}, context, storage=storage, **options
             )
@@ -696,7 +704,7 @@ class Agent:
             raise ValueError("Cannot reopen thread")
         fresh = thread_id is None
         if fresh:
-            thread_id = str(uuid4())
+            thread_id = controls.pop("new_thread_id", None) or str(uuid4())
         conversation = Conversation(storage, thread_id)
         saved = await conversation.load()
 

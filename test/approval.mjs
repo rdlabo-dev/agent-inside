@@ -189,8 +189,24 @@ assert.deepEqual(denied, { error: 'limit', limitReason: 'token_budget' });
 const oversized = await post({ question: 'change' }, { instructions: 'x'.repeat(65000) }, true);
 assert.match(await oversized.text(), /event: error.*"limitReason":"request_size"/s);
 assert.equal((await post({ question: 'Reserve five', approvalTimeoutMs: 1 })).status, 400);
+const newThreadId = crypto.randomUUID();
+for (const invalid of [
+  { question: 'Reserve five', newThreadId: 'invalid' },
+  { question: 'Reserve five', newThreadId, threadId },
+  { restore: true, newThreadId },
+  { ...decision, newThreadId },
+])
+  assert.equal((await post(invalid, {}, true)).status, 400);
 const offeredAt = Date.now();
-const offer = await (await post({ question: 'Reserve five' }, { approvalTimeoutMs: 60_000 })).json();
+const initial = { question: 'Reserve five', newThreadId };
+const offer = await (await post(initial, { approvalTimeoutMs: 60_000 })).json();
+assert.equal(offer.threadId, newThreadId);
+assert.equal((await post(initial)).status, 409);
+assert.match(await (await post(initial, {}, true)).text(), /event: error.*thread_conflict/s);
+const streamId = crypto.randomUUID();
+const firstStream = await (await post({ ...initial, newThreadId: streamId }, {}, true)).text();
+assert.ok(firstStream.includes(streamId));
+assert.equal((await reopened.restore(streamId, { storage })).status, 'pending');
 assert.ok(offer.expiresAt >= offeredAt + 60_000 && offer.expiresAt <= Date.now() + 60_000);
 const id = offer.threadId;
 assert.equal((await post({ threadId: id, actionId: offer.actionId, approved: true })).status, 400);

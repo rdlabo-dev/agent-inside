@@ -150,6 +150,7 @@ class _Stop:
 
 
 class _QuestionOptions[T](TypedDict, total=False):
+    new_thread_id: str
     preview: bool
     approval_timeout_ms: int | None
     token_budget: int | None

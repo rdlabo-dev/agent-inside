@@ -22,6 +22,7 @@ import type {
   HttpControls,
   Cancellation,
   Controls,
+  QuestionControls,
   Command,
   AgentOptions,
   ProgressStage,
@@ -46,7 +47,7 @@ async function attachment(file: Attachment | Blob): Promise<Attachment> {
 const httpKeys = [...accessKeys, 'instructions', 'ephemeral', 'tokenBudget', 'preview', 'approvalTimeoutMs'];
 // Shared run options may include private attachments and schemas. HTTP never forwards them.
 const handleKeys = [...httpKeys, 'files', 'output'];
-const runKeys = [...handleKeys, 'signal', 'threadId'];
+const runKeys = [...handleKeys, 'signal', 'threadId', 'newThreadId'];
 
 // Keep SDK stops distinct from exceptions thrown by host code and from HTTP responses.
 /** A turn stopped by the agent. Inspect reason before deciding how to recover. */
@@ -383,9 +384,10 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     context: C,
     controls: Controls = {},
     observer?: StreamObserver,
+    newThreadId?: string,
   ) {
     const question = operation.op === 'run' ? operation.question : '';
-    const row = await conversation(id, controls.storage);
+    const row = await conversation(id, controls.storage, newThreadId);
     const { saved, fresh, save } = row;
     const tools = names(context);
     const open = {
@@ -424,7 +426,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
 
   function startQuestion(
     question: string,
-    options: (Controls & Partial<Store> & { threadId?: string; context?: C }) | undefined,
+    options: (QuestionControls & { context?: C }) | undefined,
     observer?: StreamObserver,
     signal?: AbortSignal,
   ) {
@@ -432,13 +434,21 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
       throw new TypeError('A decision cannot include a question');
     checkOptions(options, runKeys);
     const context = options?.context as C;
-    if (options && 'threadId' in options && !Object.hasOwn(options, 'threadId'))
-      throw new TypeError('Inherited thread ID');
+    if (options) {
+      for (const key of ['threadId', 'newThreadId'])
+        if (key in options && !Object.hasOwn(options, key)) throw new TypeError('Inherited thread ID');
+    }
     const threadId = options?.threadId;
+    const newThreadId = options?.newThreadId;
+    if (newThreadId !== undefined) {
+      if (threadId !== undefined) throw new TypeError('Choose either threadId or newThreadId');
+      if (typeof newThreadId !== 'string' || !loadTurn().valid_thread_id(newThreadId))
+        throw new TypeError('Expected a new thread UUID');
+    }
     if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
     const controls: (Controls & Partial<Store>) | undefined = signal ? { ...options, signal } : options;
-    if (threadId !== undefined || actions.size || options?.storage)
-      return dispatch(threadId, { op: 'run', question }, context, controls, observer);
+    if (threadId !== undefined || newThreadId !== undefined || actions.size || options?.storage)
+      return dispatch(threadId, { op: 'run', question }, context, controls, observer, newThreadId);
     return drive(question, context, controls, undefined, observer);
   }
 
@@ -490,7 +500,14 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               ...access,
             };
             if (!selected) return drive(input.question, context, controls, undefined, observer);
-            return dispatch(input.threadId, { op: 'run', question: input.question }, context, controls, observer);
+            return dispatch(
+              input.threadId,
+              { op: 'run', question: input.question },
+              context,
+              controls,
+              observer,
+              input.newThreadId,
+            );
           }
           if ('restore' in input)
             return dispatch(input.threadId, { op: 'restore', conversation: !!model }, context, access);
@@ -498,16 +515,13 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
         },
       );
     },
-    stream(question: string, ...[options]: RunAccess<C, Controls & { threadId?: string }>) {
+    stream(question: string, ...[options]: RunAccess<C, QuestionControls>) {
       if (typeof question !== 'string') throw new TypeError('Expected a question');
       return streamTurn(options?.signal, (observer, signal) =>
         startQuestion(question, options, observer, signal).then(result),
       );
     },
-    async run(
-      input: string | (DecisionInput & Store & { context?: C }),
-      ...[options]: RunAccess<C, Controls & { threadId?: string }>
-    ) {
+    async run(input: string | (DecisionInput & Store & { context?: C }), ...[options]: RunAccess<C, QuestionControls>) {
       if (typeof input !== 'string') {
         if (arguments.length !== 1 || !input || typeof input !== 'object')
           throw new TypeError('Expected decision options only');

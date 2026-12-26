@@ -63,6 +63,13 @@ const _saved: Promise<boolean> = storage.save(
 );
 const reader = createAgent({ model });
 const threadId = 'thread';
+const newThreadId = crypto.randomUUID();
+reader.run('Table for four?', { newThreadId, storage });
+reader.stream('Table for four?', { newThreadId, storage });
+// @ts-expect-error a chosen first ID requires storage
+reader.run('Table for four?', { newThreadId });
+// @ts-expect-error creation and continuation are mutually exclusive
+reader.stream('Table for four?', { newThreadId, threadId, storage });
 reader.run('What about six?', { threadId, storage });
 const streamed: StreamResult = reader.stream('What about six?', { threadId, storage });
 for await (const event of streamed.stream) {

@@ -7,6 +7,14 @@ storage = memory_storage()
 <!-- text=storage-conversation -->
 Ask “Can you seat four tonight?” and then “What about six?” in the same conversation, or thread. In the [quick start](../../docs/python/README.md#2-use-the-tool-in-chat), find `main()` and replace the lines from `reply = await agent.run(...)` through `print(reply.output)` with the code below. Keep it inside the `async with` block, indented to the same level as the line that defines `agent`.
 
+```python id=storage-first-request
+from uuid import uuid4
+
+new_thread_id = str(uuid4())
+# Persist new_thread_id in the user's session before calling the agent.
+first = await agent.run("Can you seat four tonight?", storage=storage, new_thread_id=new_thread_id)
+```
+
 <!-- text=storage-redis -->
 Use [`redis_storage()`](../../examples/storage/README.md#redis-and-valkey) for both Redis and Valkey. Pass a connected asynchronous client (`redis.asyncio`) as `client` and include the authenticated user’s ID in `prefix`.
 

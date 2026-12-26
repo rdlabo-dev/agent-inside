@@ -137,6 +137,10 @@ impl Turn {
         64 * 1024
     }
 
+    pub fn valid_thread_id(id: &str) -> bool {
+        http::uuid(id)
+    }
+
     pub fn action_thread(id: &str, action: &str) -> Option<String> {
         http::decision_thread(id, action).map(str::to_owned)
     }

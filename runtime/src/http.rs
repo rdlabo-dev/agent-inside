@@ -56,7 +56,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
     let mut body = json.deserialize_map(ChatFields).ok()?;
     json.end().ok()?;
-    let thread = match body.get("threadId") {
+    let thread = match body.get("threadId").or_else(|| body.get("newThreadId")) {
         Some(value) if !uuid(value.as_str()?) => return None,
         value => value.is_some(),
     };
@@ -77,7 +77,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     } else if fields != 2 {
         return None;
     } else if thread {
-        if !body.get("restore")?.as_bool()? {
+        if !body.contains_key("threadId") || !body.get("restore")?.as_bool()? {
             return None;
         }
     } else {
