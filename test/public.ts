@@ -90,10 +90,20 @@ const streamed = reader.stream('What about six?', { threadId, storage });
 for await (const event of streamed.stream) {
   const _ev: StreamEvent = event;
   if (_ev.type === 'progress') {
-    const _stage: ProgressStage = _ev.stage;
-    void _stage;
+    _ev.stage satisfies ProgressStage;
+    _ev.description satisfies string | undefined;
+  } else if (_ev.type === 'text') {
+    _ev.text satisfies string;
+  } else {
+    _ev.type satisfies 'reset';
   }
 }
+const _events: StreamEvent[] = [
+  { type: 'progress', stage: 'generate' },
+  { type: 'progress', stage: 'tool', description: 'Check availability' },
+  { type: 'text', text: 'Open' },
+  { type: 'reset' },
+];
 await streamed.close();
 const _savedResult: Result = { status: 'completed', output: 'ok' };
 const _cached: Restored = { ..._savedResult, threadId, history: [] };
