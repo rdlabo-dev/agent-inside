@@ -27,9 +27,12 @@ const standaloneKeys = [...accessKeys, 'version', 'logger'];
  * For decisions, pass `{ actionId, action: 'approve', context, storage }` or set `action` to `'reject'`.
  * Only pass preview: false when the host authorizes immediate execution.
  */
-export function tool<I extends ObjectSchema, O extends Schema, C extends object = object>(
-  options: Writer<I, O, C>,
-): Action<C, I, O>;
+export function tool<
+  I extends ObjectSchema,
+  O extends Schema,
+  C extends object = object,
+  Changes extends Record<string, unknown> = Record<string, unknown>,
+>(options: Writer<I, O, C, Changes>): Action<C, I, O, Changes>;
 
 /**
  * Wrap a lookup as a callable function. Supply a description, inputSchema, outputSchema and execute.

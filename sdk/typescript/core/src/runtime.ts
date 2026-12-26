@@ -70,6 +70,12 @@ export class AgentError extends Error {
   }
 }
 
+// JSON.stringify would silently turn a non-finite amount in a proposal into null.
+function previewValue(_key: string, value: unknown) {
+  if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected finite preview numbers');
+  return value;
+}
+
 function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
   if (!turn) throw new AgentError('error');
   if ('stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
@@ -214,7 +220,8 @@ export function runtime<C extends object>({
         for (;;) {
           signal?.throwIfAborted();
           checkAccess();
-          const cmd: Command = JSON.parse(turn.step(JSON.stringify(input)));
+          const proposal = input && typeof input === 'object' && 'terms' in input;
+          const cmd: Command = JSON.parse(turn.step(JSON.stringify(input, proposal ? previewValue : undefined)));
           if (logger && (cmd.routing || cmd.compressionOutcome)) {
             const now = performance.now();
             if (cmd.routing) emit(logger, 'debug', now, { event: 'routing', ...cmd.routing });

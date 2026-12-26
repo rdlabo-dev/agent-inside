@@ -10,7 +10,7 @@ wait_for_package() {
     fi
     printf '%s\n' "$output" >&2
     case "$output" in
-      "Waiting for npm latest "*) ;;
+      "Waiting for npm tag "*) ;;
       *'Error: Missing on PyPI: agent_inside-'*|*'ERROR: No matching distribution found for agent-inside=='*|\
       *'404 Not Found - GET https://registry.npmjs.org/@agent-inside/'*) ;;
       *) return "$status" ;;
@@ -23,18 +23,18 @@ wait_for_package() {
 }
 
 # Read both fields from one registry response so the tag and digest cannot race.
-verify_npm_latest() {
-  local name=$1 version=$2 integrity=$3 metadata latest actual
-  if ! metadata=$(npm view --loglevel=error --prefer-online "$name@latest" version dist.integrity --json 2>&1); then
+verify_npm_tag() {
+  local name=$1 version=$2 integrity=$3 channel=$4 metadata observed actual
+  if ! metadata=$(npm view --loglevel=error --prefer-online "$name@$channel" version dist.integrity --json 2>&1); then
     if [[ "$metadata" == *'npm error code E404'* ]]; then
-      echo "Waiting for npm latest $name@$version (not found)" >&2
+      echo "Waiting for npm tag $channel $name@$version (not found)" >&2
     fi
     echo "$metadata" >&2
     return 1
   fi
-  latest=$(jq -er '.version' <<< "$metadata") || return 1
-  if [[ "$latest" != "$version" ]]; then
-    echo "Waiting for npm latest $name@$version (observed $latest)" >&2
+  observed=$(jq -er '.version' <<< "$metadata") || return 1
+  if [[ "$observed" != "$version" ]]; then
+    echo "Waiting for npm tag $channel $name@$version (observed $observed)" >&2
     return 1
   fi
   actual=$(jq -r '."dist.integrity"' <<< "$metadata") || return 1

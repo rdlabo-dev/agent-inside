@@ -4,7 +4,16 @@ import { cpSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } fr
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
+import { releaseVersion } from '../scripts/version.mjs';
 import { pendingWheels } from '../scripts/wheels.mjs';
+
+test('candidate tags use the next channel and the normalized Python version', () => {
+  assert.equal(releaseVersion('1.0.0').channel, 'latest');
+  assert.equal(releaseVersion('1.0.0-rc.1').channel, 'next');
+  assert.equal(releaseVersion('1.0.0-rc.1').python, '1.0.0rc1');
+  for (const invalid of ['1.0.0-rc.0', '1.0.0-rc.01', '1.0.0rc1', '1.0.0-beta.1', '1.0.0-rc.9007199254740992'])
+    assert.equal(releaseVersion(invalid), undefined);
+});
 
 test('wheel retries preserve the macOS 11 deployment target and published digests', () => {
   const prefix = 'agent_inside-1.0.0-cp312-abi3-';
@@ -50,7 +59,7 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   ])
     cpSync(file, join(cwd, file));
   const current = JSON.parse(read('package.json')).version;
-  const base = current === '0.0.0' ? '0.2.0' : current;
+  const base = current === '0.0.0' ? '0.2.0' : current.split('-')[0];
   const [major, minor] = base.split('.');
   const version = major + '.' + (Number(minor) + 1) + '.0';
   git('init', '-b', 'main');
@@ -66,12 +75,12 @@ test('release synchronizes the package graph and pushes an annotated tag with ma
   writeFileSync(join(cwd, 'dirty'), 'pending');
   assert.throws(() => release(version), /clean main/);
   rmSync(join(cwd, 'dirty'));
-  assert.throws(() => release('patch'), /release notes/);
+  assert.throws(() => release(version), /release notes/);
   assert.throws(() => release(base));
-  assert.throws(() => release('minor', '  \n'), /release notes/);
+  assert.throws(() => release(version, '  \n'), /release notes/);
   assert.equal(git('status', '--porcelain'), '');
   const body = '## Changes\n\n予約 [guide](docs/README.md)\n\n- Keep `code` and #123.';
-  release('minor', body);
+  release(current === base ? 'minor' : version, body);
   const notes = git('tag', '--list', 'v' + version, '--format=%(contents)');
   const repo = 'https://github.com/rdlabo-dev/agent-inside';
   const linked = body.replace('docs/', `${repo}/blob/v${version}/docs/`);
@@ -122,6 +131,38 @@ esac
   }
   for (const file of ['sdk/python/pyproject.toml', 'runtime/Cargo.toml', 'runtime/Cargo.lock'])
     assert.ok(read(file).includes('version = "' + version + '"'));
+
+  const next = major + '.' + (Number(minor) + 2) + '.0';
+  release(next + '-rc.1', body);
+  assert.ok(read('sdk/python/pyproject.toml').includes('version = "' + next + 'rc1"'));
+  assert.equal(JSON.parse(read('package.json')).version, next + '-rc.1');
+  const candidate = git('rev-parse', 'HEAD');
+  assert.equal(
+    run('node', 'scripts/version.mjs', '--outputs'),
+    `version=${next}-rc.1\npython=${next}rc1\nchannel=next`,
+  );
+  assert.throws(() => release('minor', body), /exact version/);
+  const patch = version.replace(/\.0$/, '.1');
+  assert.throws(() => release(patch, body), /newer/);
+  retry(version);
+  assert.equal(readFileSync(join(dir, 'commands'), 'utf8').trim(), 'run rerun 42 --failed\nrun rerun 42 --failed');
+  assert.throws(() => retry(base), /Retry requires/);
+  assert.equal(git('rev-parse', 'HEAD'), candidate);
+  assert.equal(git('status', '--porcelain'), '');
+  // A reviewed return to stable sources on main can ship a patch without the RC changes.
+  git('restore', '--source=' + main, '--', '.');
+  git('commit', '-am', 'fix: prepare stable sources for a patch');
+  git('push', 'origin', 'main');
+  release(patch, body);
+  assert.equal(JSON.parse(read('package.json')).version, patch);
+  assert.throws(() => retry(version), /Retry requires/);
+  assert.throws(() => release(next + '-rc.1', body), /newer/);
+  release(next + '-rc.10', body);
+  assert.throws(() => release(next + '-rc.2', body), /newer/);
+  assert.throws(() => release(next + '-rc.01', body));
+  release(next, body);
+  assert.ok(read('sdk/python/pyproject.toml').includes('version = "' + next + '"'));
+  assert.throws(() => release(next + '-rc.11', body), /newer/);
 });
 
 test('installed waits only for registry propagation and bounds retries', () => {
@@ -158,8 +199,8 @@ test('installed waits only for registry propagation and bounds retries', () => {
   assert.throws(() => run(missing, 100), /Missing on PyPI/);
 });
 
-test('installed waits for npm latest and checks the integrity of that same version', () => {
-  const run = first =>
+test('installed waits for the selected npm distribution tag and checks the integrity of that same version', () => {
+  const run = (first, channel = 'latest') =>
     execFileSync(
       'bash',
       [
@@ -168,6 +209,7 @@ test('installed waits for npm latest and checks the integrity of that same versi
       source scripts/wait-for-package.sh
       sleep() { FIRST=ready; }
       npm() {
+        [[ "$4" == "@agent-inside/core@$CHANNEL" ]] || return 1
         case "$FIRST" in
           stale) echo '{"version":"0.5.0","dist.integrity":"old"}' ;;
           missing) echo 'npm error code E404' >&2; return 1 ;;
@@ -176,12 +218,13 @@ test('installed waits for npm latest and checks the integrity of that same versi
           ready) echo '{"version":"0.6.0","dist.integrity":"expected"}' ;;
         esac
       }
-      wait_for_package verify_npm_latest @agent-inside/core 0.6.0 expected
+      wait_for_package verify_npm_tag @agent-inside/core 0.6.0 expected "$CHANNEL"
     `,
       ],
-      { env: { ...process.env, FIRST: first }, stdio: 'pipe', encoding: 'utf8', timeout: 5000 },
+      { env: { ...process.env, FIRST: first, CHANNEL: channel }, stdio: 'pipe', encoding: 'utf8', timeout: 5000 },
     );
   for (const state of ['stale', 'missing']) assert.match(run(state), /@agent-inside\/core@0\.6\.0/);
+  assert.match(run('ready', 'next'), /Verified/);
   assert.throws(() => run('conflict'), /Integrity mismatch/);
   assert.throws(() => run('denied'), /E403/);
 });

@@ -112,6 +112,8 @@ Python wheel checks run on Linux x64 and Arm64, macOS Arm64 and Windows x64 for 
 
 Keep the [compatibility consumers](test/compat) and their five synthetic thread snapshots pinned to commit `67ae76f6` (after the conflict exception migration). The installed-package checks compile and run these callers against the new npm package and wheel. The rows were saved by that TypeScript SDK with a fixed clock, including the claim before commit. Python translates only the storage field names. Never regenerate these inputs during CI. Change the baseline only with an explicit migration decision and document what callers must change.
 
+See the [1.x compatibility policy](docs/compatibility.md) when changing a public type, import path, saved thread or wire response.
+
 ## Prepare a release
 
 Review the diff since the latest stable tag. Write Markdown release notes for users covering new capabilities, fixes, breaking changes, migration steps and known limitations. Link relevant pull requests. Use relative guide links such as `[Python](docs/python/README.md)`. The command pins those links to the release tag and adds the comparison link. Keep the release history in [GitHub Releases](https://github.com/rdlabo-dev/agent-inside/releases).
@@ -120,6 +122,10 @@ Before releasing, run the [build and installed-package checks](#build-and-check)
 
 From a clean main branch synchronized with origin, pipe the notes into `npm run release minor` on standard input. For example, with your Markdown in a shell variable, run `printf '%s\n' "$notes" | npm run release minor`. Choose `major`, `minor` or `patch` relative to the latest stable tag, or supply an explicit `X.Y.Z`.
 
+For a release candidate, use an explicit version such as `npm run release 1.0.0-rc.1` with the same notes on stdin. Use a positive candidate number with no leading zeros. The Git tag is `v1.0.0-rc.1`. npm uses `next`, Python uses `1.0.0rc1`, and GitHub marks the release as a prerelease. Retry using the exact candidate version with `-- --retry`. To publish the stable version, explicitly request `1.0.0` and supply the final notes. The stable publication updates npm `latest`.
+
+To patch the stable line during a candidate cycle, first return main to reviewed stable sources and package versions with the fix applied. Run the checks again and request the exact patch version. The command refuses to label a newer candidate as an older patch. The latest stable tag remains eligible for `--retry` while a candidate is current.
+
 The command rejects empty notes before changing files. It updates package versions, the MCP dependency and lockfiles, commits the changes, and pushes main and the annotated tag together. The tag carries the notes used by the publication workflow.
 
-Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If publication stops after the tag push, check the published digests and fix the cause. From clean, synchronized main, run `npm run release X.Y.Z -- --retry` with the exact current version. This reruns failed jobs and their dependents in the original tag push run. GitHub uses the workflow and release notes from that tag, even if main has advanced. A missing, active or successful run cannot be retried. The workflow rejects conflicting files.
+Pushing `vX.Y.Z` starts [publication](.github/workflows/release.yml). It builds four wheels and three npm archives, publishes to npm then PyPI, tests public installs and creates the GitHub release. If publication stops after the tag push, check the published digests and fix the cause. From clean, synchronized main, run `npm run release X.Y.Z -- --retry` with the latest stable version or the current candidate version. This reruns failed jobs and their dependents in the original tag push run. GitHub uses the workflow and release notes from that tag, even if main has advanced. A missing, active or successful run cannot be retried. The workflow rejects conflicting files.

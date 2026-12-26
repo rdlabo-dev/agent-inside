@@ -18,5 +18,5 @@ for package in core mcp auth; do cp LICENSE "sdk/typescript/$package/dist/"; don
 if [ -d playground/python ]; then cp "$out/turn.js" playground/python/turn.js; fi
 cp LICENSE sdk/python/LICENSE
 (cd sdk/python && maturin build --release --locked -i "$OLDPWD/.venv/bin/python" -o ../../dist)
-version=$(node -p "require('./package.json').version")
+version=$(node scripts/version.mjs)
 uv pip install --python .venv/bin/python --reinstall-package agent-inside dist/agent_inside-"$version"-*.whl

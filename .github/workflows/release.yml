@@ -13,6 +13,8 @@ jobs:
     if: github.repository == 'rdlabo-dev/agent-inside' && startsWith(github.ref, 'refs/tags/v')
     outputs:
       version: ${{ steps.tag.outputs.version }}
+      python: ${{ steps.tag.outputs.python }}
+      channel: ${{ steps.tag.outputs.channel }}
       commit: ${{ steps.tag.outputs.commit }}
     runs-on: ubuntu-latest
     steps:
@@ -32,7 +34,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           version=$(node -p "require('./package.json').version")
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          node scripts/version.mjs --outputs >> "$GITHUB_OUTPUT"
           test "$version" != 0.0.0
           test "$TAG" = "v$version"
           ref="refs/tags/$TAG"
@@ -45,7 +47,6 @@ jobs:
           git tag --list "$TAG" --format='%(contents)' > notes.md
           grep -q '[^[:space:]]' notes.md
           test "$(cat notes.md)" != "$TAG"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "commit=$commit" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         with:
@@ -110,6 +111,7 @@ jobs:
       - name: Publish verified archives via npm trusted publishing
         env:
           VERSION: ${{ needs.validate.outputs.version }}
+          CHANNEL: ${{ needs.validate.outputs.channel }}
         run: |
           pending=()
           for package in core auth mcp; do
@@ -126,7 +128,7 @@ jobs:
             esac
           done
           for file in "${pending[@]}"; do
-            npm publish "$file" --access public --provenance
+            npm publish "$file" --tag "$CHANNEL" --access public --provenance
           done
 
   pypi:
@@ -160,7 +162,7 @@ jobs:
     uses: ./.github/workflows/wheels.yml
     with:
       release_commit: ${{ needs.validate.outputs.commit }}
-      published_version: ${{ needs.validate.outputs.version }}
+      published_version: ${{ needs.validate.outputs.python }}
 
   npm-installed:
     needs: [validate, pypi]
@@ -179,14 +181,16 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: packages
-      - name: Verify npm latest and install all packages
+      - name: Verify the npm distribution tag and install all packages
+        env:
+          CHANNEL: ${{ needs.validate.outputs.channel }}
         run: |
           source scripts/wait-for-package.sh
           specs=()
           for package in core auth mcp; do
             name="@agent-inside/$package"
             integrity="sha512-$(openssl dgst -sha512 -binary "agent-inside-$package-$VERSION.tgz" | openssl base64 -A)"
-            wait_for_package verify_npm_latest "$name" "$VERSION" "$integrity"
+            wait_for_package verify_npm_tag "$name" "$VERSION" "$integrity" "$CHANNEL"
             specs+=("$name@$VERSION")
           done
           cd "$RUNNER_TEMP"
@@ -208,10 +212,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: v${{ needs.validate.outputs.version }}
+          CHANNEL: ${{ needs.validate.outputs.channel }}
         run: |
+          flags=()
+          if [[ "$CHANNEL" == next ]]; then flags+=(--prerelease --latest=false); fi
           if ! gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json id >/dev/null; then
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --title "$TAG" --notes-file notes.md "${flags[@]}"
           fi
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,tagName,isDraft,body |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" --json name,tagName,isDraft,isPrerelease,body |
             jq -e --rawfile notes notes.md '.name == env.TAG and .tagName == .name and
-              (.isDraft | not) and (.body | gsub("\r"; "") | sub("\n+$"; "")) == ($notes | sub("\n+$"; ""))'
+              (.isDraft | not) and (.isPrerelease == (env.CHANNEL == "next")) and
+               (.body | gsub("\r"; "") | sub("\n+$"; "")) == ($notes | sub("\n+$"; ""))'

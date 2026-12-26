@@ -55,7 +55,7 @@ export type ServerOptions<C extends object, S extends object = object, Required 
         preview?: true;
         approve: (
           offer: Extract<Result, { status: 'pending' }> & { threadId: string; context: ServerContext<C, S> },
-        ) => Promise<boolean>;
+        ) => boolean | Promise<boolean>;
       }
   );
 

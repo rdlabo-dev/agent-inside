@@ -66,7 +66,7 @@ Pass `id`, `enabled` and `preview` to the decorator. The function’s docstring 
 
 ### Arguments to `preview` and the tool function
 
-The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Only approved writes receive the latter two values.
+The preview receives the named inputs and `context`. Declare injected `context`, `revision` and `action_id` as keyword-only parameters when used. Only approved writes receive the latter two values. The SDK checks at runtime whether required approval parameters rule out immediate execution.
 
 ### Direct call options
 
@@ -84,11 +84,11 @@ Pass action controls by keyword. Enable DEBUG on the `agent_inside.tools` logger
 
 ### Direct call arguments and return values
 
-Always await actions. Use the current authenticated `context` and the same scoped `storage` for a saved proposal, decision and restore.
+Always await actions. Type checkers verify the storage and decision options and infer the return type from `preview`. The SDK checks the action’s business inputs and required context at runtime. Use the current authenticated `context` and the same scoped `storage` for a saved proposal, decision and restore.
 
 #### Look up a booking
 
-`get_booking("B42", context=context, storage=storage)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. With `storage=`, static type checkers may miss invalid arguments or a missing `context`. Runtime validation still applies.
+`get_booking("B42", context=context, storage=storage)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. Omit unused `storage` to let type checkers verify the original arguments and required `context`. Python’s `ParamSpec` cannot add a keyword-only argument to an arbitrary signature. With extra `storage=`, the SDK still validates inputs and requires any declared mandatory `context` at runtime.
 
 #### Request approval
 

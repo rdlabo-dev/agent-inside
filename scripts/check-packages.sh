@@ -7,6 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 unset NODE_PATH PYTHONPATH
 packs=$(npm pack ./sdk/typescript/core ./sdk/typescript/mcp ./sdk/typescript/auth --pack-destination dist --silent)
 version=$(node -p "require('./package.json').version")
+python_version=$(node scripts/version.mjs)
 for pack in $packs; do
   tar -xOf "dist/$pack" package/package.json | node -e '
     const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
@@ -22,7 +23,7 @@ mkdir -p "$tmp/examples/storage"
 cp examples/storage/sqlite.ts examples/storage/sqlite_store.py examples/storage/messages.py "$tmp/examples/storage/"
 mkdir -p "$tmp/docs"
 cp -R docs/python "$tmp/docs/"
-cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
+cp -R test tsconfig.json dist/agent_inside-"$python_version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Exercise the README and language guides against the installed packages.
 extract_lookup() {
@@ -43,17 +44,25 @@ extract_lookup python docs/python/README.md quickstart-define-tables > "$tmp/loo
 extract_lookup python docs/python/README.md quickstart-call-tables >> "$tmp/lookup.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
 cp examples/typescript/testing.mts examples/python/testing.py "$tmp/"
+root=$PWD
 cd "$tmp"
 uv venv --python 3.12 .venv
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
+manifest="$root/package.json"
+if [ "${1:-}" = --updates ]; then
+  # Keep optional providers out of the first install.
+  python "$root/scripts/dependency-updates.py" "$PWD"
+  export UV_OVERRIDE="$PWD/updates.txt"
+  manifest="$PWD/updates.json"
+fi
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact arktype@3.0.11 ./agent-inside-core-*.tgz
 test ! -d node_modules/zod
 node test/standard.mjs
-node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(process.argv[1]).devDependencies})' "$OLDPWD/package.json" > package.next
+node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(process.argv[1]).devDependencies})' "$manifest" > package.next
 mv package.next package.json
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4
 uv pip install ./*.whl
-python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$version"
+python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$python_version"
 test -z "$(find node_modules/@modelcontextprotocol -mindepth 1 -print -quit 2>/dev/null)"
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
 test "$(node readme.mjs)" = '19:00, 20:00'
@@ -67,6 +76,10 @@ python -B test/direct.py
 
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
 uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
+if [ "${1:-}" = --updates ]; then
+  npm ls --all ai @ai-sdk/provider @ai-sdk/openai @ai-sdk/google @ai-sdk/anthropic @modelcontextprotocol/client @modelcontextprotocol/server
+  python -c 'from importlib.metadata import version; print("mcp", version("mcp"), "pydantic", version("pydantic"))'
+fi
 python -B test/python_guides.py
 python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py booking.py testing.py
 tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts testing.mts

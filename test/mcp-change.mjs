@@ -50,7 +50,7 @@ let app = createMcpServer({
   logger: { debug: record, info: record, warn: record, error: record },
   ...options,
   name: 'venue',
-  async approve(offer) {
+  approve(offer) {
     assert.equal(offer.status, 'pending');
     assert.equal(offer.toolId, 'booking.update');
     assert.ok(offer.summary && offer.expiresAt);

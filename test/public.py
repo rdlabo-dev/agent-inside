@@ -60,7 +60,17 @@ def change(count: int, *, context: str, revision: str, action_id: str) -> int:
     return count
 
 
-async def check() -> None:
+@tool(id="count.set", preview=lambda **kw: {})
+def set_count(count: int) -> int:
+    return count
+
+
+@tool(id="count.save", preview=lambda **kw: {})
+async def save_count(count: int) -> Answer:
+    return Answer(count=count)
+
+
+async def check(show: bool) -> None:
     assert_type(lookup(2, context="host"), int)
     assert_type(lookup(2, context="host", storage=storage), int)
     lookup(2)  # type: ignore[call-overload]
@@ -106,6 +116,23 @@ async def check() -> None:
     Agent(model, storage=storage)  # type: ignore[call-arg]
     Agent(tools=[change], version="1")  # type: ignore[call-arg]
     forms = Agent(model, tools=[change], version="1")
+    await change(1, context="host")  # type: ignore[call-overload]
+    await change(1, storage="invalid")  # type: ignore[call-overload]
+    await change(action="oops", action_id="id", storage=storage)  # type: ignore[call-overload]
+    await change(action="approve", storage=storage)  # type: ignore[call-overload]
+    await change(action_id="id", storage=storage)  # type: ignore[call-overload]
+    assert_type(await change(action="reject", action_id="id", context="host", storage=storage), Result[None])
+    await set_count(1, preview=True)  # type: ignore[call-overload]
+    await set_count(1, preview="no", storage=storage)  # type: ignore[call-overload]
+    await set_count(1, preview=False, action_id="id")  # type: ignore[call-overload]
+    await set_count(1, preview=False, version="1")  # type: ignore[call-overload]
+    await set_count(1, storage=storage, revision="injected")  # type: ignore[call-overload]
+    await set_count(1, storage=storage, approval_timeout_ms="1000")  # type: ignore[call-overload]
+    await set_count(1, action_id="id", action="approve", storage=storage)  # type: ignore[call-overload]
+    assert_type(await set_count(1, preview=False), int)
+    assert_type(await save_count(count=2, preview=False), Answer)
+    assert_type(await set_count(1, storage=storage, preview=True), Result[None])
+    assert_type(await set_count(1, storage=storage, preview=show), Result[None] | int)
     offer = await change(1, context="host", storage=storage)
     if offer.status == "pending":
         assert_type(offer.action_id, str)
