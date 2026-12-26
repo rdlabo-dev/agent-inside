@@ -49,6 +49,18 @@ const page = tool({
   },
 });
 
+function expense(name, description, field, label, amount) {
+  return tool({
+    description,
+    inputSchema: z.object({ [field]: z.string().describe(label) }),
+    outputSchema: z.object({ amount: z.int().describe('Expense amount') }),
+    execute(args) {
+      calls.push(name + ':' + args[field]);
+      return { amount };
+    },
+  });
+}
+
 for (const scenario of cases) {
   const clock = scenario.instant && mock.method(Date, 'now', () => Date.parse(scenario.instant));
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
@@ -79,6 +91,11 @@ for (const scenario of cases) {
         step = text;
       } else if (tools && ++generates === 5) {
         assert.deepEqual(tools, []);
+      } else if (tools && scenario.expenses) {
+        assert.deepEqual(
+          tools.map(t => t.name),
+          Object.keys(scenario.expenses),
+        );
       } else if (tools) {
         assert.equal(
           tools.some(t => t.name === 'booking'),
@@ -96,6 +113,16 @@ for (const scenario of cases) {
         assert.equal(request, requestText);
         assert.equal(history.length, calls.length);
         assert.ok(proposal.name);
+        if (scenario.expenses) {
+          const [source, field, label] = scenario.expenses[proposal.name];
+          assert.doesNotMatch(description, /Expense amount/);
+          const [base, reads] = description.split('\nReads [name,input,output]: ');
+          assert.equal(base, source + '\nParameters: ' + JSON.stringify({ [field]: label }));
+          assert.deepEqual(
+            JSON.parse(reads),
+            Object.keys(scenario.expenses).map(name => [name, [field], ['amount']]),
+          );
+        }
         if (proposal.name === 'party') {
           assert.ok(description.includes('[["guests"]]'));
           assert.match(description, /Warehouse stock only/);
@@ -120,7 +147,7 @@ for (const scenario of cases) {
       if (step === '$party') step = ['tables', { guests: prompt.at(-1).content[0].output.value[0].guests }];
       if (step === '$result') {
         const result = prompt.at(-1).content[0].output.value;
-        step = String(result.totalJPY ?? result[0]);
+        step = String(result.totalJPY ?? result.amount ?? result[0]);
       }
       const truncated = step === '$truncatedAccept';
       const malformed = step === '$invalidJson';
@@ -165,7 +192,9 @@ for (const scenario of cases) {
     model: selected,
     timeZone: scenario.timeZone,
     logger,
-    tools: { tables, booking, page, party, warehouse },
+    tools: scenario.expenses
+      ? Object.fromEntries(Object.entries(scenario.expenses).map(([name, values]) => [name, expense(name, ...values)]))
+      : { tables, booking, page, party, warehouse },
   });
   const run = (async () => {
     const reply = agent.stream(question, {

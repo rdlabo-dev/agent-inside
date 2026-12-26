@@ -15,6 +15,41 @@ from tools import booking, calls, tables
 from turn import capture
 
 
+class Amount(TypedDict):
+    amount: Annotated[int, Field(description="Expense amount")]
+
+
+@tool()
+def claimed(claimId: Annotated[str, Field(description="Submitted claim number")]) -> Amount:
+    """Read claim totals"""
+    calls.append(f"claimed:{claimId}")
+    return {"amount": 2508}
+
+
+@tool()
+def transferred(claimId: Annotated[str, Field(description="Paid claim number")]) -> Amount:
+    """Read transfers"""
+    calls.append(f"transferred:{claimId}")
+    return {"amount": 2608}
+
+
+@tool()
+def posted(period: Annotated[str, Field(description="Posting month")]) -> Amount:
+    """Read postings"""
+    calls.append(f"posted:{period}")
+    return {"amount": 2710}
+
+
+@tool()
+def paid(period: Annotated[str, Field(description="Transfer month")]) -> Amount:
+    """Read payments"""
+    calls.append(f"paid:{period}")
+    return {"amount": 2810}
+
+
+expenses = {"claimed": claimed, "transferred": transferred, "posted": posted, "paid": paid}
+
+
 class Party(TypedDict):
     guests: int
 
@@ -87,6 +122,8 @@ async def check(case, clock=None):
             step = case["text"]
         elif is_generate and generates == 5:
             assert not tools
+        elif tools and "expenses" in case:
+            assert [t["function"]["name"] for t in tools] == list(case["expenses"])
         elif tools:
             assert any(t["function"]["name"] == "booking" for t in tools) == context.allowed
             definition = next(t["function"] for t in tools if t["function"]["name"] == "tables")
@@ -98,6 +135,12 @@ async def check(case, clock=None):
             assert review["question"] == request_text
             assert len(review["history"]) == len(calls)
             name = review["proposal"]["name"]
+            if "expenses" in case:
+                source, field, label, _ = case["expenses"][name]
+                assert "Expense amount" not in review["description"]
+                base, reads = review["description"].split("\nReads [name,input,output]: ")
+                assert base == source + "\nParameters: " + json.dumps({field: label}, separators=(",", ":"))
+                assert json.loads(reads) == [[key, [field], ["amount"]] for key in case["expenses"]]
             if name == "party":
                 assert '[["guests"]]' in review["description"]
                 assert "tables" in review["description"] and "totalJPY" in review["description"]
@@ -121,7 +164,7 @@ async def check(case, clock=None):
             step = ["tables", {"guests": json.loads(messages[-1]["content"])[0]["guests"]}]
         if step == "$result":
             result = json.loads(messages[-1]["content"])
-            step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
+            step = str(result.get("totalJPY", result.get("amount")) if isinstance(result, dict) else result[0])
         if step == "$truncatedAccept":
             return Item(choices=[Item(message=Item(content="accept", tool_calls=[]), finish_reason="length")])
         if step == "$invalidJson":
@@ -145,7 +188,10 @@ async def check(case, clock=None):
     model = chat(create, model="offline")
     if "tiers" in case:
         model = {tier: chat(create, model=tier) for tier in ("routine", "reasoning", "advanced")}
-    agent = Agent(model, time_zone=case.get("timeZone"), logger=logger, tools=[tables, booking, page, party, warehouse])
+    tools = (
+        [expenses[key] for key in case["expenses"]] if "expenses" in case else [tables, booking, page, party, warehouse]
+    )
+    agent = Agent(model, time_zone=case.get("timeZone"), logger=logger, tools=tools)
     try:
         streamed = agent.stream(
             case["question"],
