@@ -11,7 +11,6 @@
 </p>
 
 Agent Inside turns your existing functions into tools for AI agents.
-
 Add AI chat and an MCP server to your app, using the same business logic
 and permissions you already have.
 
