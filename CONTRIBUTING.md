@@ -110,9 +110,40 @@ Keep type declarations separate from implementations. Keep dependencies acyclic 
 
 Python wheel checks run on Linux x64 and Arm64, macOS Arm64 and Windows x64 for changes to the runtime, Python SDK, related tests or packaging workflows. The [wheel workflow](.github/workflows/wheels.yml) uses the same runners to test installs from PyPI after publication. Preserve the manylinux 2.17 and macOS 11 deployment targets when updating runners.
 
-Keep the [compatibility consumers](test/compat) and their five synthetic thread snapshots pinned to commit `67ae76f6` (after the conflict exception migration). The installed-package checks compile and run these callers against the new npm package and wheel. The rows were saved by that TypeScript SDK with a fixed clock, including the claim before commit. Python translates only the storage field names. Never regenerate these inputs during CI. Change the baseline only with an explicit migration decision and document what callers must change.
+Keep the [original consumers](test/compat/consumer.ts) in [both languages](test/compat/consumer.py) and their five synthetic thread snapshots pinned to commit `67ae76f6` (after the conflict exception migration). The installed-package checks compile and run these callers against the new npm package and wheel. The rows were saved by that TypeScript SDK with a fixed clock, including the claim before commit. Python translates only the storage field names. Never regenerate these inputs during CI. Change the baseline only with an explicit migration decision and document what callers must change.
 
 See the [1.x compatibility policy](docs/compatibility.md) when changing a public type, import path, saved thread or wire response.
+
+### Freeze compatibility evidence
+
+The [cross-language replay](test/compat/replay.py) uses synthetic Python
+rows from commit `3d823c4c`. Both SDKs load the same rejected and
+not-executed receipts, expired proposal and uncertain immediate write.
+The clients exchange responses for [fixed requests](test/compat/replay.json)
+without starting a network listener. Keep these pre-1.0 cases alongside
+the original consumers.
+
+1. Before the first 1.0 RC, run the installed-package suite on the proposed
+   release commit. Review the candidate API, existing callers, wire cases
+   and saved rows together. Follow the [API baseline procedure](test/api.md)
+   and record the commit and package versions. The candidate is provisional.
+2. Before running the release command for an RC or stable build, compare
+   the packaged surface with the reviewed candidate. Exercise a fresh
+   proposal, rejection, execution claim and receipt with synthetic data
+   in both languages.
+   Check that recovery preserves the operation ID and never repeats a write.
+   Resolve differences before tagging. The tag starts automatic verification
+   and publication.
+3. After publication, verify the package digests against the release build.
+   Rebuild the exact 1.0.0 tag to record the API locally. In a separate
+   clean consumer, install the verified published npm archives and wheel.
+   Run the consumer tests and API comparison against those installs.
+   Freeze the matching API and versioned consumer, storage and wire fixtures
+   in a reviewed PR with the source tag and digests. Check the next build
+   against this baseline before accepting further 1.x changes.
+4. Keep the 1.0.0 reference throughout 1.x. After each later stable release,
+   advance the latest stable reference in a separate reviewed change.
+   Never promote a prerelease or regenerate expectations in CI.
 
 ## Prepare a release
 

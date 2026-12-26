@@ -11,6 +11,20 @@ uv overrides in a temporary consumer and prints the resolved versions.
 Both runs require registry access for installation. The tests use offline
 model responses.
 
+## Runtime coverage
+
+Use Node.js 24 for the installed TypeScript package checks. The NestJS
+example also runs on Node.js 26 with PostgreSQL. The example exercises
+one integration on that runtime. It does not establish a Node.js minimum
+or coverage for every browser or edge runtime.
+
+Python requires CPython 3.12 or later for the published stable ABI wheels.
+The [wheel workflow](../.github/workflows/wheels.yml) builds on 3.12,
+checks 3.15 and verifies published installs on 3.14. Wheel targets are
+Linux with glibc 2.17 or later (x86-64 and arm64), macOS 11 or later
+(arm64) and Windows (x64). These are package targets. CI runs on specific
+host images and does not test every OS or interpreter version.
+
 ## Local check on 2026-12-26
 
 The candidate set passed the installed-package suite on macOS arm64 with
