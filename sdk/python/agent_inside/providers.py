@@ -10,7 +10,7 @@ from typing import Any
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
 from ._limits import check_request
 from ._limits import usage as add_tokens
-from ._types import _Chat, _Provider
+from ._types import Usage, _Chat, _Provider
 
 
 class _StreamBuffer:
@@ -103,6 +103,24 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
+def _chat_usage(report):
+    return Usage(
+        1,
+        getattr(report, "prompt_tokens", None),
+        getattr(report, "completion_tokens", None),
+        getattr(report, "total_tokens", None),
+    )
+
+
+def _gemini_usage(report):
+    return Usage(
+        1,
+        getattr(report, "prompt_token_count", None),
+        getattr(report, "candidates_token_count", None),
+        getattr(report, "total_token_count", None),
+    )
+
+
 def _invalid_constant(token):
     raise ValueError(token)
 
@@ -153,7 +171,7 @@ def _chat(create, model, *, openai):
         return payload
 
     def _extract_message(response, options):
-        tokens = getattr(getattr(response, "usage", None), "total_tokens", None)
+        tokens = _chat_usage(getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = response.choices[0]
@@ -243,9 +261,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        total = getattr(usage_obj, "total_tokens", None)
-                        if total is not None:
-                            tokens = total
+                        tokens = _chat_usage(usage_obj)
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
@@ -331,7 +347,7 @@ def decision(resource: Any, *, model: str) -> ChoiceReviewer:
         result = await resolve(resource.create(**payload))
         usage = getattr(result, "usage", None)
         counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
-        tokens = add_tokens(*counts)
+        tokens = Usage(1, *counts, add_tokens(*counts))
         answers = getattr(result, "answers", None)
         return result, answers if isinstance(answers, list) else None, tokens
 
@@ -408,7 +424,17 @@ def create_google(client: Any) -> _Provider:
                 answers = result.answers or {}
                 blocked = getattr(result.prompt_feedback, "block_reason", None)
                 answers = answers if not blocked and isinstance(answers, dict) else None
-                return result, answers, getattr(result.usage, "total_tokens", None)
+                report = getattr(result, "usage", None)
+                return (
+                    result,
+                    answers,
+                    Usage(
+                        1,
+                        getattr(report, "total_input_tokens", None),
+                        getattr(report, "total_output_tokens", None),
+                        getattr(report, "total_tokens", None),
+                    ),
+                )
 
             return _choice_reviewer(ask)
 
@@ -461,7 +487,7 @@ class _Gemini(ReviewAdapter):
     async def _request(self, system, question, history, files, **config):
         payload = self._payload(system, question, history, files, **config)
         result = await self.models.generate_content(**payload)
-        tokens = getattr(result.usage_metadata, "total_token_count", None)
+        tokens = _gemini_usage(getattr(result, "usage_metadata", None))
         if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:
             return None, tokens
         candidate = result.candidates[0]
@@ -494,9 +520,9 @@ class _Gemini(ReviewAdapter):
 
         try:
             async for chunk in stream:
-                total = getattr(getattr(chunk, "usage_metadata", None), "total_token_count", None)
-                if total is not None:
-                    tokens = total
+                report = getattr(chunk, "usage_metadata", None)
+                if report is not None:
+                    tokens = _gemini_usage(report)
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []

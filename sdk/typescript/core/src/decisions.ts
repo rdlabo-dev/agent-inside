@@ -1,6 +1,6 @@
 import { loadTurn } from '#turn';
 import { InvalidResponseDataError } from '@ai-sdk/provider';
-import { usage } from './usage.js';
+import { tokenCounts } from './usage.js';
 import type { Review, DecisionProvider, DecisionModel } from './types.js';
 
 export function prepareDecision(provider: DecisionProvider | DecisionModel, review: Review) {
@@ -35,7 +35,7 @@ export function choiceInput({ messages, instructions, criteria }: Review) {
 }
 
 export function decisionResult(body: unknown, input: unknown, output: unknown) {
-  return { choice: verdict(body), tokens: usage(input, output) };
+  return { choice: verdict(body), ...tokenCounts(input, output) };
 }
 
 // Do not let JSON.stringify invoke a provider value's toJSON or drop an invalid field.

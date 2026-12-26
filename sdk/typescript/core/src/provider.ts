@@ -1,5 +1,5 @@
 import { loadTurn } from '#turn';
-import { usage } from './usage.js';
+import { tokenCounts } from './usage.js';
 import { prepareDecision } from './decisions.js';
 import { jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
@@ -146,7 +146,7 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
         bytes: jsonBytes(request.input),
         async send(signal?: AbortSignal) {
           const result = await request.send(signal);
-          return { response: result?.choice ?? null, tokens: result?.tokens };
+          return { counts: result, response: result?.choice ?? null };
         },
       };
     }
@@ -178,10 +178,10 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
           }
         }
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
-        const tokens = usage(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
+        const counts = tokenCounts(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
         // Feature labels are free text. An unsupported request cannot prove the files were considered.
         const unsupported = files.length && result.warnings?.some(w => w.type === 'unsupported');
-        return { tokens, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
+        return { counts, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
       },
     };
   }
@@ -248,7 +248,7 @@ async function consumeStream(
             if (textBytes > textLimit) {
               reset();
               await cancelReader();
-              return { tokens: undefined, response: { text } };
+              return { counts: undefined, response: { text, calls: undefined } };
             }
             observer.onText?.(part.delta);
             emitted = true;
@@ -289,7 +289,7 @@ async function consumeStream(
     signal?.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
-  const tokens = usage(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);
+  const counts = tokenCounts(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);
   const unsupported = hasFiles && warnings.some(w => w.type === 'unsupported');
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
   const response = unsupported
@@ -305,7 +305,7 @@ async function consumeStream(
   ) {
     reset();
   }
-  return { tokens, response };
+  return { counts, response };
 }
 
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {

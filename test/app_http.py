@@ -156,6 +156,7 @@ async def main():
     restore = {"threadId": key, "restore": True}
     restored = await post(restore)
     assert "history" not in offer and "revision" not in restored
+    assert "usage" not in offer and "usage" not in restored
     assert restored["history"] == [{"role": "user", "content": "Reserve four"}]
     for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
         assert restored[field] == offer[field]

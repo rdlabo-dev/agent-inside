@@ -76,7 +76,11 @@ await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapsh
 
 const a = { storage: memoryStorage() };
 const b = { storage: memoryStorage() };
-assert.deepEqual(await agent.run('Private question'), { status: 'completed', output: 'How many guests?' });
+assert.deepEqual(await agent.run('Private question'), {
+  status: 'completed',
+  output: 'How many guests?',
+  usage: { requests: 1, inputTokens: 1, outputTokens: 1, totalTokens: 2 },
+});
 const [first, other] = await Promise.all([agent.run('Table', a), agent.run('Birthday', b)]);
 const { threadId } = first;
 const initial = await a.storage.load(threadId);
@@ -111,6 +115,7 @@ await assert.rejects(agent.run('Four', { threadId, ...b }), {
 const restored = await agent.restore(threadId, a);
 assert.deepEqual(restored, {
   ...first,
+  usage: { requests: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 },
   history: [
     { role: 'user', content: 'Table' },
     { role: 'assistant', content: 'How many guests?' },
@@ -235,7 +240,7 @@ const compressedReply = longChat.stream(topic(42), options);
 for await (const event of compressedReply.stream) {
   if (event.type === 'progress') stages.push(event.stage);
 }
-await compressedReply.result;
+assert.equal((await compressedReply.result).usage.requests, 2);
 assert.deepEqual(stages, ['compress', 'generate']);
 assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
 const compressed = await options.storage.load(options.threadId);

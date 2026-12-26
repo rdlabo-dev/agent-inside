@@ -111,6 +111,14 @@ changes, expires_at and optional warnings. Only executed confirms a write.
 For outcome_unknown, verify the original operation with the service before retrying.
 
 
+### `Usage`
+
+Model requests in this call. A token count is None if any request omitted it or reported an invalid count.
+
+```text
+Usage(requests: int, input_tokens: int | None, output_tokens: int | None, total_tokens: int | None)
+```
+
 ### `StreamEvent`
 
 An event emitted while streaming a turn.

@@ -14,7 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
-from ._limits import Limit, check_request, usage
+from ._limits import Limit, check_request, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
 from ._stream import stream_turn
@@ -23,6 +23,7 @@ from ._types import (
     Result,
     StreamResult,
     ThreadStorage,
+    Usage,
     _Approval,
     _Completed,
     _HistoryOnly,
@@ -347,7 +348,7 @@ class Agent:
             checked.append({**file, "media_type": media})
         files = tuple(checked)
         question_bytes = len((question or "").encode())
-        total = 0
+        totals = Usage(0, 0, 0, 0)
         emitted = False
 
         def progress(stage, description=None):
@@ -385,7 +386,6 @@ class Agent:
             _observer.on_text(delta)
 
         async def infer(cmd, *args, **kwargs):
-            nonlocal total
             internal = "compress" in cmd or "classify" in cmd
             attachments = () if internal else files
             if attachments and not Turn.accepts_files(
@@ -394,7 +394,7 @@ class Agent:
                 raise _UnsupportedFiles
             if "tools" in kwargs and not internal:
                 kwargs.update(options)
-            check_request([args, kwargs], question_bytes=question_bytes, total=total, budget=token_budget)
+            check_request([args, kwargs], question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
             if "classify" not in cmd:
                 progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
             if attachments:
@@ -426,13 +426,14 @@ class Agent:
                     response = await resolve(method(*args, **kwargs))
             except Limit:
                 raise
-            except Exception:
-                if "compress" not in cmd:
+            except BaseException as error:
+                if "compress" not in cmd or not isinstance(error, Exception):
+                    record(totals, None)
                     raise
                 response = _UNAVAILABLE
             value, tokens = response if isinstance(response, tuple) else (response, None)
+            count = record(totals, tokens)
             if self._logger is not None:
-                count = usage(0, tokens)
                 if "generate" in cmd:
                     purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
                     emit(
@@ -455,7 +456,6 @@ class Agent:
                         tokens=count,
                         verdict=verdict,
                     )
-            total = usage(total, tokens)
             return value
 
         fields = dict(instructions=instructions, ephemeral=ephemeral)
@@ -475,6 +475,7 @@ class Agent:
                 guidance,
                 check_access,
                 disclosed_tools,
+                totals,
             )
         except _UnsupportedFiles:
             reset()
@@ -484,14 +485,34 @@ class Agent:
             result = _Stop("limit", limit_reason=error.args[0])
         except BaseException:
             reset()
-            emit(self._logger, logging.ERROR, start, "turn", operation=operation, failed=True, totalTokens=total)
+            emit(
+                self._logger,
+                logging.ERROR,
+                start,
+                "turn",
+                operation=operation,
+                failed=True,
+                totalTokens=totals.total_tokens,
+            )
             raise
         if self._logger is not None:
-            finish(self._logger, start, operation, result, total)
+            finish(self._logger, start, operation, result, totals.total_tokens)
         return result
 
     async def _loop(
-        self, question, context, opening, save, infer, progress, reset, adapter, guidance, check_access, disclosed_tools
+        self,
+        question,
+        context,
+        opening,
+        save,
+        infer,
+        progress,
+        reset,
+        adapter,
+        guidance,
+        check_access,
+        disclosed_tools,
+        totals,
     ):
         from ._turn import Turn
 
@@ -527,10 +548,11 @@ class Agent:
                     continue
             history = cmd.get("dialogue")
             if "empty" in cmd:
-                return None if history is None else _HistoryOnly(history=history)
+                return None if history is None else _HistoryOnly(history=history, usage=totals)
             if "pending" in cmd:
                 data = cmd["pending"]
                 pending = _Pending(
+                    usage=totals,
                     tool_id=data["toolId"],
                     summary=data["summary"],
                     changes=data["changes"],
@@ -561,15 +583,17 @@ class Agent:
                 continue
             if "complete" in cmd:
                 if "status" in cmd:
-                    receipt = _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"])
+                    receipt = _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"], usage=totals)
                     return receipt if history is None else _RestoredReceipt(**vars(receipt), history=history)
                 if history is not None:
-                    return _RestoredReply(cmd["complete"], history=history)
-                return _Completed(cmd["complete"] if adapter is None else output)
+                    return _RestoredReply(cmd["complete"], history=history, usage=totals)
+                return _Completed(cmd["complete"] if adapter is None else output, usage=totals)
             if "stop" in cmd:
                 reset()
                 if cmd["stop"] == "outcome_unknown":
-                    return _Unknown() if history is None else _RestoredUnknown(history=history)
+                    return (
+                        _Unknown(usage=totals) if history is None else _RestoredUnknown(history=history, usage=totals)
+                    )
                 return _Stop(cmd["stop"], cmd.get("limitReason"))
             if "read" in cmd:
                 call = cmd["read"]

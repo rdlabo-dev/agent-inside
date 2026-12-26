@@ -644,6 +644,12 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 threadId?: string;
 ```
 
+##### usage
+
+```ts
+usage: Usage;
+```
+
 ***
 
 ### StreamEvent
@@ -790,6 +796,42 @@ to type a host function that supplies the context for chat or MCP.
 | Type Parameter |
 | ------ |
 | `T` *extends* `Tools`\<`never`\> |
+
+***
+
+### Usage
+
+```ts
+type Usage = object;
+```
+
+Model requests in this call. A token count is undefined if any request omitted it or reported an invalid count.
+
+#### Properties
+
+##### inputTokens
+
+```ts
+inputTokens: number | undefined;
+```
+
+##### outputTokens
+
+```ts
+outputTokens: number | undefined;
+```
+
+##### requests
+
+```ts
+requests: number;
+```
+
+##### totalTokens
+
+```ts
+totalTokens: number | undefined;
+```
 
 ## Functions
 

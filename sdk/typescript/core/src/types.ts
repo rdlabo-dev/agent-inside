@@ -161,11 +161,19 @@ type Offer = {
   warnings?: string[];
 };
 
+/** Model requests in this call. A token count is undefined if any request omitted it or reported an invalid count. */
+export type Usage = {
+  requests: number;
+  inputTokens: number | undefined;
+  outputTokens: number | undefined;
+  totalTokens: number | undefined;
+};
+
 /**
  * Read output on completion. Only executed confirms a write. For pending, show the
  * offer and use its actionId for the decision. Verify outcome_unknown with the service.
  */
-export type Result<T = string> = { threadId?: string } & (
+export type Result<T = string> = { threadId?: string; usage: Usage } & (
   | { status: 'completed'; output: T; actionId?: never }
   | (Offer & { status: 'pending'; actionId: string; output?: never })
   | { status: 'executed' | 'rejected' | 'not_executed'; actionId: string; output: string }
@@ -179,7 +187,14 @@ export type Stop = {
 
 type History = { role: 'user' | 'assistant'; content: string }[];
 
-type HistoryOnly = { threadId?: string; status: null; history: History; actionId?: never; output?: never };
+type HistoryOnly = {
+  usage: Usage;
+  threadId?: string;
+  status: null;
+  history: History;
+  actionId?: never;
+  output?: never;
+};
 
 /** Saved chat messages and the latest result. A null status means no current result is available. */
 export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);

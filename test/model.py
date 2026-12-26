@@ -54,7 +54,7 @@ async def main():
         reply = Item(
             tool_calls=[Item(function=fn)] if count == 2 else [], content='{"total":20000}' if tools else "accept"
         )
-        return Item(choices=[Item(message=reply)], usage=Item(total_tokens=3))
+        return Item(choices=[Item(message=reply)], usage=Item(prompt_tokens=2, completion_tokens=1, total_tokens=3))
 
     logger, turn = capture()
     thread = Agent(chat(create, model="local"), logger=logger, tools=[tables])
@@ -76,6 +76,10 @@ async def main():
         ],
     )
     assert result.output == {"total": 20000} and turn["totalTokens"] == 9
+    assert vars(result.usage) == {"requests": 3, "input_tokens": 6, "output_tokens": 3, "total_tokens": 9}
+    restored = await thread.restore(first.thread_id, storage=storage)
+    assert vars(restored.usage) == {"requests": 0, "input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    assert "usage" not in repr(await storage.load(first.thread_id))
     assert calls == [4]
     assert (await thread.run("Next", thread_id=first.thread_id, storage=storage)).output == "next"
     replies = iter(["{}", '{"total":20000}'])
@@ -172,6 +176,23 @@ async def main():
 asyncio.run(main())
 
 
+async def partial_usage():
+    async def create(**kwargs):
+        return Item(
+            choices=[Item(message=Item(content="OK", tool_calls=[]))], usage=Item(prompt_tokens=5, total_tokens=7)
+        )
+
+    agent = Agent(chat(create, model="local"))
+    result = await agent.stream("Hello").result
+    assert vars(result.usage) == {"requests": 1, "input_tokens": 5, "output_tokens": None, "total_tokens": 7}
+    custom = Agent(Item(generate=lambda *args, **kwargs: ({"text": "OK"}, 4)))
+    result = await custom.run("Hello")
+    assert vars(result.usage) == {"requests": 1, "input_tokens": None, "output_tokens": None, "total_tokens": 4}
+
+
+asyncio.run(partial_usage())
+
+
 async def guidance():
     seen = []
 
@@ -221,6 +242,10 @@ async def rejected():
         logger, turn = capture()
         await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
     assert turn["limitReason"] == "token_budget" and turn["totalTokens"] == 5 and not calls
+    reviewer.review = AsyncMock(side_effect=RuntimeError("Review unavailable"))
+    with TestCase().assertRaisesRegex(RuntimeError, "Review unavailable"):
+        await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?")
+    assert turn["failed"] and "totalTokens" not in turn
 
 
 asyncio.run(rejected())

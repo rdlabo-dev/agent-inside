@@ -1,7 +1,7 @@
 import { CheckedInput, validate, check, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
-import { usage } from './usage.js';
+import { usage, record } from './usage.js';
 import { connect } from './provider.js';
 
 import { accessKeys, checkOptions, decisionInput, previewOption } from './options.js';
@@ -16,6 +16,7 @@ import type {
   Action,
   Result,
   TurnResult,
+  Usage,
   Stop,
   Attachment,
   Operation,
@@ -99,7 +100,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     observer?: StreamObserver,
   ): Promise<TurnResult> {
     if (typeof question !== 'string') throw new TypeError('Expected a question');
-    let total: number | undefined = 0;
+    const totals: Usage = { requests: 0, inputTokens: 0, outputTokens: 0, totalTokens: 0 };
     const { tokenBudget, output: answer, approvalTimeoutMs } = controls;
     let emitted = false;
     const progress = (stage: ProgressStage, description?: string) => {
@@ -191,8 +192,8 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
             signal = undefined;
             continue;
           }
-          if ('empty' in cmd) return cmd.dialogue ? { history: cmd.dialogue, status: null } : null;
-          const restored = cmd.dialogue ? { history: cmd.dialogue } : {};
+          if ('empty' in cmd) return cmd.dialogue ? { usage: totals, history: cmd.dialogue, status: null } : null;
+          const restored = { usage: totals, ...(cmd.dialogue && { history: cmd.dialogue }) };
           if ('pending' in cmd)
             return {
               ...restored,
@@ -272,7 +273,7 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
           const limitReason = Turn.limit_reason(
             questionBytes,
             request.bytes,
-            total,
+            totals.totalTokens,
             tokenBudget,
           ) as Stop['limitReason'];
           if (compress && limitReason) {
@@ -293,17 +294,20 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
                       : { event: 'answer.review' as const },
                 }
               : undefined;
-          const reply = await request.send(signal, streamObserver).catch(error => {
+          let reply, tokens;
+          try {
+            reply = await request.send(signal, streamObserver);
+          } catch (error) {
             if (!compress) throw error;
             signal?.throwIfAborted();
-            return { response: null, tokens: undefined, unavailable: true };
-          });
+          } finally {
+            tokens = record(totals, reply?.counts);
+          }
           if (logger) {
-            const tokens = usage(0, reply.tokens);
             const counts = tokens === undefined ? {} : { tokens };
             if (review) {
               const verdict =
-                typeof reply.response === 'string' && review.criteria.includes(reply.response)
+                typeof reply?.response === 'string' && review.criteria.includes(reply.response)
                   ? reply.response
                   : 'invalid';
               emit(logger, 'debug', start, { ...review.target, verdict, ...counts });
@@ -317,12 +321,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
               });
             }
           }
-          total = usage(total, reply.tokens);
           if (compress || classify) {
-            input = reply.response ?? ('unavailable' in reply ? null : { invalid: true });
+            input = reply ? (reply.response ?? { invalid: true }) : null;
             continue;
           }
-          let response = reply.response;
+          let response = reply?.response;
           let fields: string[] | undefined;
           if ('generate' in cmd) {
             checked = undefined;
@@ -368,11 +371,11 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     const operation = session?.open.op ?? 'run';
     try {
       const result = await loop();
-      if (logger) finish(logger, start, operation, result, total);
+      if (logger) finish(logger, start, operation, result, totals.totalTokens);
       return result;
     } catch (error) {
       reset();
-      emit(logger, 'error', start, { event: 'turn', operation, failed: true, totalTokens: total });
+      emit(logger, 'error', start, { event: 'turn', operation, failed: true, totalTokens: totals.totalTokens });
       throw error;
     }
   }

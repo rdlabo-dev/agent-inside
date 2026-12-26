@@ -61,6 +61,7 @@ Check the `status` of the result from `agent.run()` to decide what to do next. I
 | Property | Type | Availability |
 | --- | --- | --- |
 | `status` | string | Always. See the six statuses above. |
+| `usage` | Usage | [Model requests and reported tokens](../typescript/agent.md#log-calls-and-token-usage) for this call only. |
 | `threadId` | string | When a thread ID is returned for storage. |
 | `output` | Text or typed answer | `completed` gives the answer. `executed`, `rejected` and `not_executed` give receipt text. |
 | `actionId` | string | Pending proposal or receipt. |

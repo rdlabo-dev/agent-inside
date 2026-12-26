@@ -201,6 +201,7 @@ for (const key of ['toolId', 'summary', 'changes', 'warnings', 'expiresAt'])
 assert.equal(restored.actionId, offer.actionId);
 assert.deepEqual(restored.history, [{ role: 'user', content: 'Reserve five' }]);
 assert.ok(!('revision' in restored || 'history' in offer));
+assert.ok(!('usage' in offer || 'usage' in restored));
 assert.equal(offer.status, 'pending');
 assert.equal(offer.toolId, 'booking.update');
 assert.deepEqual(offer.warnings, ['Non-refundable']);
@@ -229,7 +230,9 @@ assert.equal(conflict.status, 409);
 assert.deepEqual(await conflict.json(), { error: 'thread_conflict' });
 assert.deepEqual(writes, [4, 5]);
 const stream = await post({ question: 'Reserve four' }, {}, true);
-assert.match(await stream.text(), /event: progress.*generate.*review.*event: result.*pending/s);
+const events = await stream.text();
+assert.match(events, /event: progress.*generate.*review.*event: result.*pending/s);
+assert.doesNotMatch(events, /"usage"/);
 const gate = Promise.withResolvers();
 const waiting = createAgent({
   model: {
@@ -271,7 +274,9 @@ assert.equal(restoredAnswer.output, answer.output);
 assert.equal(restoredAnswer.status, 'completed');
 const empty = await post({ threadId: answer.threadId, restore: true }, {}, false, guarded);
 assert.equal(empty.status, 200);
-assert.deepEqual(await empty.json(), restoredAnswer);
+const { usage: restoredUsage, ...wireAnswer } = restoredAnswer;
+assert.equal(restoredUsage.requests, 0);
+assert.deepEqual(await empty.json(), wireAnswer);
 assert.deepEqual(writes, [4, 5]);
 
 // Only action-capable turns review the final answer for false completion claims.

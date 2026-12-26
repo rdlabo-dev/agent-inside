@@ -120,6 +120,7 @@ async def main():
     events = [event async for event in reply.stream]
     assert res.status == "completed"
     assert res.output == "Tables open at 19:00 and 20:00."
+    assert vars(res.usage) == {"requests": 1, "input_tokens": None, "output_tokens": None, "total_tokens": 10}
     assert seen_payloads[0]["stream"] is True
     assert seen_payloads[0]["stream_options"] == {"include_usage": True}
     assert events == [

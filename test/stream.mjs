@@ -92,6 +92,7 @@ function parseSse(body) {
   const res = await reply.result;
   assert.equal(res.status, 'completed');
   assert.equal(res.output, 'Tables open at 19:00 and 20:00.');
+  assert.deepEqual(res.usage, { requests: 1, inputTokens: 4, outputTokens: 6, totalTokens: 10 });
   assert.deepEqual(events, [
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Tables open at ' },
@@ -322,6 +323,11 @@ function parseSse(body) {
   const res = await reply.result;
   assert.equal(res.status, 'completed');
   assert.equal(res.output, 'Buffered reply');
+  assert.deepEqual(res.usage, { requests: 1, inputTokens: 2, outputTokens: 3, totalTokens: 5 });
+  fallback.doStream = async () => {
+    throw new Error('Not implemented');
+  };
+  assert.deepEqual((await agent.stream('Again').result).usage, res.usage);
   assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }]);
 }
 

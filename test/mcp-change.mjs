@@ -120,6 +120,7 @@ try {
       assert.equal(result.content[0].text.includes('Review the updated terms'), mode === 'changed');
     }
     assert.ok(!JSON.stringify(result).includes('secret'));
+    assert.ok(!JSON.stringify(result).includes('usage'));
     assert.equal(writes, mode === 'lost' ? 2 : mode === 'approve' ? 1 : 0);
     if (mode === 'lost' || mode === 'changed') {
       await assert.rejects(tools.update.restore(id, { context, storage, version: '2' }), Error);

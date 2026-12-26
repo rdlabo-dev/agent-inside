@@ -13,6 +13,7 @@ from agent_inside import (
     StreamResult,
     Thread,
     ThreadStorage,
+    Usage,
     memory_storage,
     tool,
 )
@@ -78,6 +79,9 @@ async def check() -> None:
     await agent.run("Again", history=[("Hello", "Hi")])  # type: ignore[call-arg]
     await agent.run({"threadId": "id", "question": "Again"}, storage=storage)  # type: ignore[arg-type]
     plain = await agent.run("Hello")
+    assert_type(plain.usage, Usage)
+    assert_type(plain.usage.requests, int)
+    assert_type(plain.usage.total_tokens, int | None)
     assert_type(plain.output, str | None)
     if plain.status == "completed":
         assert_type(plain.output, str)

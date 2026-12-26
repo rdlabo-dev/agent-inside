@@ -5,8 +5,19 @@ from typing import Any, Literal, NotRequired, Protocol, TypedDict, overload
 from pydantic import BaseModel
 
 
+@dataclass
+class Usage:
+    """Model requests in this call. A token count is None if any request omitted it or reported an invalid count."""
+
+    requests: int
+    input_tokens: int | None
+    output_tokens: int | None
+    total_tokens: int | None
+
+
 @dataclass(frozen=True, kw_only=True)
 class _Result:
+    usage: Usage
     thread_id: str | None = None
 
 
@@ -270,7 +281,7 @@ class _Chat(Protocol):
         history: Any,
         output: Any = ...,
         files: Sequence[Attachment] = ...,
-    ) -> tuple[dict[str, Any] | None, int | None]: ...
+    ) -> tuple[dict[str, Any] | None, Usage | None]: ...
     async def review(
         self,
         question: str,
@@ -282,7 +293,7 @@ class _Chat(Protocol):
         brief: Any = ...,
         verdict_request: str = ...,
         files: Sequence[Attachment] = ...,
-    ) -> tuple[str | None, int | None]: ...
+    ) -> tuple[str | None, Usage | None]: ...
 
 
 class _Provider(Protocol):
