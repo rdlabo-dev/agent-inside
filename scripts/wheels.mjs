@@ -1,3 +1,4 @@
+import { releaseVersion } from './version.mjs';
 import { createHash } from 'node:crypto';
 import { copyFileSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 
@@ -28,7 +29,7 @@ export function pendingWheels(version, local, urls) {
 }
 
 if (import.meta.main) {
-  const { version } = JSON.parse(readFileSync('package.json'));
+  const { python: version } = releaseVersion(JSON.parse(readFileSync('package.json')).version);
   const local = new Map(
     readdirSync('wheels').map(name => [
       name,

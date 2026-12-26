@@ -1,6 +1,40 @@
 import { globSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 
+const pattern = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-rc\.([1-9]\d*))?$/;
+
+export function releaseVersion(value) {
+  const match = pattern.exec(value);
+  if (!match) return;
+  const [, major, minor, patch, rc] = match;
+  const parts = [major, minor, patch].map(Number);
+  if (!parts.every(Number.isSafeInteger) || (rc && !Number.isSafeInteger(Number(rc)))) return;
+  return {
+    version: value,
+    parts,
+    rank: rc ? Number(rc) : Infinity,
+    python: rc ? parts.join('.') + 'rc' + rc : value,
+    channel: rc ? 'next' : 'latest',
+  };
+}
+
+export function compareVersions(left, right) {
+  for (const i of [0, 1, 2]) {
+    if (left.parts[i] !== right.parts[i]) return left.parts[i] - right.parts[i];
+  }
+  return left.rank === right.rank ? 0 : left.rank - right.rank;
+}
+
+if (import.meta.main) {
+  const release = releaseVersion(JSON.parse(readFileSync('package.json')).version);
+  if (!release) throw new Error('Invalid release version');
+  if (process.argv[2] === '--outputs') {
+    console.log('version=' + release.version);
+    console.log('python=' + release.python);
+    console.log('channel=' + release.channel);
+  } else console.log(release.python);
+}
+
 // Prepare the full edit before writing anything. No package resolution is needed.
 export function setVersion(version) {
   const changes = new Map();
@@ -34,10 +68,13 @@ export function setVersion(version) {
   for (const file of ['sdk/python/pyproject.toml', 'runtime/Cargo.toml', 'runtime/Cargo.lock']) {
     const text = readFileSync(file, 'utf8');
     const field = file.endsWith('.lock') ? /^name = "inside-turn"\nversion = "([^"]+)"$/m : /^version = "([^"]+)"$/m;
-    if (text.match(field)?.[1] !== previous) throw new Error('Check version in ' + file);
+    const python = file.endsWith('pyproject.toml');
+    const before = python ? releaseVersion(previous).python : previous;
+    const after = python ? releaseVersion(version).python : version;
+    if (text.match(field)?.[1] !== before) throw new Error('Check version in ' + file);
     changes.set(
       file,
-      text.replace(field, line => line.replace(previous, version)),
+      text.replace(field, line => line.replace(before, after)),
     );
   }
   for (const [file, value] of changes)

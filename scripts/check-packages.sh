@@ -7,6 +7,7 @@ trap 'rm -rf "$tmp"' EXIT
 unset NODE_PATH PYTHONPATH
 packs=$(npm pack ./sdk/typescript/core ./sdk/typescript/mcp ./sdk/typescript/auth --pack-destination dist --silent)
 version=$(node -p "require('./package.json').version")
+python_version=$(node scripts/version.mjs)
 for pack in $packs; do
   tar -xOf "dist/$pack" package/package.json | node -e '
     const pkg = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
@@ -22,7 +23,7 @@ mkdir -p "$tmp/examples/storage"
 cp examples/storage/sqlite.ts examples/storage/sqlite_store.py examples/storage/messages.py "$tmp/examples/storage/"
 mkdir -p "$tmp/docs"
 cp -R docs/python "$tmp/docs/"
-cp -R test tsconfig.json dist/agent_inside-"$version"-*.whl "$tmp/"
+cp -R test tsconfig.json dist/agent_inside-"$python_version"-*.whl "$tmp/"
 node -p 'JSON.stringify({private:false,type:"module"})' > "$tmp/package.json"
 # Exercise the README and language guides against the installed packages.
 extract_lookup() {
@@ -53,7 +54,7 @@ node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(pr
 mv package.next package.json
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4
 uv pip install ./*.whl
-python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$version"
+python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$python_version"
 test -z "$(find node_modules/@modelcontextprotocol -mindepth 1 -print -quit 2>/dev/null)"
 python -c 'from importlib.util import find_spec; assert find_spec("mcp") is None'
 test "$(node readme.mjs)" = '19:00, 20:00'
