@@ -1,10 +1,12 @@
 import asyncio
 import json
 import logging
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
+from unittest.mock import patch
 
 from agent_inside import Agent, AgentError, tool
 from agent_inside.providers import chat
@@ -52,7 +54,10 @@ def page(cursor: Annotated[str, Field(json_schema_extra=describe_cursor)]) -> Pa
     return {"items": [n], "nextCursor": f"p{n + 1}" if n < 5 else None}
 
 
-async def check(case):
+async def check(case, clock=None):
+    request_text = case["question"]
+    if "localTime" in case:
+        request_text = f"Turn start: {case['localTime']}\nUser request: {request_text}"
     calls.clear()
     generates = 0
     prior_schemas = cursor_schemas
@@ -69,7 +74,10 @@ async def check(case):
         is_generate = not isinstance(step, dict) and not is_review
         if is_generate:
             generates += 1
-            assert messages[1]["content"] == case["question"]
+            assert messages[1]["content"] == request_text
+        if clock:
+            clock.return_value += 86400000000000
+            assert "Use screen data" not in messages[0]["content"]
         assert "privateNote" not in json.dumps(messages)
         if isinstance(step, dict):
             assert len(messages) == 2 and not tools
@@ -87,7 +95,7 @@ async def check(case):
         else:
             assert [m["role"] for m in messages] == ["system", "user"]
             review = json.loads(messages[-1]["content"])
-            assert review["question"] == case["question"]
+            assert review["question"] == request_text
             assert len(review["history"]) == len(calls)
             name = review["proposal"]["name"]
             if name == "party":
@@ -137,12 +145,13 @@ async def check(case):
     model = chat(create, model="offline")
     if "tiers" in case:
         model = {tier: chat(create, model=tier) for tier in ("routine", "reasoning", "advanced")}
-    agent = Agent(model, logger=logger, tools=[tables, booking, page, party, warehouse])
+    agent = Agent(model, time_zone=case.get("timeZone"), logger=logger, tools=[tables, booking, page, party, warehouse])
     try:
         streamed = agent.stream(
             case["question"],
             context=context,
             token_budget=case.get("tokenBudget"),
+            time_zone=case.get("overrideZone"),
             instructions="a" * case["instructionBytes"] if "instructionBytes" in case else None,
         )
         async for event in streamed.stream:
@@ -175,7 +184,13 @@ async def check(case):
 
 cases = json.loads(Path(__file__).with_name("cases.json").read_text())
 for case in cases:
-    asyncio.run(check(case))
+    if "instant" in case:
+        with patch(
+            "time.time_ns", return_value=int(datetime.fromisoformat(case["instant"]).timestamp()) * 10**9
+        ) as clock:
+            asyncio.run(check(case, clock))
+    else:
+        asyncio.run(check(case))
 print("Python", len(cases), "shared cases passed")
 
 

@@ -69,6 +69,7 @@ jobs:
           test "$#" -eq 1
           python -m pip install "$1"
           python test/direct.py
+          if [[ "$RUNNER_OS" == Windows ]]; then python -m pip install tzdata; fi
           python test/agent.py
           python test/model.py
           # Also load the Redis Lua resource from the installed wheel.
@@ -83,6 +84,7 @@ jobs:
       - run: |
           python -m pip install wheels/*.whl
           python test/direct.py
+          if [[ "$RUNNER_OS" == Windows ]]; then python -m pip install tzdata; fi
           python test/agent.py
           python test/model.py
       - uses: actions/upload-artifact@v4
