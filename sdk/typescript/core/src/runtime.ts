@@ -14,7 +14,7 @@ import type {
   Store,
   DecisionInput,
   Action,
-  Result,
+  CallResult,
   TurnResult,
   Usage,
   Stop,
@@ -61,7 +61,7 @@ export class AgentError extends Error {
   }
 }
 
-function result(turn: TurnResult): Result<unknown> {
+function result(turn: TurnResult): CallResult<unknown> {
   if (!turn) throw new AgentError('error');
   if ('stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
   if (turn.status === null) throw new AgentError('error');

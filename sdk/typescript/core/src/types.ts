@@ -55,9 +55,9 @@ type DirectAction<I extends ObjectSchema, O extends Schema, C> = {
   (
     input: Input<I>,
     ...options: Access<C, Cancellation & Store & Contract & ApprovalTiming & { preview?: true }>
-  ): Promise<Result>;
-  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<Result>;
-  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<Result | null>;
+  ): Promise<CallResult>;
+  (...options: RunAccess<C, DecisionInput & Cancellation & Store & Contract>): Promise<CallResult>;
+  restore(threadId: string, ...options: RunAccess<C, Store & Contract>): Promise<CallResult | null>;
 };
 
 type Preview<I extends ObjectSchema, C> = (args: Output<I>, options: ToolContext<C>) => Maybe<Terms>;
@@ -100,8 +100,8 @@ export type Action<C, I extends ObjectSchema = ObjectSchema, O extends Schema = 
         propose(
           input: unknown,
           options: Cancellation & Store & { context: C; preview: boolean },
-        ): Promise<Result<unknown>>;
-        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<Result<unknown>>;
+        ): Promise<CallResult<unknown>>;
+        decide(options: DecisionInput & Cancellation & Store & { context: C }): Promise<CallResult<unknown>>;
       };
       prepare: (
         input: unknown,
@@ -170,15 +170,18 @@ export type Usage = {
 };
 
 /**
+ * SDK calls always include usage. Host-created results may omit it.
  * Read output on completion. Only executed confirms a write. For pending, show the
  * offer and use its actionId for the decision. Verify outcome_unknown with the service.
  */
-export type Result<T = string> = { threadId?: string; usage: Usage } & (
+export type Result<T = string> = { threadId?: string; usage?: Usage } & (
   | { status: 'completed'; output: T; actionId?: never }
   | (Offer & { status: 'pending'; actionId: string; output?: never })
   | { status: 'executed' | 'rejected' | 'not_executed'; actionId: string; output: string }
   | { status: 'outcome_unknown'; actionId?: never; output?: never }
 );
+
+export type CallResult<T = string> = Result<T> & { usage: Usage };
 
 export type Stop = {
   stop: 'error' | 'thread_conflict' | 'max_steps' | 'limit';
@@ -197,9 +200,9 @@ type HistoryOnly = {
 };
 
 /** Saved chat messages and the latest result. A null status means no current result is available. */
-export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);
+export type Restored = { threadId: string; history: History; usage: Usage } & (Result | HistoryOnly);
 
-export type TurnResult = Result<unknown> | HistoryOnly | Stop | null;
+export type TurnResult = CallResult<unknown> | HistoryOnly | Stop | null;
 
 type ActionStatus = Extract<Result, { actionId: string; output: string }>['status'];
 
@@ -260,7 +263,7 @@ export type StreamEvent =
 /** A live turn stream paired with the authoritative final result. */
 export type StreamResult<T = string> = {
   stream: AsyncIterable<StreamEvent>;
-  result: Promise<Result<T>>;
+  result: Promise<Result<T> & { usage: Usage }>;
   /** Cancel the underlying turn and wait for cleanup when stopping early. */
   close: () => Promise<void>;
 };

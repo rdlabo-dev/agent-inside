@@ -603,6 +603,12 @@ history: History;
 threadId: string;
 ```
 
+##### usage
+
+```ts
+usage: Usage;
+```
+
 ***
 
 ### Result
@@ -627,6 +633,7 @@ type Result<T = string> = object & (
 });
 ```
 
+SDK calls always include usage. Host-created results may omit it.
 Read output on completion. Only executed confirms a write. For pending, show the
 offer and use its actionId for the decision. Verify outcome_unknown with the service.
 
@@ -644,10 +651,10 @@ offer and use its actionId for the decision. Verify outcome_unknown with the ser
 threadId?: string;
 ```
 
-##### usage
+##### usage?
 
 ```ts
-usage: Usage;
+usage?: Usage;
 ```
 
 ***
@@ -705,7 +712,7 @@ Cancel the underlying turn and wait for cleanup when stopping early.
 ##### result
 
 ```ts
-result: Promise<Result<T>>;
+result: Promise<Result<T> & object>;
 ```
 
 ##### stream

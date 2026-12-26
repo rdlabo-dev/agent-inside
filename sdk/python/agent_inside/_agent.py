@@ -406,9 +406,11 @@ class Agent:
                 and not internal
                 and callable(getattr(model, "generate_stream", None))
             )
-            method = (
-                model.generate_stream if use_stream else model.generate if "tools" in kwargs else self.reviewer.review
-            )
+            provider = model if "tools" in kwargs else self.reviewer
+            method = "generate_stream" if use_stream else "generate" if "tools" in kwargs else "review"
+            if isinstance(provider, (ReviewAdapter, ChoiceReviewer)):
+                method = "_" + method
+            method = getattr(provider, method)
             start = time.perf_counter() if self._logger is not None else 0
             if self._logger is not None:
                 name = cmd.get("proposal", {}).get("name")
@@ -424,14 +426,14 @@ class Agent:
                     response = await resolve(method(*args, allow_text=allow_text, observer=stream_observer, **kwargs))
                 else:
                     response = await resolve(method(*args, **kwargs))
+                value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
                 raise
             except BaseException as error:
                 if "compress" not in cmd or not isinstance(error, Exception):
                     record(totals, None)
                     raise
-                response = _UNAVAILABLE
-            value, tokens = response if isinstance(response, tuple) else (response, None)
+                value, tokens = _UNAVAILABLE, None
             count = record(totals, tokens)
             if self._logger is not None:
                 if "generate" in cmd:

@@ -8,7 +8,7 @@ from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, memory_storage, tool
-from agent_inside.providers import chat
+from agent_inside.providers import chat, create_google, create_openai
 from pydantic import AfterValidator, BaseModel, Field, field_validator
 from tools import calls, tables
 from turn import capture
@@ -176,6 +176,30 @@ async def main():
 asyncio.run(main())
 
 
+async def adapter_totals():
+    async def create(**kwargs):
+        return Item(choices=[Item(message=Item(content="accept", tool_calls=[]))], usage=Item(total_tokens=total))
+
+    async def google(**kwargs):
+        part = Item(thought=False, function_call=None, text="accept")
+        candidate = Item(content=Item(parts=[part]), finish_reason="STOP")
+        return Item(candidates=[candidate], prompt_feedback=None, usage_metadata=Item(total_token_count=total))
+
+    openai = create_openai(Item(chat=Item(completions=Item(create=create))))
+    gemini = create_google(Item(models=Item(generate_content=google)))
+    for model in [chat(create, model="local"), openai("local"), gemini("local")]:
+        for total in [3, None]:
+            _, generated = await model.generate("Hello", tools={}, system="", history=[])
+            _, reviewed = await model.review("Hello", {}, system="", history=[], description="")
+            if total is None:
+                assert generated is reviewed is None
+            else:
+                assert generated + reviewed == 6
+
+
+asyncio.run(adapter_totals())
+
+
 async def partial_usage():
     async def create(**kwargs):
         return Item(
@@ -244,6 +268,10 @@ async def rejected():
     assert turn["limitReason"] == "token_budget" and turn["totalTokens"] == 5 and not calls
     reviewer.review = AsyncMock(side_effect=RuntimeError("Review unavailable"))
     with TestCase().assertRaisesRegex(RuntimeError, "Review unavailable"):
+        await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?")
+    assert turn["failed"] and "totalTokens" not in turn
+    reviewer.review = AsyncMock(return_value=("accept",))
+    with TestCase().assertRaises(ValueError):
         await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?")
     assert turn["failed"] and "totalTokens" not in turn
 

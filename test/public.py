@@ -66,7 +66,10 @@ async def check() -> None:
     lookup(2)  # type: ignore[call-overload]
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
-    await model.generate("Hello", tools={}, system="", history=[])
+    _, generated = await model.generate("Hello", tools={}, system="", history=[])
+    _, reviewed = await model.review("Hello", {}, system="", history=[], description="")
+    assert_type(generated, int | None)
+    assert_type(reviewed, int | None)
     agent = Agent(model, tools=[lookup])
     answer = await agent.run(
         "Count", output=Answer, files=[{"media_type": "application/pdf", "data": b"x", "filename": "menu.pdf"}]

@@ -281,7 +281,7 @@ class _Chat(Protocol):
         history: Any,
         output: Any = ...,
         files: Sequence[Attachment] = ...,
-    ) -> tuple[dict[str, Any] | None, Usage | None]: ...
+    ) -> tuple[dict[str, Any] | None, int | None]: ...
     async def review(
         self,
         question: str,
@@ -293,7 +293,7 @@ class _Chat(Protocol):
         brief: Any = ...,
         verdict_request: str = ...,
         files: Sequence[Attachment] = ...,
-    ) -> tuple[str | None, Usage | None]: ...
+    ) -> tuple[str | None, int | None]: ...
 
 
 class _Provider(Protocol):

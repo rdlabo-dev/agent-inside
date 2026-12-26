@@ -47,6 +47,7 @@ import type {
   ThreadStorage,
   ToolServices,
   Usage,
+  Result,
 } from '@agent-inside/core';
 const storage: ThreadStorage = memoryStorage();
 const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
@@ -74,7 +75,9 @@ for await (const event of streamed.stream) {
   }
 }
 await streamed.close();
+const _savedResult: Result = { status: 'completed', output: 'ok' };
 const counts: Usage = (await streamed.result).usage;
+(await reader.run('Again')).usage.requests satisfies number;
 counts.requests satisfies number;
 counts.totalTokens satisfies number | undefined;
 // @ts-expect-error run does not accept onProgress
