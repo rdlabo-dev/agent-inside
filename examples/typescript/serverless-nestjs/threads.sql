@@ -17,3 +17,6 @@ CREATE TABLE IF NOT EXISTS agent_inside_messages (
   FOREIGN KEY (thread_id) REFERENCES agent_inside_threads(thread_id),
   PRIMARY KEY (thread_id, message_id)
 );
+
+CREATE INDEX IF NOT EXISTS agent_inside_messages_visible
+  ON agent_inside_messages (thread_id, removed_version);
