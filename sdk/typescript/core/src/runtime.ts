@@ -8,6 +8,7 @@ import { accessKeys, checkOptions, decisionInput, previewOption } from './option
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
 import { conversation } from './thread.js';
+import { streamTurn } from './stream.js';
 import type {
   RunAccess,
   Store,
@@ -24,9 +25,7 @@ import type {
   Command,
   AgentOptions,
   ProgressStage,
-  StreamEvent,
   StreamObserver,
-  StreamResult,
 } from './types.js';
 
 async function attachment(file: Attachment | Blob): Promise<Attachment> {
@@ -501,61 +500,9 @@ export function runtime<C extends object>({ model, reviewer, tools = {}, version
     },
     stream(question: string, ...[options]: RunAccess<C, Controls & { threadId?: string }>) {
       if (typeof question !== 'string') throw new TypeError('Expected a question');
-      const cancel = new AbortController();
-      const signal = options?.signal ? AbortSignal.any([options.signal, cancel.signal]) : cancel.signal;
-      const queue: StreamEvent[] = [];
-      let head = 0;
-      const waiting: ((item: IteratorResult<StreamEvent>) => void)[] = [];
-      let closed = false;
-      const finish = () => {
-        closed = true;
-        for (const resolve of waiting.splice(0)) resolve({ value: undefined, done: true });
-      };
-      const push = (event: StreamEvent) => {
-        if (closed) return;
-        const resolve = waiting.shift();
-        if (resolve) resolve({ value: event, done: false });
-        else queue.push(event);
-      };
-      const observer: StreamObserver = {
-        onProgress: (stage, description) =>
-          push(description ? { type: 'progress', stage, description } : { type: 'progress', stage }),
-        onText: text => push({ type: 'text', text }),
-        onReset: () => push({ type: 'reset' }),
-      };
-      const turn = startQuestion(question, options, observer, signal);
-      const settled = turn.finally(finish).then(result);
-      // Avoid an unhandled rejection if the caller consumes the stream before awaiting result.
-      settled.catch(() => {});
-      const close = async () => {
-        finish();
-        cancel.abort();
-        await turn.catch(() => undefined);
-      };
-      const iterable: AsyncIterable<StreamEvent> = {
-        [Symbol.asyncIterator]() {
-          return {
-            async next() {
-              if (queue.length) {
-                const value = queue[head++];
-                // Compact in batches so a slow reader drains a burst in linear time.
-                if (head * 2 >= queue.length) {
-                  queue.splice(0, head);
-                  head = 0;
-                }
-                return { value, done: false };
-              }
-              if (closed) return { value: undefined, done: true };
-              return new Promise<IteratorResult<StreamEvent>>(resolve => waiting.push(resolve));
-            },
-            async return() {
-              await close();
-              return { value: undefined, done: true };
-            },
-          };
-        },
-      };
-      return { stream: iterable, result: settled, close } as StreamResult<unknown>;
+      return streamTurn(options?.signal, (observer, signal) =>
+        startQuestion(question, options, observer, signal).then(result),
+      );
     },
     async run(
       input: string | (DecisionInput & Store & { context?: C }),

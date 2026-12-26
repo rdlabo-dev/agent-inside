@@ -1,4 +1,14 @@
-export const modules = ['__init__', '_agent', '_storage', '_types', '_tool', '_callbacks', '_limits', '_log'];
+export const modules = [
+  '__init__',
+  '_agent',
+  '_stream',
+  '_storage',
+  '_types',
+  '_tool',
+  '_callbacks',
+  '_limits',
+  '_log',
+];
 
 export async function mount(py, core, read) {
   await py.loadPackage('pydantic');
