@@ -3,6 +3,7 @@ import logging
 import time
 from datetime import date
 from decimal import Decimal
+from inspect import Parameter, Signature
 from types import SimpleNamespace
 from typing import Annotated
 from unittest import TestCase
@@ -80,18 +81,50 @@ else:
 
 
 @tool()
-def read_id(action_id: str) -> str:
-    return action_id
+def read_id(action_id: str, revision: int) -> tuple[str, int]:
+    return action_id, revision
 
 
-assert read_id("business") == "business"
+assert read_id("business", 3) == ("business", 3)
 assert set(update.inputs.model_fields) == {"guests"}
-# A previous SDK supplied expected_version. It must never become a caller-controlled action input.
-with TestCase().assertRaisesRegex(TypeError, "expected_version"):
+with TestCase().assertRaisesRegex(TypeError, "context"):
 
-    @tool(id="booking.update", preview=lambda **_: None)
-    def legacy(*, context, expected_version: str, action_id) -> str:
-        return expected_version
+    @tool()
+    def ambiguous_context(context: str) -> str:
+        return context
+
+
+# Include old approval keywords so they cannot become caller-controlled action inputs.
+for name in (
+    "preview",
+    "storage",
+    "version",
+    "action",
+    "approval_timeout_ms",
+    "hash",
+    "expected_version",
+    "approve",
+    "reject",
+):
+
+    def field(**values) -> str:
+        return values[name]
+
+    field.__signature__ = Signature([Parameter(name, Parameter.KEYWORD_ONLY, annotation=str)])
+    field.__annotations__[name] = str
+    assert tool()(field)(**{name: "business"}) == "business"
+    with TestCase().assertRaisesRegex(TypeError, name):
+        tool(id="booking.update", preview=lambda **_: None)(field)
+
+
+@tool(id="booking.update", preview=lambda **_: None)
+def incomplete(*, revision: str) -> str:
+    """Change the booking."""
+    return revision
+
+
+with TestCase().assertRaisesRegex(TypeError, "revision and action_id"):
+    Agent(object(), tools=[incomplete], version="1")
 
 
 try:
