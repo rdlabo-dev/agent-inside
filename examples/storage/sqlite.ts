@@ -11,13 +11,16 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
       added_version INTEGER NOT NULL,removed_version INTEGER,
       FOREIGN KEY(thread_id) REFERENCES agent_inside_threads(thread_id),
       PRIMARY KEY(thread_id,message_id)
-    );`);
+    );
+    -- Active messages sort after every valid thread version (at most 2^53 - 1).
+    CREATE INDEX IF NOT EXISTS agent_inside_messages_visible
+      ON agent_inside_messages(thread_id, coalesce(removed_version, 1 << 53));`);
   const read = db.prepare(
     'SELECT state,version,CASE WHEN json_valid(compression) THEN compression END AS compression FROM agent_inside_threads WHERE user_id=? AND thread_id=?',
   );
   // Escape embedded NULs before node:sqlite converts SQLite text to a JS string.
   const messages = db.prepare(
-    'SELECT message_id AS messageId,role,json_quote(content) AS content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id',
+    'SELECT message_id AS messageId,role,json_quote(content) AS content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND coalesce(removed_version, 1 << 53)>? ORDER BY message_id',
   );
   const insert = db.prepare(
     'INSERT INTO agent_inside_threads (user_id,thread_id,state,compression,version) VALUES (?,?,?,?,1) ON CONFLICT(thread_id) DO NOTHING',
@@ -26,7 +29,7 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
     'UPDATE agent_inside_threads SET state=?,compression=?,version=version+1 WHERE user_id=? AND thread_id=? AND version=?',
   );
   const retire = db.prepare(
-    'UPDATE agent_inside_messages SET removed_version=? WHERE thread_id=? AND removed_version IS NULL AND message_id NOT IN (SELECT value FROM json_each(?))',
+    'UPDATE agent_inside_messages SET removed_version=? WHERE thread_id=? AND coalesce(removed_version, 1 << 53)=(1 << 53) AND message_id NOT IN (SELECT value FROM json_each(?))',
   );
   const append = db.prepare(
     'INSERT INTO agent_inside_messages (thread_id,message_id,role,content,added_version) VALUES (?,?,?,?,?)',
