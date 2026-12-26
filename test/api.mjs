@@ -35,6 +35,7 @@ function account(rows) {
 
 const update = tool({
   id: 'booking.update',
+  enabled: context => !context?.revoked,
   description: 'Change the number of guests',
   inputSchema: z.strictObject({ guests: z.int() }),
   outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),
@@ -81,6 +82,27 @@ async function invoke(test) {
       const result =
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
+    }
+    case 'revoke': {
+      const context = { revoked: false };
+      const store = account(rows);
+      const storage = {
+        ...store,
+        async save(id, thread) {
+          const saved = store.save(id, thread);
+          if (thread.version + 1 === test.save) context.revoked = true;
+          return saved;
+        },
+      };
+      const start = actions.run('Change to four', { context, storage });
+      const result =
+        test.save === 1
+          ? start
+          : actions.run({ actionId: (await start).actionId, action: 'approve', context, storage });
+      await assert.rejects(result, /Access denied/);
+      context.revoked = false;
+      const saved = await actions.restore(rows.keys().next().value, { context, storage });
+      return { restored: saved.status, writes: effects.filter(e => e === 'execute').length };
     }
     case 'lost': {
       const store = account(rows);
@@ -192,7 +214,7 @@ for (const test of cases) {
       },
       name,
     );
-  } else if (expect === 'thread_conflict') {
+  } else if (expect === 'thread_conflict' || expect === 'error') {
     await assert.rejects(
       () => invoke(test),
       error => error instanceof AgentError && error.reason === expect,

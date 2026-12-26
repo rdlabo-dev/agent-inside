@@ -47,7 +47,7 @@ def preview(guests: int, *, context):
     return {"revision": "1", "summary": "Change guests?", "changes": {"guests": guests}}
 
 
-@tool(id="booking.update", preview=preview)
+@tool(id="booking.update", preview=preview, enabled=lambda ctx: ctx is None or not ctx.revoked)
 def update(guests: int) -> Receipt:
     """Change the number of guests"""
     effects.append("execute")
@@ -89,6 +89,26 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
+        if call == "revoke":
+            context = SimpleNamespace(revoked=False)
+
+            class Revoking(Account):
+                async def save(self, key, data, added):
+                    saved = await super().save(key, data, added)
+                    if data["version"] + 1 == test["save"]:
+                        context.revoked = True
+                    return saved
+
+            storage = Revoking(rows)
+            with TestCase().assertRaises(PermissionError):
+                pending_offer = await actions.run("Change to four", context=context, storage=storage)
+                if test["save"] != 1:
+                    await actions.run(
+                        action_id=pending_offer.action_id, action="approve", context=context, storage=storage
+                    )
+            context.revoked = False
+            saved = await actions.restore(next(iter(rows)), context=context, storage=storage)
+            return {"restored": saved.status, "writes": effects.count("execute")}
         if call == "lost":
 
             class Unreliable(Account):

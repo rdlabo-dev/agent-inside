@@ -4,11 +4,23 @@ use serde_json::{Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
+// A different SDK may resume this action. JavaScript cannot distinguish
+// adjacent integers at or above 2^53, even when rechecking identical terms.
+fn portable_numbers(value: &Value) -> bool {
+    match value {
+        Value::Number(n) => n.as_f64().is_some_and(|v| v.abs() < (1u64 << 53) as f64),
+        Value::Array(items) => items.iter().all(portable_numbers),
+        Value::Object(fields) => fields.values().all(portable_numbers),
+        _ => true,
+    }
+}
+
 impl Terms {
     fn valid(&self) -> bool {
         !self.revision.trim().is_empty()
             && !self.summary.trim().is_empty()
             && !self.changes.is_empty()
+            && self.changes.values().all(portable_numbers)
     }
 
     fn pending(&self, expires: u64, tool_id: &str) -> Value {
@@ -281,14 +293,19 @@ impl Turn {
                 terms,
                 ..
             }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
-                let Some((action_id, approved)) = decision else {
-                    return json!({"pending":terms.pending(*expires, tool_id),"actionId":id});
-                };
-                if action_id != id {
+                if let Some((action_id, approved)) = decision {
+                    if action_id != id {
+                        return conflict();
+                    }
+                    if !approved {
+                        return s.resolve(Status::Declined, None);
+                    }
+                }
+                if !portable_numbers(&call["args"]) || !terms.valid() {
                     return conflict();
                 }
-                if !approved {
-                    return s.resolve(Status::Declined, None);
+                if decision.is_none() {
+                    return json!({"pending":terms.pending(*expires, tool_id),"actionId":id});
                 }
                 *phase = Phase::Preview(call.clone());
                 json!({"preview":call})
@@ -312,6 +329,9 @@ impl Turn {
         if let Some(s) = &self.session {
             let name = call["name"].as_str().unwrap_or_default();
             if s.is_action(name) {
+                if !portable_numbers(&call["args"]) {
+                    return json!({"stop":"error"});
+                }
                 self.phase = Phase::Preview(call.clone());
                 if s.immediate {
                     return json!({"prepare":call});
@@ -657,6 +677,29 @@ mod tests {
         open["nextId"] = json!("00000000-0000-4000-8000-000000000003");
         open["actionId"] = offer["actionId"].clone();
         open
+    }
+
+    #[test]
+    fn only_reproducible_values_can_reach_approval() {
+        let mut open = pending();
+        let changes = json!([{"id":"9007199254740993","price":1.5,"count":-9007199254740991i64}]);
+        open["saved"]["state"]["action"]["terms"]["changes"]["items"] = changes;
+        assert!(Turn::new().advance(open.clone()).get("preview").is_some());
+        for value in [1i64 << 53, -(1i64 << 53)] {
+            let mut invalid = open.clone();
+            invalid["saved"]["state"]["action"]["terms"]["changes"]["items"][0]["count"] =
+                json!(value);
+            assert_eq!(Turn::new().advance(invalid.clone()), conflict());
+            invalid["op"] = json!("reject");
+            assert_eq!(Turn::new().advance(invalid)["status"], "rejected");
+
+            let mut turn = Turn::new();
+            let mut immediate = request();
+            immediate["preview"] = json!(false);
+            turn.advance(immediate);
+            turn.advance(json!({"calls":[{"name":"book","args":{"items":[value]}}]}));
+            assert_eq!(turn.advance(json!("accept")), json!({"stop":"error"}));
+        }
     }
 
     #[test]

@@ -392,14 +392,9 @@ class Agent:
 
         disclosed_tools = set()
 
-        def check_access():
+        def has_access():
             current = self._names(context)
-            if opening:
-                denied = current != opening["tools"]
-            else:
-                denied = not disclosed_tools.issubset(current)
-            if denied:
-                raise PermissionError("Access denied")
+            return current == opening["tools"] if opening else disclosed_tools.issubset(current)
 
         def _tool_progress(stage, tool_name=None):
             fn = self.tools.get(tool_name) if tool_name else None
@@ -408,7 +403,8 @@ class Agent:
 
         def emit_text(delta):
             nonlocal emitted
-            check_access()
+            if not has_access():
+                raise PermissionError("Access denied")
             emitted = True
             _observer.on_text(delta)
 
@@ -505,7 +501,7 @@ class Agent:
                 reset,
                 adapter,
                 guidance,
-                check_access,
+                has_access,
                 disclosed_tools,
                 totals,
             )
@@ -542,7 +538,7 @@ class Agent:
         reset,
         adapter,
         guidance,
-        check_access,
+        has_access,
         disclosed_tools,
         totals,
     ):
@@ -555,7 +551,8 @@ class Agent:
         checked = None
 
         while True:
-            check_access()
+            if not has_access():
+                raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
@@ -569,15 +566,19 @@ class Agent:
                         "compression",
                         compressionOutcome=cmd["compressionOutcome"],
                     )
-            if "save" in cmd:
+            while "save" in cmd:
                 claiming = "claim" in cmd
                 committed, cancelled = await save(cmd["save"], claiming=claiming)
                 if not committed:
                     reset()
                     return _Stop("thread_conflict")
-                if claiming:
-                    value = {"saved": True, "now": now(), "cancelled": cancelled}
-                    continue
+                if not claiming:
+                    if not has_access():
+                        raise PermissionError("Access denied")
+                    break
+                # Settle the committed claim before disclosing any result.
+                cancelled = cancelled or not has_access()
+                cmd = json.loads(turn.step(json.dumps({"saved": True, "now": now(), "cancelled": cancelled})))
             history = cmd.get("dialogue")
             if "empty" in cmd:
                 return None if history is None else _HistoryOnly(history=history, usage=totals)

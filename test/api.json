@@ -1,4 +1,9 @@
 [
+  {"name": "revokeDuringOfferSave", "call": "revoke", "save": 1, "expect": {"restored": "pending", "writes": 0}},
+  {"name": "revokeDuringClaimSave", "call": "revoke", "save": 2, "expect": {"restored": "not_executed", "writes": 0}},
+  {"name": "revokeDuringReceiptSave", "call": "revoke", "save": 3, "expect": {"restored": "executed", "writes": 1}},
+  {"name": "unsafeActionInteger", "call": "propose", "args": {"guests": 9007199254740993}, "expect": "error"},
+  {"name": "safeActionInteger", "call": "propose", "args": {"guests": 9007199254740991}, "action": "approve", "expect": {"status": "pending", "actionVersion": "v1", "decision": "executed", "restored": "executed", "previews": 2, "writes": 1}},
   {"name": "plainQuestion", "call": "run", "storage": false, "expect": {"status": "completed", "thread": false}},
   {"name": "storageStartsThread", "call": "run", "expect": {"status": "completed", "thread": true}},
   {"name": "injectedHistoryWithoutStorage", "call": "run", "storage": false, "options": {"history": [["Four?", "Yes"]]}, "expect": "validation"},
