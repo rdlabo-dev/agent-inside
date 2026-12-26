@@ -1,0 +1,88 @@
+{
+  "chat": {
+    "state": "{\"id\":\"eb66830f-c6fb-4a5d-8fe2-13cc81bdfa79\",\"last\":2,\"pairs\":1,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "content": "Table?",
+        "messageId": 1,
+        "role": "user"
+      },
+      {
+        "content": "OK",
+        "messageId": 2,
+        "role": "assistant"
+      }
+    ],
+    "version": 1
+  },
+  "compressed": {
+    "state": "{\"id\":\"eb66830f-c6fb-4a5d-8fe2-13cc81bdfa79\",\"last\":8,\"pairs\":2,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "content": "Today.........................................................................................................................................................................................................................................................................................................................................................",
+        "messageId": 5,
+        "role": "user"
+      },
+      {
+        "content": "OK",
+        "messageId": 6,
+        "role": "assistant"
+      },
+      {
+        "content": "Time?",
+        "messageId": 7,
+        "role": "user"
+      },
+      {
+        "content": "OK",
+        "messageId": 8,
+        "role": "assistant"
+      }
+    ],
+    "version": 4,
+    "compression": {
+      "messageId": 4,
+      "version": 1,
+      "summary": "Terrace",
+      "goals": []
+    }
+  },
+  "pending": {
+    "state": "{\"action\":{\"call\":{\"args\":{\"guests\":4},\"name\":\"update\"},\"expires\":1800000900000,\"id\":\"v1.42135d53-4437-4b68-8dc5-8cefb16f03bb.b7605a72-71aa-4727-8520-7e25a3240083\",\"state\":\"pending\",\"terms\":{\"changes\":{\"guests\":4},\"revision\":\"1\",\"summary\":\"Update?\"},\"toolId\":\"booking.update\"},\"id\":\"42135d53-4437-4b68-8dc5-8cefb16f03bb\",\"last\":1,\"pairs\":0,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "content": "Change to four",
+        "messageId": 1,
+        "role": "user"
+      }
+    ],
+    "version": 1
+  },
+  "claimed": {
+    "state": "{\"action\":{\"id\":\"v1.42135d53-4437-4b68-8dc5-8cefb16f03bb.b7605a72-71aa-4727-8520-7e25a3240083\",\"name\":\"update\",\"state\":\"claimed\",\"toolId\":\"booking.update\"},\"id\":\"42135d53-4437-4b68-8dc5-8cefb16f03bb\",\"last\":1,\"pairs\":0,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "content": "Change to four",
+        "messageId": 1,
+        "role": "user"
+      }
+    ],
+    "version": 2
+  },
+  "receipt": {
+    "state": "{\"action\":{\"id\":\"v1.42135d53-4437-4b68-8dc5-8cefb16f03bb.b7605a72-71aa-4727-8520-7e25a3240083\",\"state\":\"receipt\",\"status\":\"completed\"},\"id\":\"42135d53-4437-4b68-8dc5-8cefb16f03bb\",\"last\":2,\"pairs\":1,\"tools\":[\"update\"],\"version\":\"1\"}",
+    "messages": [
+      {
+        "content": "Change to four",
+        "messageId": 1,
+        "role": "user"
+      },
+      {
+        "content": "Action completed.",
+        "messageId": 2,
+        "role": "assistant"
+      }
+    ],
+    "version": 3
+  }
+}

@@ -67,10 +67,12 @@ python -B test/direct.py
 npm install --ignore-scripts --no-audit --no-fund ./agent-inside-mcp-*.tgz ./agent-inside-auth-*.tgz
 uv pip install "./$(basename ./*.whl)[mcp]" httpx2==2.18.1 openai==3.74.1 google-genai==3.12.0 mypy==1.18.2
 python -B test/python_guides.py
-python -m mypy --strict test/public.py readme.py lookup.py booking.py
+python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py booking.py
 tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts
 tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
+node test/compat/consumer.ts
+python -B test/compat/consumer.py
 node test/agent.mjs
 python -B test/agent.py
 node test/stream.mjs
