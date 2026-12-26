@@ -98,7 +98,37 @@ async def _asgi_sse(agent, body, *, context=None, storage=None):
     return status, _parse_sse(b"".join(chunks))
 
 
+async def pending_reads(stream, count):
+    reads = [asyncio.create_task(anext(stream, None)) for _ in range(count)]
+    await asyncio.sleep(0)  # Let all reads begin before releasing the provider.
+    assert not any(read.done() for read in reads)
+    return reads
+
+
+async def check_concurrent_reads():
+    gate = asyncio.Event()
+
+    async def greeting(_payload):
+        await gate.wait()
+        return _aiter([_openai_chunk(content="Hi", finish_reason="stop", total_tokens=7)])
+
+    reply = Agent(_scripted_openai([greeting])).stream("Hello")
+    assert await anext(reply.stream) == {"type": "progress", "stage": "generate"}
+    cancelled, *reads = await pending_reads(reply.stream, 3)
+    cancelled.cancel()
+    gate.set()
+    # A new reader must not take the text ahead of an already waiting reader.
+    reads.append(asyncio.create_task(anext(reply.stream, None)))
+    assert await asyncio.wait_for(asyncio.gather(*reads), timeout=3) == [{"type": "text", "text": "Hi"}, None, None]
+    assert cancelled.cancelled()
+    assert await anext(reply.stream, None) is None
+    result = await reply.result
+    assert result.output == "Hi" and result.usage.total_tokens == 7
+
+
 async def main():
+    await check_concurrent_reads()
+
     # 1. Live text streaming for stateless chat (OpenAI provider + include_usage)
     seen_payloads = []
     model = _scripted_openai(
@@ -490,6 +520,8 @@ async def main():
     hanging_model = HangingModel()
     hanging_reply = Agent(hanging_model).stream("Hello")
     await asyncio.wait_for(hanging_model.started.wait(), timeout=3)
+    assert (await anext(hanging_reply.stream))["type"] == "progress"
+    closing_reads = await pending_reads(hanging_reply.stream, 2)
     hanging_close = asyncio.create_task(hanging_reply.close())
     await asyncio.wait_for(hanging_model.cleanup_started.wait(), timeout=3)
     hanging_close.cancel()
@@ -499,6 +531,7 @@ async def main():
     except asyncio.CancelledError:
         pass
     hanging_model.release_cleanup.set()
+    assert await asyncio.wait_for(asyncio.gather(*closing_reads), timeout=3) == [None, None]
     try:
         await hanging_reply.result
         raise AssertionError("Expected cancellation")
@@ -656,14 +689,21 @@ async def main():
     ]
 
     # 8c. Mid-stream provider error resets streamed text, raises, and does not persist
+    fail = asyncio.Event()
+
     async def failing_stream(_payload):
         yield _openai_chunk(content="Partial")
+        await fail.wait()
         raise RuntimeError("stream boom")
 
     err_storage = TrackingStorage()
     err_model = _scripted_openai([lambda p: asyncio.sleep(0, result=failing_stream(p))])
     err_reply = Agent(err_model).stream("Hello", storage=err_storage)
-    err_events = [event async for event in err_reply.stream]
+    async with asyncio.timeout(3):
+        err_events = [await anext(err_reply.stream), await anext(err_reply.stream)]
+    error_reads = await pending_reads(err_reply.stream, 3)
+    fail.set()
+    err_events.extend(await asyncio.wait_for(asyncio.gather(*error_reads), timeout=3))
     try:
         await err_reply.result
         raise AssertionError("Expected RuntimeError")
@@ -674,6 +714,8 @@ async def main():
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Partial"},
         {"type": "reset"},
+        None,
+        None,
     ]
 
     # 8d. Access revocation during provider streaming gates descriptions and text disclosure

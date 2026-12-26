@@ -637,7 +637,7 @@ for (const extra of ['', '!']) {
   assert.equal(cancelled, true);
 }
 
-// Concurrent next() calls must resolve in order, including the final done.
+// Deliver each event once and finish every outstanding read in order.
 {
   const gate = Promise.withResolvers();
   const model = scriptedStream([
@@ -656,10 +656,12 @@ for (const extra of ['', '!']) {
   await iterator.next();
   const first = iterator.next();
   const last = iterator.next();
+  const extra = iterator.next();
   gate.resolve();
   await reply.result;
   assert.deepEqual(await first, { value: { type: 'text', text: 'Hi' }, done: false });
   assert.equal((await last).done, true);
+  assert.equal((await extra).done, true);
 }
 
 // 9. Mid-stream error resets streamed text, rejects result, and does not persist
