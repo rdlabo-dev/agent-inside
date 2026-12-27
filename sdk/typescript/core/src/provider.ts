@@ -183,6 +183,8 @@ async function consumeStream(
     for (;;) {
       const { done, value: part } = await reader.read();
       if (done) break;
+      if (part.type === 'ping' || part.type === 'raw' || part.type === 'response-metadata') continue;
+      if (finishReason) throw new Error('Incomplete model stream');
       switch (part.type) {
         case 'stream-start':
           unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
@@ -232,20 +234,22 @@ async function consumeStream(
           markTool(part.toolName);
           calls.push(part);
           break;
-        case 'finish':
+        case 'finish': {
+          const reason = part.finishReason?.unified;
+          if (!reason || deferred.size || reason === 'interrupted' || inconsistentFinish(reason, calls, sawTool)) {
+            throw new Error('Incomplete model stream');
+          }
           finishReason = part.finishReason;
           usageReport = part.usage;
           break;
+        }
         case 'error':
           reset();
           throw part.error instanceof Error ? part.error : new Error('Model stream failed');
       }
     }
     signal?.throwIfAborted();
-    const reason = finishReason?.unified;
-    if (!reason || deferred.size || reason === 'interrupted' || inconsistentFinish(reason, calls, sawTool)) {
-      throw new Error('Incomplete model stream');
-    }
+    if (!finishReason) throw new Error('Incomplete model stream');
   } catch (error) {
     reset();
     await cancelReader();

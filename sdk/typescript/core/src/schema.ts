@@ -2,6 +2,8 @@ import type { Schema, Output } from './types.js';
 
 // JSON.parse accepts 1e999 as Infinity and JSON.stringify converts it to null.
 export function finiteNumber(_key: string, value: unknown) {
+  // JSON.stringify unboxes Number objects after calling the replacer.
+  if (value instanceof Number) value = Number(value);
   if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected finite JSON numbers');
   return value;
 }

@@ -610,11 +610,18 @@ for (const extra of ['', '!']) {
     assert.equal(writes, 0);
     assert.equal(await storage.load(newThreadId), undefined);
   }
-  const model = scriptedStream([{ parts: [call] }]);
-  const agent = createAgent({ model, tools: { book }, version: '1' });
-  const reply = agent.stream('Book a table for 4', { storage: memoryStorage(), preview: false });
-  await assert.rejects(reply.result, /Incomplete model stream/);
-  assert.equal(writes, 0);
+  const stop = { type: 'finish', finishReason: { unified: 'stop' } };
+  const finish = { type: 'finish', finishReason: { unified: 'tool-calls' } };
+  for (const parts of [[call], [call, stop, finish], [finish, call], [call, finish, call]]) {
+    const model = scriptedStream([{ parts }]);
+    const agent = createAgent({ model, tools: { book }, version: '1' });
+    const storage = memoryStorage();
+    const newThreadId = crypto.randomUUID();
+    const reply = agent.stream('Book a table for 4', { storage, newThreadId, preview: false });
+    await assert.rejects(reply.result, /Incomplete model stream/);
+    assert.equal(writes, 0);
+    assert.equal(await storage.load(newThreadId), undefined);
+  }
 }
 
 // Cancellation can arrive before the provider returns the stream.

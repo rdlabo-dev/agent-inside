@@ -585,17 +585,15 @@ async def main():
         writes += 1
         return writes
 
-    chunks = [_openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])]
-    model = _scripted_openai([_aiter(chunks)])
-    reply = Agent(model, tools=[reserve], version="1").stream(
-        "Book a table for 4", storage=memory_storage(), preview=False
-    )
-    try:
-        await reply.result
-        raise AssertionError("Accepted an incomplete tool call")
-    except RuntimeError as exc:
-        assert "Incomplete model stream" in str(exc)
-    assert writes == 0
+    call = _openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])
+    stop = _openai_chunk(finish_reason="stop")
+    finish = _openai_chunk(finish_reason="tool_calls")
+    for chunks in ([call], [call, stop, finish], [finish, call], [call, finish, call]):
+        store = TrackingStorage()
+        agent = Agent(_scripted_openai([_aiter(chunks)]), tools=[reserve], version="1")
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await agent.stream("Book a table for 4", storage=store, preview=False).result
+        assert store.saves == writes == 0
 
     # A contradictory completion must not become a saved answer or an immediate write.
     for reason, calls in (("tool_calls", None), ("stop", [_openai_tc(0, name="reserve", arguments='{"guests":4}')])):
@@ -873,6 +871,17 @@ async def main():
         {"type": "text", "text": "Hello "},
         {"type": "text", "text": "world!"},
     ]
+
+    async def late_call(**payload):
+        call = SimpleNamespace(name="reserve", args={"guests": 4})
+        return _aiter([_gemini_chunk([], finish_reason="STOP"), _gemini_chunk([SimpleNamespace(function_call=call)])])
+
+    google_client.models.generate_content_stream = late_call
+    store = TrackingStorage()
+    agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1")
+    with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+        await agent.stream("Book a table for 4", storage=store, preview=False).result
+    assert store.saves == writes == 0
 
     async def truncated(**payload):
         return _aiter([_gemini_chunk([SimpleNamespace(thought=False, text="Partial", function_call=None)])])

@@ -284,13 +284,12 @@ def _chat(create, model, *, openai):
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
+                    # Usage-only chunks can follow the final choice.
+                    if finish_reason is not None:
+                        raise RuntimeError("Incomplete model stream")
                     choice = choices[0]
-                    reason = getattr(choice, "finish_reason", None)
-                    if reason is not None:
-                        finish_reason = reason
+                    finish_reason = getattr(choice, "finish_reason", None)
                     delta = getattr(choice, "delta", None)
-                    if delta is None:
-                        continue
                     if getattr(delta, "refusal", None):
                         refusal = True
                     delta_calls = getattr(delta, "tool_calls", None)
@@ -309,11 +308,11 @@ def _chat(create, model, *, openai):
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
+                    if _inconsistent(finish_reason, tool_calls):
+                        raise RuntimeError("Incomplete model stream")
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):
-                        if finish_reason not in (None, "stop"):
-                            break  # Check the declared finish even when the text overflowed.
-                        if refusal:
+                        if refusal or finish_reason not in (None, "stop"):
                             return None, tokens
                         return buf.finish_text(), None
             except BaseException:
@@ -321,7 +320,7 @@ def _chat(create, model, *, openai):
                 raise
             finally:
                 await buf.aclose()
-            if finish_reason is None or _inconsistent(finish_reason, tool_calls):
+            if finish_reason is None:
                 buf.reset()
                 raise RuntimeError("Incomplete model stream")
             buf.flush_tool_progress()
@@ -452,9 +451,10 @@ class _Gemini(ChatAdapter):
                 candidates = getattr(chunk, "candidates", None) or []
                 if len(candidates) != 1:
                     continue
+                if finish_reason is not None:
+                    raise RuntimeError("Incomplete model stream")
                 candidate = candidates[0]
-                if getattr(candidate, "finish_reason", None) is not None:
-                    finish_reason = candidate.finish_reason
+                finish_reason = getattr(candidate, "finish_reason", None)
                 content = getattr(candidate, "content", None)
                 for p in (content.parts or []) if content else []:
                     if getattr(p, "thought", False):

@@ -48,7 +48,7 @@ for (const literal of ['1e999', '9007199254740993', '[-9007199254740993]']) {
 }
 
 // A loose schema can pass non-finite values. They must never reach the model or storage as null.
-for (const value of [NaN, { price: Infinity }, [-Infinity], null]) {
+for (const value of [NaN, { price: Infinity }, [-Infinity], { price: Object(Infinity) }, Object(12), null]) {
   const price = tool({
     description: 'Look up the price',
     inputSchema: z.object({ id: z.string(), amount: z.number(), count: z.number() }),
@@ -71,11 +71,12 @@ for (const value of [NaN, { price: Infinity }, [-Infinity], null]) {
   const storage = memoryStorage();
   const newThreadId = crypto.randomUUID();
   const pending = createAgent({ model, tools: { price } }).run('How much?', { storage, newThreadId });
-  if (value === null) {
+  if (value === null || value instanceof Number) {
     await pending;
-    assert.equal(prompts[1].at(-1).content[0].output.value, null);
+    const output = value?.valueOf() ?? null;
+    assert.equal(prompts[1].at(-1).content[0].output.value, output);
     const saved = (await storage.load(newThreadId)).messages.at(-1).tools;
-    assert.deepEqual(saved, [{ name: 'price', input: args, output: null }]);
+    assert.deepEqual(saved, [{ name: 'price', input: args, output }]);
   } else {
     await assert.rejects(pending, /finite/);
     assert.equal(prompts.length, 1);
