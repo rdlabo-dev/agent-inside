@@ -258,6 +258,40 @@ function parseSse(body) {
   ]);
 }
 
+// A V4 finish closes model output even when raw usage still follows.
+for (const rawValue of [
+  { choices: [{ index: 0, delta: { refusal: 'Cannot book' } }] },
+  { type: 'response.output_item.added', output_index: 0, item: { type: 'function_call', id: 'other' } },
+  { choices: [], usage: { total_tokens: 3 } },
+]) {
+  let writes = 0;
+  const book = tool({
+    id: 'booking.create',
+    description: 'Book a table',
+    inputSchema: z.object({ guests: z.int() }),
+    outputSchema: z.number(),
+    preview: assert.fail,
+    execute: () => ++writes,
+  });
+  const parts = [
+    { type: 'tool-call', toolCallId: 'c', toolName: 'book', input: '{"guests":4}' },
+    { type: 'finish', finishReason: { unified: 'tool-calls' } },
+    { type: 'raw', rawValue },
+  ];
+  const agent = createAgent({ model: scriptedStream([{ parts }]), tools: { book }, version: '1' });
+  const storage = memoryStorage();
+  const newThreadId = crypto.randomUUID();
+  const reply = agent.stream('Book a table for 4', { storage, newThreadId, preview: false });
+  if (rawValue.usage) {
+    assert.equal((await reply.result).status, 'executed');
+    assert.equal(writes, 1);
+  } else {
+    await assert.rejects(reply.result, /Incomplete model stream/);
+    assert.equal(writes, 0);
+    assert.equal(await storage.load(newThreadId), undefined);
+  }
+}
+
 // 4. Structured output and tiered classification never stream internal/JSON text
 {
   const model = scriptedStream([

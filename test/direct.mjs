@@ -29,6 +29,31 @@ const bad = tool({
 });
 await assert.rejects(bad({}));
 
+// Keep forward references lazy and close only the top-level argument list.
+{
+  const schema = z
+    .looseObject({
+      get booking() {
+        return booking;
+      },
+      get child() {
+        return schema.optional();
+      },
+    })
+    .describe('Booking details');
+  const lookup = tool({
+    description: 'Check bookings',
+    inputSchema: schema,
+    outputSchema: z.unknown(),
+    execute: args => args,
+  });
+  const booking = z.object({ guests: z.int() });
+  const args = { booking: { guests: 4 }, child: { booking: { guests: 2 }, note: 'window' } };
+  assert.deepEqual(await lookup(args), args);
+  await assert.rejects(lookup({ ...args, extra: true }), z.ZodError);
+  assert.equal(lookup.inputSchema.description, 'Booking details');
+}
+
 // An unknown count must not turn into a booking for the default number of guests.
 {
   const guests = z.object({ guests: z.int().default(2) }).describe('Guest count');

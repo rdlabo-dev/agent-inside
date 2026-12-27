@@ -133,9 +133,8 @@ export function parseModelJson(text: string, valid = loadTurn().valid_model_json
 function inconsistentFinish(
   reason: LanguageModelV4FinishReason['unified'] | undefined,
   calls: LanguageModelV4ToolCall[],
-  sawTool = calls.length > 0,
 ) {
-  return (reason === 'tool-calls' && !calls.length) || (reason === 'stop' && sawTool);
+  return (reason === 'tool-calls' && !calls.length) || (reason === 'stop' && calls.length > 0);
 }
 
 // V4 adapters can keep just the first candidate and the last finish reason.
@@ -425,7 +424,7 @@ function streamEvidence(
     }
     // Anthropic ignores a repeated start with the same ID, even when the content differs.
     if (body.type === 'message_start') {
-      if (messageStarted) throw new Error('Incomplete model stream');
+      if (finished || messageStarted) throw new Error('Incomplete model stream');
       messageStarted = true;
     }
     // Anthropic drops argument fragments outside their open content block.
@@ -486,6 +485,8 @@ function streamEvidence(
   }
 
   function complete(calls: LanguageModelV4ToolCall[]) {
+    // The V4 finish also closes raw output. Usage-only chunks remain valid.
+    finished = true;
     if (conflictsWithCall && calls.length) return false;
     // Some adapters join fragments at distinct indices into the only unfinished call.
     if (googleCall || items.size || blocks.size || ids.size > calls.length) return false;
@@ -533,22 +534,16 @@ async function consumeStream(
   const deferred = new Map<string, string | null>();
   let text = '';
   let textBytes = 0;
-  let sawTool = false;
+  const sawTool = () => inputs.size > 0 || calls.length > 0;
   let textStart = 0;
   const evidence = streamEvidence(textLimit, inputs, id => {
-    if (sawTool || textBytes > textLimit) return;
+    if (sawTool() || textBytes > textLimit) return;
     if (id === undefined) return text;
     const pending = deferred.get(id);
     return pending === null ? undefined : (pending ?? text.slice(textStart));
   });
   let finishReason: LanguageModelV4FinishReason | undefined;
   let usageReport: LanguageModelV4Usage | undefined;
-  const markTool = (toolName?: string) => {
-    if (sawTool) return;
-    sawTool = true;
-    observer.onReset?.();
-    observer.onTool?.(toolName);
-  };
   let cancellation: Promise<void> | undefined;
   const cancelReader = (reason?: unknown) => (cancellation ??= reader.cancel(reason).catch(() => {}));
   const onAbort = () => {
@@ -582,6 +577,10 @@ async function consumeStream(
           return { counts: undefined, response: unsupported ? undefined : overflow };
         }
       }
+      if ((part.type === 'tool-input-start' || part.type === 'tool-call') && !sawTool()) {
+        observer.onReset?.();
+        observer.onTool?.(part.toolName);
+      }
       switch (part.type) {
         case 'stream-start':
           unsupported ||= hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
@@ -605,7 +604,7 @@ async function consumeStream(
             break;
           }
           const delta = part.type === 'text-end' ? pending : part.delta;
-          if (!delta || sawTool || textBytes > textLimit) break;
+          if (!delta || sawTool() || textBytes > textLimit) break;
           text += delta;
           if (structured) break;
           textBytes += encoder.encode(delta).length;
@@ -625,7 +624,6 @@ async function consumeStream(
         case 'tool-input-start':
           if (inputs.has(part.id)) throw new Error('Incomplete model stream');
           inputs.set(part.id, { name: part.toolName, text: part.inputEncoding === 'text', ended: false });
-          markTool(part.toolName);
           break;
         case 'tool-input-delta':
         case 'tool-input-end': {
@@ -644,7 +642,6 @@ async function consumeStream(
             if (!input.ended || !matchingInput(raw, part.input)) throw new Error('Incomplete model stream');
           }
           inputs.delete(part.toolCallId);
-          markTool(part.toolName);
           calls.push(part);
           break;
         }
@@ -656,7 +653,7 @@ async function consumeStream(
             inputs.size ||
             !evidence.complete(calls) ||
             reason === 'interrupted' ||
-            inconsistentFinish(reason, calls, sawTool)
+            inconsistentFinish(reason, calls)
           ) {
             throw new Error('Incomplete model stream');
           }
@@ -684,7 +681,7 @@ async function consumeStream(
   if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
   const response = modelResponse(cmd, { content, finishReason }, visible);
-  if (onText && !sawTool && !response?.text?.trim()) observer.onReset?.();
+  if (onText && !calls.length && !response?.text?.trim()) observer.onReset?.();
   return { counts, response };
 }
 

@@ -40,9 +40,11 @@ export function jsonSchema(schema: Schema, io: 'input' | 'output') {
 // strip unknown fields unless they have a catchall (including strict and loose).
 export function toolInput<S extends Schema>(schema: S): S {
   if (schema['~standard'].vendor !== 'zod') return schema;
-  // Preserve the closed top-level argument list, including for older Zod versions.
-  const root: S = 'strict' in schema && typeof schema.strict === 'function' ? schema.strict() : schema;
-  if (!('def' in root && 'clone' in root)) return root;
+  if (!('def' in schema && 'clone' in schema))
+    return 'strict' in schema && typeof schema.strict === 'function' ? schema.strict() : schema;
+  const original = schema as S & ZodType;
+  // Only a top-level object overrides an explicit catchall. A recursive child keeps it.
+  const root = 'catchall' in original.def && original.def.catchall ? original.clone() : original;
 
   const inputs = new WeakMap<core.$ZodType, core.$ZodType>();
   let rejectUnknown: core.$ZodType | undefined;
@@ -52,17 +54,19 @@ export function toolInput<S extends Schema>(schema: S): S {
     const source = node as ZodType;
     const def = source.def as core.$ZodTypes['_zod']['def'];
     if (!def || typeof source.clone !== 'function') return node;
+    const closeRoot = node === root && def.type === 'object' && typeof (source as ZodObject).strict === 'function';
     let fields: typeof def;
     if (def.type === 'object') {
       // Some Zod versions read the whole shape in strict(). Keep forward references lazy.
       const object = source as ZodObject;
-      if (!def.catchall) rejectUnknown ??= object.clone({ type: 'object', shape: {} }).strict?.().def.catchall;
+      const catchall = closeRoot ? undefined : def.catchall;
+      if (!catchall) rejectUnknown ??= object.clone({ type: 'object', shape: {} }).strict?.().def.catchall;
       let shape: core.$ZodShape;
       fields = {
         type: def.type,
         checks: def.checks,
         error: def.error,
-        catchall: def.catchall ? visit(def.catchall) : rejectUnknown,
+        catchall: catchall ? visit(catchall) : rejectUnknown,
         get shape() {
           const entries = def.shape;
           return (shape ??= Object.fromEntries(
@@ -92,13 +96,16 @@ export function toolInput<S extends Schema>(schema: S): S {
     else return node;
     // A parent link would let JSON Schema reference the original, permissive shape.
     const copy = source.clone(fields);
-    // Keep descriptions without reassigning the application's registry id.
+    // Root metadata must not reopen the argument list. Never copy a registry id.
     const { id: _id, ...meta } = source.meta?.() ?? {};
-    const input = Object.keys(meta).length ? copy.meta(meta) : copy;
+    let input = copy;
+    if (closeRoot) {
+      if (source.description !== undefined) input = copy.describe(source.description);
+    } else if (Object.keys(meta).length) input = copy.meta(meta);
     inputs.set(node, input);
     return input;
   }
-  return visit(root as S & ZodType) as S & ZodType;
+  return visit(root) as S & ZodType;
 }
 
 export async function check(schema: Schema, value: unknown) {
