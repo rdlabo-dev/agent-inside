@@ -6,7 +6,8 @@ Pass the saved `thread_id` with the same scoped `storage` and fresh authenticate
 
 - `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`.
 - `status` and the other [result fields](python-agent.md#result) describe the latest saved turn. A pending proposal is separate from the messages. The guest’s question is the last message until the proposal is resolved.
-- If the proposal expired or the reply was too large to retain, `status` is `None`. You can still display the retained messages.
+- If the proposal expired, `status` is `None`. You can still display the retained messages.
+- A completed reply remains available in `output` even when its question and answer exceed the 16 KiB history limit. In that case, `history` is empty.
 
 ## ThreadStorage
 
@@ -39,6 +40,8 @@ from agent_inside import ThreadStorage, Thread, Message
 | `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
 
 Assistant messages can include an optional `tools` array. Each lookup contains `name`, JSON object `input`, validated JSON `output` and, when configured, `tool_id`. Replace the snapshot on each save so expired entries disappear. The `added` archive and restored chat history contain text only. Stores that reconstruct messages from that archive, including the normalized SQL example, lose [lookup context](context.md#conversation-history). To keep only text, omit `tools` when saving messages.
+
+If you normalize `Compression` across tables, store the covered message ID, format version and summary together. Keep the order of `CompressionGoal` rows and each goal’s constraints. Rebuild the lists in that order on load, including empty lists. Replace the notes and child rows in the same transaction as the thread. When `compression` is absent on save, remove the previous notes and their child rows.
 
 The runtime reads versionless notes as v1. Adding fields requires a new format version. If notes are malformed, contain unknown fields or use an unsupported version, the runtime ignores them and drops them on the next save. Retained messages, pending approvals, uncertain claims and receipts remain recoverable. A worker running an older SDK can discard notes from a newer worker, so coordinate upgrades when changing the format.
 

@@ -6,6 +6,7 @@ from agent_inside import (
     Agent,
     AgentError,
     Compression,
+    CompressionGoal,
     Message,
     ProgressStage,
     Restored,
@@ -56,9 +57,24 @@ class LocalStorage:
 
 
 local: ThreadStorage = LocalStorage()
-compression_notes = Compression(message_id=2, version=1, summary="Earlier", goals=[])
-current_thread: Thread = {"state": "{}", "messages": [], "compression": compression_notes, "version": 0}
+current_thread: Thread = {
+    "state": "{}",
+    "messages": [],
+    "compression": Compression(
+        message_id=2, version=1, summary="Earlier", goals=[CompressionGoal(goal="Dinner", constraints=["Four guests"])]
+    ),
+    "version": 0,
+}
 assert_type(current_thread["compression"]["summary"], str)
+for entry in current_thread["compression"]["goals"]:
+    assert_type(entry["goal"], str)
+    assert_type(entry["constraints"], list[str])
+for message in current_thread["messages"]:
+    for saved in message.get("tools", []):
+        assert_type(saved["name"], str)
+        assert_type(saved.get("tool_id"), str | None)
+        assert_type(saved["input"], dict[str, Any])
+        assert_type(saved["output"], Any)
 
 
 def approve(*, offer: Result[None], context: object) -> bool:
@@ -160,6 +176,14 @@ async def check(show: bool) -> None:
         assert_type(offer.changes, dict[str, Any])
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Restored)
+    if restored.status == "completed":
+        assert_type(restored.output, str)
+    typed = await forms.restore("thread", storage=storage, output=Answer)
+    if typed.status == "completed":
+        assert_type(typed.output, Answer)
+    elif typed.status == "executed":
+        assert_type(typed.output, str)
+    assert_type(restored.history[0]["role"], Literal["user", "assistant"])
     assert_type(restored.history[0]["content"], str)
     if restored.status == "outcome_unknown":
         assert_type(restored.action_id, str)

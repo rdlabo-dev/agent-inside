@@ -10,7 +10,11 @@ For actions, [check the approved revision alongside `action_id`](../migration.md
 
 If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `on_progress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
 
-If you consume [HTTP event streams](../reference/http.md#streaming), handle both a stage string and an object with `stage` and `description` in `progress` events. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in each `progress` event. Until all servers are upgraded, also accept a bare string as the stage. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+
+Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. For a custom model, implement `generate` for both `run()` and `stream()`. The agent no longer selects a custom `generate_stream` method.
+
+`restore()` now returns the latest completed reply in `output` even when the question and reply exceed the history limit. When saving a structured answer, the SDK records its format in the opaque thread state. Upgrade all readers of that store before saving structured answers. Older SDKs can reject those threads.
 
 ## Migrate from 0.6.x
 

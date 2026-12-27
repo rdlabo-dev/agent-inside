@@ -9,6 +9,8 @@ Start with one [language model](typescript-model-providers.md) in `createAgent()
 | `model` | Pass a `LanguageModelV4` from `@ai-sdk/provider` or an implementation of `Pick<LanguageModelV4, 'doGenerate'>`. For [routing](#route-questions-by-difficulty), pass an object with one model for each of `routine`, `reasoning` and `advanced`. |
 | `router` | Optional with three tiers only. Pass one language model to classify each new question. Defaults to `routine`. |
 
+When streaming, the SDK uses `doStream` if the model implements it. A model that only supports buffered responses should provide just `doGenerate`. A failed stream request ends the turn without issuing a second request.
+
 ## Route questions by difficulty
 
 | Tier | Example request |

@@ -1,7 +1,7 @@
 import { createAgent, memoryStorage } from '@agent-inside/core';
 import { openai } from '@ai-sdk/openai';
 import { google } from '@ai-sdk/google';
-import type { LanguageModelV4 } from '@ai-sdk/provider';
+import type { JSONValue, LanguageModelV4 } from '@ai-sdk/provider';
 import { booking, tables } from './tools.ts';
 
 declare const model: LanguageModelV4;
@@ -53,6 +53,8 @@ import { bookingTools } from './booking.ts';
 import type {
   AgentError,
   Compression,
+  CompressionGoal,
+  LogEntry,
   ProgressStage,
   Read,
   Restored,
@@ -75,9 +77,25 @@ type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' 
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
 
 const storage: ThreadStorage = memoryStorage();
-const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
-compressionNotes.goals.map(goal => goal.goal);
-const _summary: string | undefined = (await storage.load('thread'))?.compression?.summary;
+const goal: CompressionGoal = { goal: 'Dinner', constraints: ['Four guests'] };
+const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [goal] };
+const row = await storage.load('thread');
+const _summary: string | undefined = row?.compression?.summary;
+for (const entry of row?.compression?.goals ?? []) {
+  entry.goal satisfies string;
+  entry.constraints satisfies string[];
+}
+for (const lookup of row?.messages[0]?.tools ?? []) {
+  lookup.name satisfies string;
+  lookup.toolId satisfies string | undefined;
+  lookup.input satisfies Record<string, unknown>;
+  JSON.stringify(lookup.output);
+}
+declare const log: LogEntry;
+log.durationMs.toFixed();
+log.classification?.toUpperCase();
+log.compressionOutcome?.toUpperCase();
+log.confidence?.toFixed();
 const _saved: Promise<boolean> = storage.save(
   'thread',
   {
@@ -136,6 +154,13 @@ reader.stream('What about six?', { onProgress() {} });
 const savedChat = await reader.restore(threadId, { storage });
 savedChat.usage.requests satisfies number;
 const _message: { role: 'user' | 'assistant'; content: string } = savedChat.history[0];
+// @ts-expect-error only the documented text fields are guaranteed to be strings
+const _textRecords: Record<string, string>[] = savedChat.history;
+savedChat.history satisfies JSONValue;
+// @ts-expect-error the values of a restored message can include non-text data
+Object.values(savedChat.history[0]).map(value => value.trim());
+// @ts-expect-error the SDK owns additional message fields
+savedChat.history[0]['extra'] = 1;
 // @ts-expect-error restore always requires scoped storage
 reader.restore(threadId);
 declare const saved: { threadId?: string; storage: ThreadStorage };
@@ -211,6 +236,11 @@ const plain = await pricing.run('price');
 if (plain.status === 'completed') plain.output.trim();
 const typed = await pricing.run('price', { output: price });
 const _total: number | undefined = typed.status === 'completed' ? typed.output.total : undefined;
+const restoredPrice = await pricing.restore(threadId, { storage, output: price });
+if (restoredPrice.status === 'completed') restoredPrice.output.total satisfies number;
+if (savedChat.status === 'completed') savedChat.output satisfies string;
+// @ts-expect-error an optional schema cannot guarantee a typed or a plain answer
+pricing.restore(threadId, { storage, ...optionalSchema });
 // @ts-expect-error preserve the inferred schema
 void typed.output?.unknown;
 const version = '1';

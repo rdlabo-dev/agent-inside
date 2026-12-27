@@ -43,7 +43,7 @@ The SDK stores the latest receipt for a change separately. It can retain the rec
 
 Scope storage to the user and resource even when different users can access the same tools. A model may mistakenly report a successful change after a lookup. Verify important facts with the service.
 
-Attachments, tool traces and private values used to verify approval conditions do not appear as separate messages in restored history. Typed replies come back as text.
+Attachments, tool traces and private values used to verify approval conditions do not appear as separate messages in restored history. Structured replies appear as JSON text in history. Pass the original output schema to `restore()` to read the latest structured reply as a typed value in `output`.
 
 ### Long conversations
 

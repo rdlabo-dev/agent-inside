@@ -11,6 +11,7 @@ import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
   RunAccess,
+  ObjectSchema,
   Store,
   DecisionInput,
   Action,
@@ -325,6 +326,20 @@ export function runtime<C extends object>({
           }
           if ('complete' in cmd) {
             if (cmd.status) return { ...restored, status: cmd.status, output: cmd.complete, actionId: cmd.actionId };
+            if (!asking && answer) {
+              // Validate the saved value without applying a transformation twice.
+              try {
+                const raw = parseModelJson(cmd.complete);
+                // Snapshot the JSON value before validation so both sides serialize -0 as 0.
+                const saved = JSON.parse(JSON.stringify(raw));
+                output = await validate(answer, raw);
+                if (!unchanged(saved, JSON.parse(JSON.stringify(output, modelNumber))))
+                  return { stop: 'thread_conflict' };
+              } catch {
+                return { stop: 'thread_conflict' };
+              }
+              checkAccess();
+            }
             return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
@@ -375,10 +390,11 @@ export function runtime<C extends object>({
           const start = logger ? performance.now() : 0;
           let reply, tokens;
           try {
-            reply = await request.send(checkAccess, signal, streamObserver);
+            reply = await request.send(signal, streamObserver);
           } catch (error) {
-            if (!compress) throw error;
             signal?.throwIfAborted();
+            if (streamObserver && !compress && !classify) checkAccess();
+            if (!compress) throw error;
           } finally {
             tokens = record(totals, reply?.counts);
           }
@@ -391,6 +407,7 @@ export function runtime<C extends object>({
               ...(tokens !== undefined && { tokens }),
             });
           }
+          signal?.throwIfAborted();
           if (compress || classify) {
             input = reply ? (reply.response ?? { invalid: true }) : null;
             continue;
@@ -572,12 +589,16 @@ export function runtime<C extends object>({
       ).then(result);
     },
     /** Read the saved chat or standalone operation without executing a tool. */
-    async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
-      checkOptions(options, accessKeys);
+    async restore(threadId: string, ...[options]: RunAccess<C, Store & { output?: ObjectSchema }>) {
+      checkOptions(options, [...accessKeys, 'output']);
       if (!threadId) throw new TypeError('Expected a thread ID');
-      const turn = await dispatch(threadId, { op: 'restore', conversation: !!model }, options?.context as C, {
-        storage: options?.storage,
-      });
+      const output = options?.output;
+      const turn = await dispatch(
+        threadId,
+        { op: 'restore', conversation: !!model, structured: !!output },
+        options?.context as C,
+        { storage: options?.storage, output },
+      );
       if (turn && 'stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
       return turn;
     },

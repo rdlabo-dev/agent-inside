@@ -29,7 +29,13 @@ For actions, [check the approved revision alongside `actionId`](../migration.md#
 
 If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `onProgress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
 
-If you consume [HTTP event streams](../reference/http.md#streaming), handle both a stage string and an object with `stage` and `description` in `progress` events. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in each `progress` event. Until all servers are upgraded, also accept a bare string as the stage. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+
+When displaying history from `agent.restore()`, read each message’s `role` and `content` directly. Other fields may contain any JSON value or be absent. If your code expects `Record<string, string>[]`, use `history.map(({ role, content }) => ({ role, content }))`. For test fixtures, use `Restored['history'][number]` as the message type.
+
+Models without streaming support should implement only `doGenerate`. If `doStream` throws, the SDK ends the turn without sending another request.
+
+`restore()` now returns the latest completed reply in `output` even when the question and reply exceed the history limit. When saving a structured answer, the SDK records its format in the opaque thread state. Upgrade all readers of that store before saving structured answers. Older SDKs can reject those threads.
 
 ## Migrate from 0.6.x
 
