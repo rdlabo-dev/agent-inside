@@ -72,6 +72,18 @@ def _distinct_keys(entries):
     return values
 
 
+def _tag_member(value):
+    # True and 1 compare equal in Python. Repeated members of the same type are valid.
+    return isinstance(value, bool), value
+
+
+def _distinct_members(entries):
+    values = type(entries)(item for _, item in entries)
+    if len(values) != len(entries):
+        raise ValueError("Boolean and numeric set members must stay distinct")
+    return values
+
+
 class _Constructor(type):
     # On Pyodide, keep Pydantic's native model validator (including union
     # scoring) but build it from the checked fields, not the cached class.
@@ -122,6 +134,11 @@ def _validator(source, original):
         ):
             cls = schema["cls"]
             schema["cls"] = _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
+        if kind in ("set", "frozenset"):
+            changes += 1
+            items = schema.get("items_schema") or core_schema.any_schema()
+            schema["items_schema"] = core_schema.no_info_after_validator_function(_tag_member, items)
+            return core_schema.no_info_after_validator_function(_distinct_members, schema, ref=schema.pop("ref", None))
         if kind == "dict" and schema.get("keys_schema"):
             # Let Pydantic validate keys in their original mode. Wrapping the
             # whole dictionary before validation loses JSON key semantics.
@@ -173,7 +190,8 @@ def validate_arguments(inputs, args, *, direct=False, by_name=False):
         # Parsing fresh isolates the original proposal from mutating validators.
         try:
             _check_values(args, raw=True)
-            raw = json.dumps(args, allow_nan=False)
+            # Match the key order of saved proposals when an approval revalidates the input.
+            raw = json.dumps(args, allow_nan=False, sort_keys=True)
         except (TypeError, RecursionError) as exc:
             raise ValueError("Expected JSON input") from exc
         parsed = validator.validate_json(raw, strict=True)

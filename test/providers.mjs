@@ -269,11 +269,15 @@ await lookup(workers);
   const book = tool({
     id: 'booking.create',
     description: 'Book a table',
-    inputSchema: z.object({ guests: z.int().default(2) }),
+    inputSchema: z.object({
+      guests: z.int().default(2),
+      seats: z.array(z.int()).optional(),
+      note: z.string().optional(),
+    }),
     outputSchema: z.number(),
     preview: assert.fail,
-    execute({ guests }) {
-      writes.push(guests);
+    execute({ guests, seats, note }) {
+      writes.push(seats ? { seats, note } : guests);
       return 1;
     },
   });
@@ -395,10 +399,15 @@ await lookup(workers);
   const first = frame({ name: 'book', id: 'c', willContinue: true }, null);
   const last = id => frame({ id, partialArgs: partial.functionCall.partialArgs });
   const fragment = arg => frame({ id: 'c', partialArgs: [arg] });
+  const seats = second => [
+    { jsonPath: '$.seats[0]', numberValue: 4 },
+    { jsonPath: '$.seats[' + second + ']', numberValue: 2 },
+  ];
   for (const payload of [
     [first, fragment({ jsonPath: '$.guests', numberValue: 4, boolValue: false })],
     [first, fragment({ jsonPath: '$', numberValue: 4 })],
     [first, fragment({ jsonPath: '$.guests[1]', numberValue: 4 })],
+    [first, frame({ partialArgs: seats(2) })],
     [start, last('c')],
     [start, frame({ id: 'c', willContinue: true })],
     [first, last('other')],
@@ -413,6 +422,17 @@ await lookup(workers);
     { candidates: [gemini([part], 'STOP')], promptFeedback: { blockReason: 'SAFETY' } },
   ])
     await reject(google, payload);
+
+  // A split string is one value. An array terminator does not add a value.
+  const note = (stringValue, willContinue) => ({ jsonPath: '$.note', stringValue, willContinue });
+  const details = [
+    first,
+    frame({ partialArgs: [...seats(1), { jsonPath: '$.seats[]' }, note('Near ', true)] }, null),
+    fragment(note('the window', false)),
+  ];
+  assert.equal((await booking(google, details, 'Reserve seats 4 and 2 near the window')).status, 'executed');
+  assert.deepEqual(writes, [{ seats: [4, 2], note: 'Near the window' }]);
+  writes.length = 0;
 
   const message = {
     type: 'message_start',
@@ -432,16 +452,34 @@ await lookup(workers);
   const blockEnd = { type: 'content_block_stop', index: 0 };
   const reason = stop_reason => ({ type: 'message_delta', delta: { stop_reason }, usage: { output_tokens: 3 } });
   const close = { type: 'message_stop' };
-  await reject(anthropic, [message, block, blockEnd, reason('refusal'), reason('tool_use'), close]);
+  const inputDelta = partial_json => ({
+    type: 'content_block_delta',
+    index: 0,
+    delta: { type: 'input_json_delta', partial_json },
+  });
+  const finishTool = reason('tool_use');
+  for (const events of [
+    [{ ...message, message: { ...message.message, stop_reason: 'refusal' } }, block, blockEnd, finishTool, close],
+    [message, block, { ...inputDelta(two), index: 1 }, blockEnd, finishTool, close],
+    [message, block, blockEnd, reason('refusal'), finishTool, close],
+    [message, inputDelta(two), block, blockEnd, finishTool, close],
+    [message, block, blockEnd, inputDelta(two), finishTool, close],
+    [message, finishTool, block, blockEnd, close],
+    [message, block, finishTool, blockEnd, close],
+  ])
+    await reject(anthropic, events);
 
-  assert.equal((await booking(anthropic, [message, block, blockEnd, reason('tool_use'), close])).status, 'executed');
+  const emptyBlock = { ...block, content_block: { ...block.content_block, input: {} } };
+  const split = [emptyBlock, inputDelta('{"guests":'), inputDelta('4}')];
+  for (const events of [[block], split])
+    assert.equal((await booking(anthropic, [message, ...events, blockEnd, finishTool, close])).status, 'executed');
   assert.equal((await booking(google, [start, stop])).status, 'executed');
   assert.equal((await booking(google, [{ candidates: [gemini([partial], 'STOP')] }])).status, 'executed');
   assert.equal(
     (await booking(openai, [created, added, delta, { ...args, arguments: '{ "guests": 4 }' }, done, completed])).status,
     'executed',
   );
-  assert.deepEqual(writes, [4, 4, 4, 4]);
+  assert.deepEqual(writes, [4, 4, 4, 4, 4]);
   writes.length = 0;
   for (const frames of [
     [created, initial('{ "guests": 4 }'), delta, args, done, completed],

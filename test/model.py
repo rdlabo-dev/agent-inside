@@ -784,9 +784,10 @@ async def invalid_results():
         guests: Guests
         tier: Literal[1, 2]
         quantities: dict[int, int]
+        options: frozenset[Literal[True, 1]] = frozenset()
 
     valid = {"guests": 1, "tier": 1, "quantities": {"1": 3, "2": 7}}
-    for change in ({"guests": True}, {"tier": True}, {"quantities": {"1": 3, "01": 7}}):
+    for change in ({"guests": True}, {"tier": True}, {"quantities": {"1": 3, "01": 7}}, {"options": [True, 1]}):
         model = Item(generate=AsyncMock(return_value={"text": json.dumps({**valid, **change})}))
         with TestCase().assertRaises(AgentError):
             await Agent(model).run("Check booking", output=Booking, storage=guard)

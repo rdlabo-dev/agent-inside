@@ -193,9 +193,10 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
   let refused = false;
   let responseId: string | undefined;
   const ids = new Map<number, string | undefined>();
+  const blocks = new Map<number, boolean>();
   const items = new Map<number, { id?: string; name?: string; args?: string; initial?: string }>();
-  let googleCall: { id?: string } | undefined;
-  let hasArgumentValue = false;
+  let googleCall: { id?: string; openString?: string } | undefined;
+  let argumentValues = 0;
   function stable(previous: string | undefined, next: unknown) {
     if (next == null || previous === next) return previous;
     if (previous != null || typeof next !== 'string') throw new Error('Incomplete model stream');
@@ -220,7 +221,8 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
         [arg.stringValue, arg.numberValue, arg.boolValue].filter(value => value != null).length +
         Number('nullValue' in arg);
       if (values > 1) return false;
-      hasArgumentValue ||= values > 0;
+      if (values && (arg.stringValue == null || arg.jsonPath !== googleCall.openString)) argumentValues++;
+      googleCall.openString = arg.stringValue != null && arg.willContinue ? arg.jsonPath : undefined;
       more ||= !!arg.willContinue;
     }
     if (!more) googleCall = undefined;
@@ -290,8 +292,29 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
       }
       return;
     }
-    if (body.type === 'message_delta' && fields(body.delta).stop_reason != null) {
-      if (finished) throw new Error('Incomplete model stream');
+    // Anthropic drops argument fragments outside their open content block.
+    if (body.type === 'message_start' && fields(body.message).stop_reason != null)
+      throw new Error('Incomplete model stream');
+    if (
+      body.type === 'content_block_start' ||
+      body.type === 'content_block_delta' ||
+      body.type === 'content_block_stop'
+    ) {
+      const index = body.index;
+      if (finished || typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0)
+        throw new Error('Incomplete model stream');
+      if (body.type === 'content_block_start') {
+        if (blocks.has(index) || blocks.size >= limit) throw new Error('Incomplete model stream');
+        const type = fields(body.content_block).type;
+        blocks.set(index, type === 'tool_use' || type === 'server_tool_use' || type === 'mcp_tool_use');
+      } else if (!blocks.has(index)) throw new Error('Incomplete model stream');
+      else if (body.type === 'content_block_stop') blocks.delete(index);
+      else if (fields(body.delta).type === 'input_json_delta' && !blocks.get(index))
+        throw new Error('Incomplete model stream');
+      return;
+    }
+    if (body.type === 'message_stop' || (body.type === 'message_delta' && fields(body.delta).stop_reason != null)) {
+      if (blocks.size || (finished && body.type !== 'message_stop')) throw new Error('Incomplete model stream');
       finished = true;
       return;
     }
@@ -316,9 +339,20 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
   }
 
   function complete(calls: LanguageModelV4ToolCall[]) {
-    // Adapters can combine different indices or discard fragments and emit an empty object.
-    if (googleCall || items.size || ids.size > calls.length) return false;
-    return !hasArgumentValue || calls.length !== 1 || !matchingInput(calls[0].input, '{}');
+    // Some adapters join fragments at distinct indices into the only unfinished call.
+    if (googleCall || items.size || blocks.size || ids.size > calls.length) return false;
+    // Gemini can silently drop a sparse array entry while preserving the rest of the call.
+    if (!argumentValues || calls.length !== 1) return true;
+    let assembled = 0;
+    try {
+      JSON.parse(calls[0].input, (_, value) => {
+        if (value === null || typeof value !== 'object') assembled++;
+        return value;
+      });
+    } catch {
+      return false;
+    }
+    return assembled === argumentValues;
   }
   return { check, complete };
 }

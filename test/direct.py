@@ -611,24 +611,30 @@ async def typed_booking():
     writes = []
 
     def preview(booking, quantities, seats, *, context):
-        assert booking == booking_id and quantities == {1: 2} and seats == {4, 5}
-        changes = {"seats": sorted(seats), "count": quantities.pop(1)}
+        assert booking == booking_id and quantities == {1: 2, 2: 1} and seats == {1, 2}
+        changes = {"seats": list(quantities), "count": quantities.pop(1)}
         seats.clear()
         return {"revision": "1", "summary": "Reserve?", "changes": changes}
 
     @tool(id="reserve", preview=preview)
-    def reserve(booking: UUID, quantities: dict[int, int], seats: set[int]) -> str:
+    def reserve(booking: UUID, quantities: dict[int, int], seats: set[int | bool]) -> str:
         """Reserve seats."""
         writes.append((booking, quantities, seats))
         return "Booked"
 
-    args = {"booking": str(booking_id), "quantities": {"1": 2}, "seats": [4, 5]}
+    args = {"booking": str(booking_id), "quantities": {"2": 1, "1": 2}}
     model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "reserve", "args": args}]}))
-    agent = Agent(model, tools=[reserve], version="1")
+    agent = Agent(model, tools=[reserve], version="1", limits={"max_steps": 1})
+    for seats in ([True, 1, 2], [1, True, 2]):
+        args["seats"] = seats
+        for show in (True, False):
+            with TestCase().assertRaises(AgentError):
+                await agent.run("Reserve seats", storage=storage, preview=show)
+    args["seats"] = [1, 1, 2]
     offer = await agent.run("Reserve seats", storage=storage)
-    assert offer.changes == {"seats": [4, 5], "count": 2} and not writes
+    assert offer.changes == {"seats": [1, 2], "count": 2} and not writes
     result = await agent.run(action="approve", action_id=offer.action_id, storage=storage)
-    assert result.status == "executed" and writes == [(booking_id, {1: 2}, {4, 5})]
+    assert result.status == "executed" and writes == [(booking_id, {1: 2, 2: 1}, {1, 2})]
 
 
 asyncio.run(typed_booking())
