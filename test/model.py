@@ -780,6 +780,13 @@ async def invalid_results():
         ONE = 1
         TWO = 2
 
+    class Seat(BaseModel, frozen=True):
+        number: int | bool
+
+    @dataclass(frozen=True)
+    class Place:
+        number: int | bool
+
     class Booking(BaseModel):
         guests: Guests
         tier: Literal[1, 2]
@@ -787,6 +794,8 @@ async def invalid_results():
         options: frozenset[Literal[True, 1]] = frozenset()
         seats: set[tuple[str, int | bool]] = set()
         groups: set[frozenset[int | bool]] = set()
+        reserved: set[Seat] = set()
+        held: set[Place] = set()
 
     valid = {"guests": 1, "tier": 1, "quantities": {"1": 3, "2": 7}}
     for change in (
@@ -796,15 +805,19 @@ async def invalid_results():
         {"options": [True, 1]},
         {"seats": [["A", True], ["A", 1]]},
         {"groups": [[True], [1]]},
+        {"reserved": [{"number": True}, {"number": 1}]},
+        {"held": [{"number": 1}, {"number": True}]},
     ):
         model = Item(generate=AsyncMock(return_value={"text": json.dumps({**valid, **change})}))
         with TestCase().assertRaises(AgentError):
             await Agent(model).run("Check booking", output=Booking, storage=guard)
     valid.update(seats=[["A", 1], ["A", 1]], groups=[[False], [1]])
+    valid.update(reserved=[{"number": 1}, {"number": 1}], held=[{"number": True}, {"number": 2}])
     model = Item(generate=AsyncMock(return_value={"text": json.dumps(valid)}))
     checked = await Agent(model).run("Check booking", output=Booking)
     assert checked.output.guests is Guests.ONE and checked.output.quantities == {1: 3, 2: 7}
     assert checked.output.seats == {("A", 1)} and checked.output.groups == {frozenset([False]), frozenset([1])}
+    assert checked.output.reserved == {Seat(number=1)} and checked.output.held == {Place(True), Place(2)}
 
     class Total(BaseModel):
         price: Annotated[float, AfterValidator(lambda _: float("nan"))]

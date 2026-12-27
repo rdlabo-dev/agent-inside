@@ -72,13 +72,26 @@ def _distinct_keys(entries):
     return values
 
 
+def _boolean_shape(value):
+    # Equality of a frozen record also compares its fields using True == 1.
+    if isinstance(value, BaseModel):
+        return tuple(_boolean_shape(getattr(value, name)) for name in type(value).model_fields), _boolean_shape(
+            value.model_extra
+        )
+    if is_dataclass(value) and not isinstance(value, type):
+        return tuple(_boolean_shape(getattr(value, field.name)) for field in fields(value) if field.compare)
+    if isinstance(value, dict):
+        return frozenset((_tag_member(k), _boolean_shape(v)) for k, v in value.items())
+    if isinstance(value, (tuple, list)):
+        return tuple(map(_boolean_shape, value))
+    if isinstance(value, (set, frozenset)):
+        return frozenset(map(_tag_member, value))
+    return isinstance(value, bool)
+
+
 def _tag_member(value):
-    # True and 1 compare equal in Python. Repeated members of the same type are valid.
-    if isinstance(value, tuple):
-        return tuple(map(_tag_member, value)), value
-    if isinstance(value, frozenset):
-        return frozenset(map(_tag_member, value)), value
-    return isinstance(value, bool), value
+    # Retain same-type deduplication while keeping booleans separate until the collision check.
+    return _boolean_shape(value), value
 
 
 def _distinct_members(entries):
