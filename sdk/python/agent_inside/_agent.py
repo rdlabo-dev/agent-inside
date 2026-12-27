@@ -433,22 +433,17 @@ class Agent:
             else:
                 model = self._tiers[tier] if tier else self.model
             adapted = isinstance(model, ChatAdapter)
-
-            def check_size():
-                # SDK adapters measure the translated payload before attaching files.
-                check_request(
-                    None if adapted else [args, kwargs],
-                    question_bytes=question_bytes,
-                    total=totals.total_tokens,
-                    budget=token_budget,
-                )
-
-            try:
-                check_size()
-            except Limit as error:
-                if not omit_previous(kwargs["history"], error):
-                    raise
-                check_size()
+            limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
+            if adapted:
+                # Check size and budget together once the provider payload is ready.
+                kwargs["_limits"] = limits
+            else:
+                try:
+                    check_request([args, kwargs], **limits)
+                except PreflightLimit as error:
+                    if not omit_previous(kwargs["history"], error):
+                        raise
+                    check_request([args, kwargs], **limits)
             if "classify" not in cmd:
                 progress("compress" if "compress" in cmd else "generate")
             if attachments:
@@ -746,7 +741,7 @@ class Agent:
         if saved:
             for message in saved["messages"]:
                 entries = message.pop("tools", None)
-                if entries and all(self._compatible_read(t, bindings) for t in entries):
+                if entries is not None and all(self._compatible_read(t, bindings) for t in entries):
                     # The enclosing thread must not reduce a result's JSON nesting limit.
                     message["tools"] = [json.dumps(t, allow_nan=False, separators=(",", ":")) for t in entries]
         opening = {

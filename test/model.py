@@ -203,11 +203,11 @@ asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
 
 async def adapter_totals():
     async def create(**kwargs):
-        return Item(choices=[Item(message=Item(content="OK", tool_calls=[]))], usage=Item(total_tokens=total))
+        return Item(choices=[Item(index=0, message=Item(content="OK", tool_calls=[]))], usage=Item(total_tokens=total))
 
     async def google(**kwargs):
         part = Item(thought=False, function_call=None, text="OK")
-        candidate = Item(content=Item(parts=[part]), finish_reason="STOP")
+        candidate = Item(index=0, content=Item(parts=[part]), finish_reason="STOP")
         return Item(candidates=[candidate], prompt_feedback=None, usage_metadata=Item(total_token_count=total))
 
     openai = create_openai(Item(chat=Item(completions=Item(create=create))))
@@ -272,6 +272,31 @@ async def adapter_limits():
 
 
 asyncio.run(adapter_limits())
+
+
+async def limit_precedence():
+    create = AsyncMock()
+    google = create_google(Item(models=Item(generate_content=create, generate_content_stream=create)))
+    custom = Item(generate=create, generate_stream=create)
+    for model in [chat(create, model="local"), google("local"), custom]:
+        agent = Agent(model)
+        for streaming in (False, True):
+            for size, budget, expected in [
+                (65500, 0, "request_size"),
+                (65500, 1, "request_size"),
+                (1, 0, "token_budget"),
+            ]:
+                options = dict(instructions="x" * size, token_budget=budget)
+                with TestCase().assertRaises(AgentError) as stopped:
+                    if streaming:
+                        await agent.stream("ask", **options).result
+                    else:
+                        await agent.run("ask", **options)
+                assert stopped.exception.limit_reason == expected
+    create.assert_not_called()
+
+
+asyncio.run(limit_precedence())
 
 
 async def partial_usage():

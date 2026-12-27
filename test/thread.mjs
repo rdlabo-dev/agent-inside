@@ -589,6 +589,13 @@ async function checkReadHistory() {
       .map(m => m.content[0].output.value.booking),
     ['B41', sample.tools[0].output.booking],
   );
+  // An empty group stops selection before older results.
+  const empty = await storage.load(changed.threadId);
+  empty.messages.at(-1).tools = [];
+  assert(await storage.save(changed.threadId, empty, []));
+  await agent.run(sample.followup, { storage, threadId: changed.threadId });
+  assert(!requests.at(-1).some(m => m.role === 'tool'));
+  assert(!(await storage.load(changed.threadId)).messages.some(m => 'tools' in m));
   // A stored string must never bypass schema validation as a pre-encoded read.
   const invalid = { ...sample.tools[0], output: { booking: 42 } };
   for (const tools of [[invalid], [JSON.stringify(invalid)], JSON.stringify([invalid])]) {

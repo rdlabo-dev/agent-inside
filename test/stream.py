@@ -586,13 +586,26 @@ async def main():
         return writes
 
     call = _openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])
+    call.choices[0].index = 0
     stop = _openai_chunk(finish_reason="stop")
     finish = _openai_chunk(finish_reason="tool_calls")
-    for chunks in ([call], [call, stop, finish], [finish, call], [call, finish, call]):
+    other = _openai_chunk(finish_reason="tool_calls")
+    other.choices[0].index = 1
+    both = SimpleNamespace(choices=finish.choices + other.choices)
+    for chunks in ([call], [call, stop, finish], [finish, call], [call, finish, call], [call, other], [call, both]):
         store = TrackingStorage()
         agent = Agent(_scripted_openai([_aiter(chunks)]), tools=[reserve], version="1")
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
             await agent.stream("Book a table for 4", storage=store, preview=False).result
+        assert store.saves == writes == 0
+
+    complete = _openai_reply(tool_calls=call.choices[0].delta.tool_calls, finish_reason="tool_calls")
+    complete.choices[0].index = 1
+    for choices in [complete.choices, _openai_reply(text="Partial").choices + complete.choices]:
+        store = TrackingStorage()
+        agent = Agent(_scripted_openai([SimpleNamespace(choices=choices)]), tools=[reserve], version="1")
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
+            await agent.run("Book a table for 4", storage=store, preview=False)
         assert store.saves == writes == 0
 
     # A contradictory completion must not become a saved answer or an immediate write.
@@ -872,19 +885,40 @@ async def main():
         {"type": "text", "text": "world!"},
     ]
 
-    call = SimpleNamespace(name="reserve", args={"guests": 4})
-    booking = _gemini_chunk([SimpleNamespace(function_call=call)], finish_reason="STOP")
-    extra = SimpleNamespace(candidates=booking.candidates * 2)
+    part = SimpleNamespace(function_call=SimpleNamespace(name="reserve", args={"guests": 4}), thought=False)
+    booking = _gemini_chunk([part], finish_reason="STOP")
+    partial = _gemini_chunk([part])
+    partial.candidates[0].index = 0
+    other = _gemini_chunk([], finish_reason="STOP")
+    other.candidates[0].index = 1
+    extra = SimpleNamespace(candidates=booking.candidates * 2, prompt_feedback=None)
 
     async def late_call(**payload):
         return _aiter(chunks)
 
     google_client.models.generate_content_stream = late_call
     agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1")
-    for chunks in ([_gemini_chunk([], finish_reason="STOP"), booking], [booking, extra], [extra, booking]):
+    for chunks in (
+        [_gemini_chunk([], finish_reason="STOP"), booking],
+        [booking, extra],
+        [extra, booking],
+        [partial, other],
+    ):
         store = TrackingStorage()
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
             await agent.stream("Book a table for 4", storage=store, preview=False).result
+        assert store.saves == writes == 0
+
+    async def generate_content(**payload):
+        return response
+
+    google_client.models.generate_content = generate_content
+    wrong = _gemini_chunk([part], finish_reason="STOP")
+    wrong.candidates[0].index = 1
+    for response in (wrong, extra):
+        store = TrackingStorage()
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
+            await agent.run("Book a table for 4", storage=store, preview=False)
         assert store.saves == writes == 0
 
     async def truncated(**payload):

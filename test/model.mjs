@@ -54,6 +54,9 @@ for (const [value, output] of [
   [{ price: Infinity }],
   [[-Infinity]],
   [{ price: Object(Infinity) }],
+  [Object.assign(Object(Infinity), { [Symbol.toStringTag]: 'Amount' })],
+  [{ amount: 2, [Symbol.toStringTag]: 'Number' }, { amount: 2 }],
+  [Object.assign(Object(1), { valueOf: () => 42 }), 42],
   [runInNewContext('Object(NaN)')],
   [runInNewContext('Object(12)'), 12],
   [null, null],
@@ -82,7 +85,7 @@ for (const [value, output] of [
   const pending = createAgent({ model, tools: { price } }).run('How much?', { storage, newThreadId });
   if (output !== undefined) {
     await pending;
-    assert.equal(prompts[1].at(-1).content[0].output.value, output);
+    assert.deepEqual(prompts[1].at(-1).content[0].output.value, output);
     const saved = (await storage.load(newThreadId)).messages.at(-1).tools;
     assert.deepEqual(saved, [{ name: 'price', input: args, output }]);
   } else {

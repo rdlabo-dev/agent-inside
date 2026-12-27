@@ -11,6 +11,7 @@ from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside._limits import Limit
 from agent_inside.providers import chat
 from agent_inside.redis import redis_storage
+from pydantic import TypeAdapter
 
 
 async def create(*, model, messages):
@@ -435,6 +436,13 @@ async def check_read_history():
     await agent.run(sample["question"], thread_id=changed.thread_id, storage=storage)
     assert [t["result"]["booking"] for m in prompts[-1] for t in m.get("previousReads", [])] == ["B41"]
     assert prompts[-1][-1]["result"] == lookup["output"]
+    # An empty group stops selection before older results.
+    row = await storage.load(changed.thread_id)
+    row["messages"][-1]["tools"] = []
+    assert await storage.save(changed.thread_id, row, [])
+    await agent.run(sample["followup"], storage=storage, thread_id=changed.thread_id)
+    assert all("previousReads" not in m for m in prompts[-1])
+    assert all("tools" not in m for m in (await storage.load(changed.thread_id))["messages"])
     # A stored string must never bypass schema validation as a pre-encoded read.
     invalid = {**lookup, "output": {"booking": 42}}
     for tools in ([invalid], [json.dumps(invalid)], json.dumps([invalid])):
@@ -485,16 +493,31 @@ async def check_read_bounds():
     # Removing an exact repeat must not add older reads or evict the recent ID.
     assert [value["key"] for value in prompts[-2]] == recheck["before"]
     assert [value["key"] for value in prompts[-1]] == recheck["after"]
+    serializer = TypeAdapter(Any)
     for depth in sample["depths"]:
         nested = "B42"
         for _ in range(depth):
             nested = [nested]
-        steps.append("deep")
+        try:
+            serializer.dump_python(nested, mode="json")
+            expected = [nested]
+        except ValueError as error:
+            # Some platforms cannot encode a result saved by another SDK.
+            assert "Maximum serialization depth exceeded" in str(error)
+            expected = []
+        steps.append("deep" if expected else "id")
         turn = await agent.run(sample["question"], storage=storage)
-        assert prompts[-1] == [nested]
-        assert (await storage.load(turn.thread_id))["messages"][1]["tools"][0]["output"] == nested
+        row = await storage.load(turn.thread_id)
+        if expected:
+            assert prompts[-1] == expected
+            assert row["messages"][1]["tools"][0]["output"] == nested
+        else:
+            row["messages"][1]["tools"][0]["output"] = nested
+            assert await storage.save(turn.thread_id, row, [])
+        before = len(calls)
         await agent.run(sample["followup"], storage=storage, thread_id=turn.thread_id, instructions="abc")
-        assert prompts[-1] == [nested]
+        assert len(calls) == before and prompts[-1] == expected
+        assert (await storage.load(turn.thread_id))["messages"][0]["content"] == sample["question"]
 
 
 async def main():
