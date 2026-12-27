@@ -17,7 +17,7 @@ Run examples that use `await` inside your app’s async handler. Close the clien
 | `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
-| `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
+| `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](../../docs/python/approval.md#request-approval-in-chat) |
 | `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
 
@@ -167,23 +167,14 @@ routed = Agent({
     "routine": openai("gpt-4.1-nano"),
     "reasoning": openai("gpt-4.1-mini"),
     "advanced": openai("gpt-4.1"),
-}, tools=[tables, get_booking])
+}, router=gemini, tools=[tables, get_booking])
 
 await routed.run(
     "When can you seat us tonight if two more join booking B42?",
     context=context, storage=storage,
 )
+await google_client.aclose()
 ```
-
-<!-- text=agent-review -->
-If the user asks for four and the model proposes six, the reviewer can reject the call before it runs. Use the Google model `gemini` from above to review OpenAI’s proposals. Close the client with `await google_client.aclose()` after the last review.
-
-```python id=agent-reviewer
-reviewed = Agent(model, reviewer=gemini, tools=[tables])
-```
-
-<!-- text=agent-skip-review -->
-Set `reviewer=False` when creating the agent to skip model checks of proposed calls and completion claims. Routing, input validation and required approvals still apply. A valid guest count can still be wrong. Keep previews enabled and verify permissions and business rules when applying a change.
 
 <!-- text=agent-logging -->
 Pass a logger to `Agent` through `logger`. Set its level to `DEBUG` to capture a `generate` event for each generation as well as the summary for the entire turn.
@@ -199,7 +190,7 @@ await traced.run("Can you seat four tonight?", storage=storage)
 ```
 
 <!-- text=agent-log-record -->
-Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Read these values from the `agent_inside` attribute of each log record.
+Suppose the first generation uses 320 tokens and the second uses 270, for a total of 590. Read these values from the `agent_inside` attribute of each log record.
 
 ```python id=agent-step-limit
 search = Agent(model, tools=[tables], limits={"max_steps": 10})

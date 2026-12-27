@@ -36,6 +36,15 @@ The candidate comes from the 0.7.1 development build at
 `d1f1b1dcebf8e1a37acbc5bad6445d7b6bf8106f`. Reproduce it from that commit.
 It stays fixed until the first stable baseline is verified.
 
+For this pre-1.0 candidate only, `migrateReviewer` in [the contract check](api/check.mjs)
+accounts for the deliberate removal of the two decision-only imports, Cloudflare's
+decision helper and attached reviewer, the decision provider type, Python's decision
+factory and reviewer parameter, and review events. All other candidate declarations
+remain subject to the original checks. The frozen consumers, wire fixtures and
+1.x baselines do not use this adjustment. See the migration notes for
+[TypeScript](../docs/reference/typescript-models.md#migrate-from-model-review)
+and [Python](../docs/reference/python-models.md#migrate-from-model-review).
+
 ## Record a stable release
 
 1. In a clean worktree at the published tag, run `npm run setup` and

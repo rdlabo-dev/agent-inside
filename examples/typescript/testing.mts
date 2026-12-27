@@ -3,15 +3,13 @@ import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 
-// Script only the model. An accepting reviewer cannot approve a write.
+// Script only the model. A proposal still needs human approval.
 const model = new MockLanguageModelV4({
   modelId: 'offline',
-  async doGenerate({ tools }) {
+  async doGenerate() {
     return {
-      content: tools
-        ? [{ type: 'tool-call', toolCallId: 'one', toolName: 'reserve', input: '{"guests":4}' }]
-        : [{ type: 'text', text: 'accept' }],
-      finishReason: { unified: tools ? 'tool-calls' : 'stop', raw: undefined },
+      content: [{ type: 'tool-call', toolCallId: 'one', toolName: 'reserve', input: '{"guests":4}' }],
+      finishReason: { unified: 'tool-calls', raw: undefined },
       usage: {
         inputTokens: { total: 5, noCache: 5, cacheRead: 0, cacheWrite: 0 },
         outputTokens: { total: 2, text: 2, reasoning: 0 },
@@ -38,12 +36,12 @@ const reserve = tool({
 const agent = createAgent({ model, tools: { reserve }, version: '1' });
 const access = { context: { allowed: true }, storage: memoryStorage() };
 const question = 'Reserve four seats';
-await assert.rejects(agent.run(question, { ...access, tokenBudget: 1 }), { limitReason: 'token_budget' });
+await assert.rejects(agent.run(question, { ...access, tokenBudget: 0 }), { limitReason: 'token_budget' });
 const newThreadId = crypto.randomUUID();
 const first = await agent.run(question, { ...access, newThreadId });
 assert.equal(first.status, 'pending');
 assert.deepEqual(first.changes, { total: 80 });
-assert.equal(first.usage.totalTokens, 14);
+assert.equal(first.usage.totalTokens, 7);
 const saved = await agent.restore(newThreadId, access);
 assert.equal(saved.status, 'pending');
 assert.equal(saved.usage.requests, 0);

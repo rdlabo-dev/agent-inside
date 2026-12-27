@@ -115,7 +115,7 @@ function localClock(timeZone: string) {
 
 export function runtime<C extends object>({
   model,
-  reviewer,
+  router,
   limits,
   tools = {},
   version,
@@ -123,7 +123,7 @@ export function runtime<C extends object>({
   timeZone: defaultZone,
 }: Partial<AgentOptions<C>>) {
   const maxSteps = stepLimit(limits);
-  const connection = model && connect(model, reviewer);
+  const connection = model && connect(model, router);
   const { catalog, actions } = indexTools(tools);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
@@ -225,11 +225,10 @@ export function runtime<C extends object>({
       const open = session?.open ?? null;
       let input: unknown = open;
       const guided = instructions !== undefined || ephemeral !== undefined || clock !== undefined;
-      if (asking && (reviewer === false || connection?.tiered || maxSteps !== undefined || guided))
+      if (asking && (connection?.tiered || maxSteps !== undefined || guided))
         input = {
           open,
           tiered: connection?.tiered,
-          reviewEnabled: reviewer !== false,
           maxSteps,
           guidance: { instructions, ephemeral, clock },
         };
@@ -315,14 +314,11 @@ export function runtime<C extends object>({
             continue;
           }
           if (!connection) throw new Error('Unexpected inference');
-          const compress = 'generate' in cmd ? cmd.compress : undefined;
-          const classify = 'generate' in cmd && cmd.classify;
+          const { compress, classify, tier } = cmd;
           const visible = new Map(compress || classify ? [] : visibleTools(context));
           if (cmd.history.some(row => 'call' in row && !visible.has(row.call.name))) throw new Error('Access denied');
-          if ('generate' in cmd) {
-            if (cmd.answerOnly) visible.clear();
-            else if (!session) for (const name of visible.keys()) requiredTools.add(name);
-          } else if ('name' in cmd.proposal && !visible.has(cmd.proposal.name)) throw new Error('Access denied');
+          if (cmd.answerOnly) visible.clear();
+          else if (!session) for (const name of visible.keys()) requiredTools.add(name);
           let request =
             compress || classify
               ? connection.prepare(cmd, compress ?? question, visible, { files: [] })
@@ -330,7 +326,6 @@ export function runtime<C extends object>({
                   files,
                   output: outputSchema,
                 });
-          if (!request) return { stop: 'error' };
           signal?.throwIfAborted();
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
@@ -338,7 +333,6 @@ export function runtime<C extends object>({
           if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
             for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
             request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
-            if (!request) return { stop: 'error' };
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {
@@ -346,19 +340,9 @@ export function runtime<C extends object>({
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
-          if (!classify) progress(compress ? 'compress' : 'generate' in cmd ? 'generate' : 'review');
+          if (!classify) progress(compress ? 'compress' : 'generate');
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
-          const review =
-            logger && 'review' in cmd
-              ? {
-                  criteria: Object.keys(cmd.criteria),
-                  target:
-                    'name' in cmd.proposal
-                      ? { event: 'tool.review' as const, tool: cmd.proposal.name }
-                      : { event: 'answer.review' as const },
-                }
-              : undefined;
           let reply, tokens;
           try {
             reply = await request.send(signal, streamObserver);
@@ -369,44 +353,31 @@ export function runtime<C extends object>({
             tokens = record(totals, reply?.counts);
           }
           if (logger) {
-            const counts = tokens === undefined ? {} : { tokens };
-            if (review) {
-              const verdict =
-                typeof reply?.response === 'string' && review.criteria.includes(reply.response)
-                  ? reply.response
-                  : 'invalid';
-              emit(logger, 'debug', start, { ...review.target, verdict, ...counts });
-            } else {
-              const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
-              emit(logger, 'debug', start, {
-                event: 'generate',
-                ...(purpose && { purpose }),
-                ...('generate' in cmd && cmd.tier && { tier: cmd.tier }),
-                ...counts,
-              });
-            }
+            const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
+            emit(logger, 'debug', start, {
+              event: 'generate',
+              ...(purpose && { purpose }),
+              ...(tier && !(classify && router) && { tier }),
+              ...(tokens !== undefined && { tokens }),
+            });
           }
           if (compress || classify) {
             input = reply ? (reply.response ?? { invalid: true }) : null;
             continue;
           }
           let response = reply?.response;
-          let fields: string[] | undefined;
-          if ('generate' in cmd) {
-            checked = undefined;
-            const call = response && typeof response === 'object' && response.calls?.[0];
-            if (call) {
-              const schema = visible.get(call.name)!.inputSchema;
-              try {
-                checked = new CheckedInput(schema, await validate(schema, structuredClone(call.args)));
-                fields = checked.unchangedFields(call.args);
-              } catch {
-                response = null;
-              }
+          checked = undefined;
+          const call = response?.calls?.[0];
+          if (call) {
+            const schema = visible.get(call.name)!.inputSchema;
+            try {
+              checked = new CheckedInput(schema, await validate(schema, structuredClone(call.args)));
+            } catch {
+              response = null;
             }
           }
-          if (response === undefined || (answer && 'generate' in cmd && !response)) return { stop: 'error' };
-          if (answer && response && typeof response === 'object' && typeof response.text === 'string') {
+          if (response === undefined || (answer && !response)) return { stop: 'error' };
+          if (answer && typeof response?.text === 'string') {
             let raw: unknown;
             try {
               raw = JSON.parse(response.text, finiteNumber);
@@ -426,7 +397,7 @@ export function runtime<C extends object>({
               return { stop: 'error' };
             }
           }
-          input = fields && typeof response === 'object' ? { ...response, fields } : response;
+          input = response;
         }
       } finally {
         turn.free();

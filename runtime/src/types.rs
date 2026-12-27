@@ -64,20 +64,12 @@ pub(super) enum CompressionOutcome {
 
 pub(super) enum Phase {
     Classify,
-    Answer {
-        text: String,
-        repaired: bool,
-    },
     Compress {
         through: u64,
     },
     Start,
     Generate,
     AnswerOnly,
-    Review {
-        call: Value,
-        source_only: bool,
-    },
     Read(Value),
     Preview(Value),
     Claim {
@@ -94,11 +86,9 @@ pub(super) enum Phase {
 pub struct Turn {
     pub(super) phase: Phase,
     pub(super) tier: Option<Tier>,
-    pub(super) review_enabled: bool,
     pub(super) guidance: Guidance,
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,
-    pub(super) rejected: Vec<Value>,
     pub(super) history: Vec<Value>,
     pub(super) pending_routing: Option<RoutingOutcome>,
     pub(super) pending_compression: Option<CompressionOutcome>,

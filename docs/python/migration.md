@@ -1,5 +1,7 @@
 # Migration guide (Python)
 
+**Upgrading from a version with model review?** [Remove the reviewer configuration](../reference/python-models.md#migrate-from-model-review) and check how your app confirms changes. A separate `router` can classify questions when you configure three model tiers.
+
 Start with your installed version. If you persist threads, check the storage format changes before switching environments.
 
 ## Migrate from 0.7.x
@@ -109,7 +111,7 @@ Function calls, forms, and MCP each store a single action under a stable tool ID
 
 Replace `preview_in_chat` with `preview`. For pricing questions, register a lookup that reuses the price calculation and returns only public fields. Check access to the lookup independently. Register it with MCP only if clients need it.
 
-Treat a quote as a regular lookup. When actions are available, the SDK also checks generated answers after lookups for false claims that a change succeeded. The reviewer can miss a mistake, so use the completed action's receipt to display a saved change.
+Treat a quote as a regular lookup. Display a saved change only when the service returns a receipt.
 
 Check the authorized tool names on saved threads. To preserve the list, register the lookup as `preview_<name>` with the same permissions. Keep the action's tool ID and contract version if the operation still means the same thing.
 

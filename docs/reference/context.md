@@ -1,9 +1,9 @@
 # Context and limits
 
-| Field | What to pass | Visible to the model and reviewer? |
+| Field | What to pass | Visible to the answering model? |
 | --- | --- | --- |
 | `context` | Services and permissions for the current caller | No, unless your tool returns them |
-| `timeZone` / `time_zone` | Optional IANA zone for the local date, time and weekday | Yes, for generation and tool review |
+| `timeZone` / `time_zone` | Optional IANA zone for the local date, time and weekday | Yes, for generation |
 | `ephemeral` | Public facts for this turn, such as the selected venue | Yes |
 | `instructions` | Trusted rules such as “Quote in JPY” | Yes |
 
@@ -13,7 +13,7 @@ See the [TypeScript example for sharing screen state](../typescript/agent.md#giv
 
 For “Do you have a table tomorrow?”, set the venue’s time zone once with `createAgent({ model, timeZone: 'Asia/Tokyo' })` or `Agent(model, time_zone="Asia/Tokyo")`. Omit it to send no clock. If the venue changes, pass the same option to `run`, `stream` or the server’s `handle` for that question only.
 
-The SDK reads the clock once per question. Generation and tool review see the same local timestamp, UTC offset, weekday and zone. The SDK leaves your screen data intact and does not save the clock separately in history. The model may mention it in replies. Check booking dates and deadlines in the app before committing changes.
+The SDK reads the clock once per question. Every generation sees the same local timestamp, UTC offset, weekday and zone. The SDK leaves your screen data intact and does not save the clock separately in history. The model may mention it in replies. Check booking dates and deadlines in the app before committing changes.
 
 An unknown zone fails before inference. Python uses `zoneinfo`. Install `tzdata` if the host lacks an IANA database, as on many Windows installations.
 
@@ -25,7 +25,7 @@ Set `context`, `instructions` and `ephemeral` for each turn that needs them. For
 
 The SDK saves new messages in full even if the latest turn exceeds the history limit. Starting with the most recent question and answer, `restore()` selects as many complete pairs as fit in 16 KiB and returns them in chronological order. The SDK measures the compact UTF-8 JSON array containing each message’s `role` and `content`. Shorter messages leave room for more turns. The limit applies to that array alone, excluding the rest of the HTTP response.
 
-With storage, the SDK automatically saves successful lookups on assistant messages in `Message.tools`. For example, a follow-up can refer to a booking ID that the previous answer omitted. Generation and tool review can see historical inputs and outputs. These can add input tokens. They cannot prove a current fact, a user choice or permission to act.
+With storage, the SDK automatically saves successful lookups on assistant messages in `Message.tools`. For example, a follow-up can refer to a booking ID that the previous answer omitted. The answering model can see historical inputs and outputs. These can add input tokens. They cannot prove a current fact, a user choice or permission to act.
 
 The snapshot keeps up to four recent turns of lookups, including turns without a lookup in the count. Exact duplicates keep their latest occurrence. Lookup data has a separate 16 KiB storage limit and uses remaining dialogue space when sent. The SDK may omit it to fit a request. Turns with attachments or `ephemeral` skip lookup history. If a number has magnitude 2⁵³ or greater, or validation changes arguments or supplies omitted defaults, the SDK skips saving that turn’s lookups. A pending action or a write can also clear lookup history. Recheck mutable data and keep any required cursor in the app.
 
@@ -37,15 +37,15 @@ Attachments, tool traces and private values used to verify approval conditions d
 
 ### Long conversations
 
-At the start of the next ordinary question, the SDK checks whether recent messages and previous notes exceed 16 KiB. If older pairs can be summarized while keeping the latest pair, it asks the same model for notes before generating the reply. This adds one model call and emits a `compress` progress event. Approval, rejection, restore and calls with an explicit token budget skip compression.
+At the start of the next ordinary question, the SDK checks whether recent messages and previous notes exceed 16 KiB. If older pairs can be summarized while keeping the latest pair, it asks the single model or the `routine` tier for notes before generating the reply. This adds one model call and emits a `compress` progress event. Approval, rejection, restore and calls with an explicit token budget skip compression.
 
 The next save commits the notes together with the new turn. A cancellation during compression leaves the previous answer intact. A provider failure or invalid notes fall back to recent originals. A concurrent commit causes the usual `thread_conflict`.
 
 The compression request includes older exchanges and any existing notes. The SDK aims to retain about 8 KiB of recent messages verbatim. A single older pair can exceed 8 KiB. The serialized request, including instructions and JSON escaping, has the same 64 KiB limit as other model calls. The SDK skips compression for the turn if the request exceeds that limit.
 
-The SDK sends notes as unverified assistant messages during generation only. They summarize background, outstanding goals and constraints and can outlast the original messages. They receive no independent review, so they can repeat misleading instructions or influence proposals. The reviewer receives retained originals. If important details survive only in the notes, the agent may need to ask again. Notes cannot establish consent or prove that a write succeeded. Neither restore nor HTTP returns them in history.
+The SDK sends notes as unverified assistant messages during generation only. They summarize background, outstanding goals and constraints and can outlast the original messages. They can repeat misleading instructions or influence proposals. If important details survive only in the notes, the agent may need to ask again. Notes cannot establish consent or prove that a write succeeded. Neither restore nor HTTP returns them in history.
 
-The reviewer can still see retained originals during the turn that generates the notes. Once that turn commits, the saved thread and `restore()` exclude messages covered by the notes. A [SQL archive](../../examples/storage/README.md#your-own-repository) can retain older messages outside that window. Apply your own retention and deletion policy to the archive.
+Once a turn that generates notes commits, the saved thread and `restore()` exclude messages covered by the notes. A [SQL archive](../../examples/storage/README.md#your-own-repository) can retain older messages outside that window. Apply your own retention and deletion policy to the archive.
 
 ## Pagination
 
@@ -56,7 +56,7 @@ Calculate counts and totals in the app. To browse a list, define a lookup tool t
 
 With the default of five steps, the agent can read up to five pages if it needs no corrections. After the fifth read, it gets one more generation to answer with all tools disabled. To allow more pages, set [`limits.maxSteps`](../typescript/agent.md#limit-steps-per-question) or [`limits["max_steps"]`](../python/agent.md#limit-steps-per-question) when creating the agent.
 
-An authorized change on the fifth step still goes through review and the configured approval flow. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before thread history is attached.
+An authorized change on the fifth step still uses the configured approval flow. Accumulated evidence can hit `limit` earlier because the serialized runtime command must fit in 16 KiB before thread history is attached.
 
 ## Limits
 
@@ -66,6 +66,6 @@ For an [`AgentError`](errors.md#when-a-turn-stops) with reason `limit`, check `l
 
 | Reason | What to check |
 | --- | --- |
-| `request_size` | Keep the question within 16 KiB. The 64 KiB cap applies separately to serialized guidance and to each model request. Trim instructions, history or tool definitions. Page large results. A review or the next generation can exceed the limit even when the first request fits. |
-| `token_budget` | Check the configured budget and usage across generation and review. Missing or invalid counts also stop budgeted inference. |
+| `request_size` | Keep the question within 16 KiB. The 64 KiB cap applies separately to serialized guidance and to each model request. Trim instructions, history or tool definitions. Page large results. A subsequent generation can exceed the limit even when the first request fits. |
+| `token_budget` | Check the configured budget and usage across classification, compression and generation. Missing or invalid counts also stop budgeted inference. |
 | Absent | Other limits, such as the separate evidence and context caps above, still log `limit` without a reason. |

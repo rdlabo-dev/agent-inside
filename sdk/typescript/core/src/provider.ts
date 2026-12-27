@@ -1,6 +1,5 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
-import { prepareDecision } from './decisions.js';
 import { finiteNumber, jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
@@ -10,7 +9,7 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4Usage,
 } from '@ai-sdk/provider';
-import type { ModelTool, Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
+import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -45,44 +44,19 @@ function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-function inputSchema(tool: ModelTool) {
-  return jsonSchema(tool.inputSchema, 'input') as JSONSchema7;
-}
-
-function reviewDescription(
-  visible: Catalog,
-  name: string,
-  { fields, sources }: Extract<Inference, { review: string }>,
-) {
-  const tool = visible.get(name)!;
-  const reads = tool.read ? [...visible].filter(([, entry]) => entry.read) : [];
-  const input = inputSchema(tool);
-  const facts = {
-    fields,
-    input,
-    reads:
-      reads.length > 1
-        ? reads.map(([id, entry]) => [
-            id,
-            id === name ? input : inputSchema(entry),
-            entry.outputSchema(),
-            sources ? entry.description : undefined,
-          ])
-        : [],
-  };
-  return tool.description + loadTurn().review_context(JSON.stringify(facts));
-}
-
-export function connect(model: ModelOptions['model'], override?: ModelOptions['reviewer']) {
+export function connect(model: ModelOptions['model'], router?: ModelOptions['router']) {
   const single = 'doGenerate' in model;
   const tiers = single ? undefined : model;
   const base = single ? model : model.routine;
   const keys = ['routine', 'reasoning', 'advanced'] as const;
-  if (tiers && keys.some(key => key in tiers) && keys.some(key => typeof tiers[key]?.doGenerate !== 'function'))
+  if (router !== undefined && (single || typeof router?.doGenerate !== 'function'))
+    throw new TypeError('A router must be a language model used with routine, reasoning and advanced models');
+  if (tiers && keys.some(key => typeof tiers[key]?.doGenerate !== 'function'))
     throw new TypeError('Expected routine, reasoning and advanced models');
-  if (tiers && keys.some(key => tiers[key] && 'decide' in tiers[key]))
-    throw new TypeError('Use reviewer instead of decide');
-  const reviewer = override === false ? base : (override ?? base?.reviewer ?? base);
+  for (const provider of [model, router, ...(tiers ? keys.map(key => tiers[key]) : [])]) {
+    if (provider && ('reviewer' in provider || 'decide' in provider))
+      throw new TypeError('A model with a reviewer is no longer supported');
+  }
   return { tiered: !!tiers, prepare };
 
   function prepare(
@@ -91,58 +65,22 @@ export function connect(model: ModelOptions['model'], override?: ModelOptions['r
     visible: Catalog,
     { files, output }: { files: readonly Attachment[]; output?: JSONSchema7 },
   ) {
-    if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
-      return null;
     if (cmd.screen) question = cmd.screen + question;
-    // Review the transcript as evidence, without continuing the agent's conversation.
-    const { messages, user } =
-      'review' in cmd
-        ? prompt(
-            cmd.review,
-            JSON.stringify({
-              agentBrief: cmd.agentBrief,
-              question,
-              history: cmd.history,
-              proposal: cmd.proposal,
-              description:
-                'name' in cmd.proposal ? reviewDescription(visible, cmd.proposal.name, cmd) : 'Proposed answer',
-            }) + (cmd.verdictRequest && 'doGenerate' in reviewer ? `\n${cmd.verdictRequest}` : ''),
-            [],
-          )
-        : prompt(cmd.generate, question, cmd.history);
+    const { messages, user } = prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
-    if ('generate' in cmd) {
-      if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
-      // The turn reviews one proposal at a time. Ask OpenAI to emit at most one.
-      if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
-      options.tools = [...visible].map(([name, tool]) => ({
-        type: 'function',
-        name,
-        description: tool.read
-          ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
-          : tool.description,
-        inputSchema: inputSchema(tool),
-      }));
-    }
+    if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
+    // Dispatch one call at a time.
+    if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
+    options.tools = [...visible].map(([name, tool]) => ({
+      type: 'function',
+      name,
+      description: tool.read
+        ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
+        : tool.description,
+      inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
+    }));
+    const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
-    const provider = 'review' in cmd ? reviewer : cmd.tier && tiers ? tiers[cmd.tier] : base;
-    if (!provider) return null;
-    if (!('doGenerate' in provider)) {
-      if (!('review' in cmd)) return null;
-      const request = prepareDecision(provider, {
-        instructions: cmd.review,
-        messages: messages.slice(1),
-        criteria: cmd.criteria,
-      });
-      if (!request) return null;
-      return {
-        bytes: jsonBytes(request.input),
-        async send(signal?: AbortSignal) {
-          const result = await request.send(signal);
-          return { counts: result, response: result?.choice ?? null };
-        },
-      };
-    }
     const bytes = jsonBytes(options);
     for (const { mediaType, data, filename } of files) {
       user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
@@ -152,7 +90,6 @@ export function connect(model: ModelOptions['model'], override?: ModelOptions['r
       async send(signal?: AbortSignal, observer?: StreamObserver) {
         if (
           observer &&
-          'generate' in cmd &&
           !cmd.compress &&
           !cmd.classify &&
           'doStream' in provider &&
@@ -181,7 +118,7 @@ export function connect(model: ModelOptions['model'], override?: ModelOptions['r
 
 async function consumeStream(
   opened: Awaited<ReturnType<LanguageModelV4['doStream']>>,
-  cmd: Extract<Inference, { generate: string }>,
+  cmd: Inference,
   visible: Catalog,
   hasFiles: boolean,
   structured: boolean,
@@ -320,37 +257,8 @@ async function consumeStream(
 
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
   const reason = result.finishReason?.unified;
-  if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
+  if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
-  if ('review' in cmd) {
-    const parts = content.filter(part => part.type !== 'reasoning');
-    const final = parts.pop();
-    if (final?.type !== 'text') return null;
-    const phase = final.providerMetadata?.openai?.phase;
-    // Responses can report an incomplete message even when the adapter emits a stop.
-    const body = result.response?.body;
-    if (final.providerMetadata?.openai && body && typeof body === 'object') {
-      if ('status' in body && body.status !== 'completed') return null;
-      if (
-        'output' in body &&
-        Array.isArray(body.output) &&
-        body.output.some(item => item?.type === 'message' && item.status != null && item.status !== 'completed')
-      )
-        return null;
-    }
-    if (phase == null) return parts.length ? null : final.text.trim();
-    // OpenAI Responses can emit commentary before a verdict. Never choose between verdicts.
-    if (phase !== 'final_answer' || reason !== 'stop') return null;
-    for (const part of parts) {
-      if (
-        part.type !== 'text' ||
-        part.providerMetadata?.openai?.phase !== 'commentary' ||
-        Object.hasOwn(cmd.criteria, part.text.trim())
-      )
-        return null;
-    }
-    return final.text.trim();
-  }
   const calls = content.filter(part => part.type === 'tool-call');
   if (!calls.length)
     return {

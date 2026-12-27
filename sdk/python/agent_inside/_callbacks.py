@@ -21,24 +21,11 @@ async def _total(request):
     return value, usage.total_tokens if usage is not None else None
 
 
-class ReviewAdapter:
-    """SDK adapters carry the agent brief in the evidence, separate from the reviewer's task."""
+class ChatAdapter:
+    """The agent records detailed usage while public methods return totals."""
 
     async def generate(self, *args, **kwargs):
         return await _total(self._generate(*args, **kwargs))
 
     async def generate_stream(self, *args, **kwargs):
         return await _total(self._generate_stream(*args, **kwargs))
-
-    async def review(self, *args, **kwargs):
-        return await _total(self._review(*args, **kwargs))
-
-
-class ChoiceReviewer:
-    """Text reviewer that takes its choices from the turn."""
-
-    def __init__(self, review):
-        self._review = review
-
-    async def review(self, *args, **kwargs):
-        return await _total(self._review(*args, **kwargs))

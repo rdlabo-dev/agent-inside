@@ -225,7 +225,7 @@ await assert.rejects(bad({}));
   assert.deepEqual(writes, ['4']);
   await assert.rejects(update({ guests: 'bad' }, { context, preview: false }));
   assert.throws(
-    () => createAgent({ model: {}, tools: { ...bookingTools, alias: bookingTools.update } }),
+    () => createAgent({ model: { doGenerate: assert.fail }, tools: { ...bookingTools, alias: bookingTools.update } }),
     /Duplicate tool id/,
   );
 }

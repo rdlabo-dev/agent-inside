@@ -20,7 +20,6 @@ export type {
   ProgressStage,
   StreamEvent,
   StreamResult,
-  DecisionProvider,
   Logger,
   LogEntry,
 } from './types.js';

@@ -2,67 +2,37 @@
 
 ## What `model` accepts
 
-Pass the model returned by your provider as `model` to `createAgent()`. For example, in `openai('gpt-4.1')` the `openai()` function takes a model name. The agent calls `doGenerate()` on the returned object.
+Start with one [language model](typescript-model-providers.md) in `createAgent()`. A single model handles every request without a classification call. Omit `router` in this configuration.
 
-| Property | Accepted types |
+| Property | Accepted values |
 | --- | --- |
-| `model` | A `LanguageModelV4` from `@ai-sdk/provider` or an implementation of `Pick<LanguageModelV4, 'doGenerate'>`. Both can include `reviewer?: DecisionProvider`. For [routing](#route-questions-by-difficulty), assign a model to each key in `{ routine, reasoning, advanced }`. |
-| `reviewer` | A language model, an AI SDK `Experimental_DecisionModelV4` or a [`DecisionProvider`](typescript-model-providers.md#custom-decision-providers) function from `@agent-inside/core`. |
-
-- [Model providers and supported features](typescript-model-providers.md)
-- [Files and typed replies](../typescript/agent.md#attach-images-and-pdfs)
-- [Request context](context.md)
+| `model` | Pass a `LanguageModelV4` from `@ai-sdk/provider` or an implementation of `Pick<LanguageModelV4, 'doGenerate'>`. For [routing](#route-questions-by-difficulty), pass an object with one model for each of `routine`, `reasoning` and `advanced`. |
+| `router` | Optional with three tiers only. Pass one language model to classify each new question. Defaults to `routine`. |
 
 ## Route questions by difficulty
 
-Set `model` to an object containing all three models, `{ routine, reasoning, advanced }`. Each value accepts the [same types as a single model](#what-model-accepts).
-
-| Tier | Purpose |
+| Tier | Example request |
 | --- | --- |
-| `routine` | Classification and simple lookups |
-| `reasoning` | Decisions based on multiple results |
-| `advanced` | Planning with multiple constraints |
+| `routine` | “What time does the restaurant open?” |
+| `reasoning` | “Which menu costs less for six people after service charges?” |
+| `advanced` | “Plan three dinners for six guests on a $300 budget, accounting for allergies and opening hours.” |
+
+See [the routing example](../typescript/agent.md#route-questions-by-difficulty) for provider setup and a lookup that uses multiple tools.
 
 ### How the SDK selects a model
 
-With all three tiers configured, the SDK makes one extra call to `routine` for each new question. This takes time and counts toward the token budget. Classification uses only the question text, so it can miss details in earlier messages, files, tools or app instructions.
+1. The router receives the current question and classification instructions. The SDK excludes prior messages, app instructions, tools, attachments and screen data. A follow-up like “And tomorrow?” may lack context for classification.
+2. The router returns a tier and a confidence score. An invalid classification or a `routine` choice below 80% confidence falls back to `reasoning`.
+3. The selected model receives the [authorized context](context.md), proposes tool calls and writes the reply. A successful lookup keeps the same tier. A correction can raise the tier by one, up to `advanced`.
 
-If the classifier returns an invalid result or selects `routine` with less than 80% confidence, the SDK uses `reasoning`.
+Classification adds one request per question, including follow-ups in a saved thread. It counts toward the [token budget](../typescript/agent.md#set-a-token-budget). Approvals, rejections and restores skip classification. The `routine` model still handles conversation compression when you supply a separate router.
 
-The selected model proposes calls and writes the reply. A successful lookup keeps the same model. When a proposal needs correction, the next attempt moves up one tier, stopping at `advanced`. A new question starts a fresh selection, even in the same thread. Approving, rejecting and restoring skip classification.
+## Migrate from model review
 
-## Choose a reviewer
+Remove `reviewer` from the agent options and model. Replace decision adapters with [language model providers](typescript-model-providers.md) if you use routing. Use `router` only to select a tier before generation. The SDK no longer asks a second model to check proposed calls or completion claims.
 
-Use `false` to [skip model review](../typescript/agent.md#choose-a-reviewer) when creating the agent. Otherwise the SDK uses the following rules.
+The decision-only imports `@agent-inside/core/openrouter` and `@agent-inside/core/vercel`, the `workersJev` helper and the `DecisionProvider` type have been removed. `workersProvider` still generates answers. Remove handlers for the `review` progress stage, `tool.review`, `answer.review` and `verdict`.
 
-### Reviewer selection order
+Check every call that sets `preview: false`. These changes run without a second model check or human confirmation. Keep immediate execution only for actions the host can safely authorize on that basis.
 
-With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.
-
-1. An explicit `reviewer` passed to `createAgent` takes precedence.
-2. Otherwise the SDK uses `model.reviewer` if the provider supplies one, as `workersProvider` does.
-3. Otherwise `model` reviews its own proposals.
-
-The SDK selects the reviewer when you create the agent. If the reviewer fails to return a valid verdict, the SDK stops the turn without switching reviewers.
-
-### Override `reviewer`
-
-Omit `reviewer` to use the default. To override it, choose one of these alternatives.
-
-| Review option | Value of `reviewer` | How it evaluates a proposal |
-| --- | --- | --- |
-| Another language model | `google('gemini-2.5-flash')` | The model reads the review instructions and returns a verdict. |
-| Decision model | `google.decisionModel('gemini-decision-2')` | The Decisions endpoint selects one of the choices supplied by the SDK. |
-| Custom decision service | A `DecisionProvider` function | Your adapter maps the service response to a choice from the SDK’s criteria. |
-
-For requests with attachments and available tools, choose a language model that supports the file formats. A text-only decision model causes the SDK to reject the request before generating a proposal or reply. With three tiers, you may already have incurred a classification charge.
-
-### What the reviewer checks
-
-- For tool calls, the reviewer can reject arguments such as six guests when the user asked for four. The SDK skips the call and asks the model to correct the proposal or seek clarification. The SDK allows only one additional review of the same lookup. If the model repeats a rejected change without a new lookup, the SDK prompts it to ask the user for clarification or explain what remains unclear.
-- When tools that can make changes are available, the reviewer also checks generated replies for false claims that a change succeeded. It can request a correction within the remaining turn budget. The SDK skips this check when no such tools are available.
-
-Review counts toward the turn budget. The reviewer sees argument descriptions and, for lookups involving multiple tools, the names and fields of other authorized lookups. A favorable verdict does not replace [user approval](../typescript/approval.md) for changes.
-
-
-[Decision endpoints and provider setup](typescript-model-providers.md#decision-endpoint-support)
+Input validation can accept six guests when the user asked for four. Show the exact target and terms during [approval](../typescript/approval.md#request-approval-in-chat). Recheck permissions and business rules at execution and use the service receipt to confirm a change.

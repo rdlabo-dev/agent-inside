@@ -24,20 +24,13 @@ async def main():
     def create(*, model, messages, tools=None, response_format=None):
         nonlocal count
         count += 1
-        if count in (1, 5):
+        if count in (1, 4):
             assert "image_url" not in json.dumps(messages) and not response_format
             return Item(choices=[Item(message=Item(content="next", tool_calls=[]))])
         (attached,) = [row["content"] for row in messages if isinstance(row.get("content"), list)]
-        if tools:
-            assert attached[0]["text"] == "How much?"
-        else:
-            data, instruction = attached[0]["text"].split("\n")
-            assert all(choice in instruction for choice in ("accept", "arguments", "intent"))
-            review = json.loads(data)
-            assert review["agentBrief"] == "Answer in JSON"
-            assert review["agentBrief"] not in messages[0]["content"]
-            assert review["question"] == "How much?"
-            assert review["history"] == [{"user": "Hello", "assistant": "next"}]
+        assert tools and attached[0]["text"] == "How much?"
+        assert "Answer in JSON" in messages[0]["content"]
+        assert [m["content"] for m in messages[1:3]] == ["Hello", "next"]
         assert attached[1]["image_url"]["url"] == "data:image/png;base64,AQID"
         assert attached[2]["input_audio"] == {"format": "wav", "data": "YQ=="}
         assert attached[3]["input_audio"] == {"format": "mp3", "data": "Yg=="}
@@ -46,14 +39,9 @@ async def main():
             "data:application/pdf;base64,Yw==",
             "data:application/pdf;base64,ZA==",
         ]
-        if tools:
-            assert response_format["json_schema"]["schema"]["properties"]["total"]["type"] == "integer"
-        else:
-            assert response_format is None
+        assert response_format["json_schema"]["schema"]["properties"]["total"]["type"] == "integer"
         fn = Item(name="tables", arguments='{"guests":4}')
-        reply = Item(
-            tool_calls=[Item(function=fn)] if count == 2 else [], content='{"total":20000}' if tools else "accept"
-        )
+        reply = Item(tool_calls=[Item(function=fn)] if count == 2 else [], content='{"total":20000}')
         return Item(choices=[Item(message=reply)], usage=Item(prompt_tokens=2, completion_tokens=1, total_tokens=3))
 
     logger, turn = capture()
@@ -75,8 +63,8 @@ async def main():
             {"media_type": "application/pdf", "data": b"d"},
         ],
     )
-    assert result.output == {"total": 20000} and turn["totalTokens"] == 9
-    assert vars(result.usage) == {"requests": 3, "input_tokens": 6, "output_tokens": 3, "total_tokens": 9}
+    assert result.output == {"total": 20000} and turn["totalTokens"] == 6
+    assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 2, "total_tokens": 6}
     restored = await thread.restore(first.thread_id, storage=storage)
     assert vars(restored.usage) == {"requests": 0, "input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
     assert "usage" not in repr(await storage.load(first.thread_id))
@@ -124,7 +112,7 @@ async def main():
         pass
     else:
         raise AssertionError("Unsupported audio was forwarded")
-    assert count == 5
+    assert count == 4
 
     class Price(TypedDict):
         price: float
@@ -178,10 +166,10 @@ asyncio.run(main())
 
 async def adapter_totals():
     async def create(**kwargs):
-        return Item(choices=[Item(message=Item(content="accept", tool_calls=[]))], usage=Item(total_tokens=total))
+        return Item(choices=[Item(message=Item(content="OK", tool_calls=[]))], usage=Item(total_tokens=total))
 
     async def google(**kwargs):
-        part = Item(thought=False, function_call=None, text="accept")
+        part = Item(thought=False, function_call=None, text="OK")
         candidate = Item(content=Item(parts=[part]), finish_reason="STOP")
         return Item(candidates=[candidate], prompt_feedback=None, usage_metadata=Item(total_token_count=total))
 
@@ -190,11 +178,7 @@ async def adapter_totals():
     for model in [chat(create, model="local"), openai("local"), gemini("local")]:
         for total in [3, None]:
             _, generated = await model.generate("Hello", tools={}, system="", history=[])
-            _, reviewed = await model.review("Hello", {}, system="", history=[], description="")
-            if total is None:
-                assert generated is reviewed is None
-            else:
-                assert generated + reviewed == 6
+            assert generated == total
 
 
 asyncio.run(adapter_totals())
@@ -226,11 +210,7 @@ async def guidance():
             return {"calls": [{"name": "tables", "args": {"guests": 4}}]}
         return {"text": "20000"}
 
-    def review(question, proposal, **kwargs):
-        seen.append(str((question, kwargs)))
-        return "accept", 2
-
-    agent = Agent(Item(generate=generate), reviewer=Item(review=review), tools=[tables])
+    agent = Agent(Item(generate=generate), tools=[tables])
     storage = memory_storage()
     result = await agent.run(
         "For these guests?",
@@ -240,7 +220,7 @@ async def guidance():
         time_zone="Asia/Tokyo",
         context={"key": "private-key"},
     )
-    assert result.output == "20000" and len(seen) == 3
+    assert result.output == "20000" and len(seen) == 2
     assert all("Quote in JPY" in s and "Table-42" in s and "private-key" not in s for s in seen)
     assert all("Asia/Tokyo" in s and "app-clock" in s for s in seen)
     with TestCase().assertRaises(ValueError):
@@ -251,7 +231,7 @@ async def guidance():
     guard.load.assert_not_called()
     with TestCase().assertRaises(RuntimeError):
         await agent.run("Again", thread_id=result.thread_id, storage=storage, ephemeral={"text": "a" * 16384})
-    assert len(seen) == 3
+    assert len(seen) == 2
     await agent.run("Again", thread_id=result.thread_id, storage=storage)
     assert "Table-42" not in seen[-1] and "Quote in JPY" not in seen[-1] and "Asia/Tokyo" not in seen[-1]
     rules = "業" * 8192
@@ -262,25 +242,22 @@ async def guidance():
 asyncio.run(guidance())
 
 
-async def rejected():
+async def failed_router():
     calls.clear()
-    model = Item(generate=lambda *a, **kw: ({"calls": [{"name": "tables", "args": {"guests": 4}}]}, 2))
-    reviewer = Item(review=lambda *a, **kw: ("arguments", 3))
-    with TestCase().assertRaises(RuntimeError):
-        logger, turn = capture()
-        await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?", token_budget=5)
-    assert turn["limitReason"] == "token_budget" and turn["totalTokens"] == 5 and not calls
-    reviewer.review = AsyncMock(side_effect=RuntimeError("Review unavailable"))
-    with TestCase().assertRaisesRegex(RuntimeError, "Review unavailable"):
-        await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?")
+    model = Item(generate=AsyncMock())
+    router = Item(generate=AsyncMock(side_effect=RuntimeError("Router unavailable")))
+    logger, turn = capture()
+    agent = Agent(
+        {k: model for k in ("routine", "reasoning", "advanced")}, router=router, logger=logger, tools=[tables]
+    )
+    with TestCase().assertRaisesRegex(RuntimeError, "Router unavailable"):
+        await agent.run("How many?")
     assert turn["failed"] and "totalTokens" not in turn
-    reviewer.review = AsyncMock(return_value=("accept",))
-    with TestCase().assertRaises(ValueError):
-        await Agent(model, logger=logger, reviewer=reviewer, tools=[tables]).run("How many?")
-    assert turn["failed"] and "totalTokens" not in turn
+    model.generate.assert_not_called()
+    assert not calls
 
 
-asyncio.run(rejected())
+asyncio.run(failed_router())
 
 
 async def checked_input():
@@ -305,13 +282,10 @@ async def checked_input():
         if not history:
             return {"calls": [{"name": "seats", "args": {"party": {"guests": ["Alex"]}}}]}
         assert history[0]["result"] == 2
+        assert history[0]["call"]["args"] == {"party": {"guests": ["Alex"]}}
         return {"text": "Two seats"}
 
-    def review(question, proposal, **kwargs):
-        assert proposal["args"] == {"party": {"guests": ["Alex"]}}
-        return "accept"
-
-    model = Item(generate=generate, review=review)
+    model = Item(generate=generate)
     result = await Agent(model, tools=[seats]).run("Seats for Alex and the host?")
     assert result.output == "Two seats"
     assert transformations == [["Alex"]]
@@ -329,18 +303,10 @@ async def changed_proposal():
     def generate(*args, **kwargs):
         return {"calls": [{"name": "lookup", "args": {"ids": [record_id]}}]}
 
-    reviews = []
-
-    def review(question, proposal, **kwargs):
-        reviews.append(proposal)
-        return "accept"
-
-    for reviewer in (None, False):
-        agent = Agent(Item(generate=generate, review=review), tools=[lookup], reviewer=reviewer)
-        for record_id in (2**64, 2**64 + 1):
-            with TestCase().assertRaises(RuntimeError):
-                await agent.run("Check these records")
-            assert not reviews
+    agent = Agent(Item(generate=generate), tools=[lookup])
+    for record_id in (2**64, 2**64 + 1):
+        with TestCase().assertRaises(RuntimeError):
+            await agent.run("Check these records")
 
 
 asyncio.run(changed_proposal())
@@ -387,6 +353,7 @@ async def transformed():
         keep: Annotated[str, Field(description="Unchanged field")],
     ) -> int:
         """Look up the value."""
+        assert flag is True and type(nested[0]) is float and isinstance(token, Opaque) and keep == "yes"
         return 42
 
     def generate(*args, history, **kwargs):
@@ -394,16 +361,53 @@ async def transformed():
             return {"text": "42"}
         return {"calls": [{"name": "lookup", "args": {"flag": 1, "nested": [1], "token": 1, "keep": "yes"}}]}
 
-    def review(question, proposal, *, description, **kwargs):
-        if "name" in proposal:
-            assert "Original" not in description and "Unchanged field" in description, description
-        return "accept"
-
-    assert (await Agent(Item(generate=generate, review=review), tools=[lookup]).run("Lookup")).output == "42"
+    assert (await Agent(Item(generate=generate), tools=[lookup]).run("Lookup")).output == "42"
 
 
 asyncio.run(transformed())
 asyncio.run(argument_boundaries())
+
+
+async def explicit_router():
+    decisions = []
+
+    def classify(question, *, tools, history, system):
+        assert not tools and not history
+        assert "Private rule" not in system
+        decisions.append(question)
+        return {"text": '{"tier":"advanced","confidence":1}'}, 2
+
+    def reply(question, *, tools, history, system, files):
+        assert "Private rule" in system and files[0]["data"] == b"photo"
+        return {"text": "OK"}, 3
+
+    model = Item(generate=reply)
+    router = Item(generate=classify)
+    other = Item(generate=AsyncMock())
+    tiers = {"routine": other, "reasoning": other, "advanced": model}
+    with TestCase().assertRaises(TypeError):
+        Agent(model, router=router)
+    with TestCase().assertRaises(TypeError):
+        Agent(tiers, router=False)
+    agent = Agent(tiers, router=router, tools=[tables])
+    storage = memory_storage()
+    thread_id = None
+    for text in ("First question", "Second question"):
+        result = await agent.run(
+            text,
+            instructions="Private rule",
+            files=[{"media_type": "image/png", "data": b"photo"}],
+            ephemeral={"screen": "private"},
+            storage=storage,
+            thread_id=thread_id,
+        )
+        assert result.output == "OK" and result.usage.requests == 2 and result.usage.total_tokens == 5
+        thread_id = result.thread_id
+    assert decisions == ["First question", "Second question"]
+    other.generate.assert_not_called()
+
+
+asyncio.run(explicit_router())
 
 
 async def routing():
@@ -445,17 +449,18 @@ async def routing_telemetry():
     classifications = iter(case["response"] for case in cases)
 
     def classify(*args, **kwargs):
-        if kwargs["system"].startswith("Classify the difficulty"):
-            return {"text": next(classifications)}
-        return {"text": "OK"}
+        return {"text": next(classifications)}
 
     reply = Item(generate=lambda *a, **kw: {"text": "OK"})
-    agent = Agent({"routine": Item(generate=classify), "reasoning": reply, "advanced": reply}, logger=logger)
+    agent = Agent(
+        {k: reply for k in ("routine", "reasoning", "advanced")}, router=Item(generate=classify), logger=logger
+    )
     for case in cases:
         assert (await agent.run("Question")).output == "OK"
         (event,) = [entry for entry in entries if entry["event"] == "routing"]
         assert {key: event.get(key) for key in ("classification", "tier", "confidence")} == case["expected"]
-        assert sum(entry["event"] == "generate" and entry.get("purpose") == "classify" for entry in entries) == 1
+        (classification,) = [entry for entry in entries if entry.get("purpose") == "classify"]
+        assert classification["event"] == "generate" and "tier" not in classification
         entries.clear()
 
 

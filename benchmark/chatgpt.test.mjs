@@ -20,6 +20,7 @@ test('OpenAI roles share the ChatGPT grant and other providers retain their sett
     requests.push(body);
     const call = body.tools && !body.input.some(i => i.type === 'function_call_output');
     const judged = JSON.stringify(body.input).includes('The agent calculated 42.');
+    const classify = !judged && !body.tools && body.input[0]?.role === 'developer';
     const verdict = JSON.stringify({
       results: [{ expectedOutcome: 'The agent calculated 42.', metExpectation: true, reasoning: '42' }],
     });
@@ -37,7 +38,13 @@ test('OpenAI roles share the ChatGPT grant and other providers retain their sett
           role: 'assistant',
           id: 'msg_1',
           status: 'completed',
-          content: [{ type: 'output_text', text: judged ? verdict : body.tools ? '42' : 'accept', annotations: [] }],
+          content: [
+            {
+              type: 'output_text',
+              text: judged ? verdict : classify ? '{"tier":"reasoning","confidence":1}' : '42',
+              annotations: [],
+            },
+          ],
         };
     const response = {
       id: 'resp_1',
@@ -73,8 +80,8 @@ for name in ("gpt-5.5", "openai/gpt-5.5", "openai/responses/gpt-5.5"):
     assert openai_model(name) == "gpt-5.5"
 assert openai_model("gpt-5.4-mini-2026-03-17") == "gpt-5.4-mini-2026-03-17"
 msg = UserMessage.text("Calculate 6*7")
-assert generate(MODEL, [msg], seed=1, **LUNA_ARGS).content == "accept"
-targets = ["next", "vercel-ai-sdk", "llm_agent"]
+assert generate(MODEL, [msg], seed=1, **LUNA_ARGS).content == "42"
+targets = ["next", "router-agent", "vercel-ai-sdk", "llm_agent"]
 if Path("dist/agents/package-lock.json").is_file():
     targets.append("openai-agents")
 for target in targets:
@@ -86,6 +93,8 @@ for target in targets:
     try:
         state = agent.get_init_state([AssistantMessage.text("Hello!")])
         turn, state = agent.generate_next_message(msg, state)
+        if target == "router-agent":
+            assert turn.usage["prompt_tokens"] == 20
         [call] = turn.tool_calls
         assert call.name == "calculate" and call.arguments == {"expression": "6*7"}
         answer, _ = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content="42"), state)

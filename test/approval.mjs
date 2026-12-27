@@ -36,10 +36,8 @@ const change = tool({
   },
 });
 const model = {
-  async doGenerate({ tools }) {
-    return {
-      content: tools ? [{ type: 'tool-call', toolName: 'change', input: '{}' }] : [{ type: 'text', text: 'accept' }],
-    };
+  async doGenerate() {
+    return { content: [{ type: 'tool-call', toolName: 'change', input: '{}' }] };
   },
 };
 // Reads run immediately. The caller gets the original failure without a model retry.
@@ -63,7 +61,7 @@ const model = {
 const options = { model, tools: { change }, version: '1' };
 const agent = createAgent({ ...options, limits: { maxSteps: 1 } });
 
-// Neither reviewer acceptance nor a human decision can override a failed business check.
+// A model proposal and a human decision must both respect business checks.
 await assert.rejects(agent.run('Reserve four', { storage }), /Not enough seats/);
 assert.equal(rows.size, 0);
 available = 4;
@@ -254,7 +252,7 @@ assert.deepEqual(await conflict.json(), { error: 'thread_conflict' });
 assert.deepEqual(writes, [4, 5]);
 const stream = await post({ question: 'Reserve four' }, {}, true);
 const events = await stream.text();
-assert.match(events, /event: progress.*generate.*review.*event: result.*pending/s);
+assert.match(events, /event: progress.*generate.*preview.*event: result.*pending/s);
 assert.doesNotMatch(events, /"usage"/);
 const gate = Promise.withResolvers();
 const waiting = createAgent({
@@ -275,7 +273,7 @@ await reader.read();
 await reader.cancel();
 await gate.promise;
 
-const script = ['Changed to four.', 'intent', 'How many guests?', 'accept'];
+// A reply in a turn with authorized actions is saved without issuing a write.
 const { turn, logger: diagnostics } = capture();
 const guarded = createAgent({
   logger: diagnostics,
@@ -283,7 +281,7 @@ const guarded = createAgent({
   model: {
     async doGenerate() {
       return {
-        content: [{ type: 'text', text: script.shift() }],
+        content: [{ type: 'text', text: 'How many guests?' }],
         usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
       };
     },
@@ -291,7 +289,7 @@ const guarded = createAgent({
 });
 const answer = await guarded.run('What would four cost?', { storage });
 assert.equal(answer.output, 'How many guests?');
-assert.equal(turn.totalTokens, 12);
+assert.equal(turn.totalTokens, 3);
 const restoredAnswer = await guarded.restore(answer.threadId, { storage });
 assert.equal(restoredAnswer.output, answer.output);
 assert.equal(restoredAnswer.status, 'completed');
@@ -302,9 +300,9 @@ assert.equal(restoredUsage.requests, 0);
 assert.deepEqual(await empty.json(), wireAnswer);
 assert.deepEqual(writes, [4, 5]);
 
-// Only action-capable turns review the final answer for false completion claims.
+// The same lookup and final answer use two calls with or without authorized actions.
 for (const enabled of [false, true]) {
-  const history = [];
+  let requests = 0;
   const signal = new AbortController().signal;
   const lookup = tool({
     description: 'Seats',
@@ -322,19 +320,17 @@ for (const enabled of [false, true]) {
     tools: enabled ? { lookup, change } : { lookup },
     model: {
       async doGenerate({ tools }) {
-        history.push(tools ? 'generate' : 'review');
+        assert.ok(tools);
         const part =
-          history.length === 1
-            ? { type: 'tool-call', toolName: 'lookup', input: '{}' }
-            : { type: 'text', text: tools ? '4' : 'accept' };
+          ++requests === 1 ? { type: 'tool-call', toolName: 'lookup', input: '{}' } : { type: 'text', text: '4' };
         return { content: [part], usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } } };
       },
     },
   });
-  const result = await a.run('How many seats?', { storage, tokenBudget: enabled ? 8 : 6, signal });
+  const result = await a.run('How many seats?', { storage, tokenBudget: 4, signal });
   assert.equal(result.output, '4');
-  assert.equal(turn.totalTokens, enabled ? 8 : 6);
-  assert.deepEqual(history, ['generate', 'review', 'generate', ...(enabled ? ['review'] : [])]);
+  assert.equal(turn.totalTokens, 4);
+  assert.equal(requests, 2);
 }
 
 // A disconnected client cannot authorize a queued write. Once dispatched,
@@ -501,7 +497,6 @@ for (const stage of ['execute', 'validate']) {
 for (const selected of [true, false]) {
   const ephemeral = selected ? { selected: 'A' } : { candidates: ['A', 'B'] };
   let proposed = false;
-  let checked = false;
   let previews = 0;
   const session = createAgent({
     ...options,
@@ -509,6 +504,7 @@ for (const selected of [true, false]) {
       change: tool({
         id: 'booking.update',
         description: 'Reserve the selected seat',
+        enabled: context => !!context.selected,
         inputSchema: z.strictObject({}),
         outputSchema: z.string(),
         preview() {
@@ -519,29 +515,20 @@ for (const selected of [true, false]) {
       }),
     },
     model: {
-      async doGenerate() {
+      async doGenerate({ prompt, tools }) {
+        assert.ok(prompt[1].content[0].text.includes(JSON.stringify(ephemeral)));
+        assert.equal(
+          tools.some(tool => tool.name === 'change'),
+          selected,
+        );
         if (proposed) return { content: [{ type: 'text', text: 'Which seat?' }] };
         proposed = true;
         return { content: [{ type: 'tool-call', toolName: 'change', input: '{}' }] };
       },
     },
-    reviewer: {
-      async doGenerate({ prompt }) {
-        const { proposal, question } = JSON.parse(prompt[1].content[0].text);
-        if (proposal.name) {
-          checked = true;
-          assert.deepEqual(proposal.args, {});
-          assert.ok(question.includes(JSON.stringify(ephemeral)));
-          assert.match(prompt[0].content, /approval/i);
-          assert.match(prompt[0].content, /candidates/i);
-          if (!selected) return { content: [{ type: 'text', text: 'intent' }] };
-        }
-        return { content: [{ type: 'text', text: 'accept' }] };
-      },
-    },
   });
-  const result = await session.run('Reserve it', { storage, ephemeral });
-  assert.ok(checked);
+  const result = await session.run('Reserve it', { storage, ephemeral, context: ephemeral });
+  assert.ok(proposed);
   assert.equal(previews, selected ? 1 : 0);
   assert.equal(result.status, selected ? 'pending' : 'completed');
 }

@@ -1,5 +1,7 @@
 # Migration guide (TypeScript)
 
+**Upgrading from a version with model review?** [Remove the reviewer configuration](../reference/typescript-models.md#migrate-from-model-review) and check how your app confirms changes. A separate `router` can classify questions when you configure three model tiers.
+
 Before upgrading the SDK or changing a tool contract, review the [shared migration steps](../migration.md#switch-environments-safely) for pending operations and storage. This guide covers changes to TypeScript code and data formats by starting version.
 
 Check the installed version from your app's directory.
@@ -146,7 +148,7 @@ Function calls, forms, and MCP each store a single action under a stable tool ID
 
 Replace `previewInChat` with `preview`. For pricing questions, register a lookup that reuses the price calculation and returns only public fields. Check access to the lookup independently. Register it with MCP only if clients need it.
 
-Treat a quote as a regular lookup. When actions are available, the SDK also checks generated answers after lookups for false claims that a change succeeded. The reviewer can miss a mistake, so use the completed action's receipt to display a saved change.
+Treat a quote as a regular lookup. Display a saved change only when the service returns a receipt.
 
 Check the authorized tool names on saved threads. To preserve the list, register the lookup as `preview_<name>` with the same permissions. Keep the action's tool ID and contract version if the operation still means the same thing.
 
@@ -195,7 +197,7 @@ For MCP, set `enabled` explicitly and recheck permissions in the business servic
 ### Migrate model routing
 
 Version 0.3 removed automatic routing. In the current SDK, pass [three models](agent.md#route-questions-by-difficulty) to `model` to route each question.
-To use a fixed reviewer, specify `reviewer`.
+Specify `router` to choose a separate classification model.
 
 ### Keep your Chat Completions endpoint
 

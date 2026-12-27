@@ -5,36 +5,20 @@ import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
 
-// An obsolete review override must never silently select a different provider.
-assert.throws(() => createAgent({ model: {}, async decide() {} }), /reviewer/);
+// Fail at construction when a legacy app still expects an independent review.
+const unused = { doGenerate: assert.fail };
+assert.throws(() => createAgent({ model: unused, reviewer: unused }), /reviewer/);
+assert.throws(() => createAgent({ model: unused, async decide() {} }), /reviewer/);
 class Config {
-  model = {};
-  async decide() {}
+  model = unused;
+  async reviewer() {}
 }
 assert.throws(() => createAgent(new Config()), /reviewer/);
-assert.throws(() => createAgent(Object.create({ model: {}, storage: {} })), /storage/);
-await assert.rejects(createAgent({ model: {} }).run('Look', Object.create({ images: [] })), /files/);
-assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
+assert.throws(() => createAgent({ model: { ...unused, reviewer: unused } }), /reviewer/);
+assert.throws(() => createAgent(Object.create({ model: unused, storage: {} })), /storage/);
+await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ images: [] })), /files/);
 
-// A verdict embedded in a multi-message reply cannot authorize the proposal.
-{
-  const model = {
-    async doGenerate({ tools }) {
-      if (tools) return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }] };
-      return {
-        content: [
-          { type: 'text', text: '{}' },
-          { type: 'text', text: 'accept' },
-        ],
-      };
-    },
-  };
-  const agent = createAgent({ model, tools: { tables } });
-  await assert.rejects(agent.run('Seats for four?', { instructions: 'Reply in JSON' }), { reason: 'error' });
-  assert.deepEqual(calls, []);
-}
-
-// JSON.parse accepts 1e999 as Infinity. Neither the validator nor the reviewer should see it.
+// JSON.parse accepts 1e999 as Infinity. Reject it before running validators.
 {
   const validated = [];
   const amount = tool({
@@ -76,7 +60,7 @@ const storage = memoryStorage();
 const model = {
   async doGenerate({ prompt, tools, responseFormat }) {
     count++;
-    if (count === 1 || count === 5) {
+    if (count === 1 || count === 4) {
       assert.ok(!JSON.stringify(prompt).includes('image/png'));
       assert.equal(responseFormat, undefined);
       return { content: [{ type: 'text', text: 'next' }] };
@@ -84,16 +68,9 @@ const model = {
     const attached = prompt.filter(m => m.role === 'user' && m.content.some(p => p.type === 'file'));
     assert.equal(attached.length, 1);
     const text = attached[0].content[0].text;
-    if (tools) assert.equal(text, 'How much?');
-    else {
-      const [data, instruction] = text.split('\n');
-      for (const verdict of ['accept', 'arguments', 'intent']) assert.ok(instruction.includes(verdict));
-      const review = JSON.parse(data);
-      assert.equal(review.agentBrief, 'Answer in JSON');
-      assert.ok(!prompt[0].content.includes(review.agentBrief));
-      assert.equal(review.question, 'How much?');
-      assert.deepEqual(review.history, [{ user: 'Hello', assistant: 'next' }]);
-    }
+    assert.ok(tools);
+    assert.equal(text, 'How much?');
+    assert.match(prompt[0].content, /Answer in JSON/);
     const file = attached[0].content[1];
     assert.deepEqual(file.data.data, Uint8Array.of(1, 2, 3));
     assert.equal(file.mediaType, 'image/png');
@@ -107,12 +84,11 @@ const model = {
       ],
     );
     file.data.data.fill(0);
-    if (tools) assert.equal(responseFormat.schema.properties.total.type, 'integer');
-    else assert.equal(responseFormat, undefined);
+    assert.equal(responseFormat.schema.properties.total.type, 'integer');
     const part =
       count === 2
         ? { type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }
-        : { type: 'text', text: tools ? '{"total":20000,"extra":1}' : 'accept' };
+        : { type: 'text', text: '{"total":20000,"extra":1}' };
     return { content: [part], usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } } };
   },
 };
@@ -123,8 +99,8 @@ const { threadId } = hello;
 assert.equal(hello.output, 'next');
 const answer = await thread.run('How much?', { threadId, storage, files, output, instructions: 'Answer in JSON' });
 assert.deepEqual(answer.output, { total: 20000 });
-assert.equal(turn.totalTokens, 9);
-assert.deepEqual(answer.usage, { requests: 3, inputTokens: 6, outputTokens: 3, totalTokens: 9 });
+assert.equal(turn.totalTokens, 6);
+assert.deepEqual(answer.usage, { requests: 2, inputTokens: 4, outputTokens: 2, totalTokens: 6 });
 assert.deepEqual((await thread.restore(threadId, { storage })).usage, {
   requests: 0,
   inputTokens: 0,
@@ -171,7 +147,7 @@ for (const text of ['{"total":"1"}', 'bad', '']) {
   });
   await assert.rejects(agent.run('price', { output }), Error);
 }
-assert.equal(count, 5);
+assert.equal(count, 4);
 const bulk = createAgent({
   model: {
     async doGenerate({ prompt }) {
@@ -208,11 +184,6 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
         return { content: [{ type: 'text', text: '20000' }] };
       },
     },
-    async reviewer({ messages, instructions, criteria }) {
-      assert.ok(criteria.accept);
-      seen.push(JSON.stringify({ messages, instructions }));
-      return { choice: 'accept', tokens: 2 };
-    },
   });
   const result = await agent.run('For these guests?', {
     storage,
@@ -222,7 +193,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     context: { key: 'private-key' },
   });
   assert.equal(result.output, '20000');
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 2);
   for (const input of seen) {
     assert.match(input, /Quote in JPY/);
     assert.match(input, /Table-42/);
@@ -238,7 +209,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   }
   await assert.rejects(agent.run('Again', { threadId, storage, ephemeral: { text: 'a'.repeat(16384) } }), Error);
 
-  assert.equal(seen.length, 3);
+  assert.equal(seen.length, 2);
   await agent.run('Again', { threadId, storage });
   assert.doesNotMatch(seen.at(-1), /Table-42|Quote in JPY|Asia\/Tokyo/);
   const rules = '業'.repeat(8192);
@@ -265,82 +236,26 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   });
 }
 
-// An independent reviewer can reject a call. Its usage counts before a retry.
+// A provider reporting unsupported files cannot dispatch a call based on those files.
 {
-  const model = {
-    async doGenerate() {
-      return {
-        content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }],
-        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
-      };
-    },
-  };
   calls.length = 0;
-  const reviewer = {
-    async doGenerate({ tools }) {
-      assert.equal(tools, undefined);
-      return {
-        content: [{ type: 'text', text: 'arguments' }],
-        usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
-      };
-    },
-  };
-  const { turn, logger } = capture();
-  await assert.rejects(
-    createAgent({ logger, model, reviewer, tools: { tables } }).run('How many?', { tokenBudget: 5 }),
-    Error,
-  );
-  assert.equal(turn.limitReason, 'token_budget');
-  assert.equal(turn.totalTokens, 5);
-  const failure = new Error('Review unavailable');
-  const failed = createAgent({
-    logger,
-    model,
-    tools: { tables },
-    reviewer: {
-      async doGenerate() {
-        throw failure;
-      },
-    },
-  });
-  await assert.rejects(failed.run('How many?'), error => error === failure);
-  assert.equal(turn.totalTokens, undefined);
-  const incomplete = createAgent({
-    model,
-    tools: { tables },
-    reviewer: {
-      async doGenerate() {
-        return { content: [{ type: 'text', text: 'accept' }], warnings: [{ type: 'unsupported', feature: 'mp3' }] };
-      },
-    },
-  });
-  await assert.rejects(incomplete.run('Seats?', { files }), Error);
-  assert.deepEqual(calls, []);
-  const textReview = async () => assert.fail('Image was sent to a text reviewer');
   const vision = createAgent({
     model: {
       async doGenerate() {
-        return { content: [{ type: 'text', text: 'four' }] };
-      },
-    },
-    reviewer: textReview,
-  });
-  assert.equal((await vision.run('Seats?', { files })).output, 'four');
-  const textOnly = createAgent({
-    model: {
-      async doGenerate() {
-        assert.fail('Unreviewable request reached the model');
+        return {
+          content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }],
+          warnings: [{ type: 'unsupported', feature: 'mp3' }],
+        };
       },
     },
     tools: { tables },
-    reviewer: textReview,
   });
-  await assert.rejects(textOnly.run('Seats?', { files, output: z.string() }), /object output/);
-  await assert.rejects(textOnly.run('Seats?', { files }), Error);
+  await assert.rejects(vision.run('Seats?', { files, output: z.string() }), /object output/);
+  await assert.rejects(vision.run('Seats?', { files }), { reason: 'error' });
   assert.deepEqual(calls, []);
 }
 
-// Review the submitted arguments and apply asynchronous transforms once.
+// Preserve original arguments in history and apply asynchronous transforms once.
 {
   let transforms = 0;
   const seats = tool({
@@ -356,14 +271,14 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   });
   const replies = [
     { type: 'tool-call', toolName: 'seats', input: '{"guests":2}' },
-    { type: 'text', text: 'accept' },
     { type: 'text', text: '3 seats' },
-    { type: 'text', text: 'accept' },
   ];
   const model = {
     async doGenerate({ prompt }) {
-      if (replies.length === 3) assert.match(prompt.at(-1).content[0].text, /"guests":2/);
-      if (replies.length === 2) assert.equal(prompt.at(-1).content[0].output.value, 3);
+      if (replies.length === 1) {
+        assert.deepEqual(prompt.at(-2).content[0].input, { guests: 2 });
+        assert.equal(prompt.at(-1).content[0].output.value, 3);
+      }
       return { content: [replies.shift()] };
     },
   };
@@ -406,7 +321,10 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     };
   }
   const model = { routine, reasoning: reply('comparison'), advanced: reply('plan') };
-  assert.throws(() => createAgent({ model: { ...model, routine: { ...routine, async decide() {} } } }), /reviewer/);
+  assert.throws(() => createAgent({ model: { ...model, routine: { ...routine, reviewer: unused } } }), /reviewer/);
+  assert.throws(() => createAgent({ model: routine, router: routine }), /router/);
+  assert.throws(() => createAgent({ model, router: {} }), /router/);
+  assert.throws(() => createAgent({ model, router: { ...routine, reviewer: unused } }), /reviewer/);
   const agent = createAgent({ model });
   const storage = memoryStorage();
   const result = await agent.run('Plan a week', { storage });
@@ -420,6 +338,59 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   assert.equal((await agent.run('Compare two menus', { storage, threadId: result.threadId })).output, 'comparison');
   await assert.rejects(agent.run('Tables for four?', { tokenBudget: 3 }), { limitReason: 'token_budget' });
   assert.equal(classifications, 3);
+}
+
+{
+  // A separate router receives only the new question. The selected model handles tools and the answer.
+  const entries = [];
+  const questions = [];
+  const router = {
+    async doGenerate({ prompt, tools, responseFormat, abortSignal }) {
+      questions.push(prompt.at(-1).content[0].text);
+      assert.equal(prompt.length, 2);
+      assert.deepEqual(prompt[1].content, [{ type: 'text', text: questions.at(-1) }]);
+      assert.doesNotMatch(JSON.stringify(prompt), /private|tables|20000/);
+      assert.deepEqual(tools, []);
+      assert.equal(responseFormat, undefined);
+      assert.equal(abortSignal, controller.signal);
+      return {
+        content: [{ type: 'text', text: '{"tier":"routine","confidence":1}' }],
+        usage: { inputTokens: { total: 2 }, outputTokens: { total: 1 } },
+      };
+    },
+  };
+  const routine = {
+    async doGenerate({ prompt, tools }) {
+      const part =
+        prompt.at(-1).role === 'tool'
+          ? { type: 'text', text: '{"total":20000}' }
+          : { type: 'tool-call', toolName: tools[0].name, input: '{"guests":4}' };
+      return { content: [part], usage: { inputTokens: { total: 4 }, outputTokens: { total: 1 } } };
+    },
+  };
+  const controller = new AbortController();
+  const model = { routine, reasoning: unused, advanced: unused };
+  const record = entry => entries.push(entry);
+  const logger = { debug: record, info: record, warn: record, error: record };
+  const agent = createAgent({ model, router, tools: { tables }, logger });
+  const access = { storage: memoryStorage(), signal: controller.signal };
+  const first = await agent.run('For four?', {
+    ...access,
+    files,
+    output,
+    instructions: 'private rules',
+    ephemeral: { secret: 'private' },
+  });
+  assert.deepEqual(first.output, { total: 20000 });
+  assert.deepEqual(first.usage, { requests: 3, inputTokens: 10, outputTokens: 3, totalTokens: 13 });
+  assert.deepEqual(
+    entries.filter(e => e.event === 'generate').map(e => e.tier),
+    [undefined, 'routine', 'routine'],
+  );
+  const saved = { ...access, threadId: first.threadId };
+  await agent.restore(first.threadId, { storage: access.storage });
+  await assert.rejects(agent.run('Again?', { ...saved, tokenBudget: 3 }), { limitReason: 'token_budget' });
+  assert.deepEqual(questions, ['For four?', 'Again?']);
 }
 
 {

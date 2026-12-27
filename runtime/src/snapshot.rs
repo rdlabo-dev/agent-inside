@@ -78,8 +78,7 @@ impl Row {
     // Only new IDs can form the suffix. Trimming never discards a new message.
     pub(super) fn snapshot(&self, saved_through: u64) -> Value {
         let mut messages = Vec::new();
-        // Review can still use the originals this turn. Only the uncovered suffix
-        // goes into the next committed thread, in both SQL and key/value stores.
+        // Only the uncovered suffix goes into the next committed thread.
         let recent = self.recent();
         let ids = &self.replies[self.history.len() - recent.len()..];
         for (&reply, [user, assistant]) in ids.iter().zip(recent) {

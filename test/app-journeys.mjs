@@ -140,8 +140,8 @@ if (import.meta.main) {
   const text = value => ({ type: 'text', text: JSON.stringify(value) });
   function scripted(...parts) {
     return {
-      async doGenerate({ tools }) {
-        const part = tools ? parts.shift() : { type: 'text', text: 'accept' };
+      async doGenerate() {
+        const part = parts.shift();
         assert.ok(part, 'Unexpected generation');
         return { content: [part] };
       },

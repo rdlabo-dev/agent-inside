@@ -1,7 +1,7 @@
 import { limits } from './run.js';
 
 export async function infer(model, input) {
-  const { question, system, history, tools, proposal, description } = JSON.parse(input);
+  const { question, system, history, tools } = JSON.parse(input);
   const prompt = [{ role: 'system', content: system }];
   const say = (role, text) => prompt.push({ role, content: [{ type: 'text', text }] });
   for (const row of history)
@@ -21,12 +21,11 @@ export async function infer(model, input) {
         },
       );
     }
-  if (proposal) say('user', JSON.stringify({ proposal, description }));
   const result = await model.doGenerate({
     prompt,
     abortSignal: AbortSignal.timeout(limits.timeoutMs),
     maxOutputTokens: limits.maxOutputTokens,
-    tools: tools?.map(({ name, inputSchema, description, outputSchema }) => ({
+    tools: tools.map(({ name, inputSchema, description, outputSchema }) => ({
       type: 'function',
       name,
       inputSchema,
@@ -39,12 +38,6 @@ export async function infer(model, input) {
     .filter(p => p.type === 'text')
     .map(p => p.text)
     .join('');
-  const value = proposal
-    ? parts.length === 1 && !calls.length
-      ? text.trim()
-      : null
-    : calls.length
-      ? { calls }
-      : { text };
+  const value = calls.length ? { calls } : { text };
   return JSON.stringify({ value, tokens: result.usage.inputTokens.total + result.usage.outputTokens.total });
 }

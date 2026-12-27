@@ -6,16 +6,22 @@ globalThis.fetch = async (_, init) => {
   if (process.env.TEST_EXPECT_SEED) assert.equal(seed, Number(process.env.TEST_EXPECT_SEED));
   assert.equal(reasoning_effort, 'none');
   assert.equal(parallel_tool_calls, tools ? false : undefined);
-  assert.equal(messages[1].content, 'Hello!');
-  if (!tools && process.env.TEST_REVIEW_ERROR) throw new Error('Review connection dropped');
-  let answer = { content: step === 1 ? 'arguments' : 'accept' };
-  if (!tools && process.env.INSIDE_TAU_TARGET === 'router-agent') {
-    assert.equal(messages.at(-1).content, step ? 'Repeat the result' : 'Calculate 6*7');
+  let answer;
+  if (tools) {
+    assert.equal(messages[1].content, 'Hello!');
+    if (process.env.TEST_GENERATION_ERROR) throw new Error('Agent connection dropped');
+  }
+  if (!tools) {
+    assert.equal(process.env.INSIDE_TAU_TARGET, 'router-agent');
+    assert.equal(messages.length, 2);
+    assert.equal(messages[0].role, 'developer');
+    assert.doesNotMatch(messages[0].content, /retail|Hello!/i);
+    assert.equal(messages[1].role, 'user');
+    assert.equal(messages[1].content, step ? 'Repeat the result' : 'Calculate 6*7');
     answer = { content: JSON.stringify({ tier: 'reasoning', confidence: 0.9 }) };
   } else if (process.env.TEST_READ_HISTORY) {
     const last = messages.at(-1);
-    if (!tools) answer = { content: 'accept' };
-    else if (last.role === 'tool') answer = { content: 'Done' };
+    if (last.role === 'tool') answer = { content: 'Done' };
     else if (last.content.endsWith('What did you find?')) {
       const first = last.content.includes('customer-42');
       const second = last.content.includes('customer-43');
@@ -30,9 +36,9 @@ globalThis.fetch = async (_, init) => {
         tool_calls: [{ id: 'lookup', type: 'function', function: { name, arguments: JSON.stringify(args) } }],
       };
     }
-  } else if (tools) {
+  } else {
     assert.ok(tools.some(t => t.function.name === 'calculate'));
-    if (messages.at(-1).content === 'Repeat the result') answer = { content: '36' };
+    if (messages.at(-1).content === 'Repeat the result') answer = { content: '42' };
     else if (!messages.some(m => m.role === 'tool')) {
       step++;
       answer = {
@@ -40,13 +46,13 @@ globalThis.fetch = async (_, init) => {
           {
             id: 'one',
             type: 'function',
-            function: { name: 'calculate', arguments: JSON.stringify({ expression: step === 1 ? '6*6' : '6*7' }) },
+            function: { name: 'calculate', arguments: JSON.stringify({ expression: '6*7' }) },
           },
         ],
       };
     } else {
-      assert.ok(messages.some(m => m.role === 'tool' && m.content.includes(step === 1 ? '36' : '42')));
-      answer = { content: step === 1 ? '36' : '42' };
+      assert.ok(messages.some(m => m.role === 'tool' && m.content.includes('42')));
+      answer = { content: '42' };
     }
   }
   if (process.env.TEST_NO_ANSWER) answer = { content: ' ' };

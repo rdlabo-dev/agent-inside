@@ -344,9 +344,6 @@ async def check_read_history():
                 return {"calls": [{"name": "find_booking", "args": args}]}
             return {"text": sample["answer"]}
 
-        def review(self, *args, **kwargs):
-            return "accept"
-
     agent = Agent(Model(), tools=[find_booking])
     first = await agent.run(sample["question"], storage=storage)
     key = first.thread_id
@@ -385,27 +382,26 @@ async def check_read_history():
     numeric = await Agent(Model(), tools=[numeric_lookup()]).run(sample["question"], storage=storage)
     assert "tools" not in (await storage.load(numeric.thread_id))["messages"][-1]
 
-    # The outer provider JSON escapes the review string a second time.
-    reviews = []
+    # Escaping a stored read again inside the provider's tool message can exceed its request limit.
+    requests = []
 
-    async def accept(*, model, messages):
-        reviews.append(messages[-1]["content"])
-        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="accept", tool_calls=[]))])
+    async def reply(*, model, messages, tools):
+        requests.append(messages)
+        return SimpleNamespace(
+            choices=[SimpleNamespace(message=SimpleNamespace(content=sample["answer"], tool_calls=[]))]
+        )
 
-    reviewed = Agent(Model(), tools=[find_booking], reviewer=chat(accept, model="offline"))
     prompts.clear()
-    large = await reviewed.run(sample["question"], storage=storage)
+    large = await agent.run(sample["question"], storage=storage)
     row = await storage.load(large.thread_id)
     row["messages"][1]["tools"][0]["output"]["booking"] = "\\" * 3500
     assert await storage.save(large.thread_id, row, [])
-    prompts.clear()
-    reviews.clear()
-    result = await reviewed.run(
+    via_chat = Agent(chat(reply, model="offline"), tools=[find_booking])
+    result = await via_chat.run(
         sample["question"], storage=storage, thread_id=large.thread_id, instructions="a" * 52000
     )
     assert result.output == sample["answer"]
-    assert prompts[0][0]["previousReads"]
-    assert len(reviews) == 1 and "previousReads" not in reviews[0]
+    assert len(requests) == 1 and [m["role"] for m in requests[0]] == ["system", "user", "assistant", "user"]
 
     prompts.clear()
     private = await agent.run(sample["question"], storage=storage, ephemeral={"screen": "private"})

@@ -20,18 +20,6 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "review_choice")]
-    fn py_review_choice(input: &str) -> Option<String> {
-        Self::review_choice(input)
-    }
-
-    #[staticmethod]
-    #[pyo3(name = "review_context")]
-    fn py_review_context(input: &str) -> String {
-        Self::review_context(input)
-    }
-
-    #[staticmethod]
     #[pyo3(name = "describe")]
     fn py_describe(description: &str, output: &str) -> String {
         Self::describe(description, output)
@@ -101,12 +89,6 @@ impl Turn {
     #[pyo3(name = "stream")]
     fn py_stream(accept: &str) -> Option<bool> {
         Self::stream(accept)
-    }
-
-    #[staticmethod]
-    #[pyo3(name = "accepts_files")]
-    fn py_accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
-        Self::accepts_files(text_only, has_tools, reviewing)
     }
 
     #[staticmethod]

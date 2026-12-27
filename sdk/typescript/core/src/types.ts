@@ -1,5 +1,5 @@
 import type { StandardSchemaV1, StandardJSONSchemaV1 } from '@standard-schema/spec';
-import type { Experimental_DecisionModelV4, LanguageModelV4, LanguageModelV4Prompt, JSONValue } from '@ai-sdk/provider';
+import type { LanguageModelV4, JSONValue } from '@ai-sdk/provider';
 import type { handlers } from './handlers.js';
 
 export type Schema<I = unknown> = StandardSchemaV1<I, unknown> & {
@@ -252,20 +252,6 @@ export interface ThreadStorage {
   save(id: string, thread: Thread, added: Message[]): Promise<boolean>;
 }
 
-export type Review = {
-  instructions: string;
-  messages: LanguageModelV4Prompt;
-  criteria: Record<string, string>;
-};
-
-/** Select a review criterion or return a null choice when the decision is inconclusive. */
-export type DecisionProvider = (
-  input: Review,
-  signal?: AbortSignal,
-) => Promise<{ choice: string | null; tokens?: number }>;
-
-export type DecisionModel = Experimental_DecisionModelV4;
-
 type Call = { name: string; args: Record<string, JSONValue> };
 
 export type Attachment = { mediaType: string; data: Uint8Array; filename?: string };
@@ -275,7 +261,7 @@ type ReadPair = { call: Call; result: JSONValue };
 export type Entry = ReadPair | { user: string; assistant: string; previousReads?: ReadPair[] };
 
 /** A stage reported while a turn is running. */
-export type ProgressStage = 'compress' | 'generate' | 'tool' | 'review' | 'read' | 'preview';
+export type ProgressStage = 'compress' | 'generate' | 'tool' | 'read' | 'preview';
 
 /** An event emitted while streaming a turn. */
 export type StreamEvent =
@@ -296,33 +282,20 @@ export type StreamObserver = {
   onReset?: () => void;
 };
 
-export type Inference = (
-  | {
-      generate: string;
-      history: Entry[];
-      compress?: string;
-      classify?: boolean;
-      tier?: keyof ModelTiers;
-      answerOnly?: boolean;
-      stream?: boolean;
-    }
-  | {
-      review: string;
-      agentBrief?: string;
-      verdictRequest?: string;
-      fields?: string[];
-      sources?: boolean;
-      history: Entry[];
-      criteria: Record<string, string>;
-      proposal: Call | { answer: string };
-    }
-) & { screen?: string };
+export type Inference = {
+  generate: string;
+  history: Entry[];
+  compress?: string;
+  classify?: boolean;
+  tier?: keyof ModelTiers;
+  answerOnly?: boolean;
+  stream?: boolean;
+  screen?: string;
+};
 
 export type Catalog = ReadonlyMap<string, ModelTool>;
 
-export type Model = (LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>) & { reviewer?: DecisionProvider };
-
-export type Reviewer = DecisionProvider | DecisionModel | Model;
+export type Model = LanguageModelV4 | Pick<LanguageModelV4, 'doGenerate'>;
 
 export type Binding<Model extends string> = {
   run(
@@ -403,11 +376,9 @@ export type Command = {
 export type LogEntry = {
   message: string;
   durationMs: number;
-  event:
-    'generate' | 'tool.review' | 'answer.review' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'turn';
+  event: 'generate' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'turn';
   operation?: Operation['op'];
   tool?: string;
-  verdict?: string;
   purpose?: 'classify' | 'compress';
   tier?: 'routine' | 'reasoning' | 'advanced';
   classification?: 'selected' | 'below_threshold' | 'invalid';
@@ -438,12 +409,16 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 
 type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 
-export type ModelOptions = {
-  model: Model | ModelTiers;
-  /** Set false to skip model checks of tool proposals and completion claims. */
-  reviewer?: Reviewer | false;
+export type ModelOptions = (
+  | { model: Model | ModelTiers; router?: never }
+  | {
+      model: ModelTiers;
+      /** Classify each question with this model. Defaults to the routine model. */
+      router: Model;
+    }
+) & {
   limits?: {
-    /** Steps per question (1–255, default 5). If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. */
+    /** Steps per question (1–255, default 5). If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. */
     maxSteps?: number;
   };
   /** Include the turn start time and weekday in this IANA time zone. Omit to send no clock. */

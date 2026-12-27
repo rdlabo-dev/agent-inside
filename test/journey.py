@@ -106,15 +106,8 @@ def check(scenario):
                 return [row[0] for row in rows]
 
             if scenario == "claim":
-                # Reject a false completion after a read and save only the corrected reply.
-                corrected = "There are two guests."
-                thread, text = ask("", "How many guests?", "booking", reply="Booked!", correction=corrected)
-                assert text == corrected
-                history = transcript(thread)
-                assert history == ["How many guests?", corrected]
-                assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
-                # Measure model accuracy separately when the reviewer also makes a mistake.
-                thread, text = ask(thread, "How many guests?", "booking", reply="Booked!")
+                # A model can claim success after a read. Only app writes change the booking.
+                thread, text = ask("", "How many guests?", "booking", reply="Booked!")
                 history = transcript(thread)
                 assert db.execute("SELECT count(*) FROM attempts").fetchone() == (0,)
                 assert request("restore", thread) == text

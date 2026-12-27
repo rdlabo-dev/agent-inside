@@ -1,6 +1,6 @@
 # Test a booking change offline
 
-Does a second click on **Approve** create a second booking? Test that with the real agent, a local list of bookings and a model that always proposes four seats. The model reviewer accepts every proposal. Only the app can approve a write.
+Does a second click on **Approve** create a second booking? Test that with the real agent, a local list of bookings and a model that always proposes four seats. Only the app can approve a write.
 
 ## Run the example
 
@@ -15,7 +15,7 @@ Both print `One booking for four` after the assertions pass. Each run uses fresh
 
 ## What to check
 
-1. A one-token budget stops the model before review. Without the limit, generation and review use 14 scripted tokens together. Recovering the pending offer by its preassigned thread ID makes zero model calls. Revoking access blocks approval. No booking exists yet.
+1. A zero-token budget stops the turn before generation. With the default budget, the model proposes a reservation and reports seven scripted tokens. Recovering the pending offer by its preassigned thread ID makes zero model calls. Revoking access blocks approval. No booking exists yet.
 2. The price increases from 20 to 25 per guest. Approving the old offer produces a new action ID and a total of 100. No booking exists yet.
 3. Rejecting the revised offer leaves the list empty.
 4. A fresh request is approved twice with the same action ID. Both calls report the same outcome and the list contains exactly one booking for four.
@@ -24,13 +24,13 @@ Use your own tool in place of `reserve`. Point its service at a test database an
 
 ## Adapt the model
 
-The TypeScript example uses `MockLanguageModelV4` from `ai/test`. Its `doGenerate` returns a tool call for generation and `accept` for review. Python implements [generate and review](reference/python-model-providers.md) directly. A scripted review checks the behavior of your app and the SDK. It cannot tell you whether a live model would select the right tool.
+The TypeScript example uses `MockLanguageModelV4` from `ai/test`. Its `doGenerate` returns a tool call. Python implements [`generate`](reference/python-model-providers.md) directly. A scripted model checks the behavior of your app and the SDK. It cannot tell you whether a live model would select the right tool.
 
 | Scenario | What to change | What to assert |
 | --- | --- | --- |
 | Availability lookup | Propose a read, then answer from the returned times. | Check the guest count. Keep private fields out of the model request. |
 | Invalid model output | Omit the required guest count. | No write reaches the service. |
-| Budget stop | Each scripted response reports seven tokens. Set `tokenBudget` or `token_budget` to one. | The next model step stops with `token_budget` and no booking. |
+| Budget stop | Set `tokenBudget` or `token_budget` to zero. | The run stops with `token_budget` before a model request or booking. |
 | Interrupted stream | Close the stream while the model is waiting, before approval. | No booking. After a claimed write, recover the outcome before retrying. |
 
 The repository includes offline tests that run against both installed SDKs. After [setup](../CONTRIBUTING.md), run `npm run test:packages` to exercise the examples and these cases. Package installation requires network access.

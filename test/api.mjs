@@ -10,7 +10,7 @@ const model = {
     effects.push('model');
     if (tools?.some(tool => tool.name === 'update') && prompt[1].content[0].text !== 'Hello')
       return { content: [{ type: 'tool-call', toolName: 'update', input: '{"guests":4}' }] };
-    return { content: [{ type: 'text', text: tools ? 'echo' : 'accept' }] };
+    return { content: [{ type: 'text', text: 'echo' }] };
   },
 };
 
@@ -83,12 +83,12 @@ async function invoke(test) {
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
     }
-    case 'skipReview': {
-      const agent = createAgent({ model, tools: { update }, version: '1', reviewer: false });
-      const answer = await agent.run('Hello', access);
-      const proposal = await agent.run('Change to four', access);
+    case 'change': {
+      const answer = await actions.run('Hello', access);
+      const proposal = await actions.run(test.question, access);
       assert.ok(!effects.includes('execute'));
-      const decision = await agent.run({ actionId: proposal.actionId, action: 'approve', ...access });
+      const decision = await actions.run({ actionId: proposal.actionId, action: test.action, ...access });
+      assert.equal(effects.filter(effect => effect === 'model').length, 2);
       return {
         answer: answer.output,
         requests: [answer.usage.requests, proposal.usage.requests],

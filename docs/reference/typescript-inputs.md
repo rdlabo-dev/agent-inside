@@ -18,8 +18,8 @@ Pass an array of `File` values or objects with the following properties in `file
 
 ## Check file support before sending
 
-Limit file count, size and content in your app before calling the SDK. Check that both the model and reviewer support every format. If the AI SDK warns about an unsupported feature when sending attachments, the turn stops because a file may be missing.
+Limit file count, size and content in your app before calling the SDK. Check that every model that may receive the files supports their formats, including all three tiers if you use [routing](typescript-models.md#route-questions-by-difficulty). If the AI SDK warns about an unsupported feature when sending attachments, the turn stops because a file may be missing.
 
 ## What stays in the conversation
 
-The SDK sends files with each generation and review call in this turn. The thread stores the conversation, which may include details inferred from the files. Send the files again when needed because the SDK does not store attachments. The JSON chat endpoint accepts text only.
+The SDK sends files with each request to the model proposing calls or writing the reply. Classification and history compression receive no files. The thread stores the conversation, which may include details inferred from the files. Send the files again when needed because the SDK does not store attachments. The JSON chat endpoint accepts text only.

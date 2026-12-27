@@ -20,9 +20,6 @@ class Model:
             return {"text": json.dumps(history[-1]["result"])}
         return {"calls": [{"name": "tables", "args": args}]}
 
-    def review(self, question, proposal, **options):
-        return "accept"
-
 
 async def main():
     tools = [tables]

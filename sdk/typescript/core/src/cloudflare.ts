@@ -1,8 +1,5 @@
 import type { LanguageModelV4 } from '@ai-sdk/provider';
-import { decisionResult, choiceInput } from './decisions.js';
-import type { DecisionProvider, Binding } from './types.js';
-
-const jev = 'typesafe/jev-1.14.0';
+import type { Binding } from './types.js';
 
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
@@ -27,23 +24,13 @@ async function run<M extends string>(
   return 'result' in body ? body.result : body;
 }
 
-/** Review proposals through a Workers AI binding and gateway. */
-export function workersJev(ai: Binding<typeof jev>, gatewayId: string): DecisionProvider {
-  return async (input, signal) => {
-    const result = await run(ai, gatewayId, jev, choiceInput(input), signal);
-    if (!record(result)) throw new Error('Invalid decision');
-    const report = record(result.usage) ? result.usage : {};
-    return decisionResult(Array.isArray(result.answers) ? null : result, report.input_tokens, report.output_tokens);
-  };
-}
-
 // Reuse the official Responses serializer and parser only when generation is requested.
-/** Generate replies with an OpenAI model and review them with Jev through the same Workers AI gateway. */
+/** Generate replies with an OpenAI model through a Workers AI gateway. */
 export function workersProvider(
-  ai: Binding<typeof jev> & Binding<`openai/${string}`>,
+  ai: Binding<`openai/${string}`>,
   gatewayId: string,
   model: string,
-): Pick<LanguageModelV4, 'doGenerate'> & { reviewer: DecisionProvider } {
+): Pick<LanguageModelV4, 'doGenerate'> {
   async function load() {
     const { createOpenAI } = await import('@ai-sdk/openai');
     const client = createOpenAI({
@@ -57,7 +44,6 @@ export function workersProvider(
   }
   let connection: ReturnType<typeof load> | undefined;
   return {
-    reviewer: workersJev(ai, gatewayId),
     async doGenerate(options) {
       connection ??= load().catch(error => {
         connection = undefined;

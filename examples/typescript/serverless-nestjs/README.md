@@ -49,7 +49,7 @@ the bearer token on every request. Set distinct `DEMO_CHAT_WEST` and
 The [module](src/assistant/inventory.module.ts) injects the stock service
 and shares the tool and its output schema between chat and MCP.
 
-The [offline model](src/assistant/offline.ts) scripts tool selection and review.
+The [offline model](src/assistant/offline.ts) scripts tool selection and replies.
 It reads the count from the tool result. For a real app, [connect a model](../../../docs/typescript/agent.md#configure-an-agent),
 replace the demo tokens with verified identities and configure the trusted
 public origin in the controller. API Gateway REST buffers responses.

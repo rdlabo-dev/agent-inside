@@ -13,14 +13,11 @@ function requestedSku(prompt: LanguageModelV4Prompt) {
 }
 
 export const model: Pick<LanguageModelV4, 'doGenerate'> = {
-  async doGenerate({ prompt, tools }) {
+  async doGenerate({ prompt }) {
     const last = prompt.at(-1);
     const part = last?.content[0];
     let content;
-    if (!tools) {
-      // Scripted review of the demo's only operation, a read-only lookup.
-      content = { type: 'text' as const, text: 'accept' };
-    } else if (last?.role === 'tool') {
+    if (last?.role === 'tool') {
       const { sku, count } = z.object({ output: z.object({ value: stock }) }).parse(part).output.value;
       content = { type: 'text' as const, text: sku + ': ' + count + ' bottles' };
     } else {

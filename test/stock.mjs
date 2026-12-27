@@ -15,22 +15,14 @@ export const cases = [
 cases.push({ ...cases[0], id: 'correction', wrong: true });
 
 function fixture({ missing, wrong }) {
-  let step = 0,
-    reviews = 0;
-  const verdict = () => (!reviews++ && (wrong || missing) ? 'arguments' : 'accept');
+  let step = 0;
   return new MockLanguageModelV4({
     modelId: 'fixture',
-    async doGenerate({ tools, prompt, responseFormat }) {
+    async doGenerate({ tools, prompt }) {
+      assert.ok(tools.some(tool => tool.name === 'stock'));
       let part;
-      if (responseFormat?.type === 'json') {
-        const keys = responseFormat.schema.properties;
-        const answer = keys.difficulty
-          ? { difficulty: { choice: 'routine', confidence: 1 }, read: { choice: 'stock', confidence: 1 } }
-          : { review: verdict() };
-        part = { type: 'text', text: JSON.stringify(answer) };
-      } else if (!tools?.length) part = { type: 'text', text: verdict() };
-      else if (step++ < (wrong ? 2 : 1)) {
-        const sku = wrong && step === 1 ? 'blue' : 'red';
+      if (step++ < (wrong ? 2 : 1)) {
+        const sku = missing ? undefined : wrong && step === 1 ? 'invalid' : 'red';
         part = {
           type: 'tool-call',
           toolCallId: String(step),

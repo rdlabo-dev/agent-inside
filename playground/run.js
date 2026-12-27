@@ -13,15 +13,12 @@ export async function connect(kind, key) {
 
 export const limits = { timeoutMs: 60000, maxOutputTokens: 800 };
 
-function scripted(turn, demo, review, proposal) {
+function scripted(turn, demo) {
   let part;
-  if (review) {
-    const wrong = turn.wrongSku && proposal.args?.sku === turn.wrongSku;
-    part = { type: 'text', text: wrong ? 'arguments' : 'accept' };
-  } else if (turn.response || turn.trace.result !== undefined) {
+  if (turn.response || turn.trace.result !== undefined) {
     part = { type: 'text', text: turn.response ?? demo.answer(turn.args, turn.trace.result) };
   } else {
-    const args = turn.wrongSku && !turn.attempt++ ? { sku: turn.wrongSku } : turn.args;
+    const args = turn.missingSku && !turn.trace.args ? {} : turn.args;
     part = {
       type: 'tool-call',
       toolCallId: crypto.randomUUID(),
@@ -31,7 +28,7 @@ function scripted(turn, demo, review, proposal) {
   }
   return {
     content: [part],
-    usage: { inputTokens: { total: review ? 1 : 5 }, outputTokens: { total: review ? 0 : 2 } },
+    usage: { inputTokens: { total: 5 }, outputTokens: { total: 2 } },
   };
 }
 
@@ -40,16 +37,13 @@ export function createSession(id, provider) {
   let turn;
   const model = {
     async doGenerate(options) {
-      const { trace, question } = turn;
+      const { trace } = turn;
       const last = options.prompt.at(-1);
-      const review = !options.tools;
-      const input = review ? JSON.parse(last.content[0].text) : {};
-      const proposal = input.proposal;
       if (options.tools?.length) trace.model = options.tools;
       if (turn.needsStock) {
-        const found = review
-          ? input.history.some(row => row.assistant === turn.stockAnswer)
-          : options.prompt.some(row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer));
+        const found = options.prompt.some(
+          row => row.role === 'assistant' && row.content.some(p => p.text === turn.stockAnswer),
+        );
         if (!found) throw Error('Missing history');
       }
       if (last.role === 'tool') {
@@ -58,12 +52,7 @@ export function createSession(id, provider) {
       }
       const result = provider
         ? await provider.doGenerate({ ...options, maxOutputTokens: limits.maxOutputTokens })
-        : scripted(turn, demo, review, proposal);
-      if (review)
-        trace.reviews.push({
-          state: { question, proposal: proposal.name ? { calls: [proposal] } : proposal },
-          decision: result.content.find(p => p.type === 'text')?.text.trim(),
-        });
+        : scripted(turn, demo);
       const call = result.content.find(part => part.type === 'tool-call');
       if (call)
         try {
@@ -88,8 +77,8 @@ export function createSession(id, provider) {
   let threadId;
   const access = { context: demo.context, storage };
   return demoSession(demo, provider, async (question, call) => {
-    const trace = { model: [], reviews: [], events: [] };
-    turn = { trace, question, ...call, attempt: 0 };
+    const trace = { model: [], events: [] };
+    turn = { trace, ...call };
     const start = performance.now();
     if (call.reprice) booking.changePrice();
     let result;

@@ -5,9 +5,9 @@
 | Property | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | [Language model](typescript-models.md#what-model-accepts) or [three models](../typescript/agent.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
+| `router` | [Language model](typescript-models.md#how-the-sdk-selects-a-model) | No | `routine` with three tiers | Choose which tier handles each question. Omit for a single model. |
 | `tools` | Named tool map | No | Empty | Register only the operations this agent needs. |
-| `limits.maxSteps` | Integer from 1 to 255 | No | 5 | [Steps per question](../typescript/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. |
-| `reviewer` | [Language model, decision model or `DecisionProvider`](../typescript/agent.md#choose-a-reviewer) or `false` | No | `model.reviewer` or `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
+| `limits.maxSteps` | Integer from 1 to 255 | No | 5 | [Steps per question](../typescript/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](logging.md) | No | None | Record diagnostic events. |
 
@@ -25,7 +25,7 @@ Pass the question as the first argument and an object containing any of the foll
 | `ephemeral` | JSON object | No | None | Give the model [facts to consider](../typescript/agent.md#give-the-model-information-from-your-app) for this question. |
 | `files` | [Attachments](../typescript/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |
 | `output` | Object schema | No | Text | Request a [typed reply](../typescript/agent.md#get-a-typed-response). |
-| `tokenBudget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
+| `tokenBudget` | Integer | No | No custom budget | Check available tokens before each classification or generation request. |
 | `preview` | Boolean | No | `true` | Require human approval. Only the host may change this. |
 | `approvalTimeoutMs` | Integer | No | 900000 | Positive lifetime in milliseconds per proposal. |
 | `signal` | AbortSignal | No | None | Request cancellation. |
@@ -43,7 +43,7 @@ Omit the question. Supply only these fields and the same scoped `storage` and fr
 
 Use the same question and options as `agent.run()`. Send approval decisions through `agent.run()`. Calling `agent.stream()` starts the turn immediately and returns a `StreamResult` with three members.
 
-- Iterate over `stream` for [progress, text and reset events](../typescript/agent.md#track-the-agent-loop). Text is provisional. Calls that require answer review, structured output or attachments withhold text until the final result.
+- Iterate over `stream` for [progress, text and reset events](../typescript/agent.md#track-the-agent-loop). Text is provisional. Turns with authorized actions, structured output or attachments withhold text until the final result.
 - Await `result` to get the outcome, even when the stream emits no text. A provider disconnect before its finish signal fails the turn.
 - Await `close()` to cancel and wait for cleanup if you stop reading early. Cancellation cannot undo a write that has already started.
 

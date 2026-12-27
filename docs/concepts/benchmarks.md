@@ -16,7 +16,7 @@ The scripts supply fixed responses and token counts. They show how the harness h
 
 ## τ-bench text-v1
 
-For live measurements, a custom runner gives the same tasks to the Vercel AI SDK, the default τ-bench agent, and Agent Inside. The official evaluator scores the results. To isolate the effect of tool review, compare Agent Inside with a configuration that accepts every proposal locally.
+For live measurements, a custom runner gives the same tasks to the Vercel AI SDK, the default τ-bench agent, and Agent Inside. The official evaluator scores the results. The optional `router-agent` target measures classification overhead with the same model at all three tiers.
 
 ### Read the results
 
@@ -28,4 +28,4 @@ Compare successes and regressions on the same tasks in `comparison.json`. Consid
 
 ### Limitations
 
-Only the simulator performs operations. The adapter exposes every operation as a lookup, so this benchmark cannot measure user approval, recovery, authorization, or answer review. [Separate tests](../../CONTRIBUTING.md#approval-and-recovery) cover those behaviors.
+Only the simulator performs operations. The adapter exposes every operation as a lookup, so this benchmark cannot measure user approval, recovery or authorization. [Separate tests](../../CONTRIBUTING.md#approval-and-recovery) cover those behaviors.

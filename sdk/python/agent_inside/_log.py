@@ -21,7 +21,6 @@ def emit(logger, level, start, event, **fields):
             fields.get("operation"),
             event,
             fields.get("tool"),
-            fields.get("verdict"),
             fields.get("purpose"),
             fields.get("tier"),
             fields.get("classification"),

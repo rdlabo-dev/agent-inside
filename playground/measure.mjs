@@ -43,7 +43,6 @@ async function bundle(name, entry, platform) {
 
 for (const name of ['tool', 'createAgent', 'memoryStorage']) await bundle(name, 'core', 'browser');
 await bundle('redisStorage', 'core/redis', 'browser');
-await bundle('openRouterJev', 'core/openrouter', 'browser');
 await bundle('createMcpServer', 'mcp', 'node');
 await bundle('protectMcp', 'auth', 'node');
 sizes['Wasm'] = statSync('sdk/typescript/core/dist/turn_bg.wasm').size;

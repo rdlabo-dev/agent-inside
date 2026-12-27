@@ -85,6 +85,38 @@ function compare({ runtime, files, probes }, current, root) {
   return ts.getPreEmitDiagnostics(program);
 }
 
+// The frozen pre-1.0 candidate includes model review. Project only the documented
+// removals onto that contract so unrelated API changes still fail comparison.
+function migrateReviewer({ typescript: ts, python }) {
+  for (const [name, exports] of [
+    ['openrouter', ['openRouterJev']],
+    ['vercel', ['vercelDecisions']],
+  ]) {
+    const path = '@agent-inside/core/' + name;
+    assert.deepEqual(ts.runtime[path], exports);
+    delete ts.runtime[path];
+    ts.probes = ts.probes.filter(probe => !probe.includes("'" + path + "'"));
+  }
+  ts.probes = ts.probes.filter(probe => !probe.includes('.DecisionProvider>'));
+  ts.runtime['@agent-inside/core/cloudflare'] = ts.runtime['@agent-inside/core/cloudflare'].filter(
+    name => name !== 'workersJev',
+  );
+  const workers = 'core/dist/cloudflare.d.ts';
+  ts.files[workers] = ts.files[workers]
+    .join('\n')
+    .replace(/^export declare function workersJev.*$/m, '')
+    .replace(' & {\n    reviewer: DecisionProvider;\n}', '')
+    .split('\n');
+  const types = 'core/dist/types.d.ts';
+  ts.files[types] = ts.files[types].map(line =>
+    line.replace(" | 'review'", '').replace(" | 'tool.review' | 'answer.review'", ''),
+  );
+  delete python['agent_inside.providers.decision'];
+  delete python['agent_inside.Agent.__init__'][0].params.reviewer;
+  const stage = python['agent_inside.ProgressStage'][0];
+  stage.alias = stage.alias.replace(", 'review'", '');
+}
+
 function controls() {
   assert.throws(() => baselines({}, '0.7.1'));
   assert.deepEqual(baselines({ latest: 'candidate' }, '1.0.0-rc.1'), ['candidate']);
@@ -127,7 +159,8 @@ const current = {
 };
 for (const id of selected) {
   const old = json(`test/api/${id}.json`);
-  if (id !== 'candidate') assert.equal(old.version, id === 'latest' ? manifest.latest : id);
+  if (id === 'candidate') migrateReviewer(old);
+  else assert.equal(old.version, id === 'latest' ? manifest.latest : id);
   const issues = compare(old.typescript, current.typescript, 'dist/api/' + id);
   if (issues.length)
     throw new Error(

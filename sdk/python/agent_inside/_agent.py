@@ -13,7 +13,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
+from ._callbacks import ChatAdapter, resolve, tool_description
 from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
@@ -63,10 +63,6 @@ def _unchanged(value, raw):
     return raw is None or (type(raw) in (bool, int, float, str) and value == raw)
 
 
-class _UnsupportedFiles(Exception):
-    pass
-
-
 def _local_clock(zone: str):
     from datetime import datetime
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -109,13 +105,17 @@ def _result(outcome):
 
 
 class Agent:
-    """Create a chat agent with a model and optional tools."""
+    """Create a chat agent with a model and optional tools.
+
+    With routine, reasoning and advanced models, pass router to classify each question
+    with a separate model. By default the routine model handles classification.
+    """
 
     def __init__(
         self,
         model: object,
         *,
-        reviewer: Any = None,
+        router: object | None = None,
         limits: _AgentLimits | None = None,
         time_zone: str | None = None,
         tools: _Tools = (),
@@ -147,7 +147,9 @@ class Agent:
             self._tiers = model.copy()
             model = self._tiers["routine"]
         self.model = model
-        self.reviewer = model if reviewer is None else reviewer
+        if router is not None and (self._tiers is None or not callable(getattr(router, "generate", None))):
+            raise TypeError("Expected a router model with routine, reasoning and advanced models")
+        self._router = router
         from ._turn import Turn
 
         self.tools = {}
@@ -178,11 +180,11 @@ class Agent:
         if self.actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
 
-    def _spec(self, name, fn, input_schema=None):
+    def _spec(self, name, fn):
         entry = self._catalog[name]
         spec = {
             "description": entry["description"],
-            "inputSchema": fn.inputs.model_json_schema() if input_schema is None else input_schema,
+            "inputSchema": fn.inputs.model_json_schema(),
         }
         if name not in self.actions:
             spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
@@ -422,11 +424,7 @@ class Agent:
         async def infer(cmd, *args, **kwargs):
             internal = "compress" in cmd or "classify" in cmd
             attachments = () if internal else files
-            if attachments and not Turn.accepts_files(
-                isinstance(self.reviewer, ChoiceReviewer), bool(kwargs.get("tools")), "tools" not in kwargs
-            ):
-                raise _UnsupportedFiles
-            if "tools" in kwargs and not internal:
+            if not internal:
                 kwargs.update(options)
 
             def check_size():
@@ -441,25 +439,21 @@ class Agent:
                     raise
                 check_size()
             if "classify" not in cmd:
-                progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
+                progress("compress" if "compress" in cmd else "generate")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
-            model = self._tiers[cmd["tier"]] if "tier" in cmd else self.model
-            use_stream = (
-                _observer is not None
-                and "tools" in kwargs
-                and not internal
-                and callable(getattr(model, "generate_stream", None))
-            )
-            provider = model if "tools" in kwargs else self.reviewer
-            method = "generate_stream" if use_stream else "generate" if "tools" in kwargs else "review"
-            if isinstance(provider, (ReviewAdapter, ChoiceReviewer)):
+            tier = cmd.get("tier")
+            if "classify" in cmd and self._router is not None:
+                model = self._router
+                tier = None
+            else:
+                model = self._tiers[tier] if tier else self.model
+            use_stream = _observer is not None and not internal and callable(getattr(model, "generate_stream", None))
+            method = "generate_stream" if use_stream else "generate"
+            if isinstance(model, ChatAdapter):
                 method = "_" + method
-            method = getattr(provider, method)
+            method = getattr(model, method)
             start = time.perf_counter() if self._logger is not None else 0
-            if self._logger is not None:
-                name = cmd.get("proposal", {}).get("name")
-                criteria = tuple(cmd.get("criteria", {}))
             try:
                 if use_stream:
                     allow_text = bool(cmd.get("stream") and _observer.on_text and adapter is None and not attachments)
@@ -473,9 +467,7 @@ class Agent:
                     response = await resolve(method(*args, **kwargs))
                 except PreflightLimit as error:
                     # SDK adapters check the final serialized payload before calling the client.
-                    if not isinstance(provider, (ReviewAdapter, ChoiceReviewer)) or not omit_previous(
-                        kwargs["history"], error
-                    ):
+                    if not isinstance(model, ChatAdapter) or not omit_previous(kwargs["history"], error):
                         raise
                     response = await resolve(method(*args, **kwargs))
                 value, tokens = response if isinstance(response, tuple) else (response, None)
@@ -488,28 +480,8 @@ class Agent:
                 value, tokens = _UNAVAILABLE, None
             count = record(totals, tokens)
             if self._logger is not None:
-                if "generate" in cmd:
-                    purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
-                    emit(
-                        self._logger,
-                        logging.DEBUG,
-                        start,
-                        "generate",
-                        tokens=count,
-                        purpose=purpose,
-                        tier=cmd.get("tier"),
-                    )
-                else:
-                    verdict = value if type(value) is str and value in criteria else "invalid"
-                    emit(
-                        self._logger,
-                        logging.DEBUG,
-                        start,
-                        "tool.review" if name is not None else "answer.review",
-                        tool=name,
-                        tokens=count,
-                        verdict=verdict,
-                    )
+                purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
+                emit(self._logger, logging.DEBUG, start, "generate", tokens=count, purpose=purpose, tier=tier)
             return value
 
         fields = dict(instructions=instructions, ephemeral=ephemeral)
@@ -520,13 +492,8 @@ class Agent:
             guidance["clock"] = _local_clock(zone)
         value = opening
         tiered = self._tiers is not None
-        if operation == "run" and (self.reviewer is False or guidance or tiered or self._max_steps is not None):
-            value = {
-                "open": opening,
-                "guidance": guidance,
-                "tiered": tiered,
-                "reviewEnabled": self.reviewer is not False,
-            }
+        if operation == "run" and (guidance or tiered or self._max_steps is not None):
+            value = {"open": opening, "guidance": guidance, "tiered": tiered}
             if self._max_steps is not None:
                 value["maxSteps"] = self._max_steps
         start = time.perf_counter() if self._logger is not None else 0
@@ -544,9 +511,6 @@ class Agent:
                 disclosed_tools,
                 totals,
             )
-        except _UnsupportedFiles:
-            reset()
-            result = _Stop("error")
         except Limit as error:
             reset()
             result = _Stop("limit", limit_reason=error.args[0])
@@ -592,7 +556,7 @@ class Agent:
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
             if checked is not None and isinstance(value, dict) and "calls" in value:
                 # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
-                for key in ("proposal", "read", "preview", "prepare"):
+                for key in ("read", "preview", "prepare"):
                     if key in cmd and json.dumps(value["calls"][0], sort_keys=True) != json.dumps(
                         cmd[key], sort_keys=True
                     ):
@@ -698,10 +662,7 @@ class Agent:
                         raise
                     value = {"skipped": error.args[0]}
                 continue
-            value, parsed = await self._model_step(cmd, question, context, infer, disclosed_tools)
-            if "review" in cmd:
-                continue
-            checked = parsed
+            value, checked = await self._model_step(cmd, question, context, infer, disclosed_tools)
             if adapter:
                 if value is None:
                     return _Stop("error")
@@ -727,40 +688,6 @@ class Agent:
         visible = dict(self._visible_tools(context))
         if any(row["call"]["name"] not in visible for row in history if "call" in row):
             raise PermissionError("Access denied")
-        if "review" in cmd:
-            from ._turn import Turn
-
-            description = "Proposed answer"
-            proposal = cmd["proposal"]
-            if "name" in proposal:
-                name = proposal["name"]
-                if name not in visible:
-                    raise PermissionError("Access denied")
-                reads = [key for key in visible if key not in self.actions]
-                facts = {"fields": cmd.get("fields"), "input": visible[name].inputs.model_json_schema(), "reads": []}
-                if name in reads and len(reads) > 1:
-                    for key in reads:
-                        spec = self._spec(key, visible[key], facts["input"] if key == name else None)
-                        facts["reads"].append(
-                            [
-                                key,
-                                spec["inputSchema"],
-                                spec["outputSchema"],
-                                spec["description"] if cmd.get("sources") else None,
-                            ]
-                        )
-                description = self._catalog[name]["description"] + Turn.review_context(json.dumps(facts))
-            options = {"system": cmd["review"]}
-            brief = cmd.get("agentBrief")
-            if isinstance(self.reviewer, ChoiceReviewer):
-                options.update(criteria=cmd["criteria"], brief=brief)
-            elif isinstance(self.reviewer, ReviewAdapter):
-                if brief is not None:
-                    options.update(brief=brief, verdict_request="\n" + cmd["verdictRequest"])
-            elif brief is not None:
-                options["system"] += "\n" + json.dumps({"agentBrief": brief}, ensure_ascii=False)
-            return await infer(cmd, question, proposal, history=history, description=description, **options), None
-
         if cmd.get("answerOnly"):
             visible = {}
         disclosed_tools.update(visible)
@@ -771,13 +698,9 @@ class Agent:
                 (call,) = value["calls"]
                 # Reject overflow (1e999) and non-JSON values before validators run.
                 json.dumps(call["args"], allow_nan=False)
-                # Validators can mutate nested values. Preserve the original for review.
+                # Validation may mutate nested values. Keep the original for the turn history.
                 parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
-                fields = []
-                for name, key in visible[call["name"]]._input_keys.items():
-                    if key in call["args"] and _unchanged(getattr(parsed, name), call["args"][key]):
-                        fields.append(key)
-                return {"calls": [{"name": call["name"], "args": call["args"]}], "fields": fields}, parsed
+                return {"calls": [{"name": call["name"], "args": call["args"]}]}, parsed
             except (ValueError, TypeError, KeyError):
                 return None, None
         return value, None

@@ -54,7 +54,7 @@ def update(guests: int) -> Receipt:
     return {"status": "completed", "text": f"Guests {guests}"}
 
 
-model = SimpleNamespace(generate=generate, review=lambda *args, **kwargs: "accept")
+model = SimpleNamespace(generate=generate)
 chat = Agent(model)
 actions = Agent(model, tools=[update], version="1")
 keys = {
@@ -90,12 +90,12 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
-        if call == "skipReview":
-            agent = Agent(model, tools=[update], version="1", reviewer=False)
-            answer = await agent.run("Hello", **access)
-            proposal = await agent.run("Change to four", **access)
+        if call == "change":
+            answer = await actions.run("Hello", **access)
+            proposal = await actions.run(test["question"], **access)
             assert "execute" not in effects
-            decision = await agent.run(action_id=proposal.action_id, action="approve", **access)
+            decision = await actions.run(action_id=proposal.action_id, action=test["action"], **access)
+            assert effects.count("model") == 2
             return {
                 "answer": answer.output,
                 "requests": [answer.usage.requests, proposal.usage.requests],
