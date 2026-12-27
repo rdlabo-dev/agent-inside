@@ -116,6 +116,10 @@ def _uncached(cls):
 
 
 def _direct_record(schema):
+    config = schema.get("config") or {}
+    if config.get("validate_by_alias") is False or config.get("validate_by_name") is False:
+        return schema
+
     # Pydantic can bind the same key twice if a name is another field's alias.
     record = schema if schema["type"] == "typed-dict" else schema["schema"]
     while "schema" in record and "fields" not in record:
@@ -139,8 +143,7 @@ def _direct_record(schema):
                 duplicates.add(key)
 
     def configured(names, keys):
-        config = {**(schema.get("config") or {}), "validate_by_name": names, "validate_by_alias": keys}
-        return {**schema, "config": config}
+        return {**schema, "config": {**config, "validate_by_name": names, "validate_by_alias": keys}}
 
     overlap = aliases & members.keys()
     if not overlap and not duplicates:

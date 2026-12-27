@@ -15,7 +15,7 @@ from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, Field
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field
 from tools import booking, calls, tables
 from typing_extensions import TypedDict
 
@@ -641,6 +641,30 @@ async def nested_alias():
         await update(action="approve", action_id=offer.action_id, storage=storage)
         assert await update(booking=data, preview=False) == expected
         assert writes == [expected, expected]
+
+    # Explicit restrictions on nested fields also apply to direct Python calls.
+    for by_alias in (False, True):
+
+        class Guests(BaseModel):
+            model_config = ConfigDict(validate_by_alias=by_alias, validate_by_name=not by_alias)
+            guest_count: int = Field(alias="guestCount")
+
+        @tool(id="booking.update", preview=preview)
+        def change(booking: Guests) -> int:
+            writes.append(booking.guest_count)
+            return booking.guest_count
+
+        writes.clear()
+        allowed, ignored = ("guestCount", "guest_count") if by_alias else ("guest_count", "guestCount")
+        data = {allowed: 3, ignored: 1}
+        offer = await change(data, storage=storage)
+        assert offer.changes == {"guests": 3} and not writes
+        await change(action="approve", action_id=offer.action_id, storage=storage)
+        assert await change(data, preview=False) == 3
+        for options in ({"storage": storage}, {"preview": False}):
+            with TestCase().assertRaises(ValueError):
+                await change({ignored: 1}, **options)
+        assert writes == [3, 3]
 
     class Party(BaseModel):
         adults: int = Field(alias="guests", default=1)
