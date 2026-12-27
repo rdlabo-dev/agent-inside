@@ -379,10 +379,13 @@ async def main():
     except asyncio.CancelledError:
         pass
 
-    # 5. Fallback for non-streaming custom model and non-streaming chat() callback
+    # 5. Custom models use generate even if they have an unrelated generate_stream.
     class BufferedModel:
         async def generate(self, question, *, tools, system, history, output=None, files=()):
             return {"text": "Buffered reply"}, 5
+
+        def generate_stream(self, question, **kwargs):
+            raise AssertionError("Unexpected call to a custom model's generate_stream")
 
     agent = Agent(BufferedModel())
     reply = agent.stream("Hi")
@@ -390,6 +393,7 @@ async def main():
     res = await reply.result
     assert res.status == "completed"
     assert res.output == "Buffered reply"
+    assert res.usage.requests == 1 and res.usage.total_tokens == 5
     assert events == [{"type": "progress", "stage": "generate"}]
 
     async def non_stream_create(**payload):
@@ -467,12 +471,12 @@ async def main():
     status, frames = await _asgi_sse(agent, {"question": "Table for 2?"}, context={"guest": "Ada"})
     assert status == 200
     assert frames == [
-        {"event": "progress", "data": "generate"},
+        {"event": "progress", "data": {"stage": "generate"}},
         {"event": "text", "data": "Checking..."},
         {"event": "reset", "data": None},
         {"event": "progress", "data": {"stage": "tool", "description": "List open tables for the party size."}},
         {"event": "progress", "data": {"stage": "read", "description": "List open tables for the party size."}},
-        {"event": "progress", "data": "generate"},
+        {"event": "progress", "data": {"stage": "generate"}},
         {"event": "text", "data": "20:00 open."},
         {"event": "result", "data": {"status": "completed", "output": "20:00 open."}},
     ]

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
+import { capture } from './turn.mjs';
 
 function readTables() {
   return tool({
@@ -357,11 +358,74 @@ function parseSse(body) {
   assert.equal(res.status, 'completed');
   assert.equal(res.output, 'Buffered reply');
   assert.deepEqual(res.usage, { requests: 1, inputTokens: 2, outputTokens: 3, totalTokens: 5 });
-  fallback.doStream = async () => {
-    throw new Error('Not implemented');
-  };
-  assert.deepEqual((await agent.stream('Again').result).usage, res.usage);
+  // A failed stream request must never dispatch a second request.
+  for (const cancel of [false, true]) {
+    const controller = new AbortController();
+    const failure = new Error('Not implemented');
+    let retries = 0;
+    const model = {
+      async doStream() {
+        if (cancel) controller.abort();
+        throw failure;
+      },
+      async doGenerate() {
+        retries++;
+        return fallback.doGenerate();
+      },
+    };
+    const reply = createAgent({ model }).stream('Again', { signal: controller.signal });
+    await assert.rejects(reply.result, error => error === (cancel ? controller.signal.reason : failure));
+    assert.equal(retries, 0);
+  }
   assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }]);
+}
+
+// A provider failure can arrive in a finish part even without an error event.
+for (const [streaming, unified, cancel] of [
+  [true, 'error'],
+  [false, 'error'],
+  [false, 'interrupted'],
+  [false, 'error', true],
+  [false, 'interrupted', true],
+]) {
+  const controller = new AbortController();
+  const finishReason = { unified };
+  const usage = { inputTokens: { total: 2 }, outputTokens: { total: 1 } };
+  const calls = [];
+  const model = {
+    async doGenerate() {
+      calls.push('generate');
+      if (cancel) controller.abort();
+      return { content: [{ type: 'text', text: 'Partial' }], finishReason, usage };
+    },
+  };
+  if (streaming) {
+    model.doStream = async () => {
+      calls.push('stream');
+      return {
+        stream: streamFrom([
+          { type: 'text-delta', id: '1', delta: 'Partial' },
+          { type: 'finish', finishReason, usage },
+        ]),
+      };
+    };
+  }
+  const { turn, logger } = capture();
+  const storage = memoryStorage();
+  const newThreadId = crypto.randomUUID();
+  const reply = createAgent({ model, logger }).stream('Check availability', {
+    storage,
+    newThreadId,
+    signal: controller.signal,
+  });
+  const events = await Array.fromAsync(reply.stream);
+  assert.deepEqual(calls, [streaming ? 'stream' : 'generate']);
+  await assert.rejects(reply.result, err =>
+    cancel ? err === controller.signal.reason : err instanceof AgentError && err.reason === 'error',
+  );
+  assert.equal(events.filter(e => e.type === 'reset').length, streaming ? 1 : 0);
+  assert.equal(turn.totalTokens, 3);
+  assert.equal(await storage.load(newThreadId), undefined);
 }
 
 // 6. 16 KiB limit stop emits reset and rejects reply.result with AgentError('limit')
@@ -439,12 +503,12 @@ for (const extra of ['', '!']) {
   assert.equal(res.status, 200);
   const frames = parseSse(await res.text());
   assert.deepEqual(frames, [
-    { event: 'progress', data: 'generate' },
+    { event: 'progress', data: { stage: 'generate' } },
     { event: 'text', data: 'Checking...' },
     { event: 'reset', data: null },
     { event: 'progress', data: { stage: 'tool', description: 'List open tables for the party size' } },
     { event: 'progress', data: { stage: 'read', description: 'List open tables for the party size' } },
-    { event: 'progress', data: 'generate' },
+    { event: 'progress', data: { stage: 'generate' } },
     { event: 'text', data: '20:00 open.' },
     { event: 'result', data: { status: 'completed', output: '20:00 open.' } },
   ]);

@@ -1,7 +1,6 @@
 import { capture as diagnostics } from './turn.mjs';
 import { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
 import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { tables, booking, calls } from './tools.ts';
@@ -47,8 +46,7 @@ for (const scenario of cases) {
   calls.length = 0;
   let generates = 0;
   const context = { allowed };
-  const model = new MockLanguageModelV4({
-    modelId: 'offline',
+  const model = {
     async doGenerate({ prompt, tools }) {
       let step = steps.shift();
       assert.ok(step);
@@ -106,7 +104,7 @@ for (const scenario of cases) {
         warnings: [],
       };
     },
-  });
+  };
   const events = [];
   const logs = [];
   function capture(entry) {

@@ -377,7 +377,10 @@ impl Turn {
 
     fn answer(&mut self, text: &str) -> Value {
         match &mut self.session {
-            Some(session) => session.finish(text),
+            Some(session) => {
+                session.row.structured = self.structured;
+                session.finish(text)
+            }
             None => json!({"complete":text}),
         }
     }

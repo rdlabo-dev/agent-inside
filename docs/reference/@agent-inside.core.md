@@ -580,10 +580,16 @@ readonly outputSchema: Schema;
 ### Restored
 
 ```ts
-type Restored = object & (Result | HistoryOnly);
+type Restored<T = string> = object & (Result<T> | HistoryOnly);
 ```
 
 Saved chat messages and the latest result. A null status means no current result is available.
+
+#### Type Parameters
+
+| Type Parameter | Default type |
+| ------ | ------ |
+| `T` | `string` |
 
 #### Type Declaration
 

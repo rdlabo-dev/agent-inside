@@ -629,6 +629,13 @@ async def check_approval_bounds():
     assert await chat.run(**decision) == result
     assert writes == [seats]
 
+    # A completed answer survives even when its whole pair falls outside the history window.
+    large = await chat.stream("Hello".ljust(bounds["oversizedHistoryQuestionBytes"]), storage=storage).result
+    reopened = await chat.restore(large.thread_id, storage=storage)
+    assert reopened.status == "completed" and reopened.output == large.output
+    assert reopened.history == [] and reopened.usage.requests == 0
+    assert (await storage.load(large.thread_id))["version"] == 1
+
     # The question fits on input but exceeds the history budget by one byte.
     long = "Reserve".ljust(bounds["oversizedHistoryQuestionBytes"])
     expiring = await chat.run(long, storage=storage)

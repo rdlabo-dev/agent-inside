@@ -41,7 +41,7 @@ before, call, after = examples["quickstart-chat"].partition("        reply = awa
 assert call
 tail = after[after.index('if __name__ == "__main__":') :]
 body = examples["storage-conversation"] + examples["agent-restore"] + examples["agent-logger"]
-source = examples["quickstart-define-tables"] + examples["storage-memory"] + before + indent(body, "        ") + tail
+source = examples["quickstart-define-tables"] + before + indent(body, "        ") + tail
 with (
     patch("openai.AsyncOpenAI", return_value=AsyncMock()),
     patch("agent_inside.providers.create_openai", return_value=lambda _: model),

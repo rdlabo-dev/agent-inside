@@ -19,8 +19,10 @@ Agent(model: object, *, router: object | None = None, limits=None, time_zone: st
 
 Read saved messages and the latest result without calling the model or executing a tool.
 
+Pass output to validate a saved structured answer. By default, completed replies return text.
+
 ```text
-agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage)
+agent.restore(thread_id: str, *, context: Any = None, storage: ThreadStorage, output: type[T] | None = None)
 ```
 
 ### `async agent.run`

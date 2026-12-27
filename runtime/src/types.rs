@@ -152,6 +152,9 @@ pub(super) struct Row {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) version: Option<String>,
     pub(super) last: u64,
+    // Only the latest completed reply can be restored against an output schema.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(super) structured: bool,
     #[serde(skip)]
     pub(super) replies: Vec<u64>,
     #[serde(skip)]

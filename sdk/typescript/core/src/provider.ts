@@ -93,7 +93,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     }
     return {
       bytes,
-      async send(checkAccess: () => void, signal?: AbortSignal, observer?: StreamObserver) {
+      async send(signal?: AbortSignal, observer?: StreamObserver) {
         if (
           observer &&
           !cmd.compress &&
@@ -102,17 +102,12 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           typeof provider.doStream === 'function'
         ) {
           signal?.throwIfAborted();
-          let opened: Awaited<ReturnType<LanguageModelV4['doStream']>> | undefined;
-          try {
-            opened = await provider.doStream({ ...options, includeRawChunks: visible.size > 0, abortSignal: signal });
-          } catch (error) {
-            if (!(error instanceof Error) || error.message !== 'Not implemented') throw error;
-          }
-          if (opened) {
-            return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
-          }
-          signal?.throwIfAborted();
-          checkAccess();
+          const opened = await provider.doStream({
+            ...options,
+            includeRawChunks: visible.size > 0,
+            abortSignal: signal,
+          });
+          return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
         }
         signal?.throwIfAborted();
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
@@ -548,6 +543,7 @@ function modelResponse(
   visible: Catalog,
 ) {
   const reason = result.finishReason?.unified;
+  if (reason === 'error' || reason === 'interrupted') return undefined;
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');

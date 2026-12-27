@@ -45,7 +45,7 @@ Send `restore: true` with the same UUID to reopen a saved conversation, includin
 }
 ```
 
-Only restore includes `history`. See [what is retained](context.md#conversation-history) before rendering messages. A restored output can already appear as the last assistant message.
+Only restore includes `history`. See [what is retained](context.md#conversation-history) before rendering messages. A restored output can already appear as the last assistant message. If the latest pair exceeds the history limit, `history` is empty and `output` still contains the completed reply. HTTP returns structured replies as JSON text.
 
 ### Pending approval
 
@@ -103,7 +103,7 @@ Send `Accept: text/event-stream` for progress updates, live text chunks and a fi
 
 ```text
 event: progress
-data: "generate"
+data: {"stage":"generate"}
 
 event: text
 data: "19:00"
@@ -112,9 +112,9 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-Progress stages are `compress` (when the SDK [summarizes previous turns](context.md#long-conversations)), `generate`, `tool` (while the model selects or builds a tool call), `read` and `preview`. For `tool`, `read` and `preview`, when the authorized tool has a description, `event: progress` sends `{"stage":"tool","description":"..."}` instead of a bare string.
+Each `progress` event carries a JSON object. Read its `stage` to identify the current step. The stages are `compress` (when the SDK [summarizes previous turns](context.md#long-conversations)), `generate`, `tool` (while the model selects or builds a tool call), `read` and `preview`. For `tool`, `read` and `preview`, the object can also include the authorized tool’s description, for example `{"stage":"tool","description":"List open tables"}`.
 
-Live `text` chunks stream only for read-only or tool-free turns without a structured `output` schema. HTTP requests reject attachment fields; in the direct SDK streaming API, answers with attachments buffer because a provider can reject unsupported files only when it finishes. If the model emits preamble text before starting a tool call, or stops early, the handler sends `event: reset` (`data: null`) so the client clears the draft before `progress: "tool"` or the terminal event. Turns with authorized actions buffer answer text and deliver the reply in `event: result`.
+Live `text` chunks stream only for read-only or tool-free turns without a structured `output` schema. HTTP requests reject attachment fields. In the direct SDK streaming API, answers with attachments buffer because a provider can reject unsupported files only when it finishes. If the model emits preamble text before starting a tool call, or stops early, the handler sends `event: reset` (`data: null`) so the client clears the draft before the `tool` stage or the terminal event. Turns with authorized actions buffer answer text and deliver the reply in `event: result`.
 
 Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above and is always authoritative over earlier `text` chunks. An `error` event carries the same error object as JSON, including the limit reason when available.
 
