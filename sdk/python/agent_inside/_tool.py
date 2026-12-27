@@ -114,12 +114,10 @@ def tool(*, id=None, enabled=None, preview=None):
             authorize(context)
             return data
 
-        def validate(value, context, *, managed=False):
+        def validate(value, context):
             authorize(context)
             output = outputs.validate_python(value, strict=True)
             authorize(context)
-            if managed:
-                return {"status": "completed", "result": wire(output, context)}
             return output
 
         async def finish(value, context):
@@ -173,7 +171,8 @@ def tool(*, id=None, enabled=None, preview=None):
                         result = await resolve(fn(**values))
                     except VersionConflictError:
                         return {"status": "not_executed"}
-                    return validate(result, context, managed=True)
+                    output = validate(result, context)
+                    return {"status": "completed", "result": wire(output, context)}
 
                 return terms, commit
 
