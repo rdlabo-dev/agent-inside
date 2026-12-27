@@ -7,7 +7,8 @@ from math import isfinite
 from typing import Annotated
 
 import annotated_types as at
-from pydantic import BaseModel, RootModel, TypeAdapter
+from pydantic import AliasChoices, AliasPath, BaseModel, RootModel, TypeAdapter
+from pydantic_core import PydanticUndefined
 
 
 @lru_cache
@@ -23,6 +24,24 @@ def _number_checks(model):
             if limits:
                 checks[name] = TypeAdapter(Annotated[field.annotation, *limits])
     return checks
+
+
+def _field_input(source, name, alias):
+    choices = alias.choices if isinstance(alias, AliasChoices) else (alias,)
+    for key in choices:
+        item = key.search_dict_for_path(source) if isinstance(key, AliasPath) else source.get(key, PydanticUndefined)
+        if item is not PydanticUndefined:
+            return item
+    return source.get(name)
+
+
+def _number_keys(items):
+    keys = set()
+    for item in items:
+        scalar = item.value if isinstance(item, Enum) else item
+        if isinstance(scalar, (int, float, Decimal)) and scalar in (0, 1):
+            keys.add((scalar, isinstance(scalar, bool)))
+    return keys
 
 
 def _check_values(value, *, raw=False, output=False, source=None):
@@ -42,12 +61,13 @@ def _check_values(value, *, raw=False, output=False, source=None):
             source = {"root": source}
         elif isinstance(source, dict):
             original = {}
+            by_alias = type(value).model_config.get("validate_by_alias", True)
             for name, field in type(value).model_fields.items():
                 # A scalar field can have an explicit conversion to an enum.
                 if field.annotation in (bool, int, float):
                     continue
-                key = field.validation_alias
-                original[name] = source.get(key) if isinstance(key, str) and key in source else source.get(name)
+                alias = field.validation_alias if by_alias else None
+                original[name] = source.get(name) if alias is None else _field_input(source, name, alias)
             source = original
         _check_values(vars(value), output=output, source=source)
         _check_values(value.model_extra, output=output)
@@ -63,6 +83,12 @@ def _check_values(value, *, raw=False, output=False, source=None):
             original = source.get(key) if isinstance(source, dict) else None
             _check_values(item, raw=raw, output=output, source=original)
     elif isinstance(value, (list, tuple, set, frozenset)):
+        if isinstance(value, (set, frozenset)) and isinstance(source, list):
+            # Sets can reorder entries or collapse True with 1 before we see them.
+            keys = _number_keys(value)
+            if any((number, not boolean) in keys for number, boolean in _number_keys(source) - keys):
+                raise ValueError("Expected the declared boolean or numeric type")
+            source = None
         for index, item in enumerate(value):
             original = source[index] if isinstance(source, list) and index < len(source) else None
             _check_values(item, raw=raw, output=output, source=original)

@@ -12,7 +12,16 @@ from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
+from pydantic import (
+    AfterValidator,
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    WithJsonSchema,
+    field_validator,
+)
 from tools import calls, tables
 from turn import capture
 
@@ -479,14 +488,18 @@ async def enum_arguments():
         section: Section = Field(alias="area")
         fallback: Annotated[bool, AfterValidator(lambda back: Section.BACK if back else Section.FRONT)]
 
+    class Notify(Enum):
+        YES = True
+        NO = False
+
     class Options(BaseModel):
         model_config = ConfigDict(use_enum_values=True)
         section: Section
         tier: Literal[1, 2]
-
-    class Notify(Enum):
-        YES = True
-        NO = False
+        guests: Guests = Field(validation_alias=AliasChoices("partySize", "guests"))
+        reserved: Guests = Field(validation_alias=AliasPath("party", "guests"))
+        counts: set[Guests]
+        alerts: frozenset[Notify]
 
     previews, writes = [], []
 
@@ -498,6 +511,7 @@ async def enum_arguments():
     def move(guests: Guests, tables: list[Table], notify: Notify, options: Options) -> str:
         """Move a party to a different section."""
         assert tables[0].fallback is Section.BACK and options.section == 0 and options.tier == 1
+        assert options.guests == options.reserved == 1 and options.counts == {1, 2} and options.alerts == {True, False}
         writes.append((guests, tables[0].section, notify))
         return "Done"
 
@@ -508,13 +522,25 @@ async def enum_arguments():
     storage = memory_storage()
     agent = Agent(chat(create, model="local"), tools=[move], version="1", limits={"max_steps": 1})
     valid = {"guests": 1, "tables": [{"area": 0, "fallback": True}], "notify": True}
-    valid["options"] = {"section": 0, "tier": 1}
+    options = {
+        "section": 0,
+        "tier": 1,
+        "guests": 1,
+        "party": {"guests": 1},
+        "counts": [2, 1, 1],
+        "alerts": [True, False],
+    }
+    valid["options"] = options
     for invalid in (
         {"guests": True},
         {"tables": [{"area": False, "fallback": True}]},
         {"notify": 1},
-        {"options": {"section": False, "tier": 1}},
-        {"options": {"section": 0, "tier": True}},
+        {"options": {**options, "section": False}},
+        {"options": {**options, "tier": True}},
+        {"options": {**options, "partySize": True}},
+        {"options": {**options, "party": {"guests": True}}},
+        {"options": {**options, "counts": [1, True]}},
+        {"options": {**options, "alerts": [False, 0]}},
     ):
         args = {**valid, **invalid}
         for show in (True, False):

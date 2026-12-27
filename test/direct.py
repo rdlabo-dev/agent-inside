@@ -2,6 +2,7 @@ import asyncio
 import logging
 import time
 from contextlib import redirect_stderr
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from inspect import Parameter, Signature
@@ -15,6 +16,7 @@ from agent_inside import Agent, AgentError, VersionConflictError, memory_storage
 from booking import booking_tools, update
 from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
+from typing_extensions import TypedDict
 
 assert tables(4) == {"times": ["19:00", "20:00"], "totalJPY": 20000}
 try:
@@ -319,8 +321,30 @@ async def receipt_fields():
     class Ambiguous(Receipt):
         extra: str = Field(default="STAFF ONLY", serialization_alias="text")
 
+    @dataclass
+    class DataclassReceipt:
+        status: str = "completed"
+        message: Annotated[str, Field(serialization_alias="text")] = "Saved"
+        extra: bytes = b"\xff"
+
+    @dataclass
+    class ConflictingReceipt(DataclassReceipt):
+        text: str = "STAFF ONLY"
+
+    class TypedReceipt(TypedDict):
+        status: str
+        message: Annotated[str, Field(serialization_alias="text")]
+        extra: bytes
+
+    class ConflictingDict(TypedReceipt):
+        text: str
+
     for kind, result, expected in (
         (Ambiguous, Ambiguous(), "Action completed."),
+        (ConflictingReceipt, ConflictingReceipt(), "Action completed."),
+        (ConflictingDict, vars(ConflictingReceipt()), "Action completed."),
+        (DataclassReceipt, DataclassReceipt(), "Saved"),
+        (TypedReceipt, vars(DataclassReceipt()), "Saved"),
         (Receipt, Receipt(), "Saved"),
         (dict[str, Any], {"status": "completed", "text": "Saved", "extra": b"\xff"}, "Saved"),
     ):

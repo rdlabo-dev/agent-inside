@@ -42,17 +42,32 @@ def _canonical(value, *, raw=False):
     raise TypeError("Expected JSON input with string keys")
 
 
+def _receipt_fields(schema, public):
+    # Pydantic filters by source name, then applies serialization aliases.
+    if schema["type"] in ("model", "dataclass"):
+        schema = schema["schema"]
+    if schema["type"] == "dict":
+        return public
+    if schema["type"] not in ("model-fields", "dataclass-args", "typed-dict"):
+        # Let the serializer expose all names for other forms (e.g. unions).
+        return None
+    fields = schema["fields"]
+    items = fields.items() if isinstance(fields, dict) else ((field["name"], field) for field in fields)
+    include = public.copy()
+    include.update(name for name, field in items if field.get("serialization_alias") in public)
+    include.update(
+        field["property_name"] for field in schema.get("computed_fields", ()) if field.get("alias") in public
+    )
+    return include
+
+
 def _receipt(adapter, output):
     from ._turn import Turn
 
     # Select public fields before serialization. An unused field can be deep
     # or binary even when the app has already completed the write.
     public = {"status", "text"}
-    include = public.copy()
-    if isinstance(output, BaseModel):
-        model = type(output)
-        include.update(name for name, field in model.model_fields.items() if field.serialization_alias in public)
-        include.update(name for name, field in model.model_computed_fields.items() if field.alias in public)
+    include = _receipt_fields(adapter.core_schema, public)
     try:
         text = adapter.dump_json(output, include=include, by_alias=True).decode()
         # Ambiguous aliases cannot supply a public message. The write still succeeded.
