@@ -627,6 +627,7 @@ async def main():
         [call],
         [call, old_call, finish],
         [old_call, call, finish],
+        [old_call, _openai_chunk(content="Reserved", finish_reason="stop")],
         [call, stop, finish],
         [finish, call],
         [call, finish, call],
@@ -665,6 +666,7 @@ async def main():
         complete.choices,
         _openai_reply(text="Partial").choices + complete.choices,
         mixed.choices,
+        [Choice(message=SimpleNamespace(content="Reserved", function_call=legacy), finish_reason="stop")],
         [Choice(message=complete.choices[0].message, finish_reason=None)],
     ]:
         store = TrackingStorage()

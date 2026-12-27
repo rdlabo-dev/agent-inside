@@ -642,6 +642,31 @@ async def nested_alias():
         assert await update(booking=data, preview=False) == expected
         assert writes == [expected, expected]
 
+    class Party(BaseModel):
+        adults: int = Field(alias="guests", default=1)
+        guests: int = Field(alias="guestCount", default=2)
+
+    def changes(party, *, context):
+        return {"revision": "1", "summary": "Change party", "changes": party.model_dump()}
+
+    @tool(id="booking.resize", preview=changes)
+    def resize(party: Party) -> int:
+        writes.append((party.adults, party.guests))
+        return party.guests
+
+    for data in ({"adults": 3, "guests": 5}, {"guests": 3, "guestCount": 5}):
+        writes.clear()
+        offer = await resize(data, storage=storage)
+        assert offer.changes == {"adults": 3, "guests": 5} and not writes
+        await resize(action="approve", action_id=offer.action_id, storage=storage)
+        await resize(data, preview=False)
+        assert writes == [(3, 5), (3, 5)]
+    writes.clear()
+    for options in ({"storage": storage}, {"preview": False}):
+        with TestCase().assertRaises(ValueError):
+            await resize({"guests": 3}, **options)
+    assert not writes
+
 
 asyncio.run(nested_alias())
 

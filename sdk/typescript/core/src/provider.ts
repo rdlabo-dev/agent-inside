@@ -150,8 +150,13 @@ function candidate(body: Record<string, unknown>, fragment?: (call: Record<strin
   if (!Array.isArray(choices)) return;
   const [choice] = choices;
   if (choices.length > 1 || (choice?.index != null && choice.index !== 0)) return null;
-  // Chat maps the legacy function_call finish to tool-calls even for modern tool_calls.
-  if (choice?.finish_reason === 'function_call') return null;
+  // Chat can drop a legacy call and leave a text answer or map its finish to tool-calls.
+  if (
+    choice?.finish_reason === 'function_call' ||
+    choice?.message?.function_call != null ||
+    choice?.delta?.function_call != null
+  )
+    return null;
   const parts = choice?.content?.parts;
   // Only the streaming adapter assembles partial arguments. It ignores simultaneous full arguments.
   if (Array.isArray(parts)) {
@@ -225,8 +230,10 @@ function streamEvidence(
   let conflictsWithCall = false;
   let messageStarted = false;
   let partStart = 0;
+  let partDone = false;
   let responseId: string | undefined;
   const ids = new Map<number, string | undefined>();
+  const messageIds = new Map<number, string>();
   const blocks = new Map<number, boolean>();
   const items = new Map<
     number,
@@ -241,7 +248,7 @@ function streamEvidence(
     }
   >();
   let googleCall: { id?: string; openString?: string } | undefined;
-  const argumentPaths = new Set<string>();
+  const argumentPaths = new Map<string, 'value' | 'marker'>();
   function stable(previous: string | undefined, next: unknown) {
     if (next == null || previous === next) return previous;
     if (previous != null || typeof next !== 'string') throw new Error('Incomplete model stream');
@@ -271,12 +278,12 @@ function streamEvidence(
       if (googleCall.openString != null) {
         if (path !== googleCall.openString || (values && arg.stringValue == null)) return false;
         if (!arg.willContinue) googleCall.openString = undefined;
-      } else if (values || (!arg.willContinue && (path.endsWith('[]') || path.endsWith('{}')))) {
+      } else if (values || !arg.willContinue) {
         // The adapter accepts both dotted and bracketed array indexes.
         const key = path.replace(/\[(\d+)\]/g, '.$1');
         limit -= key.length + 1;
-        if (limit < 0 || argumentPaths.has(key)) return false;
-        argumentPaths.add(key);
+        if (limit < 0 || (values && argumentPaths.has(key))) return false;
+        if (!argumentPaths.has(key)) argumentPaths.set(key, values ? 'value' : 'marker');
         if (arg.stringValue != null && arg.willContinue) googleCall.openString = path;
       }
       more ||= !!arg.willContinue;
@@ -292,18 +299,28 @@ function streamEvidence(
     return status === 'failed' || status === 'incomplete' || status === 'cancelled';
   }
 
+  // The Responses adapter keeps using the opening ID when later wire IDs change.
+  function messageText(index: unknown, id: string) {
+    return streamedText(typeof index === 'number' ? (messageIds.get(index) ?? id) : id);
+  }
+
   function checkItem(index: unknown, item: Record<string, unknown>, event?: Record<string, unknown>) {
     if (item.type === 'message') {
       conflictsWithCall ||= refusal(item);
+      if (event?.type === 'response.output_item.added' && typeof index === 'number' && typeof item.id === 'string') {
+        if (messageIds.has(index) || messageIds.size >= limit) throw new Error('Incomplete model stream');
+        messageIds.set(index, item.id);
+      }
       if (event?.type === 'response.output_item.done') {
         if (item.status != null && item.status !== 'completed') throw new Error('Incomplete model stream');
         if (
           item.phase !== 'commentary' &&
           item.content != null &&
           typeof item.id === 'string' &&
-          !matchesText([item], streamedText(item.id))
+          !matchesText([item], messageText(index, item.id))
         )
           throw new Error('Incomplete model stream');
+        if (typeof index === 'number') messageIds.delete(index);
       }
     }
     if (item.type != null && item.type !== 'function_call') return;
@@ -368,12 +385,20 @@ function streamEvidence(
       if (failed(response.status)) throw new Error('Incomplete model stream');
       if (Array.isArray(response.output)) response.output.forEach((item, index) => checkItem(index, fields(item)));
       if (body.type.startsWith('response.refusal.') || fields(body.part).type === 'refusal') conflictsWithCall = true;
-      if (body.type === 'response.output_item.added') partStart = 0;
+      if (body.type === 'response.output_item.added') {
+        partStart = 0;
+        partDone = false;
+      }
       if (typeof body.item_id === 'string') {
-        if (body.type === 'response.content_part.added') partStart = streamedText(body.item_id)?.length ?? 0;
+        // Both done events describe the same part. The next delta can start a part without an added event.
+        if (body.type === 'response.content_part.added' || (partDone && body.type === 'response.output_text.delta')) {
+          partStart = messageText(body.output_index, body.item_id)?.length ?? 0;
+          partDone = false;
+        }
         if (body.type === 'response.output_text.done' || body.type === 'response.content_part.done') {
+          partDone = true;
           const part = body.type === 'response.output_text.done' ? body : fields(body.part);
-          const text = streamedText(body.item_id);
+          const text = messageText(body.output_index, body.item_id);
           if (text !== undefined && part.text != null && text.slice(partStart) !== part.text)
             throw new Error('Incomplete model stream');
         }
@@ -424,7 +449,7 @@ function streamEvidence(
     // The Google SDK can resume a response in a new request after CONTINUATION.
     if (choice.finishReason === 'CONTINUATION') responseId = undefined;
     else finished = (choice.finish_reason ?? choice.finishReason) != null;
-    if (choice.delta?.refusal || choice.delta?.function_call != null) conflictsWithCall = true;
+    if (choice.delta?.refusal) conflictsWithCall = true;
     const parts = choice.delta?.tool_calls;
     if (Array.isArray(parts)) {
       for (const part of parts) {
@@ -439,6 +464,8 @@ function streamEvidence(
   // The Gemini adapter may drop sparse entries. Check even a container with no scalar leaves.
   function assembled(value: unknown, path: string): boolean {
     if (value === null || typeof value !== 'object') return argumentPaths.delete(path);
+    // A bare path can close a container or create an empty object.
+    if (argumentPaths.get(path) === 'marker') argumentPaths.delete(path);
     argumentPaths.delete(path + (Array.isArray(value) ? '[]' : '{}'));
     return Object.entries(value).every(([key, child]) => assembled(child, path + '.' + key));
   }
@@ -660,7 +687,7 @@ function modelResponse(
   if (
     choice === null ||
     (Array.isArray(body.output) && !matchesOutput(body, calls)) ||
-    (calls.length && (choice?.message?.refusal || choice?.message?.function_call != null)) ||
+    (calls.length && choice?.message?.refusal) ||
     inconsistentFinish(reason, calls)
   ) {
     if (cmd.compress || cmd.classify) return null;

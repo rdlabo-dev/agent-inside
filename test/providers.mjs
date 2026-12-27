@@ -353,6 +353,19 @@ await lookup(workers);
     { id: 'b', choices: [finish] },
   ]);
   await reject(chat, chatCall('function_call'));
+  const stopped = { ...finish, finish_reason: 'stop' };
+  const answerOnly = { content: 'Reserved' };
+  const buffered = message => ({
+    choices: [{ index: 0, message: { role: 'assistant', ...message }, finish_reason: 'stop' }],
+    usage: chatUsage.usage,
+  });
+  assert.equal((await booking(chat, buffered(answerOnly))).output, 'Reserved');
+  assert.equal((await attempt([{ index: 0, delta: answerOnly }, stopped])).output, 'Reserved');
+  await reject(chat, buffered({ ...answerOnly, ...legacy }));
+  await assert.rejects(
+    attempt([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]),
+    /Incomplete model stream/,
+  );
   await reject(chat, {
     choices: [{ index: 0, message: { role: 'assistant', ...choice.delta, ...legacy }, finish_reason: 'tool_calls' }],
     usage: chatUsage.usage,
@@ -444,6 +457,13 @@ await lookup(workers);
   assert.equal((await booking(openai, [...draft, textEnd], question, {})).output, '20000');
   const confirmed = [created, draft[1], draft[2], textDone, partDone, draft[3], textEnd];
   assert.equal((await booking(openai, confirmed, question, {})).output, '20000');
+  // Some compatible providers keep output_index stable while rotating the message ID.
+  const rotated = [
+    { ...draft[1], item: { ...draft[1].item, id: 'mA' } },
+    { ...draft[2], item_id: 'mB' },
+    { ...textDone, item_id: 'mB' },
+  ];
+  assert.equal((await booking(openai, [created, ...rotated, draft[3], textEnd], question, {})).output, '20000');
   const multi = {
     ...answer,
     phase: 'final_answer',
@@ -463,6 +483,8 @@ await lookup(workers);
     summarized([multi]),
   ];
   assert.equal((await booking(openai, multipart, question, {})).output, '20000');
+  const compact = multipart.filter(chunk => !chunk.type.startsWith('response.content_part.'));
+  assert.equal((await booking(openai, compact, question, {})).output, '20000');
   const commentary = { ...answer, id: 'draft', phase: 'commentary' };
   const preamble = [
     created,
@@ -470,7 +492,7 @@ await lookup(workers);
     { ...draft[2], item_id: commentary.id },
     { ...done, item: commentary },
   ];
-  const visible = draft.slice(1).map(chunk => ({ ...chunk, output_index: 1 }));
+  const visible = [...rotated, draft[3]].map(chunk => ({ ...chunk, output_index: 1 }));
   assert.equal(
     (await booking(openai, [...preamble, ...visible, summarized([commentary, answer])], question, {})).output,
     '20000',
@@ -481,6 +503,11 @@ await lookup(workers);
     { ...textBody, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } },
     { ...textBody, output: [{ ...answer, status: 'incomplete' }] },
     [created, draft[1], { ...draft[2], delta: '200' }, draft[3], textEnd],
+    [created, rotated[0], rotated[1], { ...rotated[2], text: '200' }, draft[3], textEnd],
+    [created, ...rotated, { ...done, item: short }, textEnd],
+    compact.map(chunk =>
+      chunk.type === 'response.output_text.done' && chunk.content_index === 1 ? { ...chunk, text: '00' } : chunk,
+    ),
     [created, draft[1], draft[2], { ...textDone, text: '200' }, draft[3], textEnd],
     [created, draft[1], draft[2], { ...partDone, part: short.content[0] }, draft[3], textEnd],
     [created, draft[1], draft[2], { ...done, item: short }, textEnd],
@@ -508,12 +535,14 @@ await lookup(workers);
     { jsonPath: '$.seats[0]', numberValue: 4 },
     { jsonPath: '$.seats[' + second + ']', numberValue: 2 },
   ];
-  const rooms = index =>
-    frame({ partialArgs: [{ jsonPath: '$.rooms[0]{}' }, { jsonPath: '$.rooms[' + index + ']{}' }] });
+  const rooms = (index, start = '{}', end = start) =>
+    frame({ partialArgs: [{ jsonPath: '$.rooms[0]' + start }, { jsonPath: '$.rooms[' + index + ']' + end }] });
   const note = (stringValue, willContinue) => ({ jsonPath: '$.note', stringValue, willContinue });
   const splitNote = frame({ partialArgs: [note('Near ', true)] }, null);
   for (const payload of [
     [first, rooms(2)],
+    [first, rooms(2, '')],
+    [first, rooms(2, '{}', '')],
     [first, splitNote, frame({})],
     [first, splitNote, frame({ partialArgs: [] })],
     [first, splitNote, frame({ partialArgs: [{ jsonPath: '$.note', willContinue: true }] }, null), frame({})],
@@ -546,14 +575,21 @@ await lookup(workers);
     fragment(note('the window', false)),
   ];
   assert.equal((await booking(google, details, 'Reserve seats 4 and 2 near the window')).status, 'executed');
-  assert.equal((await booking(google, [first, rooms(1)], 'Book two rooms')).status, 'executed');
+  for (const pair of [rooms(1), rooms(1, ''), rooms(1, '{}', '')])
+    assert.equal((await booking(google, [first, pair], 'Book two rooms')).status, 'executed');
   const terminated = [
     first,
     frame({ partialArgs: [...seats(1), note('Window', true)] }, null),
     fragment({ jsonPath: '$.note' }),
   ];
   assert.equal((await booking(google, terminated, 'Reserve seats 4 and 2 by the window')).status, 'executed');
-  assert.deepEqual(writes, [{ seats: [4, 2], note: 'Near the window' }, [{}, {}], { seats: [4, 2], note: 'Window' }]);
+  assert.deepEqual(writes, [
+    { seats: [4, 2], note: 'Near the window' },
+    [{}, {}],
+    [{}, {}],
+    [{}, {}],
+    { seats: [4, 2], note: 'Window' },
+  ]);
   writes.length = 0;
 
   const message = {

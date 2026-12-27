@@ -115,6 +115,37 @@ def _uncached(cls):
     return _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
 
 
+def _direct_record(schema):
+    # Pydantic can bind the same key twice if a name is another field's alias.
+    record = schema if schema["type"] == "typed-dict" else schema["schema"]
+    while "schema" in record and "fields" not in record:
+        record = record["schema"]
+    members = record.get("fields", {})
+    if isinstance(members, list):
+        members = {field["name"]: field for field in members}
+    aliases = {
+        name: alias
+        for name, field in members.items()
+        if isinstance(alias := field.get("validation_alias"), str) and alias != name
+    }
+    names, keys = set(aliases), set(aliases.values())
+    overlap = names & keys
+    schema["config"] = {**(schema.get("config") or {}), "validate_by_name": not overlap, "validate_by_alias": True}
+    if not overlap:
+        return schema
+
+    def bind(value):
+        if not isinstance(value, dict):
+            return value
+        by_name = bool((names - keys) & value.keys())
+        by_alias = bool((keys - names) & value.keys())
+        if (by_name and by_alias) or (not by_name and not by_alias and overlap & value.keys()):
+            raise ValueError("Ambiguous field names and aliases")
+        return {aliases.get(k, k): v for k, v in value.items()} if by_name else value
+
+    return core_schema.no_info_before_validator_function(bind, schema, ref=schema.pop("ref", None))
+
+
 def _validator(source, original, *, direct_inputs=None):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
@@ -154,8 +185,10 @@ def _validator(source, original, *, direct_inputs=None):
             and kind in ("model", "dataclass", "typed-dict")
             and node.get("cls") is not direct_inputs
         ):
-            schema["config"] = {**(node.get("config") or {}), "validate_by_name": True, "validate_by_alias": True}
             changes += 1
+            if not can_rebuild and kind in ("model", "dataclass"):
+                schema["cls"] = _uncached(node["cls"])
+            return _direct_record(schema)
         if (
             not can_rebuild
             and node is not source
