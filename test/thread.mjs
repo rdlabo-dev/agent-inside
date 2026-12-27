@@ -601,9 +601,17 @@ async function checkReadHistory() {
   }
   assert.equal(systems.size, 1, 'Dropping lookup context must restore the original prompt size');
   assert(!JSON.stringify(await storage.load(threadId)).includes('B42'));
-  first = true;
-  const privateTurn = await agent.run(sample.question, { storage, ephemeral: { screen: 'private' } });
-  assert(!JSON.stringify(await storage.load(privateTurn.threadId)).includes('B42'));
+  const redacted = {
+    toJSON(key) {
+      assert.equal(key, 'ephemeral');
+      return null;
+    },
+  };
+  for (const ephemeral of [{ screen: 'private' }, redacted]) {
+    first = true;
+    const privateTurn = await agent.run(sample.question, { storage, ephemeral });
+    assert(!JSON.stringify(await storage.load(privateTurn.threadId)).includes('B42'));
+  }
   first = true;
   const changed = await agent.run(sample.question, { storage });
   const previous = await storage.load(changed.threadId);
@@ -731,6 +739,71 @@ async function checkReadBounds() {
 }
 await checkReadBounds();
 
+// The booking selected at submission stays fixed while the app can still revoke access.
+async function checkSelection(method, mode) {
+  const ephemeral = { selected: { booking: 'B42' } };
+  const context = { allowed: true };
+  function switchBooking() {
+    ephemeral.selected.booking = 'B43';
+    context.allowed = mode !== 'revoked';
+  }
+  const seen = [];
+  const writes = [];
+  const change = tool({
+    id: 'booking.update',
+    description: 'Move the booking to 19:00',
+    enabled: context => context.allowed,
+    inputSchema: z.object({ booking: z.string() }),
+    outputSchema: z.string(),
+    preview: changes => ({ revision: '1', summary: 'Move to 19:00?', changes }),
+    execute({ booking }) {
+      writes.push(booking);
+      return 'Saved';
+    },
+  });
+  const model = {
+    async doGenerate({ prompt, tools }) {
+      const bookings = prompt.at(-1).content[0].text.match(/B4[23]/g);
+      seen.push(...bookings);
+      if (!tools.length) return { content: [{ type: 'text', text: 'Unavailable' }] };
+      const input = JSON.stringify({ booking: bookings[0] });
+      return { content: [{ type: 'tool-call', toolName: 'change', input }] };
+    },
+  };
+  const agent = createAgent({ model, tools: { change }, version: '1' });
+  const question = 'Move this booking to 19:00';
+  const storage = memoryStorage();
+  const options = { storage, ephemeral, context, preview: mode === 'preview' };
+  let result;
+  if (method === 'run') {
+    const load = storage.load;
+    storage.load = id => {
+      switchBooking();
+      return load(id);
+    };
+    result = await agent.run(question, options);
+  } else if (method === 'stream') {
+    const pending = agent.stream(question, options);
+    switchBooking();
+    result = await pending.result;
+  } else {
+    const request = new Request('https://booking.example/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ question }),
+    });
+    const response = agent.handle(request, options);
+    switchBooking();
+    result = await (await response).json();
+  }
+  assert.deepEqual(seen, ['B42']);
+  assert.deepEqual(writes, mode === 'execute' ? ['B42'] : []);
+  assert.equal(result.status, { preview: 'pending', execute: 'executed', revoked: 'completed' }[mode]);
+  if (mode === 'preview') assert.deepEqual(result.changes, { booking: 'B42' });
+}
+for (const method of ['run', 'stream', 'handle'])
+  for (const mode of ['preview', 'execute', 'revoked']) await checkSelection(method, mode);
+
 // Access checks can cancel the request synchronously after the claim is saved.
 for (const stage of ['save', 'enabled', 'commit']) {
   const rows = memoryStorage();
@@ -774,7 +847,7 @@ async function checkApprovalBounds() {
     return Array.from({ length: depth }).reduce(value => [value], 1);
   }
   const seats = nested(bounds.inputDepth);
-  let receipt = bounds.receipt;
+  let receipt = '席'.repeat(Math.floor(bounds.receiptBytes / 3)) + '!';
   let changes = { seats: 1 };
   const change = tool({
     id: 'booking.update',
@@ -815,7 +888,8 @@ async function checkApprovalBounds() {
   const decision = { actionId: revised.actionId, action: 'approve', storage };
   const result = await chat.run(decision);
   assert.equal(result.status, 'executed');
-  assert.equal((await chat.restore(threadId, { storage })).output, bounds.receipt);
+  assert.equal(result.output, receipt);
+  assert.equal((await chat.restore(threadId, { storage })).output, receipt);
   assert.deepEqual(await chat.run(decision), result);
   assert.deepEqual(writes, [seats]);
 
@@ -851,6 +925,7 @@ async function checkApprovalBounds() {
   // A truncated display string must not lose a completed write.
   const complete = 'Reserved 🎉';
   for (const [text, expected] of [
+    [receipt + '!', 'Action completed.'],
     [complete, complete],
     [complete.slice(0, -1), 'Action completed.'],
   ]) {
@@ -863,6 +938,6 @@ async function checkApprovalBounds() {
     assert.equal((await change.restore(offer.threadId, { storage })).output, saved.output);
     assert.deepEqual(await change(approve), saved);
   }
-  assert.deepEqual(writes, [seats, 2, 2]);
+  assert.deepEqual(writes, [seats, 2, 2, 2]);
 }
 await checkApprovalBounds();

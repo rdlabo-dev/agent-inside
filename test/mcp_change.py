@@ -3,6 +3,7 @@ import json
 import logging
 from datetime import date
 from types import SimpleNamespace
+from typing import Annotated
 from unittest import TestCase
 
 import httpx2
@@ -13,6 +14,7 @@ from mcp import Client
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server.auth.provider import AccessToken
 from mcp.server.auth.settings import AuthSettings
+from pydantic import AfterValidator, BaseModel, Field
 
 resource = "https://demo.test/api/mcp"
 issuer = "https://issuer.test/auth"
@@ -256,3 +258,53 @@ async def main():
 
 
 asyncio.run(main())
+
+
+async def check_deposit():
+    events = []
+
+    def convert(value):
+        events.append("convert")
+        return value
+
+    class Booking(BaseModel):
+        guests: int = 2
+        deposit: Annotated[float, Field(multiple_of=0.01), AfterValidator(convert)]
+
+    def preview(booking, *, context):
+        return {"revision": "1", "summary": "Pay?", "changes": {"deposit": booking.deposit}}
+
+    @tool(id="booking.deposit", enabled=True, preview=preview)
+    def pay(booking: Booking) -> str:
+        """Pay the deposit."""
+        events.append(booking.deposit)
+        return "Paid"
+
+    def approve(*, offer, context):
+        events.append("approve")
+        return True
+
+    app = create_mcp_server(
+        "venue",
+        tools=[pay],
+        version="1",
+        tool_options={"pay": {"request_input": lambda ctx: events.append("request")}},
+        storage=lambda _: memory_storage(),
+        approve=approve,
+        allowed_hosts=["demo.test"],
+    )
+    async with app.router.lifespan_context(app), httpx2.AsyncClient(transport=httpx2.ASGITransport(app=app)) as http:
+        for mode in ("2026-07-28", "legacy"):
+            async with Client(streamable_http_client("https://demo.test/mcp", http_client=http), mode=mode) as client:
+                events.clear()
+                result = await client.call_tool("pay", {"booking": {"deposit": 19.99}})
+                assert not result.is_error and result.structured_content["status"] == "completed"
+                # One conversion for the proposal and one for the approval.
+                assert events == ["request", "convert", "approve", "convert", 19.99]
+                events.clear()
+                for invalid in ({"deposit": 19.999}, {"deposit": 19.98, "guestCount": 4}):
+                    assert (await client.call_tool("pay", {"booking": invalid})).is_error
+                assert not events
+
+
+asyncio.run(check_deposit())

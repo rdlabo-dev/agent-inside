@@ -609,14 +609,16 @@ async def nested_alias():
     class Reservation(BaseModel):
         guest_count: int = Field(alias="guestCount", default=2)
 
-    writes = []
+    previews, writes = [], []
     storage = memory_storage()
 
     def preview(booking, *, context):
+        previews.append(booking.guest_count)
         return {"revision": "1", "summary": "Update?", "changes": {"guests": booking.guest_count}}
 
     @tool(id="booking.update", preview=preview)
     def update(booking: Annotated[Reservation, Field(alias="request")]) -> int:
+        """Update the guest count."""
         writes.append(booking.guest_count)
         return booking.guest_count
 
@@ -627,6 +629,22 @@ async def nested_alias():
         # The wire name of booking must not bind a second function parameter.
         assert request == 0
         return booking.guest_count
+
+    typo = {"guests": 4}
+    for options in ({"storage": storage}, {"preview": False}):
+        with TestCase().assertRaises(ValueError):
+            await update(typo, **options)
+
+    def generate(question, *, tools, **kwargs):
+        assert tools["update"]["inputSchema"]["$defs"]["Reservation"]["additionalProperties"] is False
+        return {"calls": [{"name": "update", "args": {"request": typo}}]}
+
+    agent = Agent(SimpleNamespace(generate=generate), tools=[update], version="1", limits={"max_steps": 1})
+    for show in (True, False):
+        with TestCase().assertRaises(AgentError) as error:
+            await agent.run("Change to four guests", storage=storage, preview=show)
+        assert error.exception.reason == "max_steps"
+    assert not previews and not writes
 
     for data, expected in (
         ({"guestCount": 4}, 4),
@@ -647,7 +665,7 @@ async def nested_alias():
 
         class Guests(BaseModel):
             model_config = ConfigDict(validate_by_alias=by_alias, validate_by_name=not by_alias)
-            guest_count: int = Field(alias="guestCount")
+            guest_count: int = Field(alias="guestCount", default=2)
 
         @tool(id="booking.update", preview=preview)
         def change(booking: Guests) -> int:
@@ -713,6 +731,31 @@ async def nested_alias():
 
 
 asyncio.run(nested_alias())
+
+
+def nested_extras():
+    class Party(BaseModel):
+        guests: int = 2
+
+    class Flexible(Party, extra="allow"):
+        pass
+
+    class Partial(Party, extra="ignore"):
+        pass
+
+    @tool()
+    def count(parties: list[Party], flexible: Flexible, partial: Partial) -> Party:
+        assert flexible.model_extra == {"rooms": 3} and partial.model_extra is None
+        return {"guests": sum(p.guests for p in parties), "private": "hidden"}
+
+    extra = {"rooms": 3}
+    with TestCase().assertRaises(ValueError):
+        count([{"guestCount": 4}], extra, extra)
+    assert count([{}, {"guests": 4}], extra, extra).model_dump() == {"guests": 6}
+    assert Party.model_validate(extra).guests == 2
+
+
+nested_extras()
 
 
 async def typed_booking():

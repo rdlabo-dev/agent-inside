@@ -6,6 +6,16 @@ import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core
 import { tables, booking, calls } from './tools.ts';
 import cases from './cases.json' with { type: 'json' };
 
+const deposit = tool({
+  description: 'Check a deposit',
+  inputSchema: z.object({ amount: z.number() }),
+  outputSchema: z.number(),
+  execute({ amount }) {
+    calls.push(amount);
+    return amount;
+  },
+});
+
 const party = tool({
   description: 'Read my party size',
   inputSchema: z.object({}),
@@ -130,7 +140,7 @@ for (const scenario of cases) {
     limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
     logger,
-    tools: { tables, booking, page, party },
+    tools: { tables, booking, page, party, deposit },
   });
   const run = (async () => {
     const reply = agent.stream(question, {

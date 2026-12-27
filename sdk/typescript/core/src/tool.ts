@@ -11,7 +11,7 @@ import type {
   Input,
   Output,
 } from './types.js';
-import { CheckedInput, validate } from './schema.js';
+import { CheckedInput, toolInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
@@ -61,11 +61,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
     enabled === undefined || (typeof enabled === 'function' ? enabled(context) : enabled) === true;
   const schema = options.inputSchema;
   if (typeof schema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an inputSchema');
-  // Preserve strict argument checking for Zod objects, which otherwise strip unknown keys.
-  const inputSchema: I =
-    schema['~standard'].vendor === 'zod' && 'strict' in schema && typeof schema.strict === 'function'
-      ? schema.strict()
-      : schema;
+  const inputSchema = toolInput(schema);
   if (typeof outputSchema?.['~standard']?.validate !== 'function') throw new TypeError('Expected an outputSchema');
   const fields = { id, description, enabled, inputSchema, outputSchema };
   function parse(input: unknown) {

@@ -114,4 +114,6 @@ The SDK preserves Pydantic `Annotated` constraints, validators and serializers. 
 
 Use one unique, nonblank string per input alias. For example, `quantity: Annotated[int, Field(validation_alias="units")]` accepts `quantity=2` in Python and `{"units": 2}` over MCP. Approval stores the original JSON and validates it again when approving the proposal. Alias paths and choices are unsupported.
 
+Nested Pydantic input models reject unexpected keys by default. For example, a misspelled guest count cannot silently select the default party size. The SDK respects an explicit `extra` setting on the nested model. Output filtering is independent of this input check.
+
 Keep the caller's `context` keyword-only. The SDK supplies it separately from model arguments.

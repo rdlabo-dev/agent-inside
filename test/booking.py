@@ -15,7 +15,8 @@ def preview(guests: int, *, context):
             "guests": {"before": before, "after": guests},
             "totalJPY": {
                 "before": tables(before)["totalJPY"],
-                "after": tables(guests)["totalJPY"],
+                # Other workers serialize the same whole amount without a decimal point.
+                "after": float(tables(guests)["totalJPY"]),
             },
         },
     }

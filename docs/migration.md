@@ -62,7 +62,13 @@ service and keep newer rows available to a compatible reader. Never restore
 an old snapshot over a newer receipt or retry a write just because the
 previous SDK cannot open the thread.
 
+## Check nested tool inputs
+
+Check the keys sent by existing forms and clients. A typo in a nested booking can otherwise select a default guest count. The SDK now rejects unknown keys in nested [Zod input objects](reference/typescript-tools.md) and [Pydantic input models](reference/python-tools.md) by default. If your app intentionally accepts additional fields, declare that policy on the nested object.
+
 ## Preserve numeric action inputs
+
+Use a decimal string for exact fractional amounts such as `"70368744177664.01"` or an integer count of cents within the safe range. When the SDK receives raw model JSON it rejects decimal tokens that would change value on conversion to a floating-point number. It cannot recover digits a provider already rounded. When rechecking a proposal, the SDK treats `100` and `100.0` as the same amount. Changing the number to a string still requires a new decision.
 
 Use strings for large identifiers. Managed action arguments and preview `changes` must contain only finite numbers with an absolute value below 2⁵³. Both SDKs can then preserve integers exactly when another worker resumes an action. For example, send `"9007199254740993"` as a string from the original source, before JavaScript can round it.
 

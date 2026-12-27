@@ -10,6 +10,7 @@ from typing import Annotated
 
 import annotated_types as at
 from pydantic import BaseModel, TypeAdapter
+from pydantic.json_schema import GenerateJsonSchema
 from pydantic_core import SchemaSerializer, SchemaValidator, core_schema
 
 
@@ -116,10 +117,29 @@ def _uncached(cls):
     return _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
 
 
-def _direct_record(schema):
+def _closed_input(schema):
+    # Respect an app's explicit extra policy, including "ignore".
+    return (
+        schema["type"] == "model"
+        and not schema.get("root_model")
+        and "extra_fields_behavior" not in (schema.get("config") or {})
+    )
+
+
+class _InputSchema(GenerateJsonSchema):
+    def model_schema(self, schema):
+        result = super().model_schema(schema)
+        if _closed_input(schema) and result.get("type") == "object":
+            result.setdefault("additionalProperties", False)
+        return result
+
+
+def input_schema(inputs):
+    return inputs.model_json_schema(schema_generator=_InputSchema)
+
+
+def _direct_record(schema, closed):
     config = schema.get("config") or {}
-    if config.get("validate_by_alias") is False:
-        return schema
 
     # Pydantic can bind the same key twice if a name is another field's alias.
     record = schema if schema["type"] == "typed-dict" else schema["schema"]
@@ -142,6 +162,28 @@ def _direct_record(schema):
                 aliases.add(key)
             if owners.setdefault(tuple(path), name) != name:
                 duplicates.add(key)
+
+    if closed and aliases:
+        # When both spellings are supplied, preserve Pydantic's precedence.
+        # Never remove a key that could also belong to another field.
+        pairs = []
+        for name in renamed - aliases:
+            alias = members[name]["validation_alias"]
+            if isinstance(alias, str) and alias not in members and alias not in duplicates:
+                pairs.append((name, alias) if config.get("validate_by_alias") is False else (alias, name))
+
+        def prefer_enabled(value):
+            if isinstance(value, Mapping):
+                ignored = {other for key, other in pairs if key in value and other in value}
+                if ignored:
+                    return {key: item for key, item in value.items() if key not in ignored}
+            return value
+
+        if pairs:
+            schema["schema"] = core_schema.no_info_before_validator_function(prefer_enabled, schema["schema"])
+
+    if config.get("validate_by_alias") is False:
+        return schema
 
     def configured(names, keys):
         return {**schema, "config": {**config, "validate_by_name": names, "validate_by_alias": keys}}
@@ -174,7 +216,7 @@ def _direct_record(schema):
     )
 
 
-def _validator(source, original, *, direct_inputs=None):
+def _validator(source, original, *, inputs=None, direct=False):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
     changes = references = 0
@@ -206,17 +248,17 @@ def _validator(source, original, *, direct_inputs=None):
         elif kind == "definition-ref":
             references += 1
             schema["schema_ref"] = "value:" + schema["schema_ref"]
+        closed = inputs is not None and _closed_input(schema)
+        if closed:
+            changes += 1
+            schema["config"] = {**(schema.get("config") or {}), "extra_fields_behavior": "forbid"}
         # Direct callers can use either spelling inside records. The bound
         # function arguments already have unique wire names at the root.
-        if (
-            direct_inputs is not None
-            and kind in ("model", "dataclass", "typed-dict")
-            and node.get("cls") is not direct_inputs
-        ):
+        if direct and kind in ("model", "dataclass", "typed-dict") and node.get("cls") is not inputs:
             changes += 1
             if not can_rebuild and kind in ("model", "dataclass"):
                 schema["cls"] = _uncached(node["cls"])
-            return _direct_record(schema)
+            return _direct_record(schema, closed)
         if (
             not can_rebuild
             and node is not source
@@ -261,9 +303,7 @@ def _validator(source, original, *, direct_inputs=None):
 
 @lru_cache
 def _input_validator(inputs, direct):
-    return _validator(
-        inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, direct_inputs=inputs if direct else None
-    )
+    return _validator(inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, inputs=inputs, direct=direct)
 
 
 def output_validator(adapter):

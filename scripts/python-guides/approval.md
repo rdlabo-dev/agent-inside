@@ -250,7 +250,7 @@ if pending_offer.status == "pending":
 ```
 
 <!-- text=approval-receipt -->
-In the dictionary returned by the function, set `text` to the confirmation message and `status` to `completed`. Include both keys in the output schema. The confirmation stays in the conversation, so keep private details out of it.
+In the dictionary returned by the function, set `text` to the confirmation message and `status` to `completed`. Include both keys in the output schema. Keep private details out of the confirmation. The SDK saves up to 16 KiB of UTF-8 text in the conversation. For blank or longer messages it saves “Action completed.” and the write remains complete.
 
 ```python id=approval-recover
 saved = await update_booking.restore(thread_id, context=context, storage=storage)

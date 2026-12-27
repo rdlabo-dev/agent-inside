@@ -15,6 +15,13 @@ from tools import booking, calls, tables
 from turn import capture
 
 
+@tool()
+def deposit(amount: float) -> float:
+    """Check a deposit."""
+    calls.append(amount)
+    return amount
+
+
 class Party(TypedDict):
     guests: int
 
@@ -130,7 +137,7 @@ async def check(case, clock=None):
         limits=limits,
         time_zone=case.get("timeZone"),
         logger=logger,
-        tools=[tables, booking, page, party],
+        tools=[tables, booking, page, party, deposit],
     )
     try:
         streamed = agent.stream(
