@@ -5,7 +5,6 @@
   ],
   "reuse": {
     "tools-define-tables": "quickstart-define-tables",
-    "agent-memory": "storage-memory",
     "storage-conversation": "agent-conversation"
   },
   "terms": {

@@ -13,11 +13,13 @@ npm install @agent-inside/core zod
 
 ## Define a tool
 
-Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
+Create a [conversation store](storage.md) for the current user with `memoryStorage()`. Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
 
 ```ts id=quickstart-define-tables
-import { tool } from '@agent-inside/core'
+import { memoryStorage, tool } from '@agent-inside/core'
 import { z } from 'zod'
+
+const storage = memoryStorage()
 
 const tables = tool({
   description: 'Check table availability tonight',
@@ -31,10 +33,10 @@ const tables = tool({
 ## Use the tool
 ### 1. Call the tool directly
 
-Call `tables` to find out when a party of four can get a table.
+Call `tables` to find out when a party of four can get a table. Pass the same `storage` you’ll use for chat. A direct lookup leaves the store untouched.
 
 ```ts id=quickstart-call-tables
-const times = await tables({ guests: 4 })
+const times = await tables({ guests: 4 }, { storage })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
@@ -60,7 +62,7 @@ import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
 const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
-const reply = await agent.run('Can you seat four tonight?')
+const reply = await agent.run('Can you seat four tonight?', { storage })
 if (reply.status === 'completed') {
   console.log(reply.output)
 }
@@ -69,6 +71,8 @@ if (reply.status === 'completed') {
 Example response
 
 > We have tables at 7 pm and 8 pm.
+
+The first message and reply are now saved in memory. To [continue the conversation](agent.md#run-the-agent), pass the same `storage` and the `threadId` from the reply.
 
 ### 3. Expose the tool over MCP
 

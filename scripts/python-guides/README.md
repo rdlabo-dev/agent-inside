@@ -6,8 +6,10 @@ python -m pip install agent-inside
 ```
 
 ```python id=quickstart-define-tables
-from agent_inside import tool
+from agent_inside import memory_storage, tool
 from pydantic import PositiveInt
+
+storage = memory_storage()
 
 @tool(enabled=True)
 def tables(guests: PositiveInt) -> list[str]:
@@ -18,7 +20,7 @@ def tables(guests: PositiveInt) -> list[str]:
 ```
 
 ```python id=quickstart-call-tables
-times = tables(4)
+times = tables(4, storage=storage)
 print(", ".join(times))  # 19:00, 20:00
 ```
 
@@ -39,7 +41,7 @@ async def main():
     async with AsyncOpenAI() as client:
         model = create_openai(client)("gpt-4.1")
         agent = Agent(model, tools=[tables])
-        reply = await agent.run("Can you seat four tonight?")
+        reply = await agent.run("Can you seat four tonight?", storage=storage)
         if reply.status == "completed":
             print(reply.output)
 

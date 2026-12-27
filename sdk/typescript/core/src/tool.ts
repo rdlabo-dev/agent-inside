@@ -215,11 +215,8 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       return output;
     });
   }
-
-  async function call(input: Input<I>, ...[options]: Access<C>) {
-    checkOptions(options, ['context', 'logger', 'signal']);
-    return invoke(input, options?.context as C, id, options?.logger, options?.signal);
-  }
+  const call = (input: Input<I>, ...[options]: Access<C>) =>
+    invoke(input, options?.context as C, id, options?.logger, options?.signal);
   return Object.freeze(Object.assign(call, fields, { [handlers]: Object.freeze({ allowed, invoke }) }));
 }
 

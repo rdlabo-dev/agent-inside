@@ -2,7 +2,7 @@
 
 # Storage (Python)
 
-Call `memory_storage()` to create an in-memory store for conversations.
+Reuse the current user’s store from the [quick start](README.md#define-a-tool). If you started here, call `memory_storage()` once to create it.
 
 ```python id=storage-memory
 from agent_inside import memory_storage

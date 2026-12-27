@@ -52,13 +52,7 @@ Suppose two friends join the party after the user checks availability for four.
 >
 > Agent — We can seat six at 8 pm.
 
-Create a [conversation store](storage.md) for this user and reuse it for both messages.
-
-```ts id=agent-memory
-import { memoryStorage } from '@agent-inside/core'
-
-const storage = memoryStorage()
-```
+Use the same `storage` you created for the current user in the [quick start](README.md#define-a-tool) for both messages.
 
 ```ts id=agent-conversation
 const messages = ['Can you seat four tonight?', 'What about six?']

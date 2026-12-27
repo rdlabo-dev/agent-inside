@@ -88,7 +88,7 @@ Always await actions. Type checkers verify the storage and decision options and 
 
 #### Look up a booking
 
-`get_booking("B42", context=context)` returns the validated booking. Direct reads keep the function’s signature and sync or async calling convention. Pass `storage` only if the function declares it as a business input.
+`get_booking("B42", context=context, storage=storage)` returns the validated booking. Reads accept `context` when declared and keep the original sync or async calling convention. A direct read ignores optional `storage` unless your function declares it as an input. Omit unused `storage` to let type checkers verify the original arguments and required `context`. Python’s `ParamSpec` cannot add a keyword-only argument to an arbitrary signature. With extra `storage=`, the SDK still validates inputs and requires any declared mandatory `context` at runtime.
 
 #### Request approval
 

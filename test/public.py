@@ -92,9 +92,9 @@ async def save_count(count: int) -> Answer:
 
 async def check(show: bool) -> None:
     assert_type(lookup(2, context="host"), int)
-    lookup(2, context="host", storage=storage)  # type: ignore[call-arg]
-    lookup(2)  # type: ignore[call-arg]
-    lookup("2", context="host")  # type: ignore[arg-type]
+    assert_type(lookup(2, context="host", storage=storage), int)
+    lookup(2)  # type: ignore[call-overload]
+    lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
     assert_type(generated, int | None)

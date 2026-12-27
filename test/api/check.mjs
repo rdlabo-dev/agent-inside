@@ -111,7 +111,6 @@ function migrateCandidate({ typescript: ts, python }) {
     line
       .replace(" | 'review'", '')
       .replace(" | 'tool.review' | 'answer.review'", '')
-      .replace(/^ {4}storage\?: ThreadStorage;$/, '    storage?: never;')
       .replace('compression?: Compression;', 'compression?: Record<string, JSONValue>;'),
   );
   delete python['agent_inside.Compression'];

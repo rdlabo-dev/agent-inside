@@ -5,8 +5,10 @@
 A tool is an app function with a description and schemas for its inputs and outputs. Take `tables`, which checks table availability.
 
 ```python id=tools-define-tables
-from agent_inside import tool
+from agent_inside import memory_storage, tool
 from pydantic import PositiveInt
+
+storage = memory_storage()
 
 @tool(enabled=True)
 def tables(guests: PositiveInt) -> list[str]:
@@ -87,7 +89,7 @@ The SDK passes the `context` from your app to the function you supply as `enable
 User U1 has `readonly` access, so the check returns `True`. The tool calls `find_tables` and returns the available times for four.
 
 ```python id=tools-call-with-context
-times = tables(4, context=context)
+times = tables(4, context=context, storage=storage)
 print(times)  # ['19:00', '20:00']
 ```
 
@@ -133,11 +135,11 @@ Call `tables` directly to test each party size without a model or API key.
 ```python id=tools-test-availability
 from pydantic import ValidationError
 
-assert tables(4, context=context) == ["19:00", "20:00"]
-assert tables(6, context=context) == ["20:00"]
-assert tables(7, context=context) == []
+assert tables(4, context=context, storage=storage) == ["19:00", "20:00"]
+assert tables(6, context=context, storage=storage) == ["20:00"]
+assert tables(7, context=context, storage=storage) == []
 try:
-    tables(0, context=context)
+    tables(0, context=context, storage=storage)
 except ValidationError:
     pass
 else:
@@ -154,9 +156,9 @@ The previous test used `readonly` access. Try the same request for four guests w
 editor: Context = Context("U1", "readwrite")
 denied: Context = Context("U1", "none")
 
-assert tables(4, context=editor) == ["19:00", "20:00"]
+assert tables(4, context=editor, storage=storage) == ["19:00", "20:00"]
 try:
-    tables(4, context=denied)
+    tables(4, context=denied, storage=storage)
 except PermissionError:
     pass
 else:
@@ -205,7 +207,7 @@ app = create_mcp_server(
 
 Because the tools share the same `Context` type, you can supply the authenticated user's details once per request.
 
-- For chat, pass `context` as a keyword argument to `agent.run()`.
+- For chat, pass `context` and `storage` as keyword arguments to `agent.run()`.
 - For MCP, the `authenticated_guest` function supplied as `context` returns the authenticated user's details for each request.
 
 With `readonly` access, U1 sees both `tables` and `get_booking` in the MCP `tools/list` response. With `none`, neither tool appears in the list, and the chat model receives neither tool.

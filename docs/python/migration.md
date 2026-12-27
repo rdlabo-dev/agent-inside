@@ -12,7 +12,7 @@ If you only need the final result, keep using `agent.run()`. The SDK no longer a
 
 For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in every `progress` event. Older servers could also send a bare string. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
 
-Remove `storage=` from direct reads unless the function declares it as a business input. Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. Custom models only need [`generate`](../reference/python-model-providers.md#implement-generate), including for buffered replies to `stream()`.
+Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. Custom models only need [`generate`](../reference/python-model-providers.md#implement-generate), including for buffered replies to `stream()`.
 
 In [custom stores](../reference/python-storage.md#thread-fields), preserve `Thread.compression` as a JSON object. Remove imports of `Compression` and `CompressionGoal`. Only the runtime interprets the notes.
 

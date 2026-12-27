@@ -41,9 +41,8 @@ accounts for the deliberate removal of the two decision-only imports, Cloudflare
 decision helper and attached reviewer, the decision provider type, Python's decision
 factory and reviewer parameter, and review events. It also replaces the
 version-specific compression types with the opaque JSON object carried by
-storage and removes thread storage from direct read options. Installed
-consumers check the direct read signature and access saved lookup fields. All other candidate declarations remain subject to
-the original checks. The frozen consumers, wire fixtures and
+storage. Installed consumers access saved lookup fields. All other candidate
+declarations remain subject to the original checks. The frozen consumers, wire fixtures and
 1.x baselines do not use this adjustment. See the migration notes for
 [TypeScript](../docs/reference/typescript-models.md#migrate-from-model-review)
 and [Python](../docs/reference/python-models.md#migrate-from-model-review).

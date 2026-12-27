@@ -52,13 +52,7 @@ Suppose two friends join the party after the user checks availability for four.
 >
 > Agent — We can seat six at 8 pm.
 
-Create a [conversation store](storage.md) for this user and reuse it for both messages.
-
-```python id=agent-memory
-from agent_inside import memory_storage
-
-storage = memory_storage()
-```
+Use the same `storage` you created for the current user in the [quick start](README.md#define-a-tool) for both messages.
 
 ```python id=agent-conversation
 messages = ["Can you seat four tonight?", "What about six?"]

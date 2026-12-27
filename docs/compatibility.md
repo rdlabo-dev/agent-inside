@@ -46,7 +46,8 @@ compression strategies may change.
 
 Declare `context` as a keyword-only parameter when a tool needs host context.
 For a read, other names such as `revision`, `action_id` and `storage` can be
-business inputs. Direct reads accept only the arguments declared by the function.
+business inputs. A direct read ignores the caller’s `storage` argument only
+when the function has no parameter with that name.
 
 For an action registered with an agent, declare both `revision` and `action_id`
 as keyword-only parameters or omit both. The SDK excludes these parameters

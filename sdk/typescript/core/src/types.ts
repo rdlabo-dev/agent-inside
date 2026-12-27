@@ -23,8 +23,11 @@ export type RunAccess<C, Options> = object extends C
     : [options?: Options & { context?: C }]
   : [options: Options & { context: C }];
 
-/** Per-call controls and the context required by a tool. */
-export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger; storage?: never }> = RunAccess<C, Controls>;
+/** Direct reads accept storage for convenience without accessing it. */
+export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger; storage?: ThreadStorage }> = RunAccess<
+  C,
+  Controls
+>;
 
 /** A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access. */
 export type Read<C> = {

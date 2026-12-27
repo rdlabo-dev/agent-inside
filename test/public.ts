@@ -391,10 +391,7 @@ const reads = { mine: bookingTools.booking, booking };
 createAgent({ model, tools: reads }).run('When?', { context: caller });
 // @ts-expect-error questions need permissions for both reads
 createAgent({ model, tools: reads }).run('When?', { context: guest });
-const savedAccess = { context: { allowed: true }, storage };
-// @ts-expect-error passing a shared options object cannot add storage to a direct read
-booking({}, savedAccess);
-booking({}, { context: savedAccess.context });
+booking({}, { context: { allowed: true }, storage });
 const combinedServer = createMcpServer({
   name: 'venue',
   version,

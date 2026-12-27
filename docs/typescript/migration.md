@@ -31,7 +31,7 @@ If you only need the final result, keep using `agent.run()`. The SDK no longer a
 
 For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in every `progress` event. Older servers could also send a bare string. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
 
-Remove `storage` from direct reads. Pass `context`, `signal` or `logger` as needed. Models without streaming support should [omit `doStream`](../reference/typescript-models.md#what-model-accepts). Throwing from `doStream` fails the request.
+Models without streaming support should [omit `doStream`](../reference/typescript-models.md#what-model-accepts). Throwing from `doStream` fails the request.
 
 In [custom stores](../reference/typescript-storage.md#thread-fields), preserve `Thread.compression` as a JSON object. Remove imports of `Compression` and `CompressionGoal`. Only the runtime interprets the notes.
 
