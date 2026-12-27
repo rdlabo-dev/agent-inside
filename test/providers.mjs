@@ -159,6 +159,8 @@ await lookup(model);
 for (const [value, next] of [
   ['12', 12],
   ['false', false],
+  ["'12'", 12],
+  ['', null],
   ['{"seat":"窓側"}', { seat: '窓側' }],
   ['{ "seat": "窓側" }\n', null],
 ]) {
@@ -185,7 +187,7 @@ for (const [value, next] of [
   const agent = createAgent({ model: local, tools: { seat, details, tables } });
   const { threadId } = await agent.run('Which seat?', { storage });
   await agent.run('Check again', { storage, threadId });
-  const label = 'Text: ' + value;
+  const label = `'${value}'`;
   assert.deepEqual(
     sent.slice(1).map(body => body.input.filter(i => i.type === 'function_call_output').map(i => i.output)),
     [[label], [label], [label, JSON.stringify(next)]],

@@ -159,7 +159,7 @@ def _chat(create, model, *, openai):
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             result = entry["result"]
             # Chat flattens both text and JSON results into one string.
-            content = "Text: " + result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+            content = f"'{result}'" if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
             rows.append({"role": "tool", "tool_call_id": ref, "content": content})
 
         prior = 0

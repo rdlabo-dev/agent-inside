@@ -183,7 +183,7 @@ async def lookup_text(value, next_value):
     agent = Agent(chat(create, model="local"), tools=[seat, tables])
     first = await agent.run("Which seat?", storage=storage)
     await agent.run("Check again", storage=storage, thread_id=first.thread_id)
-    label = "Text: " + value
+    label = f"'{value}'"
     assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [
         [label],
         [label],
@@ -196,6 +196,8 @@ async def lookup_text(value, next_value):
 
 for next_value in (12, False, {"seat": "窓側"}):
     asyncio.run(lookup_text(json.dumps(next_value, ensure_ascii=False), next_value))
+asyncio.run(lookup_text("'12'", 12))
+asyncio.run(lookup_text("", None))
 asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
 
 
