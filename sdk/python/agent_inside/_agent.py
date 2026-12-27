@@ -44,7 +44,7 @@ from ._types import (
     _Tools,
     _Unknown,
 )
-from ._validation import dump_result, validate_arguments
+from ._validation import dump_result, validate_arguments, validate_output
 
 T = TypeVar("T", default=str)
 
@@ -702,7 +702,7 @@ class Agent:
                     if not isinstance(raw, str) or not Turn.valid_model_json(raw):
                         value = {"invalidOutput": True}
                         continue
-                    output = adapter.validate_json(raw, strict=True)
+                    output = validate_output(adapter, raw)
                     value = {"text": dump_result(adapter, output)}
                 except (ValidationError, UnicodeEncodeError):
                     value = {"invalidOutput": True}

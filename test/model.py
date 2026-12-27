@@ -586,6 +586,74 @@ async def enum_arguments():
 asyncio.run(enum_arguments())
 
 
+async def dictionary_arguments():
+    class Slot(IntEnum):
+        LUNCH = 1
+        DINNER = 2
+
+    type SlotId = Slot
+
+    class Schedule(BaseModel):
+        primary: SlotId
+        quantities: Annotated[dict[SlotId, int] | dict[str, int], Field(union_mode="left_to_right")]
+        due: dict[int, date] = Field(default_factory=lambda: {1: date(2026, 2, 1)}, validate_default=True)
+
+    writes, previews = [], []
+
+    def preview(batch, **kwargs):
+        previews.append(batch)
+        return {"revision": "1", "summary": "Adjust?", "changes": {"lines": len(batch.quantities)}}
+
+    type SKU = int
+
+    class Order(BaseModel):
+        sku: SKU
+        quantities: dict[SKU, int]
+        counts: dict[Annotated[int, AfterValidator(abs)], int]
+        prices: dict[int | None, int]
+
+    storage = memory_storage()
+    for kind, batch in (
+        (Schedule, {"primary": 1, "quantities": {"1": 3, "2": 7}}),
+        (Order, {"sku": 1, **dict.fromkeys(("quantities", "counts", "prices"), {"1": 3, "2": 7})}),
+    ):
+
+        @tool(id="inventory.adjust", preview=preview)
+        def adjust(batch: kind) -> str:
+            """Adjust stock."""
+            writes.append(batch)
+            return "Adjusted"
+
+        args = {"batch": batch}
+        model = Item(generate=AsyncMock(return_value={"calls": [{"name": "adjust", "args": args}]}))
+        agent = Agent(model, tools=[adjust], version="1", limits={"max_steps": 1})
+        if kind is Order:
+            for field in ("quantities", "counts", "prices"):
+                invalid = {**batch, field: {"1": 3, "01": 7}}
+                args["batch"] = invalid
+                for show in (True, False):
+                    with TestCase().assertRaises(AgentError):
+                        await agent.run("Adjust stock", storage=storage, preview=show)
+                    with TestCase().assertRaises(ValueError):
+                        await adjust(invalid, storage=storage, preview=show)
+            assert not previews and not writes
+            args["batch"] = batch
+        offer = await agent.run("Adjust stock", storage=storage)
+        assert offer.status == "pending" and len(previews) == 1 and not writes
+        result = await agent.run(action_id=offer.action_id, action="approve", storage=storage)
+        assert result.status == "executed" and len(writes) == 1 and previews == writes * 2
+        if kind is Schedule:
+            assert next(iter(writes[0].quantities)) is Slot.LUNCH
+            assert writes[0].due == {1: date(2026, 2, 1)}
+        else:
+            assert writes[0].quantities == writes[0].counts == writes[0].prices == {1: 3, 2: 7}
+        previews.clear()
+        writes.clear()
+
+
+asyncio.run(dictionary_arguments())
+
+
 async def dataclass_numbers():
     @dataclass(slots=True)
     class Amount:
@@ -707,6 +775,24 @@ async def invalid_results():
         with TestCase().assertRaises(AgentError):
             await Agent(model).run("What price?", output=output, storage=guard)
         model.generate.assert_awaited_once()
+
+    class Guests(IntEnum):
+        ONE = 1
+        TWO = 2
+
+    class Booking(BaseModel):
+        guests: Guests
+        tier: Literal[1, 2]
+        quantities: dict[int, int]
+
+    valid = {"guests": 1, "tier": 1, "quantities": {"1": 3, "2": 7}}
+    for change in ({"guests": True}, {"tier": True}, {"quantities": {"1": 3, "01": 7}}):
+        model = Item(generate=AsyncMock(return_value={"text": json.dumps({**valid, **change})}))
+        with TestCase().assertRaises(AgentError):
+            await Agent(model).run("Check booking", output=Booking, storage=guard)
+    model = Item(generate=AsyncMock(return_value={"text": json.dumps(valid)}))
+    checked = await Agent(model).run("Check booking", output=Booking)
+    assert checked.output.guests is Guests.ONE and checked.output.quantities == {1: 3, 2: 7}
 
     class Total(BaseModel):
         price: Annotated[float, AfterValidator(lambda _: float("nan"))]

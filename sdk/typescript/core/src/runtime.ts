@@ -39,7 +39,8 @@ function receiptFields(key: string, value: unknown) {
     for (const name of ['status', 'text']) {
       if (!Object.prototype.propertyIsEnumerable.call(value, name)) continue;
       const field = Reflect.get(value, name);
-      if (typeof field === 'string') fields[name] = field;
+      // A lone surrogate cannot cross the UTF-8 boundary. Keep the write outcome.
+      if (typeof field === 'string' && !/\p{Surrogate}/u.test(field)) fields[name] = field;
     }
   }
   return fields;

@@ -8,9 +8,10 @@ from decimal import Decimal
 from inspect import Parameter, Signature
 from io import StringIO
 from types import SimpleNamespace
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from unittest import TestCase
 from unittest.mock import Mock
+from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
@@ -602,6 +603,52 @@ async def managed_input():
 
 
 asyncio.run(managed_input())
+
+
+async def typed_booking():
+    storage = memory_storage()
+    booking_id = UUID("851ca2aa-1f5b-40ad-8247-a2aed48cafbf")
+    writes = []
+
+    def preview(booking, quantities, seats, *, context):
+        assert booking == booking_id and quantities == {1: 2} and seats == {4, 5}
+        changes = {"seats": sorted(seats), "count": quantities.pop(1)}
+        seats.clear()
+        return {"revision": "1", "summary": "Reserve?", "changes": changes}
+
+    @tool(id="reserve", preview=preview)
+    def reserve(booking: UUID, quantities: dict[int, int], seats: set[int]) -> str:
+        """Reserve seats."""
+        writes.append((booking, quantities, seats))
+        return "Booked"
+
+    args = {"booking": str(booking_id), "quantities": {"1": 2}, "seats": [4, 5]}
+    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "reserve", "args": args}]}))
+    agent = Agent(model, tools=[reserve], version="1")
+    offer = await agent.run("Reserve seats", storage=storage)
+    assert offer.changes == {"seats": [4, 5], "count": 2} and not writes
+    result = await agent.run(action="approve", action_id=offer.action_id, storage=storage)
+    assert result.status == "executed" and writes == [(booking_id, {1: 2}, {4, 5})]
+
+
+asyncio.run(typed_booking())
+
+
+async def numeric_keys():
+    writes = []
+
+    @tool(id="stock.update", preview=Mock(side_effect=AssertionError))
+    def change(quantities: dict[Literal[1, 2], int]) -> int:
+        writes.append(quantities)
+        return len(quantities)
+
+    with TestCase().assertRaises(ValueError):
+        await change({True: 7}, preview=False)
+    assert await change({1: 7}, preview=False) == 1
+    assert writes == [{1: 7}]
+
+
+asyncio.run(numeric_keys())
 
 
 class Amount(BaseModel):

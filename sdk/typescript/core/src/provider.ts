@@ -138,43 +138,140 @@ function inconsistentFinish(
   return (reason === 'tool-calls' && !calls.length) || (reason === 'stop' && sawTool);
 }
 
-// Chat adapters can keep just the first choice and the last finish reason.
-// Check available wire evidence before a normalized call can cause a write.
-function chatChoice(body: unknown) {
-  if (!body || typeof body !== 'object' || !('choices' in body) || !Array.isArray(body.choices)) return;
-  const [choice] = body.choices;
-  if (body.choices.length > 1 || (choice?.index != null && choice.index !== 0)) return null;
+// V4 adapters can keep just the first candidate and the last finish reason.
+// Check the evidence they expose without requiring provider-specific metadata.
+function fields(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+}
+
+function candidate(body: Record<string, unknown>, streaming = false) {
+  const block = fields(body.promptFeedback).blockReason;
+  if (block && block !== 'BLOCK_REASON_UNSPECIFIED' && block !== 'BLOCKED_REASON_UNSPECIFIED') return null;
+  const choices = body.choices ?? body.candidates;
+  if (!Array.isArray(choices)) return;
+  const [choice] = choices;
+  if (choices.length > 1 || (choice?.index != null && choice.index !== 0)) return null;
+  const parts = choice?.content?.parts;
+  // Only the streaming adapter assembles partial arguments. Ordinary generation can use {} instead.
+  if (
+    Array.isArray(parts) &&
+    parts.some(part => {
+      const call = part?.functionCall;
+      return call && (part.thought || (!streaming && (call.willContinue || call.partialArgs)));
+    })
+  )
+    return null;
   return choice;
 }
 
-function chatStream(limit: number) {
+// Responses can repeat a different function call in the final output.
+function matchesOutput(body: Record<string, unknown>, calls: LanguageModelV4ToolCall[]) {
+  if (body.status != null && body.status !== 'completed') return false;
+  if (!Array.isArray(body.output)) return true;
+  const items = body.output.filter(item => item?.type === 'function_call');
+  return (
+    items.length === calls.length &&
+    items.every((item, i) => {
+      const call = calls[i];
+      const itemId = call.providerMetadata?.openai?.itemId;
+      return (
+        (item.status == null || item.status === 'completed') &&
+        item.name === call.toolName &&
+        item.call_id === call.toolCallId &&
+        (item.id == null || itemId == null || item.id === itemId) &&
+        typeof item.arguments === 'string' &&
+        matchingInput(item.arguments, call.input)
+      );
+    })
+  );
+}
+
+function streamEvidence(limit: number) {
   let finished = false;
   let refused = false;
+  let responseId: string | undefined;
   const ids = new Map<number, string | undefined>();
-  function check(raw: unknown) {
-    const choice = chatChoice(raw);
+  const items = new Map<number, { id?: string; name?: string; args?: string }>();
+  function stable(previous: string | undefined, next: unknown) {
+    if (next == null || previous === next) return previous;
+    if (previous != null || typeof next !== 'string') throw new Error('Incomplete model stream');
+    limit -= next.length;
+    if (limit < 0) throw new Error('Incomplete model stream');
+    return next;
+  }
+
+  function checkItem(body: Record<string, unknown>) {
+    const item = fields(body.item);
+    if (body.item && item.type !== 'function_call') return;
+    const index = body.output_index;
+    if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0)
+      throw new Error('Incomplete model stream');
+    const pending = items.get(index) ?? {};
+    pending.id = stable(pending.id, item.id ?? body.item_id);
+    pending.name = stable(pending.name, item.name ?? body.name);
+    if (body.type === 'response.output_item.done') {
+      if (
+        (item.status != null && item.status !== 'completed') ||
+        (pending.args != null && (typeof item.arguments !== 'string' || !matchingInput(pending.args, item.arguments)))
+      )
+        throw new Error('Incomplete model stream');
+      items.delete(index);
+      return;
+    }
+    if (pending.args != null) throw new Error('Incomplete model stream');
+    pending.args = stable(undefined, body.arguments);
+    items.set(index, pending);
+    if (items.size > limit) throw new Error('Incomplete model stream');
+  }
+
+  function check(raw: unknown, calls: LanguageModelV4ToolCall[]) {
+    const body = fields(raw);
+    if (typeof body.type === 'string' && body.type.startsWith('response.')) {
+      if (finished) throw new Error('Incomplete model stream');
+      const response = fields(body.response);
+      responseId = stable(responseId, response.id);
+      if (
+        body.type === 'response.completed' ||
+        body.type === 'response.incomplete' ||
+        body.type === 'response.failed'
+      ) {
+        finished = true;
+        if (calls.length && (body.type !== 'response.completed' || !matchesOutput(response, calls)))
+          throw new Error('Incomplete model stream');
+      } else if (
+        body.type.startsWith('response.output_item.') ||
+        body.type.startsWith('response.function_call_arguments.')
+      ) {
+        checkItem(body);
+      }
+      return;
+    }
+    if (body.type === 'message_delta' && fields(body.delta).stop_reason != null) {
+      if (finished) throw new Error('Incomplete model stream');
+      finished = true;
+      return;
+    }
+    const choice = candidate(body, true);
     if (choice === undefined) return; // Other formats and usage-only chunks.
     if (choice === null || finished) throw new Error('Incomplete model stream');
-    finished = choice.finish_reason != null;
+    responseId = stable(responseId, body.id ?? body.responseId);
+    // The Google SDK can resume a response in a new request after CONTINUATION.
+    if (choice.finishReason === 'CONTINUATION') responseId = undefined;
+    else finished = (choice.finish_reason ?? choice.finishReason) != null;
     if (choice.delta?.refusal) refused = true;
     const parts = choice.delta?.tool_calls;
     if (Array.isArray(parts)) {
       for (const part of parts) {
         const index = part?.index ?? 0;
-        const prior = ids.get(index);
-        if (!Number.isSafeInteger(index) || index < 0 || (prior && part?.id && prior !== part.id)) {
-          throw new Error('Incomplete model stream');
-        }
-        if (!ids.has(index)) limit--;
-        if (!prior && part?.id) limit -= part.id.length;
-        if (limit < 0) throw new Error('Incomplete model stream');
-        ids.set(index, prior || part?.id);
+        if (!Number.isSafeInteger(index) || index < 0) throw new Error('Incomplete model stream');
+        ids.set(index, stable(ids.get(index), part?.id));
+        if (ids.size > limit) throw new Error('Incomplete model stream');
       }
     }
     if (refused && ids.size) throw new Error('Incomplete model stream');
   }
   // Some adapters join fragments at distinct indices into the only unfinished call.
-  return { check, indices: ids };
+  return { check, complete: (calls: number) => !items.size && ids.size <= calls };
 }
 
 function matchingInput(raw: string, complete: string) {
@@ -199,7 +296,7 @@ async function consumeStream(
   const { stream } = opened;
   const onText = cmd.stream && observer.onText;
   const textLimit = loadTurn().text_limit();
-  const chat = chatStream(textLimit);
+  const evidence = streamEvidence(textLimit);
   let inputBytes = 0;
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
@@ -239,7 +336,7 @@ async function consumeStream(
       const { done, value: part } = await reader.read();
       if (done) break;
       if (part.type === 'raw') {
-        chat.check(part.rawValue);
+        evidence.check(part.rawValue, calls);
         continue;
       }
       if (part.type === 'ping' || part.type === 'response-metadata') continue;
@@ -256,7 +353,7 @@ async function consumeStream(
       }
       switch (part.type) {
         case 'stream-start':
-          unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
+          unsupported ||= hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
           break;
         case 'text-start': {
           const metadata = part.providerMetadata?.openai;
@@ -325,7 +422,7 @@ async function consumeStream(
             !reason ||
             deferred.size ||
             inputs.size ||
-            chat.indices.size > calls.length ||
+            !evidence.complete(calls.length) ||
             reason === 'interrupted' ||
             inconsistentFinish(reason, calls, sawTool)
           ) {
@@ -368,8 +465,14 @@ function modelResponse(
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');
-  const choice = chatChoice(result.response?.body);
-  if (choice === null || (calls.length && choice?.message?.refusal) || inconsistentFinish(reason, calls)) {
+  const body = fields(result.response?.body);
+  const choice = candidate(body);
+  if (
+    choice === null ||
+    (calls.length && Array.isArray(body.output) && !matchesOutput(body, calls)) ||
+    (calls.length && choice?.message?.refusal) ||
+    inconsistentFinish(reason, calls)
+  ) {
     if (cmd.compress || cmd.classify) return null;
     throw new Error('Incomplete model response');
   }

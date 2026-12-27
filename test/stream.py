@@ -8,12 +8,12 @@ from agent_inside.providers import chat, create_google, create_openai
 from pydantic import BaseModel, Field
 
 
-def _openai_chunk(*, content=None, tool_calls=None, finish_reason=None, total_tokens=None):
+def _openai_chunk(*, content=None, tool_calls=None, finish_reason=None, total_tokens=None, response_id=None):
     delta = SimpleNamespace(content=content, tool_calls=tool_calls, refusal=None)
     choice = SimpleNamespace(delta=delta, finish_reason=finish_reason)
     usage = SimpleNamespace(total_tokens=total_tokens) if total_tokens is not None else None
     return SimpleNamespace(
-        choices=[choice] if (content is not None or tool_calls or finish_reason) else [], usage=usage
+        id=response_id, choices=[choice] if (content is not None or tool_calls or finish_reason) else [], usage=usage
     )
 
 
@@ -180,8 +180,10 @@ async def main():
             _aiter(
                 [
                     _openai_chunk(content="Let me check..."),
-                    _openai_chunk(tool_calls=[_openai_tc(0, name="tables", arguments='{"gue')]),
-                    _openai_chunk(tool_calls=[_openai_tc(0, arguments='sts":4}')], finish_reason="tool_calls"),
+                    _openai_chunk(tool_calls=[_openai_tc(0, name="tables", arguments='{"gue')], response_id="a"),
+                    _openai_chunk(
+                        tool_calls=[_openai_tc(0, arguments='sts":4}')], finish_reason="tool_calls", response_id="a"
+                    ),
                     _openai_chunk(total_tokens=10),
                 ]
             ),
@@ -597,13 +599,13 @@ async def main():
     writes = 0
 
     @tool(id="booking.create", preview=preview_book)
-    def reserve(guests: int) -> int:
+    def reserve(guests: int = 2) -> int:
         """Book a table."""
         nonlocal writes
         writes += 1
         return writes
 
-    call = _openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])
+    call = _openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')], response_id="a")
     call.choices[0].index = 0
     stop = _openai_chunk(finish_reason="stop")
     finish = _openai_chunk(finish_reason="tool_calls")
@@ -621,6 +623,12 @@ async def main():
         [call, finish, call],
         [call, other],
         [call, both],
+        [call, _openai_chunk(finish_reason="tool_calls", response_id="b")],
+        [
+            _openai_chunk(tool_calls=[first], response_id="a"),
+            _openai_chunk(tool_calls=[_openai_tc(0, arguments="4}")], response_id="b"),
+            finish,
+        ],
         [_openai_chunk(tool_calls=[first]), _openai_chunk(tool_calls=[last]), finish],
         [_openai_chunk(tool_calls=[first]), _openai_chunk(tool_calls=[_openai_tc(False, arguments="4}")]), finish],
     ):
@@ -875,10 +883,10 @@ async def main():
         assert err.limit_reason == "token_budget"
 
     # 10. Gemini provider streaming excludes thought parts and streams text
-    def _gemini_chunk(parts, *, finish_reason=None, total_tokens=None):
+    def _gemini_chunk(parts, *, finish_reason=None, total_tokens=None, response_id=None):
         cand = SimpleNamespace(content=SimpleNamespace(parts=parts), finish_reason=finish_reason)
         usage = SimpleNamespace(total_token_count=total_tokens) if total_tokens is not None else None
-        return SimpleNamespace(candidates=[cand], prompt_feedback=None, usage_metadata=usage)
+        return SimpleNamespace(candidates=[cand], prompt_feedback=None, usage_metadata=usage, response_id=response_id)
 
     async def generate_content_stream(**payload):
         return _aiter(
@@ -916,13 +924,19 @@ async def main():
         {"type": "text", "text": "world!"},
     ]
 
-    part = SimpleNamespace(function_call=SimpleNamespace(name="reserve", args={"guests": 4}), thought=False)
+    def booking_part(args=None, **fields):
+        return SimpleNamespace(function_call=SimpleNamespace(name="reserve", args=args, **fields), thought=False)
+
+    part = booking_part({"guests": 4})
     booking = _gemini_chunk([part], finish_reason="STOP")
-    partial = _gemini_chunk([part])
+    partial = _gemini_chunk([part], response_id="a")
     partial.candidates[0].index = 0
     other = _gemini_chunk([], finish_reason="STOP")
     other.candidates[0].index = 1
     extra = SimpleNamespace(candidates=booking.candidates * 2, prompt_feedback=None)
+    fragment = booking_part(partial_args=[{"json_path": "$.guests", "number_value": 4}])
+    partial_args = _gemini_chunk([fragment], finish_reason="STOP")
+    unfinished = _gemini_chunk([booking_part(will_continue=True)], finish_reason="STOP")
 
     async def late_call(**payload):
         return _aiter(chunks)
@@ -934,6 +948,9 @@ async def main():
         [booking, extra],
         [extra, booking],
         [partial, other],
+        [partial, _gemini_chunk([], finish_reason="STOP", response_id="b")],
+        [partial_args],
+        [unfinished],
     ):
         store = TrackingStorage()
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
@@ -946,11 +963,19 @@ async def main():
     google_client.models.generate_content = generate_content
     wrong = _gemini_chunk([part], finish_reason="STOP")
     wrong.candidates[0].index = 1
-    for response in (wrong, extra):
+    for response in (wrong, extra, partial_args, unfinished):
         store = TrackingStorage()
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
             await agent.run("Book a table for 4", storage=store, preview=False)
         assert store.saves == writes == 0
+
+    # An omitted argument in a complete call can still use the declared default.
+    chunks = [
+        _gemini_chunk([booking_part()], response_id="a"),
+        _gemini_chunk([], finish_reason="STOP", response_id="a"),
+    ]
+    offer = await agent.stream("Book a table for 2", storage=memory_storage()).result
+    assert offer.status == "pending" and offer.changes == {"guests": 2} and writes == 0
 
     async def truncated(**payload):
         return _aiter([_gemini_chunk([SimpleNamespace(thought=False, text="Partial", function_call=None)])])
