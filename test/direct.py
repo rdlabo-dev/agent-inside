@@ -15,7 +15,7 @@ from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, AliasChoices, BaseModel, Field
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, Field
 from tools import booking, calls, tables
 from typing_extensions import TypedDict
 
@@ -645,6 +645,7 @@ async def nested_alias():
     class Party(BaseModel):
         adults: int = Field(alias="guests", default=1)
         guests: int = Field(alias="guestCount", default=2)
+        rooms: int = Field(validation_alias=AliasPath("stay", "rooms"), default=1)
 
     class Unaliased(Party):
         guests: int = 2
@@ -652,26 +653,29 @@ async def nested_alias():
     class Alternate(Party):
         adults: int = Field(validation_alias=AliasChoices("guests", "adultsCount"), default=1)
 
+    class SinglePath(Party):
+        adults: int = Field(validation_alias=AliasPath("guests"), default=1)
+
     def changes(party, *, context):
         return {"revision": "1", "summary": "Change party", "changes": party.model_dump()}
 
-    for kind in (Party, Unaliased, Alternate):
+    for kind in (Party, Unaliased, Alternate, SinglePath):
 
         @tool(id="booking.resize", preview=changes)
         def resize(party: kind) -> int:
-            writes.append((party.adults, party.guests))
+            writes.append((party.adults, party.guests, party.rooms))
             return party.guests
 
-        examples = [{"adults": 3, "guests": 5}]
+        examples = [{"adults": 3, "guests": 5, "rooms": 4}]
         if kind is not Unaliased:
-            examples.append({"guests": 3, "guestCount": 5})
+            examples.append({"guests": 3, "guestCount": 5, "stay": {"rooms": 4}})
         for data in examples:
             writes.clear()
             offer = await resize(data, storage=storage)
-            assert offer.changes == {"adults": 3, "guests": 5} and not writes
+            assert offer.changes == {"adults": 3, "guests": 5, "rooms": 4} and not writes
             await resize(action="approve", action_id=offer.action_id, storage=storage)
             await resize(data, preview=False)
-            assert writes == [(3, 5), (3, 5)]
+            assert writes == [(3, 5, 4), (3, 5, 4)]
         writes.clear()
         for options in ({"storage": storage}, {"preview": False}):
             with TestCase().assertRaises(ValueError):

@@ -123,39 +123,49 @@ def _direct_record(schema):
     members = record.get("fields", {})
     if isinstance(members, list):
         members = {field["name"]: field for field in members}
-    aliases = {}
+    aliases = set()
+    renamed = set()
+    owners = {}
+    duplicates = set()
     for name, field in members.items():
-        alias = field.get("validation_alias")
-        choices = alias if isinstance(alias, list) and alias and isinstance(alias[0], list) else [[alias]]
-        for path in choices:
-            key = path[0] if len(path) == 1 else None
-            if isinstance(key, str) and key != name:
-                if key in aliases and aliases[key] != name:
-                    raise ValueError("Duplicate input alias")
-                aliases[key] = name
-    overlap = aliases.keys() & members.keys()
-    schema["config"] = {**(schema.get("config") or {}), "validate_by_name": True, "validate_by_alias": not overlap}
-    if not overlap:
-        return schema
+        alias = field.get("validation_alias", name)
+        paths = [[alias]] if isinstance(alias, str) else (alias if isinstance(alias[0], list) else [alias])
+        for path in paths:
+            key = path[0]
+            if key != name:
+                renamed.add(name)
+                aliases.add(key)
+            if owners.setdefault(tuple(path), name) != name:
+                duplicates.add(key)
 
-    names_only = set(aliases.values()) - aliases.keys()
-    aliases_only = aliases.keys() - members.keys()
+    def configured(names, keys):
+        config = {**(schema.get("config") or {}), "validate_by_name": names, "validate_by_alias": keys}
+        return {**schema, "config": config}
 
-    def bind(value):
+    overlap = aliases & members.keys()
+    if not overlap and not duplicates:
+        return configured(True, True)
+
+    # Pick one original Pydantic schema for the entire record. Rewriting
+    # individual keys can discard alternate spellings or nested alias paths.
+    names_only = renamed - aliases
+    aliases_only = aliases - members.keys()
+
+    def spelling(value):
         if not isinstance(value, dict):
-            return value
+            return "names"
         by_name = bool(names_only & value.keys())
         by_alias = bool(aliases_only & value.keys())
-        if (by_name and by_alias) or (not by_name and not by_alias and overlap & value.keys()):
+        if by_alias and (by_name or duplicates & value.keys()):
             raise ValueError("Ambiguous field names and aliases")
-        if not by_alias:
-            return value
-        bound = {aliases.get(k, k): v for k, v in value.items()}
-        if len(bound) != len(value):
-            raise ValueError("Duplicate input alias")
-        return bound
+        if not by_name and not by_alias and overlap & value.keys():
+            raise ValueError("Ambiguous field names and aliases")
+        return "aliases" if by_alias else "names"
 
-    return core_schema.no_info_before_validator_function(bind, schema, ref=schema.pop("ref", None))
+    ref = schema.pop("ref", None)
+    return core_schema.tagged_union_schema(
+        {"names": configured(True, False), "aliases": configured(False, True)}, spelling, ref=ref
+    )
 
 
 def _validator(source, original, *, direct_inputs=None):
