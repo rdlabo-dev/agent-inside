@@ -505,11 +505,40 @@ async def dataclass_numbers():
 asyncio.run(dataclass_numbers())
 
 
+async def converted_result():
+    class Price(BaseModel):
+        amount: int = Field(gt=0)
+
+        @field_validator("amount", mode="before")
+        @classmethod
+        def parse_amount(cls, value):
+            if not isinstance(value, str):
+                raise ValueError("Expected JPY amount")
+            return int(value.removeprefix("JPY "))
+
+    @tool()
+    def lookup() -> Price:
+        """Look up the total."""
+        return Price(amount="JPY 500")
+
+    call = {"calls": [{"name": "lookup", "args": {}}]}
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    await Agent(model, tools=[lookup]).run("Check price", storage=memory_storage())
+    assert model.generate.await_args.kwargs["history"][-1]["result"] == {"amount": 500}
+
+
+asyncio.run(converted_result())
+
+
 async def invalid_results():
     class Count(BaseModel):
         guests: int = Field(gt=0)
 
+    class Envelope(BaseModel):
+        detail: Count
+
     count = Count(guests=3)
+    envelope = Envelope(detail=count)
     count.guests = -4
     guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
     call = {"calls": [{"name": "lookup", "args": {}}]}
@@ -517,6 +546,7 @@ async def invalid_results():
         (dict[int | str, str], {1: "a", "1": "b"}),
         (dict[str, Any], {"price": float("inf")}),
         (Count, count),
+        (Envelope, envelope),
     ):
 
         @tool()

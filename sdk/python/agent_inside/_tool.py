@@ -126,15 +126,6 @@ def tool(*, id=None, enabled=None, preview=None):
                 raise PermissionError("Access denied")
 
         def wire(output, context):
-            # Existing model instances can be mutated after construction. Check the
-            # current fields before disclosing them, without replacing the tool result.
-            if (
-                isinstance(output, BaseModel)
-                and type(output) is result_type
-                and "revalidate_instances" not in result_type.model_config
-            ):
-                fields = output.root if result_type.__pydantic_root_model__ else dict(output)
-                outputs.validate_python(deepcopy(fields), strict=True, by_name=True, by_alias=False)
             data = json.loads(dump_result(outputs, output, by_alias=True))
             authorize(context)
             return data
