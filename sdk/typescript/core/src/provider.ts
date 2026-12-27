@@ -144,7 +144,7 @@ function fields(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
 }
 
-function candidate(body: Record<string, unknown>, streaming = false) {
+function candidate(body: Record<string, unknown>, fragment?: (call: Record<string, unknown>) => boolean) {
   const block = fields(body.promptFeedback).blockReason;
   if (block && block !== 'BLOCK_REASON_UNSPECIFIED' && block !== 'BLOCKED_REASON_UNSPECIFIED') return null;
   const choices = body.choices ?? body.candidates;
@@ -152,15 +152,17 @@ function candidate(body: Record<string, unknown>, streaming = false) {
   const [choice] = choices;
   if (choices.length > 1 || (choice?.index != null && choice.index !== 0)) return null;
   const parts = choice?.content?.parts;
-  // Only the streaming adapter assembles partial arguments. Ordinary generation can use {} instead.
-  if (
-    Array.isArray(parts) &&
-    parts.some(part => {
+  // Only the streaming adapter assembles partial arguments. It ignores simultaneous full arguments.
+  if (Array.isArray(parts)) {
+    for (const part of parts) {
       const call = part?.functionCall;
-      return call && (part.thought || (!streaming && (call.willContinue || call.partialArgs)));
-    })
-  )
-    return null;
+      if (!call) continue;
+      if (part.thought) return null;
+      if (call.name == null || call.willContinue || call.partialArgs != null) {
+        if (call.args != null || !fragment?.(call)) return null;
+      }
+    }
+  }
   return choice;
 }
 
@@ -186,18 +188,32 @@ function matchesOutput(body: Record<string, unknown>, calls: LanguageModelV4Tool
   );
 }
 
-function streamEvidence(limit: number) {
+function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
   let finished = false;
   let refused = false;
   let responseId: string | undefined;
   const ids = new Map<number, string | undefined>();
-  const items = new Map<number, { id?: string; name?: string; args?: string }>();
+  const items = new Map<number, { id?: string; name?: string; args?: string; initial?: string }>();
+  let googleCall: { id?: string } | undefined;
   function stable(previous: string | undefined, next: unknown) {
     if (next == null || previous === next) return previous;
     if (previous != null || typeof next !== 'string') throw new Error('Incomplete model stream');
     limit -= next.length;
     if (limit < 0) throw new Error('Incomplete model stream');
     return next;
+  }
+
+  // Gemini continuations belong to the open named call, even when their ID is omitted.
+  function fragment(call: Record<string, unknown>) {
+    if (call.name != null) {
+      if (googleCall) return false;
+      googleCall = {};
+    }
+    if (!googleCall) return false;
+    googleCall.id = stable(googleCall.id, call.id);
+    if (!call.willContinue && !(Array.isArray(call.partialArgs) && call.partialArgs.some(arg => arg?.willContinue)))
+      googleCall = undefined;
+    return true;
   }
 
   function checkItem(body: Record<string, unknown>) {
@@ -210,15 +226,25 @@ function streamEvidence(limit: number) {
     pending.id = stable(pending.id, item.id ?? body.item_id);
     pending.name = stable(pending.name, item.name ?? body.name);
     if (body.type === 'response.output_item.done') {
+      const complete = item.arguments;
       if (
         (item.status != null && item.status !== 'completed') ||
-        (pending.args != null && (typeof item.arguments !== 'string' || !matchingInput(pending.args, item.arguments)))
+        typeof complete !== 'string' ||
+        (pending.args != null && !matchingInput(pending.args, complete))
       )
         throw new Error('Incomplete model stream');
+      // The Responses adapter streams only deltas. An initial value can prefix or repeat the final input.
+      if (pending.initial) {
+        const input = typeof item.call_id === 'string' ? inputs.get(item.call_id) : undefined;
+        if (input?.raw != null && !matchingInput(input.raw, complete)) input.raw = pending.initial + input.raw;
+        else if (!complete.startsWith(pending.initial) && !matchingInput(pending.initial, complete))
+          throw new Error('Incomplete model stream');
+      }
       items.delete(index);
       return;
     }
     if (pending.args != null) throw new Error('Incomplete model stream');
+    pending.initial = stable(pending.initial, item.arguments);
     pending.args = stable(undefined, body.arguments);
     items.set(index, pending);
     if (items.size > limit) throw new Error('Incomplete model stream');
@@ -251,7 +277,7 @@ function streamEvidence(limit: number) {
       finished = true;
       return;
     }
-    const choice = candidate(body, true);
+    const choice = candidate(body, fragment);
     if (choice === undefined) return; // Other formats and usage-only chunks.
     if (choice === null || finished) throw new Error('Incomplete model stream');
     responseId = stable(responseId, body.id ?? body.responseId);
@@ -271,7 +297,7 @@ function streamEvidence(limit: number) {
     if (refused && ids.size) throw new Error('Incomplete model stream');
   }
   // Some adapters join fragments at distinct indices into the only unfinished call.
-  return { check, complete: (calls: number) => !items.size && ids.size <= calls };
+  return { check, complete: (calls: number) => !googleCall && !items.size && ids.size <= calls };
 }
 
 function matchingInput(raw: string, complete: string) {
@@ -296,7 +322,6 @@ async function consumeStream(
   const { stream } = opened;
   const onText = cmd.stream && observer.onText;
   const textLimit = loadTurn().text_limit();
-  const evidence = streamEvidence(textLimit);
   let inputBytes = 0;
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
@@ -304,6 +329,7 @@ async function consumeStream(
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
   const inputs = new Map<string, { name: string; text: boolean; raw?: string; ended: boolean }>();
+  const evidence = streamEvidence(textLimit, inputs);
   // OpenAI Responses may first label a message at text-end. Discard known
   // commentary (null) and hold unclassified items until their phase is known.
   const deferred = new Map<string, string | null>();

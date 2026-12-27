@@ -72,38 +72,24 @@ def _distinct_keys(entries):
     return values
 
 
-def _nested_model(schema, definitions, by_name):
-    # Pyodide's older Pydantic reuses the original validator for nested
-    # models. Build this model as a root so its fields use our schema too.
-    @lru_cache
-    def build():
-        inner = core_schema.definitions_schema(schema["schema"], definitions)
-        return SchemaValidator({**schema, "schema": inner})
+class _Constructor(type):
+    # On Pyodide, keep Pydantic's native model validator (including union
+    # scoring) but build it from the checked fields, not the cached class.
+    def __instancecheck__(self, value):
+        return isinstance(value, self.model)
 
-    def check(raw, info):
-        if info.mode == "json":
-            try:
-                encoded = json.dumps(raw, allow_nan=False)
-            except TypeError:
-                # A validated default may already be a Python model or date.
-                return build().validate_python(raw, strict=True)
-            return build().validate_json(encoded, strict=True)
-        if by_name:
-            return build().validate_python(raw, by_name=True, by_alias=False)
-        return build().validate_python(raw)
-
-    return core_schema.with_info_plain_validator_function(check, ref=schema.get("ref"))
+    def __call__(self, *args, **kwargs):
+        return self.model(*args, **kwargs)
 
 
-def _validator(source, original, by_name=False):
+def _validator(source, original):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
-    changed = False
+    changes = references = 0
     can_rebuild = "_use_prebuilt" in signature(SchemaValidator).parameters
-    definitions = []
 
     def protect(node):
-        nonlocal changed
+        nonlocal changes, references
         if isinstance(node, list):
             return [protect(item) for item in node]
         if isinstance(node, tuple):
@@ -114,6 +100,7 @@ def _validator(source, original, by_name=False):
         # Field names can themselves be "default", "metadata" or "type".
         if not isinstance(kind, str):
             return {name: protect(field) for name, field in node.items()}
+        before = changes, references
         schema = {
             k: v if k in ("metadata", "serialization", "default", "config", "keys_schema") else protect(v)
             for k, v in node.items()
@@ -124,15 +111,21 @@ def _validator(source, original, by_name=False):
             for item in schema["definitions"]:
                 item["ref"] = "value:" + item["ref"]
             schema["definitions"].extend(node["definitions"])
-            definitions.extend(schema["definitions"])
         elif kind == "definition-ref":
+            references += 1
             schema["schema_ref"] = "value:" + schema["schema_ref"]
-        if kind in ("model", "dataclass") and not can_rebuild and node is not source:
-            return _nested_model(schema, definitions, by_name)
+        if (
+            not can_rebuild
+            and node is not source
+            and kind in ("model", "dataclass")
+            and before != (changes, references)
+        ):
+            cls = schema["cls"]
+            schema["cls"] = _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
         if kind == "dict" and schema.get("keys_schema"):
             # Let Pydantic validate keys in their original mode. Wrapping the
             # whole dictionary before validation loses JSON key semantics.
-            changed = True
+            changes += 1
             keys = schema["keys_schema"]
             # Direct Python calls can supply booleans even as keys.
             key = core_schema.json_or_python_schema(keys, protect(keys))
@@ -146,11 +139,11 @@ def _validator(source, original, by_name=False):
             return schema
         if not any(isinstance(v, (int, float, Decimal)) for v in values):
             return schema
-        changed = True
+        changes += 1
         return core_schema.no_info_wrap_validator_function(_distinct_value, schema, ref=schema.pop("ref", None))
 
     schema = protect(source)
-    if not changed:
+    if not changes:
         return original
     # Existing nested model validators do not contain the checks above.
     # The Pydantic version bundled with Pyodide lacks this constructor option.
@@ -160,8 +153,8 @@ def _validator(source, original, by_name=False):
 
 
 @lru_cache
-def _input_validator(inputs, by_name):
-    return _validator(inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, by_name)
+def _input_validator(inputs):
+    return _validator(inputs.__pydantic_core_schema__, inputs.__pydantic_validator__)
 
 
 def validate_output(adapter, raw):
@@ -169,7 +162,7 @@ def validate_output(adapter, raw):
 
 
 def validate_arguments(inputs, args, *, direct=False, by_name=False):
-    validator = _input_validator(inputs, by_name)
+    validator = _input_validator(inputs)
     if direct:
         # Python callers can explicitly opt into field conversions.
         if by_name:

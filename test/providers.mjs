@@ -358,12 +358,14 @@ await lookup(workers);
   const completed = { type: 'response.completed', response: body };
   const two = '{"guests":2}';
   const incomplete = { ...item, status: 'incomplete' };
+  const initial = value => ({ ...added, item: { ...added.item, arguments: value } });
   await reject(
     openai,
     [created, added, delta, args, done, { ...completed, response: { ...body, output: [{ ...item, arguments: two }] } }],
     'Book for 2',
   );
   for (const frames of [
+    [created, initial(two), delta, args, done, completed],
     [created, added, delta, { ...args, arguments: two }, done, completed],
     [created, added, delta, { ...args, arguments: two }, args, done, completed],
     [created, added, delta, completed, done, completed],
@@ -382,7 +384,17 @@ await lookup(workers);
   const start = { responseId: 'res', candidates: [gemini([part])] };
   const stop = { responseId: 'res', candidates: [gemini([], 'STOP')] };
   const partial = { functionCall: { name: 'book', partialArgs: [{ jsonPath: '$.guests', numberValue: 4 }] } };
+  const frame = (functionCall, reason = 'STOP') => ({
+    responseId: 'res',
+    candidates: [gemini([{ functionCall }], reason)],
+  });
+  const first = frame({ name: 'book', id: 'c', willContinue: true }, null);
+  const last = id => frame({ id, partialArgs: partial.functionCall.partialArgs });
   for (const payload of [
+    [start, last('c')],
+    [start, frame({ id: 'c', willContinue: true })],
+    [first, last('other')],
+    [frame({ ...part.functionCall, partialArgs: partial.functionCall.partialArgs })],
     [start, { ...stop, responseId: 'other' }],
     [start, { candidates: [gemini([], 'STOP', 1)] }],
     [{ candidates: [gemini([part], 'SAFETY')] }, stop],
@@ -421,5 +433,13 @@ await lookup(workers);
     (await booking(openai, [created, added, delta, { ...args, arguments: '{ "guests": 4 }' }, done, completed])).status,
     'executed',
   );
+  assert.deepEqual(writes, [4, 4, 4, 4]);
+  writes.length = 0;
+  for (const frames of [
+    [created, initial('{ "guests": 4 }'), delta, args, done, completed],
+    [created, initial('{"guests":'), { ...delta, delta: '4}' }, args, done, completed],
+  ])
+    assert.equal((await booking(openai, frames)).status, 'executed');
+  for (const id of ['c', undefined]) assert.equal((await booking(google, [first, last(id)])).status, 'executed');
   assert.deepEqual(writes, [4, 4, 4, 4]);
 }
