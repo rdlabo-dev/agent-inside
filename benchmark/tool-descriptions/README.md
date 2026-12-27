@@ -1,6 +1,6 @@
 # How much schema belongs in a tool description?
 
-**Keep the input schema in `parameters` and append the full output schema to the description of a typed lookup.** In three live experiments, this default matched or exceeded the success count of every alternative. Some shorter prompts saved substantial tokens, but they also lost successful tasks.
+**Keep the input schema in `parameters` and append the full output schema to the description of a typed lookup.** The default had the most successes in two live experiments and tied for first in a third under our scoring criteria. That tie depended on one disputed answer. Some shorter prompts saved substantial tokens, but they also lost successful tasks.
 
 The [TypeScript adapter](https://github.com/rdlabo-dev/agent-inside/blob/474c90e28f0ab4af22ee494d1afb5d832f9be055/sdk/typescript/core/src/provider.ts#L80-L87) passes the input schema to the model for calling the tool. The [shared runtime](https://github.com/rdlabo-dev/agent-inside/blob/474c90e28f0ab4af22ee494d1afb5d832f9be055/runtime/src/lib.rs#L87-L92) adds an `Output:` line for constrained results. App authors can use their existing schemas without repeating them in prose.
 
@@ -33,6 +33,8 @@ Each row covers the same 54 confirmation questions, asked three times each. **Co
 **Placement.** A quick failure can look fast. With both schemas in the shared prompt, mean time fell slightly relative to the two-line version, but total seconds per success rose from 6.65 to 7.18. Moving the hints also changed their formatting.
 
 **Encoding.** With both schemas in the description, JSON and two labeled lines differed by one success and 14 tokens per attempt. Nesting both schemas under `schema` matched the default's success count but took 47% more tokens per attempt. Three trials failed only with the default and three failed only with nested JSON.
+
+In the encoding experiment, 136 answers received two independent assessments. The assessments differed on four answers. We marked one disputed answer from the nested JSON variant as a failure because it claimed a page was published without supporting tool evidence. Counting it as a success would put nested JSON at 128 of 162, one ahead of the default.
 
 ## How to read the data
 
