@@ -31,7 +31,7 @@ If you only need the final result, keep using `agent.run()`. The SDK no longer a
 
 For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in every `progress` event. Older servers could also send a bare string. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
 
-Models without streaming support should [omit `doStream`](../reference/typescript-models.md#what-model-accepts). Throwing from `doStream` fails the request.
+Models without streaming support should implement only `doGenerate`. If `doStream` throws, the SDK ends the turn without sending another request.
 
 ## Migrate from 0.6.x
 

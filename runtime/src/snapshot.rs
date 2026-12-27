@@ -18,7 +18,15 @@ impl Row {
     pub(super) fn unpack(mut input: Value) -> Option<Self> {
         let input = input.as_object_mut()?;
         let mut state = input.remove("state")?;
-        let pairs = state.as_object_mut()?.remove("pairs")?.as_u64()?;
+        let fields = state.as_object_mut()?;
+        let pairs = fields.remove("pairs")?.as_u64()?;
+        // The action alone has the same nesting overhead as the original proposal or preview.
+        if let Some(raw) = input.get("actionJson") {
+            if fields.contains_key("action") {
+                return None;
+            }
+            fields.insert("action".into(), serde_json::from_str(raw.as_str()?).ok()?);
+        }
         let mut row: Row = serde_json::from_value(state).ok()?;
         if row.last >= 1 << 53 {
             return None;

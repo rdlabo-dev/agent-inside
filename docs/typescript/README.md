@@ -13,7 +13,7 @@ npm install @agent-inside/core zod
 
 ## Define a tool
 
-Create a [conversation store](storage.md) for the current user with `memoryStorage()`. Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
+Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
 
 ```ts id=quickstart-define-tables
 import { memoryStorage, tool } from '@agent-inside/core'
@@ -33,7 +33,7 @@ const tables = tool({
 ## Use the tool
 ### 1. Call the tool directly
 
-Call `tables` to find out when a party of four can get a table. Pass the same `storage` you’ll use for chat. A direct lookup leaves the store untouched.
+Call `tables` to find out when a party of four can get a table.
 
 ```ts id=quickstart-call-tables
 const times = await tables({ guests: 4 }, { storage })
@@ -71,8 +71,6 @@ if (reply.status === 'completed') {
 Example response
 
 > We have tables at 7 pm and 8 pm.
-
-The first message and reply are now saved in memory. To [continue the conversation](agent.md#run-the-agent), pass the same `storage` and the `threadId` from the reply.
 
 ### 3. Expose the tool over MCP
 

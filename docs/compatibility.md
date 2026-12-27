@@ -38,7 +38,7 @@ closed. Adding, removing or renaming a case requires a major release.
 A minor release may add optional metadata to `Usage` or an HTTP response.
 Keep handling the existing fields and ignore unfamiliar metadata.
 
-For [diagnostics](reference/logging.md), 1.x keeps the published values of
+For diagnostics, 1.x keeps the published values of
 `classification` and `compressionOutcome` stable. Internal routing and
 compression strategies may change.
 

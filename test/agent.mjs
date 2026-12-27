@@ -89,14 +89,12 @@ for (const scenario of cases) {
         const result = prompt.at(-1).content[0].output.value;
         step = String(result.totalJPY ?? result[0]);
       }
-      const malformed = step === '$invalidJson';
-      if (malformed) step = ['tables'];
       const part = Array.isArray(step)
         ? {
             type: 'tool-call',
             toolCallId: 't',
             toolName: step[0],
-            input: malformed ? '{' : JSON.stringify(step[1]),
+            input: typeof step[1] === 'string' ? step[1] : JSON.stringify(step[1]),
           }
         : { type: 'text', text: step };
       return {
@@ -185,6 +183,58 @@ for (const scenario of cases) {
   if (scenario.tiers) assert.deepEqual(scenario.tiers, []);
 }
 console.log('TypeScript', cases.length, 'shared cases passed');
+
+// Routing and a failed streaming attempt can both change access before generation.
+{
+  const context = { allowed: true };
+  const storage = memoryStorage();
+  const requests = [];
+  const router = {
+    doGenerate: () => ({ content: [{ type: 'text', text: '{"tier":"routine","confidence":1}' }] }),
+  };
+  const model = {
+    doGenerate({ prompt }) {
+      requests.push(prompt);
+      if (requests.length === 1) return { content: [{ type: 'tool-call', toolName: 'booking', input: '{}' }] };
+      return { content: [{ type: 'text', text: 'Found it.' }] };
+    },
+  };
+  const { logger } = diagnostics();
+  const agent = createAgent({
+    model: { routine: model, reasoning: model, advanced: model },
+    tools: { booking },
+    router,
+    logger,
+  });
+  const { threadId } = await agent.run('Find my booking', { context, storage });
+  const saved = await storage.load(threadId);
+  assert.deepEqual(saved.messages[1].tools[0].output, ['19:00']);
+  const options = { context, storage, threadId };
+  logger.debug = entry => {
+    if (entry.event === 'routing') context.allowed = false;
+  };
+  await assert.rejects(agent.run('What time?', options), /Access denied/);
+  assert.equal(requests.length, 2);
+  logger.debug = () => {};
+  for (const cancel of [false, true]) {
+    context.allowed = true;
+    const controller = new AbortController();
+    let streams = 0;
+    model.doStream = async ({ prompt }) => {
+      streams++;
+      assert.ok(JSON.stringify(prompt).includes('19:00'));
+      await Promise.resolve();
+      if (cancel) controller.abort();
+      else context.allowed = false;
+      throw new Error('Not implemented');
+    };
+    const reply = agent.stream('What time?', { ...options, signal: controller.signal });
+    await assert.rejects(reply.result, cancel ? { name: 'AbortError' } : /Access denied/);
+    assert.equal(streams, 1);
+    assert.equal(requests.length, 2);
+  }
+  assert.deepEqual(await storage.load(threadId), saved);
+}
 
 // Each question has its own counter, even when the same agent is busy or the thread is reused.
 {

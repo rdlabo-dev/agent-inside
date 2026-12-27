@@ -2,6 +2,7 @@ import turn_wasm as wasm
 
 
 class Turn:
+    valid_model_json = staticmethod(wasm.Turn.valid_model_json)
     valid_thread_id = staticmethod(wasm.Turn.valid_thread_id)
     use_read_history = staticmethod(wasm.Turn.use_read_history)
     action_thread = staticmethod(wasm.Turn.action_thread)

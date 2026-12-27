@@ -47,7 +47,9 @@ the shared runtime can make it from facts the host already has.
   Storage sees a notes object. Only the private `saved` and `save` payloads
   carry it as `compressionJson` so Rust can parse it independently. If notes
   cannot be encoded or decoded, omit them. Invalid execution state still
-  blocks recovery.
+  blocks recovery. Pass a stored action separately as `saved.actionJson` to
+  avoid adding the depth of the opening request to the proposal. Leave
+  the stored action in its original object form.
 - For a decision, use `Turn.action_thread(actionId, action)` to validate the decision and locate the saved row in
   storage scoped by the host to the authenticated owner and resource.
   Rust checks the full offer ID against the loaded snapshot. Restore by thread ID without dispatching a write.
@@ -63,6 +65,11 @@ the shared runtime can make it from facts the host already has.
   Use `Turn.text_limit()` to bound live drafts. Require a provider finish
   signal before accepting an answer or dispatching a tool. On a truncated
   stream discard the draft and fail the turn without saving it.
+- Before decoding raw model arguments or structured answers in a binding,
+  use `Turn.valid_model_json` to reject duplicate fields and fractions that
+  would decode as integers. The binding still validates the resulting value
+  against the app schema. Check access before each model request, including
+  a fallback after a stream fails to open.
 - Validate tool input and check access before dispatch. Rust bounds the
   proposal together with current read evidence and suppresses duplicate calls.
   For structured replies, report rejected calls as null and schema mismatches
@@ -80,6 +87,8 @@ the shared runtime can make it from facts the host already has.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.
+- Bindings validate the action result and forward only its serialized
+  `status` and `text` strings. Rust decides whether to use the public text.
 - Rust maps stored receipts to SDK results on both completion and restore.
   Stored receipts, MCP and action logs retain `completed` and `declined`.
   The SDK reports `executed` and `rejected` so a chat reply remains distinct from a write.

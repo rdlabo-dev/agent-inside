@@ -614,7 +614,20 @@ async def main():
     other = _openai_chunk(finish_reason="tool_calls")
     other.choices[0].index = 1
     both = SimpleNamespace(choices=finish.choices + other.choices)
-    for chunks in ([call], [call, stop, finish], [finish, call], [call, finish, call], [call, other], [call, both]):
+    first = _openai_tc(0, name="reserve", arguments='{"guests":')
+    first.id = "a"
+    last = _openai_tc(0, arguments="4}")
+    last.id = "b"
+    for chunks in (
+        [call],
+        [call, stop, finish],
+        [finish, call],
+        [call, finish, call],
+        [call, other],
+        [call, both],
+        [_openai_chunk(tool_calls=[first]), _openai_chunk(tool_calls=[last]), finish],
+        [_openai_chunk(tool_calls=[first]), _openai_chunk(tool_calls=[_openai_tc(False, arguments="4}")]), finish],
+    ):
         store = TrackingStorage()
         agent = Agent(_scripted_openai([_aiter(chunks)]), tools=[reserve], version="1")
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):

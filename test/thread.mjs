@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
 import { z } from 'zod';
+import bounds from './approval-bounds.json' with { type: 'json' };
 import sample from './read-history.json' with { type: 'json' };
 import { createAgent, durableStorage, memoryStorage, tool, webStorage } from '@agent-inside/core';
 import { redisStorage } from '@agent-inside/core/redis';
@@ -539,7 +540,7 @@ async function checkReadHistory() {
   let args = sample.tools[0].input;
   let first = true;
   const requests = [];
-  const model = new MockLanguageModelV4({
+  const model = {
     async doGenerate({ prompt }) {
       const read = first;
       requests.push(prompt);
@@ -560,7 +561,7 @@ async function checkReadHistory() {
         warnings: [],
       };
     },
-  });
+  };
   const agent = createAgent({ model, tools: { find_booking: lookup } });
   const { threadId } = await agent.run(sample.question, { storage });
   assert.deepEqual((await storage.load(threadId)).messages[1].tools, sample.tools);
@@ -626,7 +627,7 @@ async function checkReadHistory() {
   assert(!(await storage.load(changed.threadId)).messages.some(m => 'tools' in m));
   first = true;
   const prior = await agent.run(sample.question, { storage });
-  // A file can be added while a saved lookup is being revalidated.
+  // A file added while revalidating a saved lookup belongs to the next question.
   const files = [];
   const withFile = tool({
     description: lookup.description,
@@ -640,10 +641,21 @@ async function checkReadHistory() {
   const attached = createAgent({ model, tools: { find_booking: withFile } });
   await attached.restore(prior.threadId, { storage });
   assert.equal(files.length, 0, 'Restoring dialogue must skip lookup validation');
+  await attached.run(sample.followup, { storage, threadId: prior.threadId, files });
+  assert.equal(files.length, 1);
+  const followup = requests.at(-1);
+  assert.ok(!followup.at(-1).content.some(part => part.type === 'file'));
+  assert.ok(followup.some(m => m.role === 'tool'));
   first = true;
-  await attached.run(sample.question, { storage, threadId: prior.threadId, files });
+  const pending = attached.stream(sample.question, { storage, threadId: prior.threadId, files });
+  files[0].data[0] = 2;
+  files[0].mediaType = 'image/jpeg';
+  files.length = 0;
+  await pending.result;
   const prompt = requests.at(-2);
-  assert.ok(prompt.at(-1).content.some(part => part.type === 'file'));
+  const file = prompt.at(-1).content.find(part => part.type === 'file');
+  assert.equal(file.mediaType, 'image/png');
+  assert.deepEqual(file.data.data, Uint8Array.of(1));
   assert.ok(!prompt.some(m => m.role === 'tool'));
   assert.equal(requests.at(-1).filter(m => m.role === 'tool').length, 1);
   assert.ok((await storage.load(prior.threadId)).messages.every(m => !m.tools));
@@ -718,3 +730,76 @@ async function checkReadBounds() {
   }
 }
 await checkReadBounds();
+
+async function checkApprovalBounds() {
+  const storage = memoryStorage();
+  const writes = [];
+  function nested(depth) {
+    return Array.from({ length: depth }).reduce(value => [value], 1);
+  }
+  const seats = nested(bounds.inputDepth);
+  let changes = { seats: 1 };
+  const change = tool({
+    id: 'booking.update',
+    description: 'Reserve seats',
+    inputSchema: z.object({ seats: z.any() }),
+    outputSchema: z.object({ status: z.literal('completed'), text: z.string(), extra: z.unknown() }),
+    preview: () => ({ revision: '1', summary: 'Seats?', changes }),
+    execute(input) {
+      writes.push(input.seats);
+      return { status: 'completed', text: bounds.receipt, extra: nested(bounds.resultDepth) };
+    },
+  });
+  const model = {
+    async doGenerate({ prompt }) {
+      const text = prompt.at(-1).content[0].text;
+      return {
+        content: [
+          text.startsWith('Reserve')
+            ? { type: 'tool-call', toolName: 'change', input: JSON.stringify({ seats }) }
+            : { type: 'text', text: 'Hi' },
+        ],
+      };
+    },
+  };
+  const chat = createAgent({ model, tools: { change }, version: '1' });
+  const { threadId } = await chat.run('Hello'.padEnd(bounds.questionBytes), { storage });
+  const question = 'Reserve seats'.padEnd(bounds.questionBytes);
+  const first = await chat.run(question, { threadId, storage });
+  const saved = await chat.restore(threadId, { storage });
+  assert.equal(saved.actionId, first.actionId);
+  assert.deepEqual(saved.history, [{ role: 'user', content: question }]);
+  changes = { seats: nested(bounds.termsDepth) };
+  const revised = await chat.run({ actionId: first.actionId, action: 'approve', storage });
+  assert.equal(revised.status, 'pending');
+  assert.notEqual(revised.actionId, first.actionId);
+  assert.deepEqual((await chat.restore(threadId, { storage })).changes, changes);
+  assert.deepEqual(writes, []);
+  const decision = { actionId: revised.actionId, action: 'approve', storage };
+  const result = await chat.run(decision);
+  assert.equal(result.status, 'executed');
+  assert.equal((await chat.restore(threadId, { storage })).output, bounds.receipt);
+  assert.deepEqual(await chat.run(decision), result);
+  assert.deepEqual(writes, [seats]);
+
+  // The question fits on input but exceeds the history budget by one byte.
+  const long = 'Reserve'.padEnd(bounds.oversizedHistoryQuestionBytes);
+  const expiring = await chat.run(long, { storage });
+  const now = Date.now;
+  try {
+    Date.now = () => expiring.expiresAt;
+    const expired = await chat.restore(expiring.threadId, { storage });
+    assert.equal(expired.status, null);
+    assert.deepEqual(expired.history, []);
+    assert.equal((await storage.load(expiring.threadId)).messages[0].content, long);
+    assert.equal((await chat.run('Hi', { threadId: expiring.threadId, instructions: 'brief', storage })).output, 'Hi');
+  } finally {
+    Date.now = now;
+  }
+
+  const direct = await change({ seats: nested(bounds.termsDepth) }, { storage });
+  assert.deepEqual(await change.restore(direct.threadId, { storage }), direct);
+  assert.equal((await change({ actionId: direct.actionId, action: 'reject', storage })).status, 'rejected');
+  assert.deepEqual(writes, [seats]);
+}
+await checkApprovalBounds();

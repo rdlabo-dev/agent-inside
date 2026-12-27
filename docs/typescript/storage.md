@@ -1,6 +1,6 @@
 # Storage (TypeScript)
 
-Reuse the current user’s store from the [quick start](README.md#define-a-tool). If you started here, call `memoryStorage()` once to create it.
+Call `memoryStorage()` to create an in-memory store for conversations.
 
 ```ts id=storage-memory
 import { memoryStorage } from '@agent-inside/core'

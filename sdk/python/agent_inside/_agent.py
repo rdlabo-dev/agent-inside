@@ -44,6 +44,7 @@ from ._types import (
     _Tools,
     _Unknown,
 )
+from ._validation import dump_result, validate_arguments
 
 T = TypeVar("T", default=str)
 
@@ -83,8 +84,10 @@ _STANDALONE = object()
 _UNAVAILABLE = object()
 
 
-def _standalone(action, version, logger):
-    return Agent(_STANDALONE, tools=[action], version=version, logger=logger)
+def _standalone(action, version, logger, *, direct=False):
+    agent = Agent(_STANDALONE, tools=[action], version=version, logger=logger)
+    agent._direct = direct
+    return agent
 
 
 class AgentError(RuntimeError):
@@ -102,6 +105,16 @@ def _result(outcome):
     if isinstance(outcome, _Stop):
         raise AgentError(outcome.reason, outcome.limit_reason)
     return outcome
+
+
+def _bind_options(options, allowed):
+    for name in options:
+        if name not in allowed.__annotations__:
+            raise TypeError(f"Unexpected option: {name}")
+    # Bind files before scheduling a stream or loading a thread. File bytes are immutable.
+    files = options.get("files")
+    if isinstance(files, Sequence) and not isinstance(files, (str, bytes, bytearray)):
+        options["files"] = tuple(dict(file) if isinstance(file, dict) else file for file in files)
 
 
 class Agent:
@@ -147,6 +160,7 @@ class Agent:
             self._tiers = model.copy()
             model = self._tiers["routine"]
         self._model = model
+        self._direct = False
         if router is not None and (self._tiers is None or not callable(getattr(router, "generate", None))):
             raise TypeError("Expected a router model with routine, reasoning and advanced models")
         self._router = router
@@ -229,9 +243,7 @@ class Agent:
         Pass preview=False only for host-authorized immediate changes.
         Set approval_timeout_ms to a positive whole number of milliseconds per offer (default 15 minutes).
         """
-        for name in options:
-            if name not in _RunOptions.__annotations__:
-                raise TypeError(f"Unexpected option: {name}")
+        _bind_options(options, _RunOptions)
         return _result(await self._run(question, thread_id=thread_id, context=context, storage=storage, **options))
 
     def stream(
@@ -246,9 +258,7 @@ class Agent:
         """Stream live turn events alongside the authoritative final result."""
         if not isinstance(question, str):
             raise TypeError("Expected a question")
-        for name in options:
-            if name not in _QuestionOptions.__annotations__:
-                raise TypeError(f"Unexpected option: {name}")
+        _bind_options(options, _QuestionOptions)
 
         async def execute(observer: _StreamObserver) -> Result[T]:
             return _result(
@@ -369,9 +379,8 @@ class Agent:
                 raise TypeError("Expected object output")
         from ._turn import Turn
 
-        if not isinstance(files, Sequence) or isinstance(files, (str, bytes, bytearray)):
+        if not isinstance(files, tuple):
             raise TypeError("Expected a sequence of files")
-        checked = []
         for file in files:
             if not isinstance(file, dict) or file.keys() - {"media_type", "data", "filename"}:
                 raise TypeError("Expected a file with media_type, data and optional filename")
@@ -385,8 +394,7 @@ class Agent:
             media = Turn.media_type(media)
             if not media:
                 raise ValueError("Expected a file media type")
-            checked.append({**file, "media_type": media})
-        files = tuple(checked)
+            file["media_type"] = media
         question_bytes = len((question or "").encode())
         totals = Usage(0, 0, 0, 0)
         emitted = False
@@ -405,8 +413,9 @@ class Agent:
 
         disclosed_tools = set()
 
-        def has_access():
-            current = self._names(context)
+        def has_access(current=None):
+            if current is None:
+                current = self._names(context)
             return current == opening["tools"] if opening else disclosed_tools.issubset(current)
 
         def _tool_progress(stage, tool_name=None):
@@ -448,10 +457,16 @@ class Agent:
                 progress("compress" if "compress" in cmd else "generate")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
+            use_stream = adapted and _observer is not None and not internal
+            if use_stream:
+                method = model._generate_stream
+            else:
+                method = model._generate if adapted else model.generate
+            if not has_access():
+                raise PermissionError("Access denied")
             start = time.perf_counter() if self._logger is not None else 0
             try:
-                if adapted and _observer is not None and not internal:
-                    method = model._generate_stream
+                if use_stream:
                     allow_text = bool(cmd.get("stream") and _observer.on_text)
                     stream_observer = _StreamObserver(
                         on_tool=lambda name: _tool_progress("tool", name),
@@ -459,13 +474,13 @@ class Agent:
                         on_reset=reset,
                     )
                     kwargs.update(allow_text=allow_text, observer=stream_observer)
-                else:
-                    method = model._generate if adapted else model.generate
                 try:
                     response = await resolve(method(*args, **kwargs))
                 except PreflightLimit as error:
                     if not adapted or not omit_previous(kwargs["history"], error):
                         raise
+                    if not has_access():
+                        raise PermissionError("Access denied")
                     response = await resolve(method(*args, **kwargs))
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
@@ -621,11 +636,12 @@ class Agent:
             if "preview" in cmd:
                 call = cmd["preview"]
                 progress("preview", call["name"])
-                # Direct proposals and resumed approvals validate afresh in this turn.
-                args = checked if checked is not None else call["args"]
-                terms, commit = await observe(
-                    self._logger, "preview", call["name"], self._actions[call["name"]]._prepare(args, context)
-                )
+                action = self._actions[call["name"]]
+                args = checked
+                if args is None:
+                    # Proposals from outside chat and resumed approvals validate afresh.
+                    args = validate_arguments(action.inputs, call["args"], direct=self._direct)
+                terms, commit = await observe(self._logger, "preview", call["name"], action._prepare(args, context))
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:
@@ -673,32 +689,30 @@ class Agent:
                         raise
                     value = {"skipped": error.args[0]}
                 continue
-            value, checked = await self._model_step(cmd, question, context, infer, disclosed_tools)
+            visible = dict(self._visible_tools(context))
+            if not has_access(list(visible)):
+                raise PermissionError("Access denied")
+            if cmd.get("answerOnly"):
+                visible.clear()
+            disclosed_tools.update(visible)
+            value, checked = await self._model_step(cmd, question, visible, infer)
             if adapter and value is not None and "text" in value:
+                raw = value["text"]
                 try:
-                    # Pydantic accepts non-finite literals and can serialize them as null.
-                    raw = json.dumps(json.loads(value["text"]), allow_nan=False)
-                except (TypeError, ValueError):
-                    value = {"invalidOutput": True}
-                    continue
-                try:
+                    if not isinstance(raw, str) or not Turn.valid_model_json(raw):
+                        value = {"invalidOutput": True}
+                        continue
                     output = adapter.validate_json(raw, strict=True)
-                    value = {"text": adapter.dump_json(output).decode()}
-                except ValidationError:
+                    value = {"text": dump_result(adapter, output)}
+                except (ValidationError, UnicodeEncodeError):
                     value = {"invalidOutput": True}
                 except (TypeError, ValueError):
                     return _Stop("error")
 
-    async def _model_step(self, cmd, question, context, infer, disclosed_tools):
+    async def _model_step(self, cmd, question, visible, infer):
         if "screen" in cmd:
             question = cmd["screen"] + question
         history = cmd["history"]
-        visible = dict(self._visible_tools(context))
-        if any(row["call"]["name"] not in visible for row in history if "call" in row):
-            raise PermissionError("Access denied")
-        if cmd.get("answerOnly"):
-            visible = {}
-        disclosed_tools.update(visible)
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, question, tools=specs, system=cmd["generate"], history=history)
         if isinstance(value, dict) and "calls" in value:
@@ -706,14 +720,11 @@ class Agent:
                 (call,) = value["calls"]
                 name, args = call["name"], call["args"]
                 fn = visible[name]
-                # Reject overflow (1e999) and non-JSON values before validators run.
-                json.dumps(args, allow_nan=False)
             except (ValueError, TypeError, KeyError):
                 return None, None
             try:
-                # Validation may mutate nested values. Keep the original for the turn history.
-                parsed = fn.inputs.model_validate(deepcopy(args))
-            except ValidationError:
+                parsed = validate_arguments(fn.inputs, args)
+            except ValueError:
                 return None, None
             return {"calls": [{"name": name, "args": args}]}, parsed
         return value, None
@@ -774,10 +785,14 @@ class Agent:
             if name not in bindings or bindings[name] != entry.get("toolId"):
                 return False
             fn = self._tools[name]
-            parsed = fn.inputs.model_validate(deepcopy(entry["input"]))
+            parsed = validate_arguments(fn.inputs, entry["input"])
             args = {key: getattr(parsed, k) for k, key in fn._input_keys.items()}
-            output = fn.outputs.validate_json(json.dumps(entry["output"], allow_nan=False), strict=True)
-            data = fn.outputs.dump_python(output, mode="json", by_alias=True)
+            saved = entry["output"]
+            if fn._output_names and isinstance(saved, dict):
+                # Model fields were saved with their serialization aliases.
+                saved = {fn._output_names.get(key, key): value for key, value in saved.items()}
+            output = fn.outputs.validate_json(json.dumps(saved, allow_nan=False), strict=True)
+            data = json.loads(dump_result(fn.outputs, output, by_alias=True))
             return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"])
         except Exception:
             return False  # A changed schema must not prevent reopening the conversation.

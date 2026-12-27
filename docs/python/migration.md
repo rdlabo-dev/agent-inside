@@ -12,7 +12,7 @@ If you only need the final result, keep using `agent.run()`. The SDK no longer a
 
 For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in every `progress` event. Older servers could also send a bare string. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
 
-Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. Custom models only need [`generate`](../reference/python-model-providers.md#implement-generate), including for buffered replies to `stream()`.
+Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. For a custom model, implement `generate` for both `run()` and `stream()`. The agent no longer selects a custom `generate_stream` method.
 
 ## Migrate from 0.6.x
 

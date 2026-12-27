@@ -20,7 +20,7 @@ and permissions you already have.
 
 The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
 
-Create a store for the current user and pass `storage` from the first call. A direct lookup leaves the store untouched. Chat saves the conversation there. These examples keep it in memory while the app is running.
+> On 0.6.1, omit `storage` from the direct lookup. Keep it for chat.
 
 ### TypeScript
 

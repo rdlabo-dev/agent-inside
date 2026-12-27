@@ -14,7 +14,7 @@ python -m pip install agent-inside
 
 ## Define a tool
 
-Create a [conversation store](storage.md) for the current user with `memory_storage()`. Use `@tool` to define `tables`, a function that returns available times tonight for a given party size.
+Use `@tool` to define `tables`, a function that returns available times tonight for a given party size.
 
 ```python id=quickstart-define-tables
 from agent_inside import memory_storage, tool
@@ -33,7 +33,7 @@ def tables(guests: PositiveInt) -> list[str]:
 ## Use the tool
 ### 1. Call the tool directly
 
-Call `tables` to find out when a party of four can get a table. Pass the same `storage` you’ll use for chat. A direct lookup leaves the store untouched.
+Call `tables` to find out when a party of four can get a table.
 
 ```python id=quickstart-call-tables
 times = tables(4, storage=storage)
@@ -77,8 +77,6 @@ if __name__ == "__main__":
 Example response
 
 > We have tables at 7 pm and 8 pm.
-
-The first message and reply are now saved in memory. To [continue the conversation](agent.md#run-the-agent), pass the same `storage` and the `thread_id` from the reply.
 
 ### 3. Expose the tool over MCP
 

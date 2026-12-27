@@ -79,7 +79,11 @@ class Conversation:
                 wire["compressionJson"] = json.dumps(notes, allow_nan=False, separators=(",", ":"))
             except (TypeError, ValueError, RecursionError):
                 pass  # Optional notes must not prevent recovery.
-        return {**wire, "state": json.loads(row["state"])}
+        # Decode the saved action independently of the nesting added by the opening request.
+        state = json.loads(row["state"])
+        if isinstance(state, dict) and "action" in state:
+            wire["actionJson"] = json.dumps(state.pop("action"), allow_nan=False, separators=(",", ":"))
+        return {**wire, "state": state}
 
     async def save(self, value: dict) -> bool:
         if self.version == 2**53 - 1:
