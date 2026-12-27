@@ -1,6 +1,7 @@
 import routing from './routing.json' with { type: 'json' };
 import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
@@ -48,7 +49,15 @@ for (const literal of ['1e999', '9007199254740993', '[-9007199254740993]']) {
 }
 
 // A loose schema can pass non-finite values. They must never reach the model or storage as null.
-for (const value of [NaN, { price: Infinity }, [-Infinity], { price: Object(Infinity) }, Object(12), null]) {
+for (const [value, output] of [
+  [NaN],
+  [{ price: Infinity }],
+  [[-Infinity]],
+  [{ price: Object(Infinity) }],
+  [runInNewContext('Object(NaN)')],
+  [runInNewContext('Object(12)'), 12],
+  [null, null],
+]) {
   const price = tool({
     description: 'Look up the price',
     inputSchema: z.object({ id: z.string(), amount: z.number(), count: z.number() }),
@@ -71,9 +80,8 @@ for (const value of [NaN, { price: Infinity }, [-Infinity], { price: Object(Infi
   const storage = memoryStorage();
   const newThreadId = crypto.randomUUID();
   const pending = createAgent({ model, tools: { price } }).run('How much?', { storage, newThreadId });
-  if (value === null || value instanceof Number) {
+  if (output !== undefined) {
     await pending;
-    const output = value?.valueOf() ?? null;
     assert.equal(prompts[1].at(-1).content[0].output.value, output);
     const saved = (await storage.load(newThreadId)).messages.at(-1).tools;
     assert.deepEqual(saved, [{ name: 'price', input: args, output }]);

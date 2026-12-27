@@ -872,16 +872,20 @@ async def main():
         {"type": "text", "text": "world!"},
     ]
 
+    call = SimpleNamespace(name="reserve", args={"guests": 4})
+    booking = _gemini_chunk([SimpleNamespace(function_call=call)], finish_reason="STOP")
+    extra = SimpleNamespace(candidates=booking.candidates * 2)
+
     async def late_call(**payload):
-        call = SimpleNamespace(name="reserve", args={"guests": 4})
-        return _aiter([_gemini_chunk([], finish_reason="STOP"), _gemini_chunk([SimpleNamespace(function_call=call)])])
+        return _aiter(chunks)
 
     google_client.models.generate_content_stream = late_call
-    store = TrackingStorage()
     agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1")
-    with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
-        await agent.stream("Book a table for 4", storage=store, preview=False).result
-    assert store.saves == writes == 0
+    for chunks in ([_gemini_chunk([], finish_reason="STOP"), booking], [booking, extra], [extra, booking]):
+        store = TrackingStorage()
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await agent.stream("Book a table for 4", storage=store, preview=False).result
+        assert store.saves == writes == 0
 
     async def truncated(**payload):
         return _aiter([_gemini_chunk([SimpleNamespace(thought=False, text="Partial", function_call=None)])])

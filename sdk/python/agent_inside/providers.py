@@ -449,9 +449,9 @@ class _Gemini(ChatAdapter):
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
-                if len(candidates) != 1:
+                if not candidates:
                     continue
-                if finish_reason is not None:
+                if finish_reason is not None or len(candidates) != 1:
                     raise RuntimeError("Incomplete model stream")
                 candidate = candidates[0]
                 finish_reason = getattr(candidate, "finish_reason", None)
