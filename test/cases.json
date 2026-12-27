@@ -1,5 +1,18 @@
 [
   {
+    "question": "Show my party size and the price for two independently",
+    "steps": [[["party", {}], ["tables", { "guests": 2 }]], "$result"],
+    "text": "10000",
+    "calls": ["party", 2]
+  },
+  {
+    "question": "Do not read my booking after access changes",
+    "revokeAfterRead": true,
+    "steps": [[["page", { "cursor": "p1" }], ["booking", {}]]],
+    "stop": "denied",
+    "calls": ["p1"]
+  },
+  {
     "question": "Stop comparing pages when access changes",
     "revokeAfterRead": true,
     "steps": [[["page", { "cursor": "p1" }], ["page", { "cursor": "p2" }]]],

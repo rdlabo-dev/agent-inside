@@ -72,8 +72,8 @@ the shared runtime can make it from facts the host already has.
   a fallback after a stream fails to open.
 - Validate tool input and check access before dispatch. Rust bounds the
   proposal together with current read evidence and suppresses duplicate calls.
-  Validate the whole group before passing it to Rust. Only distinct lookups of
-  one read tool may be grouped. All grouped arguments must use portable
+  Validate the whole group before passing it to Rust. Only distinct, independent
+  reads may be grouped, including reads of different tools. All grouped arguments must use portable
   numbers so a later lookup cannot lose integer precision after earlier reads
   have run. Rust issues one read command at a time in order. Recheck access
   before each dispatch.
