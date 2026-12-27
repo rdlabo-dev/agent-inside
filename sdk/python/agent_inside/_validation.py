@@ -146,7 +146,9 @@ def dump_result(adapter, value, *, by_alias=None):
     if "null" in text:
         data = json.loads(text)
         if data is None or (isinstance(data, dict) and None in data.values()):
-            schema = adapter.json_schema(mode="serialization", by_alias=by_alias is not False)
+            if by_alias is None:
+                by_alias = adapter.core_schema.get("config", {}).get("serialize_by_alias", False)
+            schema = adapter.json_schema(mode="serialization", by_alias=by_alias)
             if data is None:
                 missing = [schema]
             else:

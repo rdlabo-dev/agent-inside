@@ -649,7 +649,7 @@ async def invalid_results():
         def price(self) -> float:
             return float("nan")
 
-    price = Annotated[float, PlainSerializer(lambda n: n * 1e308, return_type=float)]
+    price_type = Annotated[float, PlainSerializer(lambda n: n * 1e308, return_type=float)]
     count = Count(guests=3)
     envelope = Envelope(detail=count)
     count.guests = -4
@@ -660,7 +660,7 @@ async def invalid_results():
         (dict[str, Any], {"price": float("inf")}),
         (Count, count),
         (Envelope, envelope),
-        (price, 2.0),
+        (price_type, 2.0),
         (Quote, Quote()),
     ):
 
@@ -682,6 +682,18 @@ async def invalid_results():
     model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
     await Agent(model, tools=[lookup]).run("Check bookings")
     assert model.generate.await_args.kwargs["history"][-1]["result"] == {"1": "a", "2": "b"}
+
+    class Converted(BaseModel):
+        price: price_type = Field(serialization_alias="cost")
+
+    class Aliased(Converted):
+        model_config = ConfigDict(serialize_by_alias=True)
+
+    for output in (Converted, Aliased):
+        model = Item(generate=AsyncMock(return_value={"text": '{"price":2}'}))
+        with TestCase().assertRaises(AgentError):
+            await Agent(model).run("What price?", output=output, storage=guard)
+        model.generate.assert_awaited_once()
 
     class Total(BaseModel):
         price: Annotated[float, AfterValidator(lambda _: float("nan"))]
