@@ -14,6 +14,10 @@ The [Promptfoo regression tests](../../CONTRIBUTING.md#scripted-regressions) che
 
 The scripts supply fixed responses and token counts. They test schema validation and retries. Both red and blue are valid inputs, so validation alone cannot detect a request for blue when the user asked for red. These scripts cannot tell you how often a model makes that mistake.
 
+## Tool descriptions
+
+The [tool description study](../../benchmark/tool-descriptions/README.md) compares task success, latency and token use when the SDK changes which schema details the model sees before a lookup.
+
 ## τ-bench text-v1
 
 For live measurements, a custom runner gives the same tasks to the Vercel AI SDK, the default τ-bench agent, and Agent Inside. The official evaluator scores the results. The optional `router-agent` target measures classification overhead with the same model at all three tiers.
