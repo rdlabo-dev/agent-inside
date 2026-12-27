@@ -1,5 +1,45 @@
 [
   {
+    "question": "Stop comparing pages when access changes",
+    "revokeAfterRead": true,
+    "steps": [[["page", { "cursor": "p1" }], ["page", { "cursor": "p2" }]]],
+    "stop": "denied",
+    "calls": ["p1"]
+  },
+  {
+    "question": "Check the price for two once",
+    "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": 2 }]], ["tables", { "guests": 2 }], "$result"],
+    "text": "10000",
+    "calls": [2]
+  },
+  {
+    "question": "Compare two prices with the last two steps",
+    "maxSteps": 2,
+    "steps": [[["tables", { "guests": 3 }], ["tables", { "guests": 5 }]], "$answerOnly"],
+    "text": "15000,25000",
+    "calls": [3, 5]
+  },
+  {
+    "question": "Compare prices for two and four",
+    "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": 4 }]], "$totals"],
+    "events": ["generate", "read", "read", "generate"],
+    "text": "10000,20000",
+    "calls": [2, 4]
+  },
+  {
+    "question": "Do not partly execute an invalid comparison",
+    "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": "4" }]], "Please clarify."],
+    "text": "Please clarify.",
+    "calls": []
+  },
+  {
+    "question": "Compare prices within a single step",
+    "maxSteps": 1,
+    "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": 4 }]]],
+    "stop": "max_steps",
+    "calls": []
+  },
+  {
     "question": "What day is it here?",
     "timeZone": "Asia/Tokyo",
     "instant": "2028-02-28T15:01:02Z",

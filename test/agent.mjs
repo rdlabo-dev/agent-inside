@@ -32,7 +32,8 @@ const page = tool({
     },
   },
   outputSchema: z.object({ items: z.array(z.number()), nextCursor: z.string().nullable() }),
-  execute({ cursor }) {
+  execute({ cursor }, { context }) {
+    if (context.revokeAfterRead) context.allowed = false;
     calls.push(cursor);
     const n = Number(cursor.slice(1));
     return { items: [n], nextCursor: n < 6 ? 'p' + (n + 1) : null };
@@ -45,7 +46,7 @@ for (const scenario of cases) {
   const requestText = scenario.localTime ? `Turn start: ${scenario.localTime}\nUser request: ${question}` : question;
   calls.length = 0;
   let generates = 0;
-  const context = { allowed };
+  const context = { allowed, revokeAfterRead: scenario.revokeAfterRead };
   const model = {
     async doGenerate({ prompt, tools }) {
       let step = steps.shift();
@@ -89,16 +90,21 @@ for (const scenario of cases) {
         const result = prompt.at(-1).content[0].output.value;
         step = String(result.totalJPY ?? result[0]);
       }
-      const part = Array.isArray(step)
-        ? {
+      if (step === '$totals')
+        step = prompt
+          .filter(m => m.role === 'tool')
+          .map(m => m.content[0].output.value.totalJPY)
+          .join(',');
+      const content = Array.isArray(step)
+        ? (Array.isArray(step[0]) ? step : [step]).map(([toolName, args], i) => ({
             type: 'tool-call',
-            toolCallId: 't',
-            toolName: step[0],
-            input: typeof step[1] === 'string' ? step[1] : JSON.stringify(step[1]),
-          }
-        : { type: 'text', text: step };
+            toolCallId: 't' + i,
+            toolName,
+            input: typeof args === 'string' ? args : JSON.stringify(args),
+          }))
+        : [{ type: 'text', text: step }];
       return {
-        content: [part],
+        content,
         finishReason: { unified: Array.isArray(step) ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],

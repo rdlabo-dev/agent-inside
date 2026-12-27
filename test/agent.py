@@ -41,8 +41,10 @@ def describe_cursor(schema):
 
 
 @tool()
-def page(cursor: Annotated[str, Field(json_schema_extra=describe_cursor)]) -> Page:
+def page(cursor: Annotated[str, Field(json_schema_extra=describe_cursor)], *, context) -> Page:
     """List items starting at the supplied cursor"""
+    if context.revoke_after_read:
+        context.allowed = False
     calls.append(cursor)
     n = int(cursor[1:])
     return {"items": [n], "nextCursor": f"p{n + 1}" if n < 6 else None}
@@ -54,7 +56,7 @@ async def check(case, clock=None):
         request_text = f"Turn start: {case['localTime']}\nUser request: {request_text}"
     calls.clear()
     generates = 0
-    context = Item(allowed=case.get("allowed", True))
+    context = Item(allowed=case.get("allowed", True), revoke_after_read=case.get("revokeAfterRead"))
 
     def create(*, model, messages, tools=None):
         nonlocal generates
@@ -100,9 +102,16 @@ async def check(case, clock=None):
         if step == "$result":
             result = json.loads(messages[-1]["content"])
             step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
+        if step == "$totals":
+            step = ",".join(str(json.loads(m["content"])["totalJPY"]) for m in messages if m["role"] == "tool")
         if isinstance(step, list):
-            args = step[1] if isinstance(step[1], str) else json.dumps(step[1])
-            reply = Item(tool_calls=[Item(function=Item(name=step[0], arguments=args))])
+            batch = step if isinstance(step[0], list) else [step]
+            reply = Item(
+                tool_calls=[
+                    Item(function=Item(name=name, arguments=args if isinstance(args, str) else json.dumps(args)))
+                    for name, args in batch
+                ]
+            )
         else:
             reply = Item(content=step, tool_calls=[])
         return Item(choices=[Item(message=reply)], usage=Item(prompt_tokens=1, completion_tokens=1, total_tokens=2))

@@ -72,6 +72,9 @@ the shared runtime can make it from facts the host already has.
   a fallback after a stream fails to open.
 - Validate tool input and check access before dispatch. Rust bounds the
   proposal together with current read evidence and suppresses duplicate calls.
+  Validate the whole group before passing it to Rust. Only distinct lookups of
+  one read tool may be grouped. Rust issues one read command per result in
+  order. Recheck access before each dispatch.
   For structured replies, report rejected calls as null and schema mismatches
   as `invalidOutput`. Rust stops on a rejected call and permits a tool-free
   repair of malformed answer text within the remaining steps.
@@ -81,7 +84,8 @@ the shared runtime can make it from facts the host already has.
   `token_budget` if a configured budget is spent or usage is unknown. Human
   decisions and restores do not consume inference budget.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
-  Rust counts generation steps, including corrections. Classification and
+  Rust counts generation steps, including corrections, and reserves one
+  additional step per extra lookup in a group. Classification and
   compression leave the count unchanged. A completed or duplicate read on
   the last step allows one tool-free answer within the request and token limits.
 - Each authorized action in the opening request maps its registered name to

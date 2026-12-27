@@ -486,6 +486,27 @@ mod tests {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
     }
     #[test]
+    fn grouped_changes_and_mixed_calls_never_start_a_read_or_preview() {
+        let read = json!({"name":"lookup","args":{}});
+        let write = json!({"name":"book","args":{"seats":2}});
+        let other = json!({"name":"book","args":{"seats":3}});
+        for calls in [
+            json!([read, write]),
+            json!([write, read]),
+            json!([write, other]),
+        ] {
+            let mut open = request();
+            open["tools"] = json!(["lookup", "book"]);
+            let mut turn = Turn::new();
+            assert!(turn.advance(open).get("generate").is_some());
+            let retry = turn.advance(json!({"calls":calls}));
+            assert!(retry.get("generate").is_some());
+            assert_eq!(retry["history"], json!([]));
+            assert_eq!(turn.advance(json!({"calls":[read]}))["read"], read);
+        }
+    }
+
+    #[test]
     fn guidance_cannot_supply_conversation_history() {
         let mut resumed = request();
         resumed["fresh"] = json!(false);

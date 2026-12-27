@@ -243,7 +243,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let checked: CheckedInput | undefined;
+      const inputs: CheckedInput[] = [];
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
@@ -301,6 +301,7 @@ export function runtime<C extends object>({
           if ('preview' in cmd || 'prepare' in cmd) {
             const call = 'preview' in cmd ? cmd.preview : cmd.prepare;
             const handler = action(call.name, context);
+            const checked = inputs.shift();
             if ('preview' in cmd) {
               toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
@@ -353,6 +354,7 @@ export function runtime<C extends object>({
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
+            const checked = inputs.shift();
             const readOK = checked !== undefined && unchanged(cmd.read.args, checked.value);
             const result = await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal);
             input = { result, readOK };
@@ -414,13 +416,15 @@ export function runtime<C extends object>({
             continue;
           }
           let response = reply?.response;
-          checked = undefined;
-          const call = response?.calls?.[0];
-          if (call) {
+          inputs.length = 0;
+          for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
             const parsed = await check(schema, structuredClone(call.args));
-            if (parsed.issues) response = null;
-            else checked = new CheckedInput(schema, parsed.value);
+            if (parsed.issues) {
+              response = null;
+              break;
+            }
+            inputs.push(new CheckedInput(schema, parsed.value));
           }
           if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {

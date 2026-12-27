@@ -128,7 +128,7 @@ const answer = {
   content: [{ type: 'output_text', text: '20000', annotations: [] }],
 };
 function generate(body) {
-  assert.equal(body.parallel_tool_calls, false);
+  assert.equal(body.parallel_tool_calls, true);
   assert.ok(body.tools.some(t => t.name === 'tables'));
   const complete = body.input.some(x => x.type === 'function_call_output');
   return { output: [complete ? answer : request], usage };
