@@ -155,10 +155,19 @@ const model = createOpenAI({
 })('gpt-4.1');
 await lookup(model);
 
-// Keep text verbatim in both the current lookup and the next turn, even when it looks like JSON.
-{
-  const value = '{ "seat": "窓側" }\n';
-  const readSeat = { description: 'Read seat', inputSchema: z.object({}), execute: () => value };
+// Text-only transports must distinguish a literal string from the value it resembles.
+for (const [value, next] of [
+  ['12', 12],
+  ['false', false],
+  ['{"seat":"窓側"}', { seat: '窓側' }],
+  ['{ "seat": "窓側" }\n', null],
+]) {
+  let count = 0;
+  const readSeat = {
+    description: 'Read seat',
+    inputSchema: z.object({}),
+    execute: () => (count++ === 0 ? value : next),
+  };
   const seat = tool({ ...readSeat, outputSchema: z.json() });
   const details = tool({ ...readSeat, outputSchema: z.json().describe('Seat label and row') });
   const sent = [];
@@ -167,7 +176,7 @@ await lookup(model);
     async fetch(_, init) {
       sent.push(JSON.parse(init.body));
       return Response.json({
-        output: [sent.length === 1 ? { ...request, name: 'seat', arguments: '{}' } : answer],
+        output: [sent.length % 2 ? { ...request, name: 'seat', arguments: '{}' } : answer],
         usage,
       });
     },
@@ -175,10 +184,11 @@ await lookup(model);
   const storage = memoryStorage();
   const agent = createAgent({ model: local, tools: { seat, details, tables } });
   const { threadId } = await agent.run('Which seat?', { storage });
-  await agent.run('Repeat it', { storage, threadId });
+  await agent.run('Check again', { storage, threadId });
+  const label = 'Text: ' + value;
   assert.deepEqual(
     sent.slice(1).map(body => body.input.filter(i => i.type === 'function_call_output').map(i => i.output)),
-    [[value], [value]],
+    [[label], [label], [label, JSON.stringify(next)]],
   );
   assert.equal(sent[0].tools.find(t => t.name === 'seat').description, 'Read seat');
   assert.match(sent[0].tools.find(t => t.name === 'details').description, /Seat label and row/);

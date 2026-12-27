@@ -164,32 +164,39 @@ async def main():
 asyncio.run(main())
 
 
-async def lookup_text():
-    value = '{ "seat": "窓側" }\n'
+async def lookup_text(value, next_value):
+    results = iter((value, next_value))
     sent = []
 
     @tool()
     def seat() -> Any:
         """Read seat"""
-        return value
+        return next(results)
 
     def create(**kwargs):
         sent.append(kwargs)
         call = Item(function=Item(name="seat", arguments="{}"))
-        reply = Item(tool_calls=[call] if len(sent) == 1 else [], content="Window")
+        reply = Item(tool_calls=[call] if len(sent) % 2 else [], content="Window")
         return Item(choices=[Item(message=reply)])
 
     storage = memory_storage()
     agent = Agent(chat(create, model="local"), tools=[seat, tables])
     first = await agent.run("Which seat?", storage=storage)
-    await agent.run("Repeat it", storage=storage, thread_id=first.thread_id)
-    assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [[value], [value]]
+    await agent.run("Check again", storage=storage, thread_id=first.thread_id)
+    label = "Text: " + value
+    assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [
+        [label],
+        [label],
+        [label, json.dumps(next_value, ensure_ascii=False)],
+    ]
     descriptions = {t["function"]["name"]: t["function"]["description"] for t in sent[0]["tools"]}
     assert descriptions["seat"] == "Read seat"
     assert "totalJPY" in descriptions["tables"]
 
 
-asyncio.run(lookup_text())
+for next_value in (12, False, {"seat": "窓側"}):
+    asyncio.run(lookup_text(json.dumps(next_value, ensure_ascii=False), next_value))
+asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
 
 
 async def adapter_totals():

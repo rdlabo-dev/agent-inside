@@ -15,8 +15,11 @@ function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
   function addRead({ call, result }: Extract<Entry, { call: unknown }>, toolCallId: string) {
     const ref = { toolCallId, toolName: call.name };
+    // Some providers flatten both text and JSON results into one string.
     const output =
-      typeof result === 'string' ? { type: 'text' as const, value: result } : { type: 'json' as const, value: result };
+      typeof result === 'string'
+        ? { type: 'text' as const, value: 'Text: ' + result }
+        : { type: 'json' as const, value: result };
     messages.push(
       { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
       { role: 'tool', content: [{ type: 'tool-result', ...ref, output }] },
