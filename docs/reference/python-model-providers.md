@@ -89,6 +89,8 @@ assert answer.status == "completed" and answer.output == "We close at 8 PM."
 | `description` | `review` | Description supplied for review. |
 | `brief`, `verdict_request` | Extended review | Additional context and verdict instructions when supported. |
 
+Dialogue entries can include `previousReads`, a list of earlier `call` and `result` pairs. Keep them with the original question and separate from current evidence.
+
 When connecting to a real provider, forward the system instructions, question, history and [files](../python/agent.md#attach-images-and-pdfs) on each applicable call. Keep private app data out of model requests.
 
 | Method | Return value |

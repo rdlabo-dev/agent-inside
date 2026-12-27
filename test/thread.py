@@ -1,11 +1,12 @@
 import asyncio
 import json
 import logging
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
-from agent_inside import Agent, AgentError, memory_storage
+from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside._limits import Limit
 from agent_inside.providers import chat
 from agent_inside.redis import redis_storage
@@ -312,7 +313,115 @@ async def check_redis():
         await redis_storage(invalid_client).save("one", snapshot("second", 1), [])
 
 
+async def check_read_history():
+    sample = json.loads(Path(__file__).with_name("read-history.json").read_text())
+    lookup = sample["tools"][0]
+    backing = memory_storage()
+
+    class Storage:
+        async def load(self, key):
+            return await backing.load(key)
+
+        async def save(self, key, row, added):
+            assert all("tools" not in m for m in added)
+            return await backing.save(key, row, added)
+
+    storage = Storage()
+
+    @tool()
+    def find_booking(venue: str = "West") -> dict[str, str]:
+        """Find a reservation."""
+        assert venue == lookup["input"]["venue"]
+        return lookup["output"]
+
+    args = lookup["input"]
+    prompts = []
+
+    class Model:
+        def generate(self, question, *, history, **options):
+            prompts.append(history)
+            if len(prompts) == 1:
+                return {"calls": [{"name": "find_booking", "args": args}]}
+            return {"text": sample["answer"]}
+
+        def review(self, *args, **kwargs):
+            return "accept"
+
+    agent = Agent(Model(), tools=[find_booking])
+    first = await agent.run(sample["question"], storage=storage)
+    key = first.thread_id
+    assert (await storage.load(key))["messages"][1]["tools"] == sample["tools"]
+    assert "B42" not in str((await agent.restore(key, storage=storage)).history)
+    args = {}
+    prompts.clear()
+    await agent.run(sample["question"], thread_id=key, storage=storage)
+    defaulted = (await storage.load(key))["messages"]
+    assert defaulted[1]["tools"] == sample["tools"]
+    assert "tools" not in defaulted[-1]
+    args = lookup["input"]
+    prompts.clear()
+    await agent.run(sample["question"], thread_id=key, storage=storage)
+    repeated = (await storage.load(key))["messages"]
+    assert [t for m in repeated for t in m.get("tools", [])] == sample["tools"]
+    assert repeated[-1]["tools"] == sample["tools"]
+    for i in range(1, 6):
+        await agent.run(sample["followup"], thread_id=key, storage=storage)
+        prior = [t for m in prompts[-1] for t in m.get("previousReads", [])]
+        assert len(prior) == int(i <= 4)
+        if prior:
+            assert prior[0]["call"]["args"] == lookup["input"]
+            assert prior[0]["result"] == lookup["output"]
+    assert "B42" not in str(await storage.load(key))
+
+    def numeric_lookup():
+        @tool()
+        def find_booking(venue: str) -> dict[str, int]:
+            """Look up a numeric identifier."""
+            return {"id": 2**64 + 1}
+
+        return find_booking
+
+    prompts.clear()
+    numeric = await Agent(Model(), tools=[numeric_lookup()]).run(sample["question"], storage=storage)
+    assert "tools" not in (await storage.load(numeric.thread_id))["messages"][-1]
+
+    # The outer provider JSON escapes the review string a second time.
+    reviews = []
+
+    async def accept(*, model, messages):
+        reviews.append(messages[-1]["content"])
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content="accept", tool_calls=[]))])
+
+    reviewed = Agent(Model(), tools=[find_booking], reviewer=chat(accept, model="offline"))
+    prompts.clear()
+    large = await reviewed.run(sample["question"], storage=storage)
+    row = await storage.load(large.thread_id)
+    row["messages"][1]["tools"][0]["output"]["booking"] = "\\" * 3500
+    assert await storage.save(large.thread_id, row, [])
+    prompts.clear()
+    reviews.clear()
+    result = await reviewed.run(
+        sample["question"], storage=storage, thread_id=large.thread_id, instructions="a" * 52000
+    )
+    assert result.output == sample["answer"]
+    assert prompts[0][0]["previousReads"]
+    assert len(reviews) == 1 and "previousReads" not in reviews[0]
+
+    prompts.clear()
+    private = await agent.run(sample["question"], storage=storage, ephemeral={"screen": "private"})
+    assert "B42" not in str(await storage.load(private.thread_id))
+    prompts.clear()
+    stale = await agent.run(sample["question"], storage=storage)
+    row = await storage.load(stale.thread_id)
+    row["messages"][1]["tools"][0]["output"]["booking"] = 42
+    assert await storage.save(stale.thread_id, row, [])
+    await agent.run(sample["followup"], storage=storage, thread_id=stale.thread_id)
+    assert all("previousReads" not in m for m in prompts[-1])
+    assert "tools" not in (await storage.load(stale.thread_id))["messages"][1]
+
+
 async def main():
+    await check_read_history()
     await check_compression()
     await compression_outcomes()
     agent = Agent(chat(create, model="offline"))

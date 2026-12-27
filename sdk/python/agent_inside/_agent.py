@@ -14,7 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
 from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve, tool_description
-from ._limits import Limit, check_request, record, usage
+from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
 from ._stream import stream_turn
@@ -428,7 +428,18 @@ class Agent:
                 raise _UnsupportedFiles
             if "tools" in kwargs and not internal:
                 kwargs.update(options)
-            check_request([args, kwargs], question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
+
+            def check_size():
+                check_request(
+                    [args, kwargs], question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget
+                )
+
+            try:
+                check_size()
+            except Limit as error:
+                if not omit_previous(kwargs["history"], error):
+                    raise
+                check_size()
             if "classify" not in cmd:
                 progress("compress" if "compress" in cmd else "generate" if "tools" in kwargs else "review")
             if attachments:
@@ -457,8 +468,15 @@ class Agent:
                         on_text=emit_text if allow_text else None,
                         on_reset=reset,
                     )
-                    response = await resolve(method(*args, allow_text=allow_text, observer=stream_observer, **kwargs))
-                else:
+                    kwargs.update(allow_text=allow_text, observer=stream_observer)
+                try:
+                    response = await resolve(method(*args, **kwargs))
+                except PreflightLimit as error:
+                    # SDK adapters check the final serialized payload before calling the client.
+                    if not isinstance(provider, (ReviewAdapter, ChoiceReviewer)) or not omit_previous(
+                        kwargs["history"], error
+                    ):
+                        raise
                     response = await resolve(method(*args, **kwargs))
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
@@ -645,11 +663,12 @@ class Agent:
             if "read" in cmd:
                 call = cmd["read"]
                 progress("read", call["name"])
-                value = {
-                    "result": await observe(
-                        self._logger, "read", call["name"], self.tools[call["name"]]._invoke(checked, context)
-                    )
-                }
+                fn = self.tools[call["name"]]
+                same = checked is not None and _unchanged(
+                    {key: getattr(checked, k) for k, key in fn._input_keys.items()}, call["args"]
+                )
+                result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
+                value = {"result": result, "readOK": same}
                 continue
             if "review" in cmd and checked is not None:
                 # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
@@ -779,7 +798,15 @@ class Agent:
             return committed, claiming and approval.cancelled()
 
         names = self._names(context)
+        bindings = {}
+        if operation["op"] == "run" and not controls.get("files") and controls.get("ephemeral") is None:
+            bindings = {n: self.tools[n].id for n in names if n not in self.actions}
+        if saved:
+            for message in saved["messages"]:
+                if "tools" in message and not all(self._compatible_read(t, bindings) for t in message["tools"]):
+                    del message["tools"]
         opening = {
+            "readBindings": bindings,
             **operation,
             "actions": {n: {"id": fn.id} for n, fn in self.actions.items() if n in names},
             "version": self.version,
@@ -793,6 +820,20 @@ class Agent:
         }
         result = await self._drive(operation.get("question"), context, opening, save, **controls)
         return replace(result, thread_id=thread_id) if isinstance(result, _Result) and conversation.version else result
+
+    def _compatible_read(self, entry, bindings):
+        try:
+            name = entry["name"]
+            if name not in bindings or bindings[name] != entry.get("toolId"):
+                return False
+            fn = self.tools[name]
+            parsed = fn.inputs.model_validate(deepcopy(entry["input"]))
+            args = {key: getattr(parsed, k) for k, key in fn._input_keys.items()}
+            output = fn.outputs.validate_json(json.dumps(entry["output"], allow_nan=False), strict=True)
+            data = fn.outputs.dump_python(output, mode="json", by_alias=True)
+            return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"])
+        except Exception:
+            return False  # A changed schema must not prevent reopening the conversation.
 
     async def _protected(self, thread_id, operation, context, storage, **controls):
         # Deliver cancellation requested by a synchronous approval callback before dispatch.

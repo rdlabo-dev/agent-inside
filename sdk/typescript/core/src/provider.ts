@@ -23,13 +23,20 @@ import type {
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
+  function addRead({ call, result }: Extract<Entry, { call: unknown }>, toolCallId: string) {
+    const ref = { toolCallId, toolName: call.name };
+    messages.push(
+      { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
+      { role: 'tool', content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: result } }] },
+    );
+  }
+  let prior = 0;
   for (const entry of history) {
     if (!('user' in entry)) break;
-    const { user, assistant } = entry;
-    messages.push(
-      { role: 'user', content: [{ type: 'text', text: user }] },
-      { role: 'assistant', content: [{ type: 'text', text: assistant }] },
-    );
+    const { user, assistant, previousReads } = entry;
+    messages.push({ role: 'user', content: [{ type: 'text', text: user }] });
+    previousReads?.forEach(pair => addRead(pair, 'previous' + prior++));
+    messages.push({ role: 'assistant', content: [{ type: 'text', text: assistant }] });
   }
   const user: Extract<LanguageModelV4Prompt[number], { role: 'user' }> = {
     role: 'user',
@@ -38,13 +45,7 @@ function prompt(system: string, question: string, history: Entry[]) {
   messages.push(user);
   let index = 0;
   for (const entry of history) {
-    if (!('call' in entry)) continue;
-    const { call, result } = entry;
-    const ref = { toolCallId: 'read' + index++, toolName: call.name };
-    messages.push(
-      { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
-      { role: 'tool', content: [{ type: 'tool-result', ...ref, output: { type: 'json', value: result } }] },
-    );
+    if ('call' in entry) addRead(entry, 'read' + index++);
   }
   return { messages, user };
 }

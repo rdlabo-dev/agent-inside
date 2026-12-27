@@ -8,7 +8,7 @@ import { memoryStorage } from '@agent-inside/core'
 const storage = memoryStorage()
 ```
 
-Agent Inside saves the conversation history and the agent’s execution state in this store.
+Agent Inside saves the conversation history and the agent’s execution state in this store. Assistant messages can also include recent lookup inputs and outputs in `tools`. Limit results to data safe to save and send back to the model. See [what carries over](../reference/context.md#conversation-history).
 
 <!-- text=storage-conversation -->
 Ask the [availability agent](README.md#2-use-the-tool-in-chat) “Can you seat four tonight?” and then “What about six?” in the same conversation, or thread.

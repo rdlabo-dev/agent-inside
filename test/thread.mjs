@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { MockLanguageModelV4 } from 'ai/test';
-import { createAgent, durableStorage, memoryStorage, webStorage } from '@agent-inside/core';
+import { z } from 'zod';
+import sample from './read-history.json' with { type: 'json' };
+import { createAgent, durableStorage, memoryStorage, tool, webStorage } from '@agent-inside/core';
 import { redisStorage } from '@agent-inside/core/redis';
 
 assert.throws(() => webStorage(), /IndexedDB/);
@@ -488,3 +490,90 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
   await assert.rejects(longChat.run('stale', { threadId, storage }), { reason: 'thread_conflict' });
   assert.equal((await longChat.restore(threadId, { storage })).history.at(-2).content, 'newer');
 }
+
+async function checkReadHistory() {
+  const storage = memoryStorage();
+  const save = storage.save.bind(storage);
+  storage.save = (id, row, added) => {
+    assert(added.every(m => !('tools' in m)));
+    return save(id, row, added);
+  };
+  const lookup = tool({
+    description: 'Find a reservation',
+    inputSchema: z.object({ venue: z.string().default('West') }),
+    outputSchema: z.object({ booking: z.string() }),
+    execute: () => ({ ...sample.tools[0].output, secret: 'hidden' }),
+  });
+  let args = sample.tools[0].input;
+  let first = true;
+  const requests = [];
+  const model = new MockLanguageModelV4({
+    async doGenerate({ tools, prompt }) {
+      const read = tools && first;
+      if (tools) {
+        requests.push(prompt);
+        first = false;
+      }
+      return {
+        content: [
+          read
+            ? {
+                type: 'tool-call',
+                toolName: 'find_booking',
+                toolCallId: 'one',
+                input: JSON.stringify(args),
+              }
+            : { type: 'text', text: tools ? sample.answer : 'accept' },
+        ],
+        finishReason: { unified: read ? 'tool-calls' : 'stop' },
+        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+        warnings: [],
+      };
+    },
+  });
+  const agent = createAgent({ model, tools: { find_booking: lookup } });
+  const { threadId } = await agent.run(sample.question, { storage });
+  assert.deepEqual((await storage.load(threadId)).messages[1].tools, sample.tools);
+  assert(!JSON.stringify((await agent.restore(threadId, { storage })).history).includes('B42'));
+  args = {};
+  first = true;
+  await agent.run(sample.question, { storage, threadId });
+  const defaulted = await storage.load(threadId);
+  assert.deepEqual(defaulted.messages[1].tools, sample.tools);
+  assert(!('tools' in defaulted.messages.at(-1)));
+  args = sample.tools[0].input;
+  first = true;
+  await agent.run(sample.question, { storage, threadId });
+  const repeated = await storage.load(threadId);
+  assert.deepEqual(
+    repeated.messages.flatMap(m => m.tools ?? []),
+    sample.tools,
+  );
+  assert.deepEqual(repeated.messages.at(-1).tools, sample.tools);
+  const systems = new Set();
+  for (let i = 1; i <= 5; i++) {
+    await agent.run(sample.followup, { storage, threadId });
+    const prompt = requests.at(-1);
+    systems.add(prompt[0].content);
+    const results = prompt.filter(m => m.role === 'tool');
+    assert.equal(results.length, i <= 4 ? 1 : 0);
+    if (i <= 4) {
+      assert.deepEqual(prompt.find(m => m.content[0].type === 'tool-call').content[0].input, sample.tools[0].input);
+      assert.deepEqual(results[0].content[0].output.value, sample.tools[0].output);
+    }
+  }
+  assert.equal(systems.size, 1, 'Dropping lookup context must restore the original prompt size');
+  assert(!JSON.stringify(await storage.load(threadId)).includes('B42'));
+  first = true;
+  const privateTurn = await agent.run(sample.question, { storage, ephemeral: { screen: 'private' } });
+  assert(!JSON.stringify(await storage.load(privateTurn.threadId)).includes('B42'));
+  first = true;
+  const stale = await agent.run(sample.question, { storage });
+  const row = await storage.load(stale.threadId);
+  row.messages[1].tools[0].output.booking = 42;
+  assert(await storage.save(stale.threadId, row, []));
+  await agent.run(sample.followup, { storage, threadId: stale.threadId });
+  assert(!requests.at(-1).some(m => m.role === 'tool'));
+  assert(!('tools' in (await storage.load(stale.threadId)).messages[1]));
+}
+await checkReadHistory();

@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
-// A different SDK may resume this action. JavaScript cannot distinguish
+// A different SDK may resume this thread. JavaScript cannot distinguish
 // adjacent integers at or above 2^53, even when rechecking identical terms.
-fn portable_numbers(value: &Value) -> bool {
+pub(super) fn portable_numbers(value: &Value) -> bool {
     match value {
         Value::Number(n) => n.as_f64().is_some_and(|v| v.abs() < (1u64 << 53) as f64),
         Value::Array(items) => items.iter().all(portable_numbers),
@@ -73,6 +73,7 @@ impl Session {
             return None;
         }
         let saved = input.get_mut("saved").map(Value::take).unwrap_or_default();
+        let reads = crate::types::Reads::open(input, &saved, &tools, &actions);
         let row = match (saved, input["fresh"].as_bool()?) {
             (Value::Null, true) => Row {
                 id,
@@ -138,6 +139,7 @@ impl Session {
             _ => return None,
         };
         Some(Self {
+            reads,
             saved_through: row.last,
             immediate: matches!(input["op"].as_str(), Some("run" | "propose"))
                 && input["preview"] == false,

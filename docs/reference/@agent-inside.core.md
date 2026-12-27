@@ -500,7 +500,7 @@ warn(entry: LogEntry): unknown;
 type Message = object;
 ```
 
-Original text with a stable, increasing ID within this thread.
+An ordered message. Only retained assistant messages can include recent lookup inputs and results.
 
 #### Properties
 
@@ -520,6 +520,36 @@ messageId: number;
 
 ```ts
 role: "user" | "assistant";
+```
+
+##### tools?
+
+```ts
+tools?: object[];
+```
+
+###### input
+
+```ts
+input: Record<string, JSONValue>;
+```
+
+###### name
+
+```ts
+name: string;
+```
+
+###### output
+
+```ts
+output: JSONValue;
+```
+
+###### toolId?
+
+```ts
+toolId?: string;
 ```
 
 ***

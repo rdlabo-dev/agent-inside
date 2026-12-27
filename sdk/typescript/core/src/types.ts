@@ -222,8 +222,13 @@ type ActionStatus = Extract<Result, { actionId: string; output: string }>['statu
 
 type ReceiptStatus = 'completed' | 'declined' | 'not_executed';
 
-/** Original text with a stable, increasing ID within this thread. */
-export type Message = { messageId: number; role: 'user' | 'assistant'; content: string };
+/** An ordered message. Only retained assistant messages can include recent lookup inputs and results. */
+export type Message = {
+  messageId: number;
+  role: 'user' | 'assistant';
+  content: string;
+  tools?: { name: string; input: Record<string, JSONValue>; output: JSONValue; toolId?: string }[];
+};
 
 /** An open goal and its constraints. */
 export type CompressionGoal = { goal: string; constraints: string[] };
@@ -265,7 +270,9 @@ type Call = { name: string; args: Record<string, JSONValue> };
 
 export type Attachment = { mediaType: string; data: Uint8Array; filename?: string };
 
-export type Entry = { call: Call; result: JSONValue } | { user: string; assistant: string };
+type ReadPair = { call: Call; result: JSONValue };
+
+export type Entry = ReadPair | { user: string; assistant: string; previousReads?: ReadPair[] };
 
 /** A stage reported while a turn is running. */
 export type ProgressStage = 'compress' | 'generate' | 'tool' | 'review' | 'read' | 'preview';

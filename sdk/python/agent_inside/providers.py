@@ -160,25 +160,27 @@ def _review_input(question, history, proposal, description, brief):
 def _chat(create, model, *, openai):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
-        for entry in history:
-            if "user" in entry:
-                rows.extend(
-                    [
-                        {"role": "user", "content": entry["user"]},
-                        {"role": "assistant", "content": entry["assistant"]},
-                    ]
-                )
-        user = {"role": "user", "content": question}
-        rows.append(user)
-        for i, entry in enumerate(history):
-            if "call" not in entry:
-                continue
-            ref = f"read{i}"
+
+        def pair(entry, ref):
             fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"], ensure_ascii=False)}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             rows.append(
                 {"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"], ensure_ascii=False)}
             )
+
+        prior = 0
+        for entry in history:
+            if "user" in entry:
+                rows.append({"role": "user", "content": entry["user"]})
+                for old in entry.get("previousReads", []):
+                    pair(old, f"previous{prior}")
+                    prior += 1
+                rows.append({"role": "assistant", "content": entry["assistant"]})
+        user = {"role": "user", "content": question}
+        rows.append(user)
+        for i, entry in enumerate(history):
+            if "call" in entry:
+                pair(entry, f"read{i}")
         return rows, user
 
     def _build_payload(system, question, history, files, options):
@@ -473,7 +475,10 @@ class _Gemini(ReviewAdapter):
         contents = []
         for row in history:
             if "user" in row:
-                contents.append(dict(role="user", parts=[dict(text=row["user"])]))
+                before = [dict(text=row["user"])]
+                for pair in row.get("previousReads", []):
+                    before.append(dict(text=json.dumps({"previousRead": pair}, ensure_ascii=False)))
+                contents.append(dict(role="user", parts=before))
                 contents.append(dict(role="model", parts=[dict(text=row["assistant"])]))
         parts = [dict(text=question)]
         # Supply verified tool results without fabricating signed model turns.

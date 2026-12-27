@@ -1,4 +1,4 @@
-import { CheckedInput, validate, check, finiteNumber, jsonSchema } from './schema.js';
+import { CheckedInput, unchanged, validate, check, finiteNumber, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
@@ -303,7 +303,9 @@ export function runtime<C extends object>({
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
-            input = { result: await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal) };
+            const readOK = checked !== undefined && unchanged(cmd.read.args, checked.value);
+            const result = await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal);
+            input = { result, readOK };
             continue;
           }
           if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool[handlers].allowed(context)))
@@ -316,7 +318,7 @@ export function runtime<C extends object>({
           if (!connection) throw new Error('Unexpected inference');
           const compress = 'generate' in cmd ? cmd.compress : undefined;
           const classify = 'generate' in cmd && cmd.classify;
-          const request =
+          let request =
             compress || classify
               ? connection.prepare(cmd, compress ?? question, visible, { files: [] })
               : connection.prepare(cmd, question, visible, {
@@ -325,12 +327,15 @@ export function runtime<C extends object>({
                 });
           if (!request) return { stop: 'error' };
           signal?.throwIfAborted();
-          const limitReason = Turn.limit_reason(
-            questionBytes,
-            request.bytes,
-            totals.totalTokens,
-            tokenBudget,
-          ) as Stop['limitReason'];
+          const checkSize = (size: number) =>
+            Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
+          let limitReason = checkSize(request.bytes);
+          if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
+            for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
+            request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
+            if (!request) return { stop: 'error' };
+            limitReason = checkSize(request.bytes);
+          }
           if (compress && limitReason) {
             input = { skipped: limitReason };
             continue;
@@ -447,7 +452,36 @@ export function runtime<C extends object>({
     const row = await conversation(id, controls.storage, newThreadId);
     const { saved, fresh, save } = row;
     const tools = names(context);
+    const readBindings =
+      operation.op === 'run' && !controls.files?.length && !controls.ephemeral
+        ? Object.fromEntries(tools.filter(n => !actions.has(n)).map(n => [n, catalog.get(n)!.tool.id ?? null]))
+        : undefined;
+    if (saved) {
+      saved.messages = await Promise.all(
+        saved.messages.map(async message => {
+          if (!('tools' in message)) return message;
+          const { tools: entries, ...text } = message;
+          if (!readBindings || !Array.isArray(entries)) return text;
+          try {
+            for (const entry of entries) {
+              if (!Object.hasOwn(readBindings, entry.name) || readBindings[entry.name] !== (entry.toolId ?? null))
+                return text;
+              const { inputSchema, outputSchema } = catalog.get(entry.name)!.tool;
+              if (
+                !unchanged(entry.input, await validate(inputSchema, structuredClone(entry.input))) ||
+                !unchanged(entry.output, await validate(outputSchema, structuredClone(entry.output)))
+              )
+                return text;
+            }
+            return message;
+          } catch {
+            return text; // A changed schema must not prevent reopening the conversation.
+          }
+        }),
+      );
+    }
     const open = {
+      readBindings,
       id: row.id,
       saved,
       budgeted: controls.tokenBudget !== undefined,

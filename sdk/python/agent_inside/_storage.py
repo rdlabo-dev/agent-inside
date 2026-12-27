@@ -4,12 +4,22 @@ from copy import deepcopy
 from ._types import Message, Thread, ThreadStorage
 
 
+def _tools(message, src, dst):
+    if "tools" not in message:
+        return {}
+    items = message["tools"]
+    if not isinstance(items, list) or not all(isinstance(t, dict) for t in items):
+        return {"tools": []}
+    return {"tools": [{(dst if key == src else key): val for key, val in t.items()} for t in items]}
+
+
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],
         "state": thread["state"],
         "messages": [
-            {"messageId": m["message_id"], "role": m["role"], "content": m["content"]} for m in thread["messages"]
+            {"messageId": m["message_id"], "role": m["role"], "content": m["content"], **_tools(m, "tool_id", "toolId")}
+            for m in thread["messages"]
         ],
     }
     if compression := thread.get("compression"):
@@ -26,7 +36,8 @@ def from_wire(row) -> Thread:
         "version": row["version"],
         "state": row["state"],
         "messages": [
-            {"message_id": m["messageId"], "role": m["role"], "content": m["content"]} for m in row["messages"]
+            {"message_id": m["messageId"], "role": m["role"], "content": m["content"], **_tools(m, "toolId", "tool_id")}
+            for m in row["messages"]
         ],
     }
     compression = row.get("compression")
@@ -79,7 +90,8 @@ class Conversation:
             row["compression"] = json.loads(row.pop("compressionJson"))
         thread = from_wire(row)
         messages = thread["messages"]
-        committed = await self.storage.save(self.thread_id, thread, messages[len(messages) - value["added"] :])
+        added = [{k: v for k, v in m.items() if k != "tools"} for m in messages[len(messages) - value["added"] :]]
+        committed = await self.storage.save(self.thread_id, thread, added)
         if type(committed) is not bool:
             raise TypeError("Expected a boolean from storage.save")
         if committed:

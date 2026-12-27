@@ -10,7 +10,7 @@ from agent_inside import memory_storage
 storage = memory_storage()
 ```
 
-Agent Inside saves the conversation history and the agent’s execution state in this store.
+Agent Inside saves the conversation history and the agent’s execution state in this store. Assistant messages can also include recent lookup inputs and outputs in `tools`. Limit results to data safe to save and send back to the model. See [what carries over](../reference/context.md#conversation-history).
 
 Ask “Can you seat four tonight?” and then “What about six?” in the same conversation, or thread. In the [quick start](README.md#2-use-the-tool-in-chat), find `main()` and replace the lines from `reply = await agent.run(...)` through `print(reply.output)` with the code below. Keep it inside the `async with` block, indented to the same level as the line that defines `agent`.
 

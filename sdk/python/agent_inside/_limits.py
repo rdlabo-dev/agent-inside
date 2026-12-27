@@ -29,9 +29,24 @@ class Limit(Exception):
     pass
 
 
+class PreflightLimit(Limit):
+    """Local payload check failed before invoking the client."""
+
+
+def omit_previous(history, error):
+    # Called only for local size checks before a request has been sent.
+    if error.args != ("request_size",):
+        return False
+    removed = False
+    for row in history:
+        if row.pop("previousReads", None) is not None:
+            removed = True
+    return removed
+
+
 def check_request(payload, *, question_bytes=0, total=None, budget=None):
     from ._turn import Turn
 
     size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
     if reason := Turn.limit_reason(question_bytes, size, total, budget):
-        raise Limit(reason)
+        raise PreflightLimit(reason)

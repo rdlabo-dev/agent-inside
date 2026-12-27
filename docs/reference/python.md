@@ -93,6 +93,7 @@ Original text with a stable, increasing ID within this thread.
 - `message_id: int`
 - `role: Literal['user', 'assistant']`
 - `content: str`
+- `tools: NotRequired[list[_SavedTool]]`
 
 ### `ProgressStage`
 
