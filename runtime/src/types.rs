@@ -87,6 +87,8 @@ pub struct Turn {
     pub(super) phase: Phase,
     pub(super) tier: Option<Tier>,
     pub(super) guidance: Guidance,
+    pub(super) has_files: bool,
+    pub(super) structured: bool,
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,
     pub(super) history: Vec<Value>,

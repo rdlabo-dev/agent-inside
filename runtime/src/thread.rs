@@ -55,7 +55,7 @@ pub(super) fn messages([user, assistant]: &[String; 2]) -> impl Iterator<Item = 
 }
 
 impl Session {
-    fn load(input: &mut Value, now: u64) -> Option<Self> {
+    fn load(input: &mut Value, now: u64, use_read_history: bool) -> Option<Self> {
         let id = input["id"].as_str()?.to_owned();
         let offer = input["nextId"].as_str()?;
         // Keep recovery available for receipts and claims stored under old custom keys.
@@ -73,7 +73,11 @@ impl Session {
             return None;
         }
         let saved = input.get_mut("saved").map(Value::take).unwrap_or_default();
-        let reads = crate::types::Reads::open(input, &saved, &tools, &actions);
+        let reads = if use_read_history {
+            crate::types::Reads::open(input, &saved, &tools, &actions)
+        } else {
+            None
+        };
         let row = match (saved, input["fresh"].as_bool()?) {
             (Value::Null, true) => Row {
                 id,
@@ -228,7 +232,12 @@ impl Turn {
         let Some(now) = input["now"].as_u64() else {
             return conflict();
         };
-        let Some(session) = Session::load(&mut input, now) else {
+        let use_read_history = Self::use_read_history(
+            input["op"].as_str().unwrap_or_default(),
+            self.has_files,
+            self.guidance.ephemeral.is_some(),
+        );
+        let Some(session) = Session::load(&mut input, now, use_read_history) else {
             return conflict();
         };
         let s = self.session.insert(session);

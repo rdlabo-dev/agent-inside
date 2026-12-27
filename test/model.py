@@ -80,6 +80,15 @@ async def main():
     fixed = await Agent(chat(repair, model="local"), tools=[tables]).run("price", output=Answer)
     assert fixed.output == {"total": 20000}
 
+    # Invalid tool arguments cannot be repaired as a structured answer.
+    calls.clear()
+    fn = Item(name="tables", arguments='{"guests":"four"}')
+    invalid_call = AsyncMock(return_value=Item(choices=[Item(message=Item(tool_calls=[Item(function=fn)]))]))
+    with TestCase().assertRaises(AgentError) as stopped:
+        await Agent(chat(invalid_call, model="local"), tools=[tables]).run("Draft a booking", output=Answer)
+    invalid_call.assert_awaited_once()
+    assert stopped.exception.reason == "error" and not calls
+
     class Broken(BaseModel):
         total: int
 

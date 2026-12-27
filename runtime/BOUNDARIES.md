@@ -9,14 +9,19 @@ the shared runtime can make it from facts the host already has.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
   orders dialogue from the stored thread before read evidence and dispatches
   validated tool calls. Render the current question between dialogue and reads. Send
-  files only via provider fields. Check supplied filenames with
+  `hasFiles` and `structured` alongside `open` and `guidance` when the question
+  includes attachments or requests a structured reply. Keep the file bytes and
+  output schema in the binding. Check supplied filenames with
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
-- The bindings check stored lookup data against current schemas. They pass
-  each validated lookup to `Turn.step` as a JSON string so the enclosing
-  thread does not reduce its nesting limit. Storage keeps ordinary objects.
-  Rust selects complete groups from recent assistant messages, checks tool
-  bindings and attaches them to their original dialogue as `previousReads`.
+- Call `Turn.use_read_history` before running the current schemas on stored
+  lookups. Pass each validated lookup to `Turn.step` as a JSON string so the
+  enclosing thread does not reduce its nesting limit. Storage keeps ordinary
+  objects. Rust rechecks the final request when opening the turn. Attachments
+  and ephemeral screen data exclude both prior lookups and new lookup storage.
+  For other questions Rust selects complete groups from recent assistant
+  messages, checks tool bindings and attaches them to their original dialogue
+  as `previousReads`.
   Keep these separate from current evidence, compression and approval.
 - With three models, classify each new question once before proposing a
   tool or answering. A simple lookup should stay on the routine model,
@@ -51,15 +56,18 @@ the shared runtime can make it from facts the host already has.
   thread. Include model, storage and action availability. Rust validates the
   operation before returning a request or a thread conflict. Malformed input
   remains HTTP 400. Use `Turn.chat_status` for JSON results. SSE sends the
-  same result on the open stream. Rust marks `generate` commands with
-  `stream: true` only when there are no authorized actions (never for `classify`,
-  `compress` or turns with authorized actions). Bindings own
-  transport, provider streaming, preamble resets and cancellation.
+  same result on the open stream. Rust permits live drafts with `stream: true`
+  only for plain answers without attachments or authorized actions.
+  Classification and compression stay private. Bindings own transport,
+  provider streaming, preamble resets and cancellation.
   Use `Turn.text_limit()` to bound live drafts. Require a provider finish
   signal before accepting an answer or dispatching a tool. On a truncated
   stream discard the draft and fail the turn without saving it.
 - Validate tool input and check access before dispatch. Rust bounds the
   proposal together with current read evidence and suppresses duplicate calls.
+  For structured replies, report rejected calls as null and schema mismatches
+  as `invalidOutput`. Rust stops on a rejected call and permits a tool-free
+  repair of malformed answer text within the remaining steps.
 - Measure serialized requests in the host. Combine model request
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns

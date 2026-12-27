@@ -596,6 +596,29 @@ async function checkReadHistory() {
   await agent.run(sample.followup, { storage, threadId: changed.threadId });
   assert(!requests.at(-1).some(m => m.role === 'tool'));
   assert(!(await storage.load(changed.threadId)).messages.some(m => 'tools' in m));
+  first = true;
+  const prior = await agent.run(sample.question, { storage });
+  // A file can be added while a saved lookup is being revalidated.
+  const files = [];
+  const withFile = tool({
+    description: lookup.description,
+    inputSchema: lookup.inputSchema,
+    outputSchema: lookup.outputSchema.refine(() => {
+      if (!files.length) files.push({ mediaType: 'image/png', data: Uint8Array.of(1) });
+      return true;
+    }),
+    execute: () => sample.tools[0].output,
+  });
+  const attached = createAgent({ model, tools: { find_booking: withFile } });
+  await attached.restore(prior.threadId, { storage });
+  assert.equal(files.length, 0, 'Restoring dialogue must skip lookup validation');
+  first = true;
+  await attached.run(sample.question, { storage, threadId: prior.threadId, files });
+  const prompt = requests.at(-2);
+  assert.ok(prompt.at(-1).content.some(part => part.type === 'file'));
+  assert.ok(!prompt.some(m => m.role === 'tool'));
+  assert.equal(requests.at(-1).filter(m => m.role === 'tool').length, 1);
+  assert.ok((await storage.load(prior.threadId)).messages.every(m => !m.tools));
   // A stored string must never bypass schema validation as a pre-encoded read.
   const invalid = { ...sample.tools[0], output: { booking: 42 } };
   for (const tools of [[invalid], [JSON.stringify(invalid)], JSON.stringify([invalid])]) {

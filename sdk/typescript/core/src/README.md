@@ -6,4 +6,4 @@ tool.ts owns schemas and host callbacks. Forms call the action directly. A previ
 
 types.ts defines shared contracts, including the turn result and the context required by a tool registry for chat and MCP. handlers.ts owns the internal symbol for access checks, reads and actions. agent/types.ts derives the public agent shapes from runtime.ts so the runtime only depends on shared types.
 
-cloudflare.ts connects Workers AI to the model interface. MCP uses the single-tool runtime with the server version and keeps wire arguments separate from host decisions. The shared Rust turn owns routing, step limits and approval transitions.
+cloudflare.ts connects Workers AI to the model interface. MCP uses the single-tool runtime with the server version and keeps wire arguments separate from host decisions. The shared Rust turn owns routing, step limits, approval transitions, lookup history, draft visibility and structured answer retries.
