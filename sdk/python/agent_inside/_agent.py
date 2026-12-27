@@ -717,9 +717,9 @@ class Agent:
         if "screen" in cmd:
             question = cmd["screen"] + question
         history = cmd["history"]
-        if any(not self.tools[row["call"]["name"]]._allowed(context) for row in history if "call" in row):
-            raise PermissionError("Access denied")
         visible = dict(self._visible_tools(context))
+        if any(row["call"]["name"] not in visible for row in history if "call" in row):
+            raise PermissionError("Access denied")
         if "review" in cmd:
             from ._turn import Turn
 

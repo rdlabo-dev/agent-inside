@@ -308,16 +308,15 @@ export function runtime<C extends object>({
             input = { result, readOK };
             continue;
           }
-          if (cmd.history.some(row => 'call' in row && !catalog.get(row.call.name)?.tool[handlers].allowed(context)))
-            throw new Error('Access denied');
-          const visible = new Map('generate' in cmd && cmd.answerOnly ? [] : visibleTools(context));
-          if (!session && 'generate' in cmd && !cmd.compress && !cmd.classify)
-            for (const name of visible.keys()) requiredTools.add(name);
-          if ('review' in cmd && 'name' in cmd.proposal && !visible.has(cmd.proposal.name))
-            throw new Error('Access denied');
           if (!connection) throw new Error('Unexpected inference');
           const compress = 'generate' in cmd ? cmd.compress : undefined;
           const classify = 'generate' in cmd && cmd.classify;
+          const visible = new Map(compress || classify ? [] : visibleTools(context));
+          if (cmd.history.some(row => 'call' in row && !visible.has(row.call.name))) throw new Error('Access denied');
+          if ('generate' in cmd) {
+            if (cmd.answerOnly) visible.clear();
+            else if (!session) for (const name of visible.keys()) requiredTools.add(name);
+          } else if ('name' in cmd.proposal && !visible.has(cmd.proposal.name)) throw new Error('Access denied');
           let request =
             compress || classify
               ? connection.prepare(cmd, compress ?? question, visible, { files: [] })
