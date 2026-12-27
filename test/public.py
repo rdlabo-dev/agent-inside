@@ -176,6 +176,13 @@ async def check(show: bool) -> None:
         assert_type(offer.changes, dict[str, Any])
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Restored)
+    if restored.status == "completed":
+        assert_type(restored.output, str)
+    typed = await forms.restore("thread", storage=storage, output=Answer)
+    if typed.status == "completed":
+        assert_type(typed.output, Answer)
+    elif typed.status == "executed":
+        assert_type(typed.output, str)
     assert_type(restored.history[0]["role"], Literal["user", "assistant"])
     assert_type(restored.history[0]["content"], str)
     if restored.status == "outcome_unknown":

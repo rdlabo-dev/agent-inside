@@ -82,6 +82,9 @@ async def main():
     assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 2, "total_tokens": 6}
     restored = await thread.restore(first.thread_id, storage=storage)
     assert vars(restored.usage) == {"requests": 0, "input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+    assert json.loads(restored.output) == result.output
+    typed = await thread.restore(first.thread_id, storage=storage, output=Answer)
+    assert typed.output == result.output and typed.history == restored.history and typed.usage == restored.usage
     assert "usage" not in repr(await storage.load(first.thread_id))
     assert calls == [4]
     assert (await thread.run("Next", thread_id=first.thread_id, storage=storage)).output == "next"
@@ -187,6 +190,54 @@ async def main():
 
 
 asyncio.run(main())
+
+
+async def restore_output():
+    class Price(BaseModel):
+        total: int = Field(alias="amount")
+
+    class Number(BaseModel):
+        total: float
+
+    class Changed(BaseModel):
+        total: Annotated[int, AfterValidator(lambda n: n + 1)]
+
+    class Revoked(BaseModel):
+        total: Annotated[int, AfterValidator(lambda n: access.clear() or n)]
+
+    access = {"read"}
+
+    @tool(enabled=lambda context: "read" in context)
+    def lookup() -> str:
+        """Read a price."""
+        raise AssertionError("Unexpected tool call")
+
+    model = Item(generate=AsyncMock(side_effect=[{"text": '{"amount":42}'}, {"text": '{"total":42}'}]))
+    agent = Agent(model, tools=[lookup])
+    storage = memory_storage()
+    options = {"storage": storage, "context": access}
+    result = await agent.stream("How much?", output=Price, **options).result
+    key = result.thread_id
+    before = await storage.load(key)
+    saved = await agent.restore(key, output=Price, **options)
+    assert saved.output == result.output == Price(amount=42)
+    # JSON number schemas also accept integers serialized by TypeScript.
+    assert (await agent.restore(key, output=Number, **options)).output == Number(total=42.0)
+    with TestCase().assertRaises(AgentError) as error:
+        await agent.restore(key, output=Changed, **options)
+    assert error.exception.reason == "thread_conflict"
+    with TestCase().assertRaises(PermissionError):
+        await agent.restore(key, output=Revoked, **options)
+    access.add("read")
+    assert await storage.load(key) == before
+    # Plain text can look identical to the last structured answer.
+    await agent.run("Repeat that as text", thread_id=key, **options)
+    with TestCase().assertRaises(AgentError) as error:
+        await agent.restore(key, output=Price, **options)
+    assert error.exception.reason == "thread_conflict" and model.generate.await_count == 2
+
+
+asyncio.run(restore_output())
 
 
 async def lookup_text(value, next_value):

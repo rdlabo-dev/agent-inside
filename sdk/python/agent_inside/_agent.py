@@ -7,7 +7,7 @@ import time
 from collections.abc import Sequence
 from copy import deepcopy
 from dataclasses import replace
-from typing import Any, Unpack
+from typing import Any, Unpack, overload
 from uuid import uuid4
 
 from pydantic import TypeAdapter, ValidationError
@@ -42,6 +42,8 @@ from ._types import (
     _Stop,
     _StreamObserver,
     _Tools,
+    _TypedRestored,
+    _TypedRestoredReply,
     _Unknown,
 )
 from ._validation import dump_result, validate_arguments
@@ -62,6 +64,12 @@ def _unchanged(value, raw):
             and all(k in value and _unchanged(value[k], r) for k, r in raw.items())
         )
     return raw is None or (type(raw) in (bool, int, float, str) and value == raw)
+
+
+def _json_number(token):
+    # JSON number schemas can serialize the same value as 12 or 12.0.
+    value = float(token)
+    return int(value) if value.is_integer() else value
 
 
 def _local_clock(zone: str):
@@ -204,15 +212,32 @@ class Agent:
             spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
         return spec
 
-    async def restore(self, thread_id: str, *, context: Any = None, storage: ThreadStorage) -> Restored:
-        """Read saved messages and the latest result without calling the model or executing a tool."""
-        return _result(await self._restore(thread_id, context=context, storage=storage))
+    @overload
+    async def restore(
+        self, thread_id: str, *, context: Any = None, storage: ThreadStorage, output: type[T]
+    ) -> _TypedRestored[T]: ...
+    @overload
+    async def restore(
+        self, thread_id: str, *, context: Any = None, storage: ThreadStorage, output: None = None
+    ) -> Restored: ...
+    async def restore(
+        self, thread_id: str, *, context: Any = None, storage: ThreadStorage, output: type[T] | None = None
+    ) -> Restored | _TypedRestored[T]:
+        """Read saved messages and the latest result without calling the model or executing a tool.
 
-    async def _restore(self, thread_id, *, context, storage):
+        Pass output to validate a saved structured answer. By default, completed replies return text.
+        """
+        return _result(await self._restore(thread_id, context=context, storage=storage, output=output))
+
+    async def _restore(self, thread_id, *, context, storage, output=None):
         if not thread_id:
             raise ValueError("Expected a thread ID")
         return await self._request(
-            thread_id, {"op": "restore", "conversation": self._model is not None}, context, storage=storage
+            thread_id,
+            {"op": "restore", "conversation": self._model is not None, "structured": output is not None},
+            context,
+            storage=storage,
+            output=output,
         )
 
     async def _propose(self, args, *, context, storage, preview=True, approval_timeout_ms=None):
@@ -655,7 +680,23 @@ class Agent:
                     receipt = _Receipt(cmd["status"], cmd["complete"], action_id=cmd["actionId"], usage=totals)
                     return receipt if history is None else _RestoredReceipt(**vars(receipt), history=history)
                 if history is not None:
-                    return _RestoredReply(cmd["complete"], history=history, usage=totals)
+                    raw = cmd["complete"]
+                    if adapter is None:
+                        return _RestoredReply(raw, history=history, usage=totals)
+                    # Saved JSON already contains the validated output. Reject a second transformation.
+                    if not Turn.valid_model_json(raw):
+                        return _Stop("thread_conflict")
+                    try:
+                        restored = adapter.validate_json(raw, strict=True, by_name=True)
+                        saved = json.loads(raw, parse_float=_json_number)
+                        actual = json.loads(dump_result(adapter, restored), parse_float=_json_number)
+                        if not _unchanged(actual, saved):
+                            return _Stop("thread_conflict")
+                    except (TypeError, ValueError, RecursionError):
+                        return _Stop("thread_conflict")
+                    if not has_access():
+                        raise PermissionError("Access denied")
+                    return _TypedRestoredReply(restored, history=history, usage=totals)
                 return _Completed(cmd["complete"] if adapter is None else output, usage=totals)
             if "stop" in cmd:
                 reset()

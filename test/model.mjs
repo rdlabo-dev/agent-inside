@@ -149,7 +149,11 @@ const answer = await thread.run('How much?', { threadId, storage, files, output,
 assert.deepEqual(answer.output, { total: 20000 });
 assert.equal(turn.totalTokens, 6);
 assert.deepEqual(answer.usage, { requests: 2, inputTokens: 4, outputTokens: 2, totalTokens: 6 });
-assert.deepEqual((await thread.restore(threadId, { storage })).usage, {
+const savedAnswer = await thread.restore(threadId, { storage, output });
+assert.deepEqual(savedAnswer.output, answer.output);
+assert.equal(savedAnswer.history.at(-1).content, JSON.stringify(answer.output));
+assert.equal((await thread.restore(threadId, { storage })).output, JSON.stringify(answer.output));
+assert.deepEqual(savedAnswer.usage, {
   requests: 0,
   inputTokens: 0,
   outputTokens: 0,
@@ -159,6 +163,43 @@ assert.ok(!JSON.stringify(await storage.load(threadId)).includes('usage'));
 assert.deepEqual(calls, [4]);
 assert.ok(!/extra|image\/png/.test(JSON.stringify(await storage.load(threadId))));
 assert.equal((await thread.run('Next', { threadId, storage })).output, 'next');
+// Identical JSON text is only a typed answer on a turn saved with an output schema.
+{
+  let allowed = true;
+  const lookup = tool({
+    description: 'Get price',
+    enabled: () => allowed,
+    inputSchema: z.object({}),
+    outputSchema: z.number(),
+    execute: assert.fail,
+  });
+  const chat = createAgent({
+    model: {
+      async doGenerate() {
+        return { content: [{ type: 'text', text: '{"total":12}' }] };
+      },
+    },
+    tools: { lookup },
+  });
+  const first = await chat.stream('Price?', { storage, output }).result;
+  const id = first.threadId;
+  const before = await storage.load(id);
+  const typed = await chat.restore(id, { storage, output });
+  assert.deepEqual(typed.output, first.output);
+  const changesValue = output.transform(({ total }) => ({ total: total + 1 }));
+  await assert.rejects(chat.restore(id, { storage, output: changesValue }), { reason: 'thread_conflict' });
+  assert.deepEqual(await storage.load(id), before);
+  await chat.run('Show the JSON as text', { storage, threadId: id });
+  assert.equal((await chat.restore(id, { storage })).output, '{"total":12}');
+  await assert.rejects(chat.restore(id, { storage, output }), { reason: 'thread_conflict' });
+  const latest = await chat.run('Price?', { storage, output });
+  const revoked = output.refine(async () => {
+    allowed = false;
+    return true;
+  });
+  await assert.rejects(chat.restore(latest.threadId, { storage, output: revoked }), /Access denied/);
+}
+
 const replies = ['{}', '{"total":20000}'];
 const repair = createAgent({
   tools: { tables },

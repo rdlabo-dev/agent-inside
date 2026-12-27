@@ -14,6 +14,8 @@ For [HTTP event streams](../reference/http.md#streaming), read `stage` and optio
 
 Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. For a custom model, implement `generate` for both `run()` and `stream()`. The agent no longer selects a custom `generate_stream` method.
 
+`restore()` now returns the latest completed reply in `output` even when the question and reply exceed the history limit. When saving a structured answer, the SDK records its format in the opaque thread state. Upgrade all readers of that store before saving structured answers. Older SDKs can reject those threads.
+
 ## Migrate from 0.6.x
 
 ### Continue conversations with a thread ID

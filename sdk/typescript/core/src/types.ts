@@ -202,7 +202,7 @@ export type Stop = {
   limitReason?: 'request_size' | 'token_budget';
 };
 
-type History = { role: 'user' | 'assistant'; content: string }[];
+type History = { role: 'user' | 'assistant'; content: string; readonly [key: string]: JSONValue | undefined }[];
 
 type HistoryOnly = {
   usage?: Usage;
@@ -214,7 +214,7 @@ type HistoryOnly = {
 };
 
 /** Saved chat messages and the latest result. A null status means no current result is available. */
-export type Restored = { threadId: string; history: History } & (Result | HistoryOnly);
+export type Restored<T = string> = { threadId: string; history: History } & (Result<T> | HistoryOnly);
 
 export type TurnResult = ((Result<unknown> | HistoryOnly) & { usage: Usage }) | Stop | null;
 
@@ -312,7 +312,7 @@ export type Store = { storage: ThreadStorage };
 export type Operation =
   | { op: 'run'; question: string }
   | { op: DecisionInput['action']; actionId: string }
-  | { op: 'restore'; conversation: boolean }
+  | { op: 'restore'; conversation: boolean; structured?: boolean }
   | { op: 'propose'; proposal: { name: string; args: unknown } };
 
 export type ThreadSelection =

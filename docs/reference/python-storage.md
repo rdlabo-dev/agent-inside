@@ -6,7 +6,8 @@ Pass the saved `thread_id` with the same scoped `storage` and fresh authenticate
 
 - `history` contains the retained messages in order. Each has a `role` (`user` or `assistant`) and text `content`.
 - `status` and the other [result fields](python-agent.md#result) describe the latest saved turn. A pending proposal is separate from the messages. The guest’s question is the last message until the proposal is resolved.
-- If the proposal expired or the reply was too large to retain, `status` is `None`. You can still display the retained messages.
+- If the proposal expired, `status` is `None`. You can still display the retained messages.
+- A completed reply remains available in `output` even when its question and answer exceed the 16 KiB history limit. In that case, `history` is empty.
 
 ## ThreadStorage
 

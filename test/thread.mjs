@@ -782,6 +782,15 @@ async function checkApprovalBounds() {
   assert.deepEqual(await chat.run(decision), result);
   assert.deepEqual(writes, [seats]);
 
+  // A completed answer survives even when its whole pair falls outside the history window.
+  const large = await chat.stream('Hello'.padEnd(bounds.oversizedHistoryQuestionBytes), { storage }).result;
+  const reopened = await chat.restore(large.threadId, { storage });
+  assert.equal(reopened.status, 'completed');
+  assert.equal(reopened.output, large.output);
+  assert.deepEqual(reopened.history, []);
+  assert.equal(reopened.usage.requests, 0);
+  assert.equal((await storage.load(large.threadId)).version, 1);
+
   // The question fits on input but exceeds the history budget by one byte.
   const long = 'Reserve'.padEnd(bounds.oversizedHistoryQuestionBytes);
   const expiring = await chat.run(long, { storage });

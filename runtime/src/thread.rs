@@ -89,6 +89,7 @@ impl Session {
                 version,
                 history: vec![],
                 last: 0,
+                structured: false,
                 replies: vec![],
                 compression: None,
                 action: None,
@@ -270,10 +271,8 @@ impl Turn {
             }
             // Reserve one ID for this question across previews, claims and decisions.
             s.row.last += 1;
+            s.row.structured = false;
             return self.begin_question(input["budgeted"] == true);
-        }
-        if input["op"] == "restore" {
-            s.row.trim();
         }
         let conversation = input["op"] == "restore" && input["conversation"] == true;
         let mut result = Self::decision(s, &mut self.phase, &input, now);
@@ -281,8 +280,13 @@ impl Turn {
             if s.row.action.is_none()
                 && let Some([_, reply]) = s.row.history.last()
             {
+                if self.structured && !s.row.structured {
+                    return conflict();
+                }
                 result = json!({"complete":reply});
             }
+            // Keep the latest result even if the question and reply exceed the dialogue budget.
+            s.row.trim();
             result["dialogue"] = s.dialogue();
         }
         result

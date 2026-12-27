@@ -71,7 +71,12 @@ class _History(_Result):
 
 
 @dataclass(frozen=True)
-class _RestoredReply(_Completed[str], _History):
+class _TypedRestoredReply[T](_Completed[T], _History):
+    pass
+
+
+@dataclass(frozen=True)
+class _RestoredReply(_TypedRestoredReply[str]):
     pass
 
 
@@ -100,6 +105,8 @@ class _HistoryOnly(_History):
 type Restored = _RestoredReply | _RestoredPending | _RestoredReceipt | _RestoredUnknown | _HistoryOnly
 """Saved chat messages and the latest result. Each history item has role and content.
 A None status means no current result is available."""
+
+type _TypedRestored[T] = _TypedRestoredReply[T] | _RestoredPending | _RestoredReceipt | _RestoredUnknown | _HistoryOnly
 
 
 class Attachment(TypedDict):

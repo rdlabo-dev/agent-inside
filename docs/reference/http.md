@@ -45,7 +45,7 @@ Send `restore: true` with the same UUID to reopen a saved conversation, includin
 }
 ```
 
-Only restore includes `history`. See [what is retained](context.md#conversation-history) before rendering messages. A restored output can already appear as the last assistant message.
+Only restore includes `history`. See [what is retained](context.md#conversation-history) before rendering messages. A restored output can already appear as the last assistant message. If the latest pair exceeds the history limit, `history` is empty and `output` still contains the completed reply. HTTP returns structured replies as JSON text.
 
 ### Pending approval
 

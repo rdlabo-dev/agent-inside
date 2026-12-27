@@ -11,6 +11,7 @@ import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
   RunAccess,
+  ObjectSchema,
   Store,
   DecisionInput,
   Action,
@@ -324,6 +325,18 @@ export function runtime<C extends object>({
           }
           if ('complete' in cmd) {
             if (cmd.status) return { ...restored, status: cmd.status, output: cmd.complete, actionId: cmd.actionId };
+            if (!asking && answer) {
+              // Validate the saved value without applying a transformation twice.
+              try {
+                const saved = parseModelJson(cmd.complete);
+                output = await validate(answer, structuredClone(saved));
+                if (!unchanged(saved, JSON.parse(JSON.stringify(output, modelNumber))))
+                  return { stop: 'thread_conflict' };
+              } catch {
+                return { stop: 'thread_conflict' };
+              }
+              checkAccess();
+            }
             return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
@@ -572,12 +585,16 @@ export function runtime<C extends object>({
       ).then(result);
     },
     /** Read the saved chat or standalone operation without executing a tool. */
-    async restore(threadId: string, ...[options]: RunAccess<C, Store>) {
-      checkOptions(options, accessKeys);
+    async restore(threadId: string, ...[options]: RunAccess<C, Store & { output?: ObjectSchema }>) {
+      checkOptions(options, [...accessKeys, 'output']);
       if (!threadId) throw new TypeError('Expected a thread ID');
-      const turn = await dispatch(threadId, { op: 'restore', conversation: !!model }, options?.context as C, {
-        storage: options?.storage,
-      });
+      const output = options?.output;
+      const turn = await dispatch(
+        threadId,
+        { op: 'restore', conversation: !!model, structured: !!output },
+        options?.context as C,
+        { storage: options?.storage, output },
+      );
       if (turn && 'stop' in turn) throw new AgentError(turn.stop, turn.limitReason);
       return turn;
     },

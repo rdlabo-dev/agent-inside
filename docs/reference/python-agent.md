@@ -81,6 +81,8 @@ Catch `AgentError` from `agent_inside` and check `reason` and `limit_reason`. Ap
 
 `await agent.restore(thread_id, context=context, storage=storage)` returns the [saved conversation and latest result](../python/agent.md#retrieve-a-conversation). Supply `context` when required by the tools.
 
+To restore a structured answer from `run` or `stream`, pass its object schema in `output`. The schema must accept the saved JSON without changing its value. A plain text reply, an older reply without a record of structured output, or incompatible data causes `thread_conflict`. Omit `output` to read the saved reply as text. This option only affects `completed` replies.
+
 ## async agent.handle()
 
 Serve questions, decisions and restore requests through one [authenticated HTTP endpoint](../examples/http.md).
