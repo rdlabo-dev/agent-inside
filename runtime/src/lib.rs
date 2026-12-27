@@ -70,6 +70,8 @@ impl Turn {
             phase: Phase::Start,
             tier: None,
             guidance: Guidance::default(),
+            has_files: false,
+            structured: false,
             session: None,
             remaining: policy::DEFAULT_MAX_STEPS,
             history: vec![],
@@ -105,6 +107,12 @@ impl Turn {
 
     pub fn valid_thread_id(id: &str) -> bool {
         http::uuid(id)
+    }
+
+    // Hosts can skip schema callbacks for excluded turns. Check again at open with the
+    // actual attachments, which may have changed while those callbacks were running.
+    pub fn use_read_history(op: &str, has_files: bool, has_screen: bool) -> bool {
+        op == "run" && !has_files && !has_screen
     }
 
     pub fn action_thread(id: &str, action: &str) -> Option<String> {
@@ -191,7 +199,6 @@ impl Turn {
         let mut cmd = self.advance(input);
         if cmd.get("complete").is_some()
             && cmd.get("status").is_none()
-            && self.guidance.ephemeral.is_none()
             && let Some(session) = &self.session
             && let Some(reads) = &session.reads
             && let Some(save) = cmd.get_mut("save")
@@ -323,7 +330,7 @@ impl Turn {
             system.push_str(instruction);
         }
         let mut cmd = json!({"generate":system, "history":self.history});
-        if !self.has_actions() {
+        if !self.has_actions() && !self.has_files && !self.structured {
             cmd["stream"] = json!(true);
         }
         cmd
@@ -391,6 +398,8 @@ impl Turn {
     }
 
     fn start(&mut self, mut input: Value) -> Value {
+        self.has_files = input["hasFiles"] == true;
+        self.structured = input["structured"] == true;
         if let Some(raw) = input.get("maxSteps") {
             let Some(steps @ 1..) = raw.as_u64().and_then(|n| u8::try_from(n).ok()) else {
                 return json!({"stop":"error"});
@@ -443,6 +452,10 @@ impl Turn {
                         .is_some_and(|text| text.len() > LIMIT) =>
             {
                 json!({"stop":"limit"})
+            }
+            // Only malformed answer text can be repaired against a schema.
+            Phase::Generate | Phase::AnswerOnly if self.structured && input.is_null() => {
+                json!({"stop":"error"})
             }
             Phase::Generate => self.generated(input),
             Phase::AnswerOnly => match input["text"].as_str() {

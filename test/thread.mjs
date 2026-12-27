@@ -589,6 +589,27 @@ async function checkReadHistory() {
       .map(m => m.content[0].output.value.booking),
     ['B41', sample.tools[0].output.booking],
   );
+  // A file can be added while a saved lookup is being revalidated.
+  const files = [];
+  const withFile = tool({
+    description: lookup.description,
+    inputSchema: lookup.inputSchema,
+    outputSchema: lookup.outputSchema.refine(() => {
+      if (!files.length) files.push({ mediaType: 'image/png', data: Uint8Array.of(1) });
+      return true;
+    }),
+    execute: () => sample.tools[0].output,
+  });
+  const attached = createAgent({ model, tools: { find_booking: withFile } });
+  await attached.restore(changed.threadId, { storage });
+  assert.equal(files.length, 0, 'Restoring dialogue must skip lookup validation');
+  first = true;
+  await attached.run(sample.question, { storage, threadId: changed.threadId, files });
+  const prompt = requests.at(-2);
+  assert.ok(prompt.at(-1).content.some(part => part.type === 'file'));
+  assert.ok(!prompt.some(m => m.role === 'tool'));
+  assert.equal(requests.at(-1).filter(m => m.role === 'tool').length, 1);
+  assert.ok((await storage.load(changed.threadId)).messages.every(m => !m.tools));
   first = true;
   const stale = await agent.run(sample.question, { storage });
   const row = await storage.load(stale.threadId);
