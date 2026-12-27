@@ -147,8 +147,8 @@ impl Reads {
                 .iter()
                 .map(|t| json!({"call":{"name":t["name"],"args":t["input"]},"result":t["output"]}))
                 .collect();
-            let check = json!({"previousReads":pairs}).to_string();
-            let extra = json!(check).to_string().len();
+            // The field joins an existing object with a comma in place of the two braces.
+            let extra = json!({"previousReads":pairs}).to_string().len() - 1;
             if extra > budget {
                 break;
             }

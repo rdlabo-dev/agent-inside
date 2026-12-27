@@ -168,3 +168,16 @@ assert.ok(route.classify);
 assert.ok(!route.generate.includes('private'));
 assert.equal(chosen.tier, 'advanced');
 assert.deepEqual(read, { read: lookup.calls[0] });
+
+// The dialogue budget includes the UTF-8 bytes of the lookup as a JSON field.
+const remembered = { ...withLookup, readBindings: { availability: null } };
+const observation = { result: { seats: '席"'.repeat(2400) }, readOK: true };
+const previousReads = [{ call: lookup.calls[0], result: observation.result }];
+const pair = { user: '', assistant: 'Found', previousReads };
+const space = 16 * 1024 - Buffer.byteLength(JSON.stringify([pair]));
+for (const extra of [0, 1]) {
+  const question = 'Q'.repeat(space + extra);
+  const { save } = replay({ ...remembered, question }, lookup, observation, { text: pair.assistant }).at(-1);
+  const [next] = replay({ ...remembered, fresh: false, saved: save, question: 'Which seats?' });
+  assert.deepEqual(next.history[0].previousReads, extra ? undefined : previousReads);
+}
