@@ -4,7 +4,7 @@ import math
 from collections.abc import Callable
 from copy import deepcopy
 from dataclasses import is_dataclass
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 from enum import Enum
 from functools import wraps
@@ -18,12 +18,14 @@ from ._agent import _standalone
 from ._callbacks import resolve
 from ._log import direct_call, observe
 from ._types import _ActionDecorator, _Enabled, _ReadDecorator
-from ._validation import dump_result, validate_arguments
+from ._validation import dump_result, output_validator, validate_arguments
 
 
 def _canonical(value, *, raw=False):
     """Snapshot managed inputs for preview and execution."""
-    if not raw and (type(value) in (date, datetime, UUID) or (type(value) is Decimal and value.is_finite())):
+    if not raw and (
+        type(value) in (date, datetime, time, timedelta, UUID) or (type(value) is Decimal and value.is_finite())
+    ):
         return value
     if not raw and isinstance(value, Enum):
         return value
@@ -151,6 +153,7 @@ def tool(*, id=None, enabled=None, preview=None):
             input_keys[name] = key
         result_type = hints["return"]
         outputs = TypeAdapter(result_type)
+        validator = output_validator(outputs) if preview is None else outputs
         output_names = {}
         if isinstance(result_type, type) and issubclass(result_type, BaseModel):
             for name, field in result_type.model_fields.items():
@@ -173,7 +176,7 @@ def tool(*, id=None, enabled=None, preview=None):
 
         def validate(value, context):
             authorize(context)
-            output = outputs.validate_python(value, strict=True)
+            output = validator.validate_python(value, strict=True)
             authorize(context)
             return output
 
@@ -186,11 +189,13 @@ def tool(*, id=None, enabled=None, preview=None):
                 raise TypeError("Missing required context")
             return kwargs.pop("context", default)
 
-        def arguments(args, *, by_name=False):
-            if by_name:
-                data = validate_arguments(inputs, args, direct=True, by_name=True)
-            else:
-                data = args if isinstance(args, inputs) else validate_arguments(inputs, args)
+        def bind(args, kwargs):
+            # Bind function parameters once, separately from the names inside records.
+            bound = sig.bind_partial(*args, **kwargs)
+            return {input_keys[key]: value for key, value in bound.arguments.items()}
+
+        def arguments(args, *, direct=False):
+            data = args if isinstance(args, inputs) else validate_arguments(inputs, args, direct=direct)
             return {name: getattr(data, name) for name in fields}
 
         def execute(values, context):
@@ -222,8 +227,10 @@ def tool(*, id=None, enabled=None, preview=None):
                     raise TypeError("This action requires an approved revision and action_id")
                 terms = await resolve(preview(**deepcopy(values), context=context)) if show else None
 
-                async def commit(write):
+                async def commit(write, cancelled):
                     authorize(context)
+                    if cancelled():
+                        return {"status": "not_executed"}
                     if "context" in params:
                         values["context"] = context
                     if "revision" in params:
@@ -258,14 +265,13 @@ def tool(*, id=None, enabled=None, preview=None):
                 if not show:
                     if requires_approval:
                         raise TypeError("This action requires approval")
-                    values = arguments(sig.bind_partial(*args, **kwargs).arguments, by_name=True)
+                    values = arguments(bind(args, kwargs), direct=True)
                     return await observe(logger, "execute", fn.__name__, resolve(execute(values, context)))
                 if storage is None:
                     raise TypeError("A preview needs storage")
                 version = kwargs.pop("version", id)
                 timeout = kwargs.pop("approval_timeout_ms", None)
-                bound = sig.bind_partial(*args, **kwargs)
-                raw = {input_keys[key]: _canonical(value, raw=True) for key, value in bound.arguments.items()}
+                raw = _canonical(bind(args, kwargs), raw=True)
                 return await _standalone(action, version, logger, direct=True)._propose(
                     raw, context=context, storage=storage, approval_timeout_ms=timeout
                 )
@@ -285,8 +291,7 @@ def tool(*, id=None, enabled=None, preview=None):
             if "storage" not in params:
                 kwargs.pop("storage", None)
             context = direct_context(kwargs)
-            bound = sig.bind_partial(*args, **kwargs)
-            return execute(arguments(bound.arguments, by_name=True), context)
+            return execute(arguments(bind(args, kwargs), direct=True), context)
 
         async def invoke(args, context):
             result = await resolve(execute(arguments(args), context))

@@ -231,8 +231,11 @@ def _chat(create, model, *, openai):
             ]
         return payload
 
-    def _inconsistent(reason, calls):
-        return (reason == "tool_calls" and not calls) or (reason == "stop" and bool(calls))
+    def _inconsistent(reason, calls, message):
+        # The adapter supports tool_calls only. Never treat a legacy call as a text reply.
+        if getattr(message, "function_call", None) is not None:
+            return True
+        return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
     def _parse_message(response, options):
         tokens = _chat_usage(getattr(response, "usage", None))
@@ -241,13 +244,17 @@ def _chat(create, model, *, openai):
         choice = _single_choice(response.choices, usage=tokens)
         reason = getattr(choice, "finish_reason", None)
         message = getattr(choice, "message", None)
-        if _inconsistent(reason, getattr(message, "tool_calls", None)):
+        calls = getattr(message, "tool_calls", None)
+        # The OpenAI client can distinguish an explicit null from an omitted finish reason.
+        if calls and reason is None and "finish_reason" in getattr(choice, "model_fields_set", ()):
+            raise _IncompleteResponse(tokens)
+        if _inconsistent(reason, calls, message):
             raise _IncompleteResponse(tokens)
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
         if message is None or getattr(message, "refusal", None):
             return None, tokens
-        if not message.tool_calls:
+        if not calls:
             return {"text": message.content}, tokens
         return _parse_calls(_message_calls(message)), tokens
 
@@ -357,7 +364,7 @@ def _chat(create, model, *, openai):
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
-                    if _inconsistent(buf.finish_reason, tool_calls):
+                    if _inconsistent(buf.finish_reason, tool_calls, delta):
                         raise RuntimeError("Incomplete model stream")
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):

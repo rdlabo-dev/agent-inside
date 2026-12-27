@@ -1,4 +1,5 @@
 import json
+from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
@@ -9,7 +10,7 @@ from typing import Annotated
 
 import annotated_types as at
 from pydantic import BaseModel, TypeAdapter
-from pydantic_core import SchemaValidator, core_schema
+from pydantic_core import SchemaSerializer, SchemaValidator, core_schema
 
 
 @lru_cache
@@ -111,7 +112,69 @@ class _Constructor(type):
         return self.model(*args, **kwargs)
 
 
-def _validator(source, original):
+def _uncached(cls):
+    return _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
+
+
+def _direct_record(schema):
+    config = schema.get("config") or {}
+    if config.get("validate_by_alias") is False:
+        return schema
+
+    # Pydantic can bind the same key twice if a name is another field's alias.
+    record = schema if schema["type"] == "typed-dict" else schema["schema"]
+    while "schema" in record and "fields" not in record:
+        record = record["schema"]
+    members = record.get("fields", {})
+    if isinstance(members, list):
+        members = {field["name"]: field for field in members}
+    aliases = set()
+    renamed = set()
+    owners = {}
+    duplicates = set()
+    for name, field in members.items():
+        alias = field.get("validation_alias", name)
+        paths = [[alias]] if isinstance(alias, str) else (alias if isinstance(alias[0], list) else [alias])
+        for path in paths:
+            key = path[0]
+            if key != name:
+                renamed.add(name)
+                aliases.add(key)
+            if owners.setdefault(tuple(path), name) != name:
+                duplicates.add(key)
+
+    def configured(names, keys):
+        return {**schema, "config": {**config, "validate_by_name": names, "validate_by_alias": keys}}
+
+    # An unaliased field still accepts its own name in alias-only mode.
+    allow_names = config.get("validate_by_name") is not False
+    overlap = aliases & members.keys()
+    if not duplicates and (not allow_names or not overlap):
+        return configured(allow_names, True)
+
+    # Pick one original Pydantic schema for the entire record. Rewriting
+    # individual keys can discard alternate spellings or nested alias paths.
+    names_only = renamed - aliases
+    aliases_only = aliases - members.keys()
+
+    def spelling(value):
+        if not isinstance(value, Mapping):
+            return "names" if allow_names else "aliases"
+        by_name = allow_names and bool(names_only & value.keys())
+        by_alias = not allow_names or bool(aliases_only & value.keys())
+        if by_alias and (by_name or duplicates & value.keys()):
+            raise ValueError("Ambiguous field names and aliases")
+        if not by_name and not by_alias and overlap & value.keys():
+            raise ValueError("Ambiguous field names and aliases")
+        return "aliases" if by_alias else "names"
+
+    ref = schema.pop("ref", None)
+    return core_schema.tagged_union_schema(
+        {"names": configured(True, False), "aliases": configured(False, True)}, spelling, ref=ref
+    )
+
+
+def _validator(source, original, *, direct_inputs=None):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
     changes = references = 0
@@ -143,14 +206,24 @@ def _validator(source, original):
         elif kind == "definition-ref":
             references += 1
             schema["schema_ref"] = "value:" + schema["schema_ref"]
+        # Direct callers can use either spelling inside records. The bound
+        # function arguments already have unique wire names at the root.
+        if (
+            direct_inputs is not None
+            and kind in ("model", "dataclass", "typed-dict")
+            and node.get("cls") is not direct_inputs
+        ):
+            changes += 1
+            if not can_rebuild and kind in ("model", "dataclass"):
+                schema["cls"] = _uncached(node["cls"])
+            return _direct_record(schema)
         if (
             not can_rebuild
             and node is not source
             and kind in ("model", "dataclass")
             and before != (changes, references)
         ):
-            cls = schema["cls"]
-            schema["cls"] = _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
+            schema["cls"] = _uncached(schema["cls"])
         if kind in ("set", "frozenset"):
             changes += 1
             items = schema.get("items_schema") or core_schema.any_schema()
@@ -187,20 +260,24 @@ def _validator(source, original):
 
 
 @lru_cache
-def _input_validator(inputs):
-    return _validator(inputs.__pydantic_core_schema__, inputs.__pydantic_validator__)
+def _input_validator(inputs, direct):
+    return _validator(
+        inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, direct_inputs=inputs if direct else None
+    )
 
 
-def validate_output(adapter, raw):
-    return _validator(adapter.core_schema, adapter.validator).validate_json(raw, strict=True)
+def output_validator(adapter):
+    return _validator(adapter.core_schema, adapter.validator)
 
 
-def validate_arguments(inputs, args, *, direct=False, by_name=False):
-    validator = _input_validator(inputs)
+def validate_output(adapter, raw, *, by_name=None):
+    return output_validator(adapter).validate_json(raw, strict=True, by_name=by_name)
+
+
+def validate_arguments(inputs, args, *, direct=False):
+    validator = _input_validator(inputs, direct)
     if direct:
         # Python callers can explicitly opt into field conversions.
-        if by_name:
-            return validator.validate_python(args, by_name=True, by_alias=False)
         parsed = validator.validate_python(args)
     else:
         # Strict JSON validation applies to nested models and accepts dates, enums and tuples.
@@ -216,16 +293,43 @@ def validate_arguments(inputs, args, *, direct=False, by_name=False):
     return parsed
 
 
+@lru_cache
+def _serializer(adapter):
+    # Keep NaN and infinities distinct from legitimate nulls until the JSON check.
+    # Nested models have their own config, including inside arrays and unions.
+    config = {"ser_json_inf_nan": "constants"}
+    can_rebuild = "_use_prebuilt" in signature(SchemaSerializer).parameters
+
+    def configure(node):
+        if isinstance(node, (list, tuple)):
+            return type(node)(configure(item) for item in node)
+        if not isinstance(node, dict):
+            return node
+        kind = node.get("type")
+        if not isinstance(kind, str):
+            return {name: configure(field) for name, field in node.items()}
+        schema = {k: v if k in ("metadata", "default", "config") else configure(v) for k, v in node.items()}
+        if kind in ("model", "dataclass", "typed-dict"):
+            schema["config"] = {**(node.get("config") or {}), **config}
+            if not can_rebuild and "cls" in node:
+                schema["cls"] = _uncached(node["cls"])
+        return schema
+
+    schema = configure(adapter.core_schema)
+    if can_rebuild:
+        return SchemaSerializer(schema, config, _use_prebuilt=False)
+    return SchemaSerializer(schema, config)
+
+
 def dump_result(adapter, value, *, by_alias=None):
     from ._turn import Turn
 
     _check_values(value, output=True)
     # A Python dictionary would already have lost colliding serialized keys.
-    text = adapter.dump_json(value, by_alias=by_alias).decode()
+    text = _serializer(adapter).to_json(value, by_alias=by_alias).decode()
     if not Turn.valid_model_json(text):
         raise ValueError("Expected unambiguous JSON output")
-    # A serializer or computed field can introduce infinity after validation.
-    # Pydantic encodes it as null. Check the declared output without running it twice.
+    # A serializer can also explicitly return None for a required numeric field.
     if "null" in text:
         data = json.loads(text)
         if data is None or (isinstance(data, dict) and None in data.values()):

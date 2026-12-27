@@ -581,6 +581,51 @@ async def check_read_bounds():
         assert (await storage.load(turn.thread_id))["messages"][0]["content"] == sample["question"]
 
 
+async def check_cancelled_claim(stage):
+    rows = memory_storage()
+    claimed = False
+    checks = 0
+
+    async def save(key, thread, added):
+        nonlocal claimed
+        await asyncio.sleep(0)  # Receipt storage can suspend after a synchronous cancellation.
+        saved = await rows.save(key, thread, added)
+        claimed = json.loads(thread["state"])["action"]["state"] == "claimed"
+        if claimed and stage == "save":
+            asyncio.current_task().cancel()
+        return saved
+
+    def enabled(context):
+        nonlocal checks
+        if not claimed:
+            return True
+        checks += 1
+        if stage == "save":
+            raise AssertionError("Cancelled request has no active scope")
+        if checks == (1 if stage == "enabled" else 2):
+            target = asyncio.current_task() if stage == "commit-task" else caller
+            target.cancel()
+        return True
+
+    @tool(
+        id="booking.update",
+        enabled=enabled,
+        preview=lambda **kwargs: {"revision": "1", "summary": "Reserve?", "changes": {"seats": 2}},
+    )
+    def change() -> str:
+        raise AssertionError("Cancelled write")
+
+    storage = SimpleNamespace(load=rows.load, save=save)
+    offer = await change(storage=storage)
+    decision = dict(action_id=offer.action_id, action="approve", storage=storage)
+    caller = asyncio.create_task(change(**decision))
+    with TestCase().assertRaises(asyncio.CancelledError):
+        await caller
+    stopped = await change.restore(offer.thread_id, storage=storage)
+    assert stopped.status == "not_executed" and stopped.action_id == offer.action_id
+    assert await change(**decision) == stopped
+
+
 async def check_approval_bounds():
     bounds = json.loads(Path(__file__).with_name("approval-bounds.json").read_text())
     storage = memory_storage()
@@ -653,6 +698,8 @@ async def check_approval_bounds():
 
 
 async def main():
+    for stage in ("save", "enabled", "commit", "commit-task"):
+        await check_cancelled_claim(stage)
     await check_approval_bounds()
     await check_read_bounds()
     await check_read_history()

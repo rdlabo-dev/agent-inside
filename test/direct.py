@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from inspect import Parameter, Signature
 from io import StringIO
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Annotated, Any, Literal
 from unittest import TestCase
 from unittest.mock import Mock
@@ -15,7 +15,7 @@ from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, AliasChoices, BaseModel, Field
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field
 from tools import booking, calls, tables
 from typing_extensions import TypedDict
 
@@ -603,6 +603,116 @@ async def managed_input():
 
 
 asyncio.run(managed_input())
+
+
+async def nested_alias():
+    class Reservation(BaseModel):
+        guest_count: int = Field(alias="guestCount", default=2)
+
+    writes = []
+    storage = memory_storage()
+
+    def preview(booking, *, context):
+        return {"revision": "1", "summary": "Update?", "changes": {"guests": booking.guest_count}}
+
+    @tool(id="booking.update", preview=preview)
+    def update(booking: Annotated[Reservation, Field(alias="request")]) -> int:
+        writes.append(booking.guest_count)
+        return booking.guest_count
+
+    @tool()
+    def count(
+        booking: Annotated[Reservation, Field(alias="request")], request: Annotated[int, Field(alias="requestId")] = 0
+    ) -> int:
+        # The wire name of booking must not bind a second function parameter.
+        assert request == 0
+        return booking.guest_count
+
+    for data, expected in (
+        ({"guestCount": 4}, 4),
+        ({"guest_count": 5}, 5),
+        ({"guest_count": 5, "guestCount": 4}, 4),  # Pydantic gives the alias precedence.
+        ({}, 2),
+    ):
+        writes.clear()
+        assert count(data) == expected
+        offer = await update(booking=data, storage=storage)
+        assert offer.changes == {"guests": expected} and not writes
+        await update(action="approve", action_id=offer.action_id, storage=storage)
+        assert await update(booking=data, preview=False) == expected
+        assert writes == [expected, expected]
+
+    # Explicit restrictions on nested fields also apply to direct Python calls.
+    for by_alias in (False, True):
+
+        class Guests(BaseModel):
+            model_config = ConfigDict(validate_by_alias=by_alias, validate_by_name=not by_alias)
+            guest_count: int = Field(alias="guestCount")
+
+        @tool(id="booking.update", preview=preview)
+        def change(booking: Guests) -> int:
+            writes.append(booking.guest_count)
+            return booking.guest_count
+
+        writes.clear()
+        allowed, ignored = ("guestCount", "guest_count") if by_alias else ("guest_count", "guestCount")
+        data = {allowed: 3, ignored: 1}
+        offer = await change(data, storage=storage)
+        assert offer.changes == {"guests": 3} and not writes
+        await change(action="approve", action_id=offer.action_id, storage=storage)
+        assert await change(data, preview=False) == 3
+        for options in ({"storage": storage}, {"preview": False}):
+            with TestCase().assertRaises(ValueError):
+                await change({ignored: 1}, **options)
+        assert writes == [3, 3]
+
+    class Party(BaseModel):
+        adults: int = Field(alias="guests", default=1)
+        guests: int = Field(alias="guestCount", default=2)
+        rooms: int = Field(validation_alias=AliasPath("stay", "rooms"), default=1)
+
+    class Unaliased(Party):
+        guests: int = 2
+
+    class AliasOnly(Unaliased):
+        model_config = ConfigDict(validate_by_name=False)
+
+    class Alternate(Party):
+        adults: int = Field(validation_alias=AliasChoices("guests", "adultsCount"), default=1)
+
+    class SinglePath(Party):
+        adults: int = Field(validation_alias=AliasPath("guests"), default=1)
+
+    def changes(party, *, context):
+        return {"revision": "1", "summary": "Change party", "changes": party.model_dump()}
+
+    for kind in (Party, Unaliased, Alternate, SinglePath, AliasOnly):
+
+        @tool(id="booking.resize", preview=changes)
+        def resize(party: kind) -> int:
+            writes.append((party.adults, party.guests, party.rooms))
+            return party.guests
+
+        examples = [] if kind is AliasOnly else [{"adults": 3, "guests": 5, "rooms": 4}]
+        if not issubclass(kind, Unaliased):
+            examples.append({"guests": 3, "guestCount": 5, "stay": {"rooms": 4}})
+        for data in examples:
+            writes.clear()
+            offer = await resize(data, storage=storage)
+            assert offer.changes == {"adults": 3, "guests": 5, "rooms": 4} and not writes
+            await resize(action="approve", action_id=offer.action_id, storage=storage)
+            await resize(data, preview=False)
+            assert writes == [(3, 5, 4), (3, 5, 4)]
+        writes.clear()
+        for options in ({"storage": storage}, {"preview": False}):
+            with TestCase().assertRaises(ValueError):
+                await resize({"guests": 3}, **options)
+        with TestCase().assertRaises(ValueError):
+            await resize(MappingProxyType({"guests": 3}), preview=False)
+        assert not writes
+
+
+asyncio.run(nested_alias())
 
 
 async def typed_booking():
