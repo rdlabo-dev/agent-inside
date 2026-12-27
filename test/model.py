@@ -1020,18 +1020,22 @@ asyncio.run(broken_validator())
 
 
 async def changed_proposal():
+    executed = []
+
     @tool()
     def lookup(ids: list[int]) -> int:
         """Look up the selected records."""
-        raise AssertionError("A different proposal must not run")
+        executed.extend(ids)
+        return len(ids)
 
     def generate(*args, **kwargs):
-        return {"calls": [{"name": "lookup", "args": {"ids": [record_id]}}]}
+        return {"calls": [{"name": "lookup", "args": {"ids": [record_id]}} for record_id in records]}
 
     agent = Agent(Item(generate=generate), tools=[lookup])
-    for record_id in (2**64, 2**64 + 1):
+    for records in ([2**64], [2**64 + 1], [1, 2**64 + 1]):
         with TestCase().assertRaises(RuntimeError):
             await agent.run("Check these records")
+        assert executed == []
 
     @tool()
     def labels(names: dict[str, str]) -> int:

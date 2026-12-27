@@ -410,6 +410,14 @@ impl Turn {
             {
                 return json!({"stop":"limit"});
             }
+            // A later argument can lose precision in JSON transport. Reject the
+            // entire group before issuing even the first read.
+            if calls
+                .iter()
+                .any(|call| !thread::portable_numbers(&call["args"]))
+            {
+                return json!({"stop":"error"});
+            }
             self.remaining -= extra as u8;
             self.pending_reads.extend(calls[1..].iter().cloned());
         }

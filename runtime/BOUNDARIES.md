@@ -73,8 +73,10 @@ the shared runtime can make it from facts the host already has.
 - Validate tool input and check access before dispatch. Rust bounds the
   proposal together with current read evidence and suppresses duplicate calls.
   Validate the whole group before passing it to Rust. Only distinct lookups of
-  one read tool may be grouped. Rust issues one read command per result in
-  order. Recheck access before each dispatch.
+  one read tool may be grouped. All grouped arguments must use portable
+  numbers so a later lookup cannot lose integer precision after earlier reads
+  have run. Rust issues one read command at a time in order. Recheck access
+  before each dispatch.
   For structured replies, report rejected calls as null and schema mismatches
   as `invalidOutput`. Rust stops on a rejected call and permits a tool-free
   repair of malformed answer text within the remaining steps.
