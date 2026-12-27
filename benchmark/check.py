@@ -55,15 +55,24 @@ for target in ("next", "read-history"):
     agent = build_agent(target, env, llm=MODEL, llm_args=AGENT_ARGS)
     try:
         state = agent.get_init_state([AssistantMessage.text("Hello!")])
-        for error in (False, True):
-            turn, state = agent.generate_next_message(UserMessage.text("Look up a@example.org again"), state)
+        lookup = "find_user_id_by_email"
+        for question, name, result, error, expected in [
+            ("Look up A", lookup, "customer-42", False, "found"),
+            ("Look up A", lookup, "failed", True, "unknown"),
+            ("Look up A", lookup, "customer-42", False, "found"),
+            ("Calculate", "calculate", "42", False, "unknown"),
+            ("Look up A", lookup, "customer-42" + "a" * 6500, False, "found"),
+            ("Look up B", lookup, "customer-43" + "b" * 6500, False, "newest"),
+            ("Look up A", lookup, "customer-42" + "a" * 12288, False, "unknown"),
+        ]:
+            turn, state = agent.generate_next_message(UserMessage.text(question), state)
             [call] = turn.tool_calls
-            assert call.name == "find_user_id_by_email"
+            assert call.name == name
             _, state = agent.generate_next_message(
-                ToolMessage(role="tool", id=call.id, content="failed" if error else "customer-42", error=error), state
+                ToolMessage(role="tool", id=call.id, content=result, error=error), state
             )
             reply, state = agent.generate_next_message(UserMessage.text("What did you find?"), state)
-            assert reply.content == ("unknown" if target == "next" or error else "found")
+            assert reply.content == ("unknown" if target == "next" else expected), (target, question, reply.content)
     finally:
         agent.stop()
         del os.environ["TEST_READ_HISTORY"]

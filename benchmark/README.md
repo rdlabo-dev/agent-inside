@@ -57,7 +57,7 @@ Start with a clean build, a provider spending limit and an explicit key. Both si
 | `quick` (default) | 36 | First two tasks per domain and language, in released order |
 | `full` | 900 | All 18 cells, 50 tasks each |
 
-Compare the current checkout with the opt-in `--target next --target read-history` experiment. Only `read-history` passes earlier successful, non-mutating simulator reads to generation and tool review via `ephemeral.previousReads`. It keeps up to 12 KiB of whole observations per conversation, replaces repeated lookups and clears them on errors or non-read calls. Every requested lookup still runs. Past observations can become stale and cannot authorize changes. In an exploratory run a cancellation outside the allowed window passed review. Inspect unexpected writes separately from speed and score.
+Compare the current checkout with the opt-in `--target next --target read-history` experiment. Only `read-history` passes earlier successful, non-mutating simulator reads to generation and tool review via `ephemeral.previousReads`. It keeps up to 12 KiB of whole observations per conversation, replaces repeated lookups and clears them on errors or non-read calls. Clearing takes effect on the next turn. Generation and review keep the snapshot supplied at the start of the current turn. Every requested lookup still runs. Past observations can become stale and cannot authorize changes. In an exploratory run a cancellation outside the allowed window passed review. Inspect unexpected writes separately from speed and score.
 
 Pilot and quick scores are exploratory. Translations reuse scenarios. Only the full suite can yield an overall score. CI runs offline checks only. Omit `--live` to preview the plan.
 
