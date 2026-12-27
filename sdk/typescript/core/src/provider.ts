@@ -286,7 +286,10 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');
-  if (inconsistentFinish(reason, calls)) throw new Error('Incomplete model response');
+  if (inconsistentFinish(reason, calls)) {
+    if (cmd.compress || cmd.classify) return null;
+    throw new Error('Incomplete model response');
+  }
   if (!calls.length)
     return {
       text: content

@@ -472,13 +472,16 @@ class Agent:
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
                 raise
-            except BaseException as error:
-                rejected = isinstance(error, _IncompleteResponse)
-                tokens = error.usage if rejected else None
-                if "compress" not in cmd or not isinstance(error, Exception):
-                    record(totals, tokens)
+            except _IncompleteResponse as error:
+                if not internal:
+                    record(totals, error.usage)
                     raise
-                value = None if rejected else _UNAVAILABLE
+                value, tokens = None, error.usage
+            except BaseException as error:
+                if "compress" not in cmd or not isinstance(error, Exception):
+                    record(totals, None)
+                    raise
+                value, tokens = _UNAVAILABLE, None
             count = record(totals, tokens)
             if self._logger is not None:
                 purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None

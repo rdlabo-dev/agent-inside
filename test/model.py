@@ -638,3 +638,19 @@ async def routing_escalation_telemetry():
 
 
 asyncio.run(routing_escalation_telemetry())
+
+
+async def rejected_routing():
+    def classify(**kwargs):
+        message = Item(content='{"tier":"advanced","confidence":1}', tool_calls=[])
+        choice = Item(message=message, finish_reason="tool_calls")
+        return Item(choices=[choice], usage=Item(prompt_tokens=3, completion_tokens=1, total_tokens=4))
+
+    unused = Item(generate=AsyncMock(side_effect=AssertionError("Unexpected tier")))
+    reasoning = Item(generate=lambda *a, **kw: ({"text": "OK"}, 4))
+    tiers = {"routine": unused, "reasoning": reasoning, "advanced": unused}
+    result = await Agent(tiers, router=chat(classify, model="local")).run("Question")
+    assert result.output == "OK" and result.usage.total_tokens == 8
+
+
+asyncio.run(rejected_routing())

@@ -501,3 +501,22 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
     ],
   );
 }
+
+// Invalid router content still counts toward usage and selects the fallback tier.
+{
+  const usage = { inputTokens: { total: 3 }, outputTokens: { total: 1 } };
+  const router = {
+    async doGenerate() {
+      return {
+        content: [{ type: 'text', text: '{"tier":"advanced","confidence":1}' }],
+        finishReason: { unified: 'tool-calls' },
+        usage,
+      };
+    },
+  };
+  const reasoning = { doGenerate: async () => ({ content: [{ type: 'text', text: 'OK' }], usage }) };
+  const agent = createAgent({ model: { routine: unused, reasoning, advanced: unused }, router });
+  const result = await agent.run('Question');
+  assert.equal(result.output, 'OK');
+  assert.equal(result.usage.totalTokens, 8);
+}

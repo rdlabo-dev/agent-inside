@@ -370,7 +370,17 @@ for (const extra of [0, 1]) {
 }
 
 // Compression cannot consume a spent budget or replace a successful answer.
-for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'shape', 'unicode']) {
+for (const failure of [
+  'budget',
+  'size',
+  'provider',
+  'invalid',
+  'truncated',
+  'shape',
+  'unicode',
+  'extraCall',
+  'missingCall',
+]) {
   let attempts = 0;
   const events = [];
   const fallback = createAgent({
@@ -383,8 +393,21 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
     model: {
       async doGenerate({ prompt }) {
         const compressing = prompt.at(-1).content[0].text.startsWith('{');
+        const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
         if (compressing) {
           attempts++;
+          if (failure === 'extraCall')
+            return {
+              content: [{ type: 'tool-call', toolCallId: 'x', toolName: 'write', input: '{}' }],
+              finishReason: { unified: 'stop' },
+              usage,
+            };
+          if (failure === 'missingCall')
+            return {
+              content: [{ type: 'text', text: JSON.stringify(memory) }],
+              finishReason: { unified: 'tool-calls' },
+              usage,
+            };
           if (failure === 'unicode') return { content: [{ type: 'text', text: '\ud800' }] };
           if (failure === 'truncated') return { content: [], finishReason: { unified: 'length' } };
           if (failure === 'shape')
@@ -393,7 +416,7 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
         }
         return {
           content: [{ type: 'text', text: compressing ? '{"summary":"bad","goals":[],"approve":true}' : 'OK' }],
-          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          usage,
         };
       },
     },
@@ -431,6 +454,9 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
   assert.equal(result.output, 'OK');
   assert.equal(attempts, ['budget', 'size'].includes(failure) ? 0 : 1);
   assert.equal(saves, 3);
+  if (failure === 'extraCall' || failure === 'missingCall') {
+    assert.deepEqual(result.usage, { requests: 2, inputTokens: 2, outputTokens: 2, totalTokens: 4 });
+  }
   assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 4);
   assert.equal((await storage.load(first.threadId)).compression, undefined);
   const outcome = {
@@ -440,6 +466,8 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
     invalid: 'invalid',
     truncated: 'invalid',
     shape: 'invalid',
+    extraCall: 'invalid',
+    missingCall: 'invalid',
     unicode: 'invalid',
   }[failure];
   assert.deepEqual(
