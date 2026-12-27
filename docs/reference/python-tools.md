@@ -116,7 +116,7 @@ Use one unique, nonblank string per input alias. For example, `quantity: Annotat
 
 Nested Pydantic input models reject unexpected keys by default. For example, a misspelled guest count cannot silently select the default party size. The SDK respects an explicit `extra` setting on the nested model. Output filtering is independent of this input check.
 
-Inside `OnErrorOmit` or a fallback that supplies a default on validation errors, the SDK preserves the model's own extra-field policy. An added validation error could silently remove a valid booking from a list. Avoid omitting invalid entries when replacing a whole list.
+Inside `OnErrorOmit` or a fallback that supplies a default on validation errors, the SDK preserves the model's own extra-field policy. An added validation error could silently remove a valid booking from a list. Avoid omitting invalid entries when replacing a whole list. MCP with `request_input` still checks the advertised schema before asking for input and can reject a request with extra fields.
 
 For exact amounts, send a decimal string to a `Decimal` parameter. The SDK rejects numeric inputs that round differently when converted from JSON, including arguments supplied by an MCP client or a custom model.
 

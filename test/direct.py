@@ -823,7 +823,10 @@ nested_extras()
 
 async def preserve_bookings():
     class Booking(BaseModel):
-        guests: int
+        guests: Literal[1, 3, 4]
+
+        def __init__(self, **data):
+            super().__init__(**data)
 
     writes = []
 
@@ -836,7 +839,8 @@ async def preserve_bookings():
         writes.append([b.guests for b in bookings])
         return "Done"
 
-    data = [{"guests": 4, "note": "outside"}, {}, {"guests": 3}]
+    # The extra note is harmless. True must not turn into a booking for one.
+    data = [{"guests": 4, "note": "outside"}, {"guests": True}, {"guests": 3}]
     storage = memory_storage()
     offer = await replace(data, storage=storage)
     assert offer.changes == {"guests": [4, 3]} and not writes

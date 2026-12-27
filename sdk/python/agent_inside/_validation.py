@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
-from functools import lru_cache
+from functools import lru_cache, partial
 from inspect import signature
 from math import isfinite
 from typing import Annotated
@@ -116,18 +116,18 @@ class _Constructor(type):
         return isinstance(value, self.model)
 
     def __call__(self, /, *args, **kwargs):
-        if self.direct is None:
+        if self.validator is None:
             return self.model(*args, **kwargs)
         # BaseModel.__init__ reads self.__pydantic_validator__, then replaces
         # the instance dict with validated fields. Leave the app's class alone.
         instance = self.model.__new__(self.model, *args, **kwargs)
-        object.__setattr__(instance, "__pydantic_validator__", _input_validator(self.model, self.direct))
+        object.__setattr__(instance, "__pydantic_validator__", self.validator())
         self.model.__init__(instance, *args, **kwargs)
         return instance
 
 
-def _uncached(cls, direct=None):
-    return _Constructor(cls.__name__, (), {"model": cls, "direct": direct, "__new__": lambda _: cls.__new__(cls)})
+def _uncached(cls, validator=None):
+    return _Constructor(cls.__name__, (), {"model": cls, "validator": validator, "__new__": lambda _: cls.__new__(cls)})
 
 
 def _closed_input(schema):
@@ -236,14 +236,14 @@ def _direct_record(schema, closed):
     )
 
 
-def _validator(source, original, *, inputs=None, direct=False):
+def _validator(source, original, *, inputs=None, direct=False, fallback=False):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
     changes = references = 0
     fallback_refs = False
     can_rebuild = "_use_prebuilt" in signature(SchemaValidator).parameters
 
-    def protect(node, fallback=False):
+    def protect(node, fallback):
         nonlocal changes, references, fallback_refs
         if isinstance(node, list):
             return [protect(item, fallback) for item in node]
@@ -281,14 +281,14 @@ def _validator(source, original, *, inputs=None, direct=False):
         closed = inputs is not None and not fallback and _closed_input(schema)
         if closed:
             schema["config"] = {**(schema.get("config") or {}), "extra_fields_behavior": "forbid"}
-        custom = inputs is not None and not fallback and kind == "model" and schema.get("custom_init")
+        custom = inputs is not None and kind == "model" and schema.get("custom_init")
         # Direct callers can use either spelling inside records. The bound
         # function arguments already have unique wire names at the root.
         record = direct and kind in ("model", "dataclass", "typed-dict") and (custom or node.get("cls") is not inputs)
         if closed or custom or record:
             changes += 1
         if custom:
-            schema["cls"] = _uncached(node["cls"], direct)
+            schema["cls"] = _uncached(node["cls"], partial(_input_validator, node["cls"], direct, fallback))
         elif (
             not can_rebuild
             and node is not source
@@ -309,7 +309,7 @@ def _validator(source, original, *, inputs=None, direct=False):
             changes += 1
             keys = schema["keys_schema"]
             # Direct Python calls can supply booleans even as keys.
-            key = core_schema.json_or_python_schema(keys, protect(keys))
+            key = core_schema.json_or_python_schema(keys, protect(keys, fallback))
             schema["keys_schema"] = core_schema.no_info_after_validator_function(_tag_key, key)
             return core_schema.no_info_after_validator_function(_distinct_keys, schema, ref=schema.pop("ref", None))
         if kind == "enum":
@@ -323,7 +323,7 @@ def _validator(source, original, *, inputs=None, direct=False):
         changes += 1
         return core_schema.no_info_wrap_validator_function(_distinct_value, schema, ref=schema.pop("ref", None))
 
-    schema = protect(source)
+    schema = protect(source, fallback)
     if not changes:
         return original
     # Existing nested model validators do not contain the checks above.
@@ -334,8 +334,10 @@ def _validator(source, original, *, inputs=None, direct=False):
 
 
 @lru_cache
-def _input_validator(inputs, direct):
-    return _validator(inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, inputs=inputs, direct=direct)
+def _input_validator(inputs, direct, fallback=False):
+    return _validator(
+        inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, inputs=inputs, direct=direct, fallback=fallback
+    )
 
 
 def output_validator(adapter):
