@@ -10,7 +10,9 @@ try {
     assert($abi->turn_stream('text/plain', 10) === -1);
     assert($abi->turn_usage(2, 3) === 5.0);
     assert(is_nan($abi->turn_usage(NAN, 1)));
-    assert($abi->turn_describe($turn, 'stock', 5, '{}', 2) === "stock\nOutput: {}");
+    assert($abi->turn_describe($turn, 'stock', 5, '{}', 2) === 'stock');
+    $typed = '{"type":"string"}';
+    assert($abi->turn_describe($turn, 'stock', 5, $typed, strlen($typed)) === "stock\nOutput: $typed");
     assert($abi->turn_valid_filename('予約.pdf', strlen('予約.pdf')));
     $question = '{"question":" hi "}';
     assert(strlen($question) <= $abi->turn_body_limit());

@@ -31,7 +31,7 @@ The SDK checks arguments against the annotated types before running your functio
 
 ### Define the public result with a return annotation
 
-For a read, the model sees the return schema in the tool description. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. Include only fields the caller may see.
+For a read, the tool description includes the return schema. The SDK omits generic schemas such as `Any` that add no constraints or descriptions. Seeing `guests` and `total` helps the model choose this tool for a headcount or price question. Include only fields the caller may see.
 
 For an action, the model sees the description and input schema. The SDK keeps the return schema out of the model request and uses it to validate the result after the function runs.
 

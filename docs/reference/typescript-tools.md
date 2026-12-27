@@ -27,7 +27,7 @@ A denied direct call throws `Error: Access denied` before `execute` runs. [Check
 
 When you [register multiple tools](../typescript/tools.md#use-multiple-tools), the agent and MCP server infer a type that combines the requirements of all tools. If a booking lookup needs `userId` and `permission` and a venue search needs `venueId`, pass all three properties together. You can annotate `context` with [`ToolServices<typeof tools>`](@agent-inside.core.md#toolservices).
 
-For a read, the model sees the output schema in the tool description. Include only fields the caller may see, such as guest count and price for their booking.
+For a read, the tool description includes the output schema. The SDK omits generic schemas such as `z.json()` that add no constraints or descriptions. Include only fields the caller may see, such as guest count and price for their booking.
 
 For an action, the model sees the description and input schema. The SDK keeps `outputSchema` out of the model request and uses it to validate the result after `execute`.
 

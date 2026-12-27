@@ -3,7 +3,7 @@ import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace as Item
-from typing import Annotated, TypedDict
+from typing import Annotated, Any, TypedDict
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
@@ -162,6 +162,34 @@ async def main():
 
 
 asyncio.run(main())
+
+
+async def lookup_text():
+    value = '{ "seat": "窓側" }\n'
+    sent = []
+
+    @tool()
+    def seat() -> Any:
+        """Read seat"""
+        return value
+
+    def create(**kwargs):
+        sent.append(kwargs)
+        call = Item(function=Item(name="seat", arguments="{}"))
+        reply = Item(tool_calls=[call] if len(sent) == 1 else [], content="Window")
+        return Item(choices=[Item(message=reply)])
+
+    storage = memory_storage()
+    agent = Agent(chat(create, model="local"), tools=[seat, tables])
+    first = await agent.run("Which seat?", storage=storage)
+    await agent.run("Repeat it", storage=storage, thread_id=first.thread_id)
+    assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [[value], [value]]
+    descriptions = {t["function"]["name"]: t["function"]["description"] for t in sent[0]["tools"]}
+    assert descriptions["seat"] == "Read seat"
+    assert "totalJPY" in descriptions["tables"]
+
+
+asyncio.run(lookup_text())
 
 
 async def adapter_totals():

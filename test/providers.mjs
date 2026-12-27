@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { createOpenAI } from '@ai-sdk/openai';
 import { createAnthropic } from '@ai-sdk/anthropic';
 import { createGoogleGenerativeAI } from '@ai-sdk/google';
-import { createAgent } from '@agent-inside/core';
+import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { workersProvider } from '@agent-inside/core/cloudflare';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
@@ -154,6 +154,36 @@ const model = createOpenAI({
   },
 })('gpt-4.1');
 await lookup(model);
+
+// Keep text verbatim in both the current lookup and the next turn, even when it looks like JSON.
+{
+  const value = '{ "seat": "窓側" }\n';
+  const readSeat = { description: 'Read seat', inputSchema: z.object({}), execute: () => value };
+  const seat = tool({ ...readSeat, outputSchema: z.json() });
+  const details = tool({ ...readSeat, outputSchema: z.json().describe('Seat label and row') });
+  const sent = [];
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      sent.push(JSON.parse(init.body));
+      return Response.json({
+        output: [sent.length === 1 ? { ...request, name: 'seat', arguments: '{}' } : answer],
+        usage,
+      });
+    },
+  })('gpt-4.1');
+  const storage = memoryStorage();
+  const agent = createAgent({ model: local, tools: { seat, details, tables } });
+  const { threadId } = await agent.run('Which seat?', { storage });
+  await agent.run('Repeat it', { storage, threadId });
+  assert.deepEqual(
+    sent.slice(1).map(body => body.input.filter(i => i.type === 'function_call_output').map(i => i.output)),
+    [[value], [value]],
+  );
+  assert.equal(sent[0].tools.find(t => t.name === 'seat').description, 'Read seat');
+  assert.match(sent[0].tools.find(t => t.name === 'details').description, /Seat label and row/);
+  assert.match(sent[0].tools.find(t => t.name === 'tables').description, /totalJPY/);
+}
 
 // A draft is private even when the provider returns it alongside the final answer.
 function message(phase, text) {

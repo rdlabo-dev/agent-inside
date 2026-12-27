@@ -327,10 +327,13 @@ async def check_read_history():
             return await backing.save(key, row, added)
 
     storage = Storage()
+    lookups = 0
 
     @tool()
     def find_booking(venue: str = "West") -> dict[str, str]:
         """Find a reservation."""
+        nonlocal lookups
+        lookups += 1
         assert venue == lookup["input"]["venue"]
         return lookup["output"]
 
@@ -353,11 +356,17 @@ async def check_read_history():
     prompts.clear()
     await agent.run(sample["question"], thread_id=key, storage=storage)
     defaulted = (await storage.load(key))["messages"]
+    assert prompts[-1][0]["previousReads"][0]["call"]["args"] == lookup["input"]
     assert defaulted[1]["tools"] == sample["tools"]
     assert "tools" not in defaulted[-1]
     args = lookup["input"]
     prompts.clear()
+    before = lookups
     await agent.run(sample["question"], thread_id=key, storage=storage)
+    assert lookups == before + 1
+    assert [t["result"] for m in prompts[0] for t in m.get("previousReads", [])] == [lookup["output"]]
+    assert all("previousReads" not in m for m in prompts[-1])
+    assert prompts[-1][-1]["result"] == lookup["output"]
     repeated = (await storage.load(key))["messages"]
     assert [t for m in repeated for t in m.get("tools", [])] == sample["tools"]
     assert repeated[-1]["tools"] == sample["tools"]
@@ -406,6 +415,15 @@ async def check_read_history():
     prompts.clear()
     private = await agent.run(sample["question"], storage=storage, ephemeral={"screen": "private"})
     assert "B42" not in str(await storage.load(private.thread_id))
+    prompts.clear()
+    changed = await agent.run(sample["question"], storage=storage)
+    row = await storage.load(changed.thread_id)
+    row["messages"][1]["tools"][0]["output"]["booking"] = "B41"
+    assert await storage.save(changed.thread_id, row, [])
+    prompts.clear()
+    await agent.run(sample["question"], thread_id=changed.thread_id, storage=storage)
+    assert [t["result"]["booking"] for m in prompts[-1] for t in m.get("previousReads", [])] == ["B41"]
+    assert prompts[-1][-1]["result"] == lookup["output"]
     prompts.clear()
     stale = await agent.run(sample["question"], storage=storage)
     row = await storage.load(stale.thread_id)

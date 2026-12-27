@@ -157,9 +157,9 @@ def _chat(create, model, *, openai):
         def pair(entry, ref):
             fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"], ensure_ascii=False)}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
-            rows.append(
-                {"role": "tool", "tool_call_id": ref, "content": json.dumps(entry["result"], ensure_ascii=False)}
-            )
+            result = entry["result"]
+            content = result if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+            rows.append({"role": "tool", "tool_call_id": ref, "content": content})
 
         prior = 0
         for entry in history:
