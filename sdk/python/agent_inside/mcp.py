@@ -3,10 +3,12 @@ import logging
 import re
 from collections.abc import Callable
 from copy import deepcopy
+from fractions import Fraction
 from typing import Any
 from urllib.parse import urlsplit
 
-from jsonschema import Draft202012Validator
+from jsonschema import Draft202012Validator, ValidationError
+from jsonschema.validators import extend
 from mcp import MCPError, types
 from mcp.server import Extension, MCPServer, Server
 from mcp.server.caching import CacheableMethod, CacheHint
@@ -25,6 +27,16 @@ from ._agent import _standalone
 from ._callbacks import resolve, tool_description
 from ._log import RECEIPT_STATUS, observe
 from ._types import _Approve, _McpToolOptions, _ScopedStorage, _Tools
+from ._validation import input_schema
+
+
+def _multiple_of(validator, step, value, schema):
+    # Use the JSON decimals. Binary division can turn 19.99 / 0.01 into 1998.9999999999998.
+    if validator.is_type(value, "number") and Fraction(str(value)) % Fraction(str(step)):
+        yield ValidationError(f"{value} is not a multiple of {step}")
+
+
+_InputValidator = extend(Draft202012Validator, {"multipleOf": _multiple_of})
 
 
 def _check_inputs(session, pending):
@@ -288,11 +300,11 @@ def _install_tools(
             raise ValueError(f"Contradictory readOnlyHint for {key}")
         extra["annotations"] = hints.model_copy(update={"read_only_hint": read})
         extra["description"] = tool_description(fn)
-        schema = extra["input_schema"] = fn.inputs.model_json_schema()
+        schema = extra["input_schema"] = input_schema(fn.inputs)
         fields[key] = extra
         if key in requests:
             # Validate the wire shape without applying the tool's Pydantic transforms twice.
-            validators[key] = Draft202012Validator(schema)
+            validators[key] = _InputValidator(schema)
         if reason := find_invalid_x_mcp_header(schema):
             raise ValueError(f"Invalid x-mcp-header for {key}: {reason}")
         if server.get_tool_input_schema is not None and x_mcp_header_map(schema):

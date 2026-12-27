@@ -26,6 +26,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "valid_app_json")]
+    fn py_valid_app_json(text: &str) -> bool {
+        Self::valid_app_json(text)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "describe")]
     fn py_describe(description: &str, output: &str) -> String {
         Self::describe(description, output)

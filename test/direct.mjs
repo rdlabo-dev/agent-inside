@@ -29,6 +29,86 @@ const bad = tool({
 });
 await assert.rejects(bad({}));
 
+// An unknown count must not turn into a booking for the default number of guests.
+{
+  const guests = z.object({ guests: z.int().default(2) }).describe('Guest count');
+  let transforms = 0;
+  const writes = [];
+  const update = tool({
+    id: 'booking.update',
+    description: 'Update bookings',
+    inputSchema: z
+      .object({
+        get bookings() {
+          return bookings;
+        },
+      })
+      .transform(async value => {
+        transforms++;
+        return { ...value };
+      }),
+    outputSchema: z.string(),
+    preview: () => assert.fail('Invalid count previewed'),
+    execute(args) {
+      writes.push(args);
+      return 'Updated';
+    },
+  });
+  const bookings = guests.array().optional();
+  for (const args of [{ guestCount: 4 }, { bookings: [{ guestCount: 4 }] }]) {
+    await assert.rejects(update(args, { preview: false }), z.ZodError);
+    await assert.rejects(update(args, { storage: memoryStorage() }), z.ZodError);
+  }
+  assert.deepEqual(writes, []);
+  const before = transforms;
+  await update({ bookings: [{}, { guests: 4 }] }, { preview: false });
+  assert.deepEqual(writes, [{ bookings: [{ guests: 2 }, { guests: 4 }] }]);
+  assert.equal(transforms - before, 1);
+  assert.deepEqual(guests.parse({ guestCount: 4 }), { guests: 2 });
+  for (const target of ['draft-07', 'draft-2020-12']) {
+    const schema = update.inputSchema['~standard'].jsonSchema.input({ target });
+    assert.equal(schema.additionalProperties, false);
+    assert.equal(schema.properties.bookings.items.additionalProperties, false);
+    assert.equal(schema.properties.bookings.items.description, 'Guest count');
+  }
+}
+
+{
+  // Stricter validation inside an app's catch must not replace a valid count.
+  const writes = [];
+  const change = tool({
+    id: 'booking.update',
+    description: 'Change guest count',
+    inputSchema: z.object({ booking: z.object({ guests: z.int() }).catch({ guests: 2 }) }),
+    outputSchema: z.string(),
+    preview: assert.fail,
+    execute({ booking }) {
+      writes.push(booking.guests);
+      return 'Saved';
+    },
+  });
+  await change({ booking: { guests: 4, note: 'outside' } }, { preview: false });
+  assert.deepEqual(writes, [4]);
+}
+
+{
+  const details = z.looseObject({ counts: z.object({}).catchall(z.int()) });
+  const lookup = tool({
+    description: 'Read booking details',
+    inputSchema: z.object({ details }),
+    outputSchema: z.unknown(),
+    execute: args => args,
+  });
+  const input = { details: { counts: { guests: 4 }, note: 'Near window' } };
+  assert.deepEqual(await lookup(input), input);
+  await assert.rejects(lookup({ details: { counts: { guests: '4' } } }), z.ZodError);
+  // The outer argument list has always been closed, even for a loose Zod object.
+  for (const inputSchema of [z.looseObject({}), details.shape.counts]) {
+    const read = tool({ description: 'Read counts', inputSchema, outputSchema: z.unknown(), execute: args => args });
+    await assert.rejects(read({ guestCount: 4 }), z.ZodError);
+  }
+}
+
 // A model fills a form. Only the guest's edited values reach approval.
 {
   const model = {

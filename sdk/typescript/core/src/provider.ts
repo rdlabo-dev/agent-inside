@@ -125,8 +125,8 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
   }
 }
 
-export function parseModelJson(text: string) {
-  if (!loadTurn().valid_model_json(text)) throw new SyntaxError('Invalid model JSON');
+export function parseModelJson(text: string, valid = loadTurn().valid_model_json) {
+  if (!valid(text)) throw new SyntaxError('Invalid model JSON');
   return JSON.parse(text, modelNumber);
 }
 

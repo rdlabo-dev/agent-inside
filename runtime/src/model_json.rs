@@ -1,9 +1,9 @@
-// Native JSON decoders discard earlier fields and can turn a fraction into an
-// integer before a schema sees it. Inspect the original tokens, not a re-encoding.
+// Native decoders can discard earlier fields or round a decimal before
+// validation. Inspect the original tokens while they are still available.
 use serde_json::Deserializer;
 use std::collections::BTreeSet;
 
-pub(super) fn valid(text: &str) -> bool {
+pub(super) fn valid(text: &str, model_input: bool) -> bool {
     if serde_json::from_str::<serde::de::IgnoredAny>(text).is_err() {
         return false;
     }
@@ -30,7 +30,7 @@ pub(super) fn valid(text: &str) -> bool {
                     return false;
                 };
                 let (token, tail) = rest.split_at(numbers.byte_offset());
-                if number.fract() == 0.0 && fractional(token) {
+                if token.contains(['.', 'e', 'E']) && !round_trips(token, number, model_input) {
                     return false;
                 }
                 rest = tail;
@@ -47,31 +47,50 @@ pub(super) fn valid(text: &str) -> bool {
     true
 }
 
-// Count trailing decimal zeroes before applying the exponent. For example,
-// 10e-1 is an integer, but 1e-999 is not even when it decodes as zero.
-fn fractional(token: &str) -> bool {
-    let unsigned = token.trim_start_matches('-');
-    let (digits, exponent) = unsigned.split_once(['e', 'E']).unwrap_or((unsigned, "0"));
-    let scale = digits.split_once('.').map_or(0, |(_, tail)| tail.len());
-    let mut zeros = 0;
-    for byte in digits.bytes().rev() {
-        match byte {
-            b'.' => continue,
-            b'0' => zeros += 1,
-            _ => {
-                return exponent
-                    .parse::<i64>()
-                    .ok()
-                    .is_none_or(|exp| exp < scale as i64 - zeros);
-            }
-        }
+// Compare decimal values, allowing spelling differences such as 1.990e1
+// and 19.9. Plain integer tokens keep the binding's own integer checks.
+fn round_trips(token: &str, number: f64, model_input: bool) -> bool {
+    fn same(token: &str, rendered: &str) -> bool {
+        token == rendered || decimal(token) == decimal(rendered)
     }
-    false
+    // A midpoint such as 70368744177664.125 prints with .12 in JSON
+    // but .13 in Rust Display, used by Pydantic for Decimal fields.
+    // App results and saved replies only need to survive JSON itself.
+    same(token, &serde_json::to_string(&number).unwrap())
+        && (!model_input || same(token, &number.to_string()))
+}
+
+fn decimal(token: &str) -> Option<(String, i64)> {
+    let unsigned = token.trim_start_matches('-');
+    let (mantissa, exponent) = unsigned.split_once(['e', 'E']).unwrap_or((unsigned, "0"));
+    let digits = mantissa.replace('.', "");
+    let significant = digits.trim_matches('0');
+    if significant.is_empty() {
+        return Some((String::new(), 0));
+    }
+    let places = mantissa.split_once('.').map_or(0, |(_, tail)| tail.len());
+    let zeros = digits.len() - digits.trim_end_matches('0').len();
+    let power = exponent
+        .parse::<i64>()
+        .ok()?
+        .checked_add(zeros as i64 - places as i64)?;
+    Some((significant.to_owned(), power))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::valid;
+    use crate::Turn;
+
+    fn valid(text: &str) -> bool {
+        Turn::valid_model_json(text)
+    }
+
+    #[test]
+    fn app_output_keeps_json_checks_without_reinterpreting_floats_as_decimals() {
+        assert!(Turn::valid_app_json("1.0000076293945312"));
+        assert!(!Turn::valid_app_json("70368744177664.01"));
+        assert!(!Turn::valid_app_json(r#"{"id":1,"id":2}"#));
+    }
 
     #[test]
     fn reject_ambiguity_only_within_one_object() {
@@ -81,14 +100,21 @@ mod tests {
     }
 
     #[test]
-    fn retain_integers_and_fractions_but_not_fractions_rounded_to_integers() {
-        assert!(valid("[0e-999, -0.0, 10e-1, 1.2500e2, 1.25, 1e-20, 1e20]"));
+    fn preserve_decimal_values_across_json_decoders() {
+        assert!(valid(
+            "[0e-999, -0.0, 10e-1, 1.2500e2, 1.25, 1e-20, 1e20, -1.990e1, 19.9900, 5e-324]"
+        ));
         for n in [
             "-1e-999",
             "1e-99999999999999999999",
             "100.000000000000001",
             "3.9999999999999999",
             "1e999",
+            "70368744177664.01",
+            "70368744177664.12",
+            "-70368744177664.62",
+            "-9.007199254740991e13",
+            "1.234567890123456789",
         ] {
             assert!(!valid(n), "{n}");
         }

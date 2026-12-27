@@ -46,7 +46,7 @@ from ._types import (
     _TypedRestoredReply,
     _Unknown,
 )
-from ._validation import dump_result, validate_arguments, validate_output
+from ._validation import dump_result, input_schema, validate_arguments, validate_output
 
 T = TypeVar("T", default=str)
 
@@ -144,7 +144,9 @@ def _bind_options(options, allowed):
     for name in options:
         if name not in allowed.__annotations__:
             raise TypeError(f"Unexpected option: {name}")
-    # Bind files before scheduling a stream or loading a thread. File bytes are immutable.
+    # Bind screen data and files before scheduling a stream or loading a thread. File bytes are immutable.
+    if "ephemeral" in options:
+        options["ephemeral"] = deepcopy(options["ephemeral"])
     files = options.get("files")
     if isinstance(files, Sequence) and not isinstance(files, (str, bytes, bytearray)):
         options["files"] = tuple(dict(file) if isinstance(file, dict) else file for file in files)
@@ -231,7 +233,7 @@ class Agent:
         entry = self._catalog[name]
         spec = {
             "description": entry["description"],
-            "inputSchema": fn.inputs.model_json_schema(),
+            "inputSchema": input_schema(fn.inputs),
         }
         if name not in self._actions:
             spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
@@ -381,7 +383,7 @@ class Agent:
             preview=preview,
             token_budget=token_budget,
             instructions=instructions,
-            ephemeral=ephemeral,
+            ephemeral=deepcopy(ephemeral),
             time_zone=time_zone,
         )
 
@@ -711,7 +713,7 @@ class Agent:
                     if adapter is None:
                         return _RestoredReply(raw, history=history, usage=totals)
                     # Saved JSON already contains the validated output. Reject a second transformation.
-                    if not Turn.valid_model_json(raw):
+                    if not Turn.valid_app_json(raw):
                         return _Stop("thread_conflict")
                     try:
                         restored = validate_output(adapter, raw, by_name=True)

@@ -1,4 +1,5 @@
 import type { Schema, Output } from './types.js';
+import type { core, ZodObject, ZodType } from 'zod';
 
 // JSON.parse accepts 1e999 as Infinity and JSON.stringify converts it to null.
 export function finiteNumber(_key: string, value: unknown) {
@@ -30,7 +31,74 @@ export function modelNumber(key: string, value: unknown) {
 export function jsonSchema(schema: Schema, io: 'input' | 'output') {
   const converter = schema['~standard'].jsonSchema;
   if (!converter) throw new TypeError('Model calls require Standard JSON Schema');
-  return converter[io]({ target: io === 'input' ? 'draft-07' : 'draft-2020-12' });
+  const target = io === 'input' ? 'draft-07' : 'draft-2020-12';
+  const libraryOptions = io === 'input' && schema['~standard'].vendor === 'zod' ? { reused: 'ref' } : undefined;
+  return converter[io]({ target, libraryOptions });
+}
+
+// Use one schema for validation and the model/MCP description. Zod objects silently
+// strip unknown fields unless they have a catchall (including strict and loose).
+export function toolInput<S extends Schema>(schema: S): S {
+  if (schema['~standard'].vendor !== 'zod') return schema;
+  // Preserve the closed top-level argument list, including for older Zod versions.
+  const root: S = 'strict' in schema && typeof schema.strict === 'function' ? schema.strict() : schema;
+  if (!('def' in root && 'clone' in root)) return root;
+
+  const inputs = new WeakMap<core.$ZodType, core.$ZodType>();
+  let rejectUnknown: core.$ZodType | undefined;
+  function visit(node: core.$ZodType): core.$ZodType {
+    const cached = inputs.get(node);
+    if (cached) return cached;
+    const source = node as ZodType;
+    const def = source.def as core.$ZodTypes['_zod']['def'];
+    if (!def || typeof source.clone !== 'function') return node;
+    let fields: typeof def;
+    if (def.type === 'object') {
+      // Some Zod versions read the whole shape in strict(). Keep forward references lazy.
+      const object = source as ZodObject;
+      if (!def.catchall) rejectUnknown ??= object.clone({ type: 'object', shape: {} }).strict?.().def.catchall;
+      let shape: core.$ZodShape;
+      fields = {
+        type: def.type,
+        checks: def.checks,
+        error: def.error,
+        catchall: def.catchall ? visit(def.catchall) : rejectUnknown,
+        get shape() {
+          const entries = def.shape;
+          return (shape ??= Object.fromEntries(
+            Reflect.ownKeys(entries).map(key => [key, visit(entries[key as string])]),
+          ));
+        },
+      };
+    } else if (def.type === 'catch') {
+      // A new validation error would silently select the app's fallback.
+      return node;
+    } else if ('innerType' in def) {
+      const innerType = visit(def.innerType);
+      if (innerType === def.innerType) return node;
+      // Spreading a default would evaluate its factory at tool registration.
+      fields = Object.defineProperties({} as typeof def, Object.getOwnPropertyDescriptors(def));
+      fields.innerType = innerType;
+    } else if (def.type === 'array') fields = { ...def, element: visit(def.element) };
+    else if (def.type === 'pipe') {
+      // Preprocessing feeds a schema. A normal transform consumes its input schema.
+      const side = (def.in as ZodType).type === 'transform' ? 'out' : 'in';
+      fields = { ...def, [side]: visit(def[side]) };
+    } else if (def.type === 'union') fields = { ...def, options: def.options.map(visit) };
+    else if (def.type === 'tuple') fields = { ...def, items: def.items.map(visit), rest: def.rest && visit(def.rest) };
+    else if (def.type === 'record') fields = { ...def, valueType: visit(def.valueType) };
+    else if (def.type === 'lazy')
+      fields = { type: def.type, getter: () => visit(def.getter()), checks: def.checks, error: def.error };
+    else return node;
+    // A parent link would let JSON Schema reference the original, permissive shape.
+    const copy = source.clone(fields);
+    // Keep descriptions without reassigning the application's registry id.
+    const { id: _id, ...meta } = source.meta?.() ?? {};
+    const input = Object.keys(meta).length ? copy.meta(meta) : copy;
+    inputs.set(node, input);
+    return input;
+  }
+  return visit(root as S & ZodType) as S & ZodType;
 }
 
 export async function check(schema: Schema, value: unknown) {

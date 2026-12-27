@@ -15,7 +15,7 @@ from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field, OnErrorOmit, model_validator
 from tools import booking, calls, tables
 from typing_extensions import TypedDict
 
@@ -605,18 +605,50 @@ async def managed_input():
 asyncio.run(managed_input())
 
 
+async def dated_booking():
+    class Booking(BaseModel):
+        guests: int = Field(default=2, alias="guestCount")
+        day: date = Field(strict=True)
+
+    def preview(booking, *, context):
+        return {"revision": "1", "summary": "Reserve?", "changes": booking.model_dump(mode="json")}
+
+    writes = []
+
+    @tool(id="booking.reserve", preview=preview)
+    def book(booking: Booking) -> int:
+        assert booking.model_extra is None and booking.model_fields_set == {"guests", "day"}
+        writes.append((booking.guests, booking.day))
+        return booking.guests
+
+    store = memory_storage()
+    for data in ({"guestCount": 3}, {"guests": 3}, {"guestCount": 3, "guests": 4}):
+        writes.clear()
+        offer = await book({**data, "day": "2030-01-01"}, storage=store)
+        assert offer.changes == {"guests": 3, "day": "2030-01-01"} and not writes
+        resumed = await book.restore(offer.thread_id, storage=store)
+        assert resumed == offer
+        done = await book(action="approve", action_id=resumed.action_id, storage=store)
+        assert done.status == "executed" and writes == [(3, date(2030, 1, 1))]
+
+
+asyncio.run(dated_booking())
+
+
 async def nested_alias():
     class Reservation(BaseModel):
         guest_count: int = Field(alias="guestCount", default=2)
 
-    writes = []
+    previews, writes = [], []
     storage = memory_storage()
 
     def preview(booking, *, context):
+        previews.append(booking.guest_count)
         return {"revision": "1", "summary": "Update?", "changes": {"guests": booking.guest_count}}
 
     @tool(id="booking.update", preview=preview)
     def update(booking: Annotated[Reservation, Field(alias="request")]) -> int:
+        """Update the guest count."""
         writes.append(booking.guest_count)
         return booking.guest_count
 
@@ -627,6 +659,22 @@ async def nested_alias():
         # The wire name of booking must not bind a second function parameter.
         assert request == 0
         return booking.guest_count
+
+    typo = {"guests": 4}
+    for options in ({"storage": storage}, {"preview": False}):
+        with TestCase().assertRaises(ValueError):
+            await update(typo, **options)
+
+    def generate(question, *, tools, **kwargs):
+        assert tools["update"]["inputSchema"]["$defs"]["Reservation"]["additionalProperties"] is False
+        return {"calls": [{"name": "update", "args": {"request": typo}}]}
+
+    agent = Agent(SimpleNamespace(generate=generate), tools=[update], version="1", limits={"max_steps": 1})
+    for show in (True, False):
+        with TestCase().assertRaises(AgentError) as error:
+            await agent.run("Change to four guests", storage=storage, preview=show)
+        assert error.exception.reason == "max_steps"
+    assert not previews and not writes
 
     for data, expected in (
         ({"guestCount": 4}, 4),
@@ -642,12 +690,38 @@ async def nested_alias():
         assert await update(booking=data, preview=False) == expected
         assert writes == [expected, expected]
 
+    class CheckedReservation(Reservation):
+        @model_validator(mode="before")
+        @classmethod
+        def check_count(cls, data):
+            if "guestCount" in data and "guest_count" in data:
+                raise ValueError("Conflicting quantities")
+            return data
+
+    @tool(id="booking.update", preview=preview)
+    def checked(booking: CheckedReservation) -> int:
+        writes.append(booking.guest_count)
+        return booking.guest_count
+
+    previews.clear()
+    writes.clear()
+    for options in ({"storage": storage}, {"preview": False}):
+        with TestCase().assertRaisesRegex(ValueError, "Conflicting quantities"):
+            await checked({"guest_count": 3, "guestCount": 4}, **options)
+    assert not previews and not writes
+
     # Explicit restrictions on nested fields also apply to direct Python calls.
     for by_alias in (False, True):
 
         class Guests(BaseModel):
-            model_config = ConfigDict(validate_by_alias=by_alias, validate_by_name=not by_alias)
-            guest_count: int = Field(alias="guestCount")
+            model_config = ConfigDict(
+                validate_by_alias=by_alias,
+                validate_by_name=not by_alias,
+                str_strip_whitespace=True,
+                str_to_upper=by_alias,
+            )
+            guest_count: int = Field(alias="guestCount", default=2)
+            room_count: int = Field(alias="roomCount", default=1)
 
         @tool(id="booking.update", preview=preview)
         def change(booking: Guests) -> int:
@@ -661,9 +735,16 @@ async def nested_alias():
         assert offer.changes == {"guests": 3} and not writes
         await change(action="approve", action_id=offer.action_id, storage=storage)
         assert await change(data, preview=False) == 3
+        ignored_room = "room_count" if by_alias else "roomCount"
         for options in ({"storage": storage}, {"preview": False}):
-            with TestCase().assertRaises(ValueError):
-                await change({ignored: 1}, **options)
+            for invalid in (
+                {ignored: 1},
+                {**data, ignored_room: 2},
+                {**data, "unknown": 2},
+                {allowed: 3, f" {ignored} ": 1},
+            ):
+                with TestCase().assertRaises(ValueError):
+                    await change(invalid, **options)
         assert writes == [3, 3]
 
     class Party(BaseModel):
@@ -713,6 +794,149 @@ async def nested_alias():
 
 
 asyncio.run(nested_alias())
+
+
+def nested_extras():
+    class Party(BaseModel):
+        guests: int = 2
+
+    class Flexible(Party, extra="allow"):
+        pass
+
+    class Partial(Party, extra="ignore"):
+        pass
+
+    @tool()
+    def count(parties: list[Party], flexible: Flexible, partial: Partial) -> Party:
+        assert flexible.model_extra == {"rooms": 3} and partial.model_extra is None
+        return {"guests": sum(p.guests for p in parties), "private": "hidden"}
+
+    extra = {"rooms": 3}
+    with TestCase().assertRaises(ValueError):
+        count([{"guestCount": 4}], extra, extra)
+    assert count([{}, {"guests": 4}], extra, extra).model_dump() == {"guests": 6}
+    assert Party.model_validate(extra).guests == 2
+
+
+nested_extras()
+
+
+async def preserve_bookings():
+    class Booking(BaseModel):
+        guests: Literal[1, 3, 4]
+
+        def __init__(self, **data):
+            super().__init__(**data)
+
+    writes = []
+
+    def preview(bookings, *, context):
+        return {"revision": "1", "summary": "Replace?", "changes": {"guests": [b.guests for b in bookings]}}
+
+    @tool(id="booking.replace", preview=preview)
+    def replace(bookings: list[OnErrorOmit[Booking]]) -> str:
+        """Replace the bookings."""
+        writes.append([b.guests for b in bookings])
+        return "Done"
+
+    # The extra note is harmless. True must not turn into a booking for one.
+    data = [{"guests": 4, "note": "outside"}, {"guests": True}, {"guests": 3}]
+    storage = memory_storage()
+    offer = await replace(data, storage=storage)
+    assert offer.changes == {"guests": [4, 3]} and not writes
+    await replace(action="approve", action_id=offer.action_id, storage=storage)
+    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "replace", "args": {"bookings": data}}]}))
+    await Agent(model, tools=[replace], version="1").run("Replace bookings", storage=storage, preview=False)
+    assert writes == [[4, 3], [4, 3]]
+
+    # Sharing the definition must not relax validation for ordinary inputs.
+    @tool()
+    def count(first: Booking, others: list[OnErrorOmit[Booking]]) -> int:
+        return first.guests + sum(b.guests for b in others)
+
+    assert count({"guests": 1}, data) == 8
+    with TestCase().assertRaises(ValueError):
+        count(data[0], data)
+
+
+asyncio.run(preserve_bookings())
+
+
+async def custom_init():
+    constructed, previews, writes = [], [], []
+
+    class Party(BaseModel):
+        guests: int = 2
+
+    class Booking(Party):
+        other_parties: list[Party] = Field(default_factory=list)
+
+        def __init__(self, **data):
+            super().__init__(**data)
+            constructed.append(self)
+
+    def preview(booking, *, context):
+        previews.append(booking)
+        return {"revision": "1", "summary": "Reserve?", "changes": booking.model_dump()}
+
+    @tool(id="booking.reserve", preview=preview)
+    def reserve(booking: Booking) -> int:
+        """Reserve seats."""
+        writes.append(booking)
+        return booking.guests + sum(p.guests for p in booking.other_parties)
+
+    store = memory_storage()
+    for typo in ({"guestCount": 4}, {"other_parties": [{"guestCount": 4}]}):
+        for options in ({"storage": store}, {"preview": False}):
+            with TestCase().assertRaises(ValueError):
+                await reserve(typo, **options)
+        model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "reserve", "args": {"booking": typo}}]}))
+        with TestCase().assertRaises(AgentError):
+            await Agent(model, tools=[reserve], version="1", limits={"max_steps": 1}).run("Reserve", storage=store)
+    assert not previews and not writes
+
+    constructed.clear()
+    data = {"guests": 4, "other_parties": [{}]}
+    assert await reserve(data, preview=False) == 6
+    assert constructed == writes and len(writes) == 1 and type(writes[0]) is Booking
+    offer = await reserve(data, storage=store)
+    assert offer.changes == {"guests": 4, "other_parties": [{"guests": 2}]}
+    assert len(constructed) == 2 and len(previews) == 1
+    assert Booking(guestCount=4).guests == 2
+
+
+asyncio.run(custom_init())
+
+
+async def decimal_deposit():
+    seen = []
+
+    def quote(amount, *, context):
+        seen.append(amount)
+        return {"revision": "1", "summary": "Deposit?", "changes": {"amount": str(amount)}}
+
+    @tool(id="booking.deposit", preview=quote)
+    def deposit(amount: Decimal) -> str:
+        """Record a deposit."""
+        seen.append(amount)
+        return "Recorded"
+
+    # Preparsed arguments can reach the tool without a raw model JSON string.
+    model = SimpleNamespace(
+        generate=Mock(return_value={"calls": [{"name": "deposit", "args": {"amount": 70368744177664.12}}]})
+    )
+    agent = Agent(model, tools=[deposit], version="1", limits={"max_steps": 1})
+    store = memory_storage()
+    for preview in (True, False):
+        with TestCase().assertRaises(AgentError) as error:
+            await agent.run("Record my deposit", storage=store, preview=preview)
+        assert error.exception.reason == "max_steps"
+    assert not seen
+    offer = await deposit("70368744177664.12", storage=store)
+    assert offer.changes == {"amount": "70368744177664.12"}
+
+
+asyncio.run(decimal_deposit())
 
 
 async def typed_booking():

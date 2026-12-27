@@ -86,7 +86,11 @@ impl Turn {
     }
 
     pub fn valid_model_json(text: &str) -> bool {
-        model_json::valid(text)
+        model_json::valid(text, true)
+    }
+
+    pub fn valid_app_json(text: &str) -> bool {
+        model_json::valid(text, false)
     }
 
     pub fn describe(description: &str, output: &str) -> String {

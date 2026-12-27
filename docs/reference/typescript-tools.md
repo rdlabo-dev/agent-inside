@@ -103,5 +103,7 @@ For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })
 Direct reads accept [Standard Schema V1](../concepts/standards.md#standard-schema-and-json-schema), including async validators. For chat, structured output and MCP, choose a schema that also implements Standard JSON Schema V1. `agent.handle` uses the same tool schemas as `agent.run`.
 
 - The SDK uses draft-07 for model inputs and draft-2020-12 for tool results and MCP.
-- Zod input objects reject unknown keys. Configure other validators to reject extra fields when needed.
+- Zod 4 Classic input objects reject unknown keys by default, including nested booking details and objects in arrays. For extensible nested data, declare a catchall or use `z.looseObject`. Passing a Zod object directly as `inputSchema` keeps the top-level argument list strict.
+- The SDK preserves the schema inside `.catch()` because introducing a validation error there could replace a valid guest count with the fallback. Avoid fallbacks on fields that require a person’s decision.
+- For intersections, Zod Mini or other validators, set the unknown-key policy in your schema. If you accept any input before a pipe, check the result explicitly, for example with `z.unknown().pipe(z.strictObject({ guests: z.int() }))`.
 - Keep transforms deterministic and their output representable as a schema. Inputs to a booking update can transform to valid `Date` objects or plain JSON values.
