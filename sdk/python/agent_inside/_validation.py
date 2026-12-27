@@ -4,13 +4,11 @@ from decimal import Decimal
 from enum import Enum
 from functools import lru_cache
 from math import isfinite
-from typing import Annotated, get_args, get_type_hints
+from typing import Annotated
 
 import annotated_types as at
-from pydantic import AliasChoices, AliasPath, BaseModel, RootModel, TypeAdapter
-from pydantic.fields import FieldInfo
-from pydantic_core import PydanticUndefined
-from typing_extensions import is_typeddict
+from pydantic import BaseModel, TypeAdapter
+from pydantic_core import SchemaValidator, core_schema
 
 
 @lru_cache
@@ -28,92 +26,89 @@ def _number_checks(model):
     return checks
 
 
-def _field_input(source, name, alias):
-    choices = alias.choices if isinstance(alias, AliasChoices) else (alias,)
-    for key in choices:
-        item = key.search_dict_for_path(source) if isinstance(key, AliasPath) else source.get(key, PydanticUndefined)
-        if item is not PydanticUndefined:
-            return item
-    return source.get(name)
-
-
-@lru_cache
-def _record_fields(model):
-    if issubclass(model, BaseModel):
-        return model.model_fields
-    hints = get_type_hints(model, include_extras=True)
-    if is_dataclass(model):
-        return {f.name: FieldInfo.from_annotated_attribute(hints[f.name], f) for f in fields(model)}
-    return {name: FieldInfo.from_annotation(hint) for name, hint in hints.items()}
-
-
-def _check_record(model, items, source, output):
-    fields_by_name = _record_fields(model) if isinstance(source, dict) else {}
-    config = getattr(model, "model_config", getattr(model, "__pydantic_config__", {}))
-    for name, item in items:
-        field = fields_by_name.get(name)
-        original = annotation = None
-        # A scalar field can have an explicit conversion to an enum.
-        if field and field.annotation not in (bool, int, float):
-            annotation = field.annotation
-            alias = field.validation_alias if config.get("validate_by_alias", True) else None
-            original = source.get(name) if alias is None else _field_input(source, name, alias)
-        _check_values(item, output=output, source=original, annotation=annotation)
-
-
-def _number_keys(items):
-    keys = set()
-    for item in items:
-        scalar = item.value if isinstance(item, Enum) else item
-        if isinstance(scalar, (int, float, Decimal)) and scalar in (0, 1):
-            keys.add((scalar, isinstance(scalar, bool)))
-    return keys
-
-
-def _check_values(value, *, raw=False, output=False, source=None, annotation=None):
+def _check_values(value, *, raw=False, output=False):
     # A default or a validator can introduce a non-finite number even for valid JSON.
     if (isinstance(value, float) and not isfinite(value)) or (isinstance(value, Decimal) and not value.is_finite()):
         raise ValueError("Expected a finite number")
-    # Enum and Literal lookup use Python equality, where True == 1 and False == 0.
-    if isinstance(source, (int, float)):
-        scalar = value.value if isinstance(value, Enum) else value
-        if isinstance(scalar, (int, float, Decimal)) and isinstance(source, bool) != isinstance(scalar, bool):
-            raise ValueError("Expected the declared boolean or numeric type")
     if isinstance(value, BaseModel):
         if output and "revalidate_instances" not in type(value).model_config:
             for name, check in _number_checks(type(value)).items():
                 check.validate_python(getattr(value, name), strict=True)
-        if isinstance(value, RootModel):
-            source = {"root": source}
-        _check_record(type(value), vars(value).items(), source, output)
+        _check_values(vars(value), output=output)
         _check_values(value.model_extra, output=output)
     elif is_dataclass(value) and not isinstance(value, type):
-        items = ((f.name, getattr(value, f.name)) for f in fields(value))
-        _check_record(type(value), items, source, output)
-    elif isinstance(value, dict) and is_typeddict(annotation):
-        _check_record(annotation, value.items(), source, output)
+        for field in fields(value):
+            _check_values(getattr(value, field.name), output=output)
     elif isinstance(value, dict):
-        args = get_args(annotation)
         for key, item in value.items():
             if raw and not isinstance(key, str):
                 raise ValueError("Expected JSON input with string keys")
             _check_values(key, output=output)
-            original = source.get(key) if isinstance(source, dict) else None
-            _check_values(item, raw=raw, output=output, source=original, annotation=args[-1] if args else None)
+            _check_values(item, raw=raw, output=output)
     elif isinstance(value, (list, tuple, set, frozenset)):
-        if isinstance(value, (set, frozenset)) and isinstance(source, list):
-            # Sets can reorder entries or collapse True with 1 before we see them.
-            keys = _number_keys(value)
-            if any((number, not boolean) in keys for number, boolean in _number_keys(source) - keys):
-                raise ValueError("Expected the declared boolean or numeric type")
-            source = None
-        args = get_args(annotation)
-        for index, item in enumerate(value):
-            original = source[index] if isinstance(source, list) and index < len(source) else None
-            element = args[0] if args else None
-            if isinstance(value, tuple) and index < len(args) and args[-1] is not Ellipsis:
-                element = args[index]
-            _check_values(item, raw=raw, output=output, source=original, annotation=element)
+        for item in value:
+            _check_values(item, raw=raw, output=output)
+
+
+def _distinct_value(raw, validate):
+    value = validate(raw)
+    scalar = value.value if isinstance(value, Enum) else value
+    if isinstance(raw, (int, float)) and isinstance(scalar, (int, float, Decimal)):
+        if isinstance(raw, bool) != isinstance(scalar, bool):
+            raise ValueError("Expected the declared boolean or numeric type")
+    return value
+
+
+def _distinct_keys(raw, validate):
+    # A wrap validator receives Python objects. Re-enter JSON mode so a
+    # declared integer key still accepts a JSON property such as "1".
+    value = validate(json.dumps(raw, allow_nan=False))
+    if isinstance(raw, dict) and len(raw) != len(value):
+        raise ValueError("Dictionary keys must stay distinct")
+    return value
+
+
+@lru_cache
+def _json_validator(inputs):
+    # Check values at the conversion itself. After a set or dictionary is
+    # built, Python may already have combined True with 1 or "01" with "1".
+    changed = False
+
+    def protect(node):
+        nonlocal changed
+        if isinstance(node, list):
+            return [protect(item) for item in node]
+        if isinstance(node, tuple):
+            return tuple(protect(item) for item in node)
+        if not isinstance(node, dict):
+            return node
+        kind = node.get("type")
+        # Field names can themselves be "default", "metadata" or "type".
+        if not isinstance(kind, str):
+            return {name: protect(field) for name, field in node.items()}
+        schema = {
+            k: v if k in ("metadata", "serialization", "default", "config") else protect(v) for k, v in node.items()
+        }
+        if kind == "dict" and (schema.get("keys_schema") or {}).get("type") == "int":
+            ref = schema.pop("ref", None)
+            changed = True
+            return core_schema.no_info_wrap_validator_function(_distinct_keys, core_schema.json_schema(schema), ref=ref)
+        if kind == "enum":
+            values = [member.value for member in schema["members"]]
+        elif kind == "literal":
+            values = schema["expected"]
+        else:
+            return schema
+        if not any(isinstance(v, (int, float, Decimal)) for v in values):
+            return schema
+        changed = True
+        return core_schema.no_info_wrap_validator_function(_distinct_value, schema, ref=schema.pop("ref", None))
+
+    schema = protect(inputs.__pydantic_core_schema__)
+    if not changed:
+        return inputs.model_validate_json
+    # Existing nested model validators do not contain the checks above.
+    return SchemaValidator(schema, _use_prebuilt=False).validate_json
 
 
 def validate_arguments(inputs, args, *, direct=False):
@@ -128,8 +123,8 @@ def validate_arguments(inputs, args, *, direct=False):
             raw = json.dumps(args, allow_nan=False)
         except (TypeError, RecursionError) as exc:
             raise ValueError("Expected JSON input") from exc
-        parsed = inputs.model_validate_json(raw, strict=True)
-    _check_values(parsed, source=None if direct else args)
+        parsed = _json_validator(inputs)(raw, strict=True)
+    _check_values(parsed)
     return parsed
 
 

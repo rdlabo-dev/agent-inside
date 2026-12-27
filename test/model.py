@@ -512,6 +512,10 @@ async def enum_arguments():
         alerts: frozenset[Notify]
         party_details: Party
         bookings: list[Booking]
+        booking: Booking | None
+        by_id: dict[int, Guests]
+        seating: set[tuple[int, Guests]]
+        metadata: Guests
 
     previews, writes = [], []
 
@@ -543,6 +547,10 @@ async def enum_arguments():
         "alerts": [True, False],
         "party_details": {"partySize": 1},
         "bookings": [{"partySize": 1}],
+        "booking": {"partySize": 1},
+        "by_id": {"1": 2},
+        "seating": [[3, 1]],
+        "metadata": 1,
     }
     valid["options"] = options
     for invalid in (
@@ -557,6 +565,11 @@ async def enum_arguments():
         {"options": {**options, "alerts": [False, 0]}},
         {"options": {**options, "party_details": {"partySize": True}}},
         {"options": {**options, "bookings": [{"partySize": True}]}},
+        {"options": {**options, "booking": {"partySize": True}}},
+        {"options": {**options, "by_id": {"1": True}}},
+        {"options": {**options, "by_id": {"1": 2, "01": 1}}},
+        {"options": {**options, "seating": [[3, True]]}},
+        {"options": {**options, "metadata": True}},
     ):
         args = {**valid, **invalid}
         for show in (True, False):
