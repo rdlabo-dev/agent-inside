@@ -258,6 +258,7 @@ function modelResponse(
   visible: Catalog,
 ) {
   const reason = result.finishReason?.unified;
+  if (reason === 'error' || reason === 'interrupted') return undefined;
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');
