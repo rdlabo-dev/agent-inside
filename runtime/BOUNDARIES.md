@@ -88,8 +88,9 @@ the shared runtime can make it from facts the host already has.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections, and reserves one
   additional step per extra lookup in a group. Classification and
-  compression leave the count unchanged. A completed read, duplicate read or rejected group on
-  the last step allows one tool-free answer within the request and token limits.
+  compression leave the count unchanged. After two consecutive group rejections,
+  or a completed read, duplicate read or rejected group on the last step, allow
+  one tool-free answer within the request and token limits.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.

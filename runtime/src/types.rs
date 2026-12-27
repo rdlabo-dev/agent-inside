@@ -91,6 +91,7 @@ pub struct Turn {
     pub(super) structured: bool,
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,
+    pub(super) retrying_group: bool,
     pub(super) pending_reads: std::collections::VecDeque<Value>,
     pub(super) history: Vec<Value>,
     pub(super) pending_routing: Option<RoutingOutcome>,

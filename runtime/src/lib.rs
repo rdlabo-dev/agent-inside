@@ -76,6 +76,7 @@ impl Turn {
             session: None,
             remaining: policy::DEFAULT_MAX_STEPS,
             history: vec![],
+            retrying_group: false,
             pending_reads: Default::default(),
             pending_routing: None,
             pending_compression: None,
@@ -349,6 +350,10 @@ impl Turn {
         if self.remaining > 0 {
             return self.generate(correction);
         }
+        self.final_answer()
+    }
+
+    fn final_answer(&mut self) -> Value {
         let cmd = self.generation_request(
             "No more tools. Answer from verified evidence or explain what could not be verified.",
         );
@@ -362,9 +367,10 @@ impl Turn {
     }
 
     fn generated(&mut self, input: Value) -> Value {
+        let retrying_group = std::mem::take(&mut self.retrying_group);
         match (input.get("text"), input.get("calls")) {
             (Some(Value::String(text)), None) if !text.trim().is_empty() => self.answer(text),
-            (None, Some(Value::Array(calls))) if !calls.is_empty() => self.proposals(calls),
+            (None, Some(Value::Array(calls))) if !calls.is_empty() => self.proposals(calls, retrying_group),
             (None, None) if input["invalidOutput"] == true && self.remaining > 0 => {
                 let cmd = self.generate("Invalid answer format. Return only an answer matching the requested schema.");
                 self.answer_only(cmd)
@@ -384,7 +390,7 @@ impl Turn {
         }
     }
 
-    fn proposals(&mut self, calls: &[Value]) -> Value {
+    fn proposals(&mut self, calls: &[Value], retrying_group: bool) -> Value {
         let first = &calls[0];
         if calls.len() > 1 {
             // One generation already spent a step. Reserve a step for each additional
@@ -401,6 +407,10 @@ impl Turn {
                         || self.history.iter().any(|entry| entry["call"] == *call)
                 })
             {
+                if retrying_group {
+                    return self.final_answer();
+                }
+                self.retrying_group = true;
                 return self.after_tool("Use one tool with new, supported arguments.");
             }
             if json!({"calls":calls, "history":self.history})

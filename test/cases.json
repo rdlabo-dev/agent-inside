@@ -33,6 +33,29 @@
     "calls": []
   },
   {
+    "question": "Explain the gap after repeating a comparison that exceeds the remaining steps",
+    "maxSteps": 3,
+    "steps": [
+      [["tables", { "guests": 1 }], ["tables", { "guests": 2 }], ["tables", { "guests": 3 }], ["tables", { "guests": 4 }]],
+      [["tables", { "guests": 1 }], ["tables", { "guests": 2 }], ["tables", { "guests": 3 }], ["tables", { "guests": 4 }]],
+      "$answerOnly"
+    ],
+    "text": "I could not verify the prices. Which price should I check first?",
+    "calls": []
+  },
+  {
+    "question": "Correct a duplicate comparison and keep looking up prices",
+    "steps": [
+      [["tables", { "guests": 2 }], ["tables", { "guests": 2 }]],
+      ["tables", { "guests": 2 }],
+      [["tables", { "guests": 3 }], ["tables", { "guests": 3 }]],
+      ["tables", { "guests": 3 }],
+      "$totals"
+    ],
+    "text": "10000,15000",
+    "calls": [2, 3]
+  },
+  {
     "question": "Compare prices within a single step",
     "maxSteps": 1,
     "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": 4 }]], "$answerOnly"],
