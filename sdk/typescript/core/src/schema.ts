@@ -31,7 +31,9 @@ export function modelNumber(key: string, value: unknown) {
 export function jsonSchema(schema: Schema, io: 'input' | 'output') {
   const converter = schema['~standard'].jsonSchema;
   if (!converter) throw new TypeError('Model calls require Standard JSON Schema');
-  return converter[io]({ target: io === 'input' ? 'draft-07' : 'draft-2020-12' });
+  const target = io === 'input' ? 'draft-07' : 'draft-2020-12';
+  const libraryOptions = io === 'input' && schema['~standard'].vendor === 'zod' ? { reused: 'ref' } : undefined;
+  return converter[io]({ target, libraryOptions });
 }
 
 // Use one schema for validation and the model/MCP description. Zod objects silently
@@ -68,6 +70,9 @@ export function toolInput<S extends Schema>(schema: S): S {
           ));
         },
       };
+    } else if (def.type === 'catch') {
+      // A new validation error would silently select the app's fallback.
+      return node;
     } else if ('innerType' in def) {
       const innerType = visit(def.innerType);
       if (innerType === def.innerType) return node;

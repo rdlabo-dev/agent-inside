@@ -11,7 +11,7 @@ from typing import Annotated
 import annotated_types as at
 from pydantic import BaseModel, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
-from pydantic_core import SchemaSerializer, SchemaValidator, core_schema
+from pydantic_core import PydanticKnownError, SchemaSerializer, SchemaValidator, core_schema
 
 
 @lru_cache
@@ -155,9 +155,10 @@ def _direct_record(schema, closed):
     config = schema.get("config") or {}
 
     # Pydantic can bind the same key twice if a name is another field's alias.
+    parent = schema
     record = schema if schema["type"] == "typed-dict" else schema["schema"]
     while "schema" in record and "fields" not in record:
-        record = record["schema"]
+        parent, record = record, record["schema"]
     members = record.get("fields", {})
     if isinstance(members, list):
         members = {field["name"]: field for field in members}
@@ -177,23 +178,31 @@ def _direct_record(schema, closed):
                 duplicates.add(key)
 
     if closed and aliases:
-        # When both spellings are supplied, preserve Pydantic's precedence.
-        # Never remove a key that could also belong to another field.
-        pairs = []
+        # Let Pydantic select the winning spelling in the original input mode.
+        # Track the other one by alias so it cannot mark a field as supplied.
+        alternates = {}
         for name in renamed - aliases:
             alias = members[name]["validation_alias"]
             if isinstance(alias, str) and alias not in members and alias not in duplicates:
-                pairs.append((name, alias) if config.get("validate_by_alias") is False else (alias, name))
+                alternates[alias if config.get("validate_by_alias") is False else name] = alias
 
-        def prefer_enabled(value):
-            if isinstance(value, Mapping):
-                ignored = {other for key, other in pairs if key in value and other in value}
-                if ignored:
-                    return {key: item for key, item in value.items() if key not in ignored}
-            return value
+        def extra_alias(key):
+            if key not in alternates:
+                raise PydanticKnownError("extra_forbidden")
+            return alternates[key]
 
-        if pairs:
-            schema["schema"] = core_schema.no_info_before_validator_function(prefer_enabled, schema["schema"])
+        def check_extras(result):
+            values, extras, supplied = result
+            if any(owners[(alias,)] not in supplied for alias in extras):
+                raise PydanticKnownError("extra_forbidden")
+            return values, None, supplied - extras.keys()
+
+        if alternates:
+            record["extra_behavior"] = "allow"
+            record["extras_keys_schema"] = core_schema.no_info_after_validator_function(
+                extra_alias, core_schema.str_schema()
+            )
+            parent["schema"] = core_schema.no_info_after_validator_function(check_extras, record)
 
     if config.get("validate_by_alias") is False:
         return schema

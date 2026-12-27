@@ -6,6 +6,26 @@ import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core
 import { tables, booking, calls } from './tools.ts';
 import cases from './cases.json' with { type: 'json' };
 
+// A shared schema must still fit in a single model request after closing its objects.
+{
+  let group = z.object({ guests: z.int() }).meta({ id: 'Guests' });
+  for (let i = 0; i < 9; i++) group = z.object({ first: group, second: group }).meta({ id: 'Party' + i });
+  const lookup = tool({
+    description: 'Look up groups',
+    inputSchema: group,
+    outputSchema: z.int(),
+    execute: assert.fail,
+  });
+  const model = {
+    async doGenerate({ tools }) {
+      const { first, second } = tools[0].inputSchema.properties;
+      assert.ok(first.$ref && first.$ref === second.$ref);
+      return { content: [{ type: 'text', text: 'Ready' }] };
+    },
+  };
+  assert.equal((await createAgent({ model, tools: { lookup } }).run('Hello')).output, 'Ready');
+}
+
 const deposit = tool({
   description: 'Check a deposit',
   inputSchema: z.object({ amount: z.number() }),

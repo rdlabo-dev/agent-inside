@@ -32,7 +32,8 @@ function sortObjectKeys(_key: string, value: unknown) {
 function wireSchema(schema: Read<never>['outputSchema'], io: 'input' | 'output') {
   const converter = schema['~standard'].jsonSchema;
   if (!converter) throw new TypeError('MCP requires Standard JSON Schema');
-  return fromJsonSchema(converter[io]({ target: 'draft-2020-12' }) as JsonSchemaType, validator);
+  const libraryOptions = io === 'input' && schema['~standard'].vendor === 'zod' ? { reused: 'ref' } : undefined;
+  return fromJsonSchema(converter[io]({ target: 'draft-2020-12', libraryOptions }) as JsonSchemaType, validator);
 }
 
 /**

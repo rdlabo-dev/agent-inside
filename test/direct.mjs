@@ -74,6 +74,24 @@ await assert.rejects(bad({}));
 }
 
 {
+  // Stricter validation inside an app's catch must not replace a valid count.
+  const writes = [];
+  const change = tool({
+    id: 'booking.update',
+    description: 'Change guest count',
+    inputSchema: z.object({ booking: z.object({ guests: z.int() }).catch({ guests: 2 }) }),
+    outputSchema: z.string(),
+    preview: assert.fail,
+    execute({ booking }) {
+      writes.push(booking.guests);
+      return 'Saved';
+    },
+  });
+  await change({ booking: { guests: 4, note: 'outside' } }, { preview: false });
+  assert.deepEqual(writes, [4]);
+}
+
+{
   const details = z.looseObject({ counts: z.object({}).catchall(z.int()) });
   const lookup = tool({
     description: 'Read booking details',

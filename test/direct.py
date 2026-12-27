@@ -15,7 +15,7 @@ from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field, model_validator
 from tools import booking, calls, tables
 from typing_extensions import TypedDict
 
@@ -605,6 +605,36 @@ async def managed_input():
 asyncio.run(managed_input())
 
 
+async def dated_booking():
+    class Booking(BaseModel):
+        guests: int = Field(default=2, alias="guestCount")
+        day: date = Field(strict=True)
+
+    def preview(booking, *, context):
+        return {"revision": "1", "summary": "Reserve?", "changes": booking.model_dump(mode="json")}
+
+    writes = []
+
+    @tool(id="booking.reserve", preview=preview)
+    def book(booking: Booking) -> int:
+        assert booking.model_extra is None and booking.model_fields_set == {"guests", "day"}
+        writes.append((booking.guests, booking.day))
+        return booking.guests
+
+    store = memory_storage()
+    for data in ({"guestCount": 3}, {"guests": 3}, {"guestCount": 3, "guests": 4}):
+        writes.clear()
+        offer = await book({**data, "day": "2030-01-01"}, storage=store)
+        assert offer.changes == {"guests": 3, "day": "2030-01-01"} and not writes
+        resumed = await book.restore(offer.thread_id, storage=store)
+        assert resumed == offer
+        done = await book(action="approve", action_id=resumed.action_id, storage=store)
+        assert done.status == "executed" and writes == [(3, date(2030, 1, 1))]
+
+
+asyncio.run(dated_booking())
+
+
 async def nested_alias():
     class Reservation(BaseModel):
         guest_count: int = Field(alias="guestCount", default=2)
@@ -660,12 +690,33 @@ async def nested_alias():
         assert await update(booking=data, preview=False) == expected
         assert writes == [expected, expected]
 
+    class CheckedReservation(Reservation):
+        @model_validator(mode="before")
+        @classmethod
+        def check_count(cls, data):
+            if "guestCount" in data and "guest_count" in data:
+                raise ValueError("Conflicting quantities")
+            return data
+
+    @tool(id="booking.update", preview=preview)
+    def checked(booking: CheckedReservation) -> int:
+        writes.append(booking.guest_count)
+        return booking.guest_count
+
+    previews.clear()
+    writes.clear()
+    for options in ({"storage": storage}, {"preview": False}):
+        with TestCase().assertRaisesRegex(ValueError, "Conflicting quantities"):
+            await checked({"guest_count": 3, "guestCount": 4}, **options)
+    assert not previews and not writes
+
     # Explicit restrictions on nested fields also apply to direct Python calls.
     for by_alias in (False, True):
 
         class Guests(BaseModel):
             model_config = ConfigDict(validate_by_alias=by_alias, validate_by_name=not by_alias)
             guest_count: int = Field(alias="guestCount", default=2)
+            room_count: int = Field(alias="roomCount", default=1)
 
         @tool(id="booking.update", preview=preview)
         def change(booking: Guests) -> int:
@@ -679,9 +730,11 @@ async def nested_alias():
         assert offer.changes == {"guests": 3} and not writes
         await change(action="approve", action_id=offer.action_id, storage=storage)
         assert await change(data, preview=False) == 3
+        ignored_room = "room_count" if by_alias else "roomCount"
         for options in ({"storage": storage}, {"preview": False}):
-            with TestCase().assertRaises(ValueError):
-                await change({ignored: 1}, **options)
+            for invalid in ({ignored: 1}, {**data, ignored_room: 2}, {**data, "unknown": 2}):
+                with TestCase().assertRaises(ValueError):
+                    await change(invalid, **options)
         assert writes == [3, 3]
 
     class Party(BaseModel):
