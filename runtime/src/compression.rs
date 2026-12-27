@@ -61,18 +61,10 @@ impl Row {
         ])
     }
 
-    pub(super) fn recent(&self) -> &[[String; 2]] {
-        let start = self
-            .compression
-            .as_ref()
-            .map_or(0, |c| self.replies.partition_point(|&id| id <= c.through));
-        &self.history[start..]
-    }
-
-    fn fits(&self) -> bool {
+    fn fits_from(&self, start: usize) -> bool {
         let overhead = self.notes().map_or(0, |pair| pair_bytes(&pair));
         retained_start(
-            self.recent(),
+            &self.history[start..],
             policy::HISTORY_BYTES.saturating_sub(overhead),
         ) == 0
     }
@@ -100,10 +92,14 @@ impl Row {
             count -= 1;
             self.history[count][0].clear();
         }
-        if let Some(c) = &self.compression
-            && ((count > 0 && self.replies[count - 1] > c.through) || !self.fits())
-        {
-            self.compression = None;
+        if let Some(c) = &self.compression {
+            let covered = self.replies.partition_point(|&id| id <= c.through);
+            // Replace originals only when the notes and all uncovered pairs fit together.
+            if count > covered || !self.fits_from(covered) {
+                self.compression = None;
+            } else {
+                count = covered;
+            }
         }
         self.history.drain(..count);
         self.replies.drain(..count);
@@ -113,8 +109,8 @@ impl Row {
 impl Turn {
     pub(super) fn begin_question(&mut self, budgeted: bool) -> Value {
         let row = &mut self.session.as_mut().unwrap().row;
-        let recent = row.recent();
-        if !row.fits() {
+        if !row.fits_from(0) {
+            let recent = &row.history;
             let can_compress =
                 recent.len() > 1 && pair_bytes(recent.last().unwrap()) < policy::HISTORY_BYTES;
             if budgeted {
@@ -124,7 +120,7 @@ impl Turn {
                     Some(super::types::CompressionOutcome::SkippedOversizedPair);
             } else {
                 let end = retained_start(recent, policy::RETAIN_BYTES).clamp(1, recent.len() - 1);
-                let through = row.replies[row.history.len() - recent.len() + end - 1];
+                let through = row.replies[end - 1];
                 let data = json!({"previous":row.compression.as_ref().map(|c| &c.notes), "dialogue":&recent[..end]});
                 self.phase = Phase::Compress { through };
                 let mut command = json!({"compress":data.to_string(),"generate":policy::compression_instructions(),"answerOnly":true,"history":[]});

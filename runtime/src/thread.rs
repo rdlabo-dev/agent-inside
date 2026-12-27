@@ -338,7 +338,6 @@ impl Turn {
             }
             // A claim prevents replay but cannot establish whether the service committed.
             Some(Action::Claimed { .. }) if decision.is_none() => s.unknown_outcome(),
-            Some(Action::Claimed { .. }) => conflict(),
             _ if decision.is_none() => json!({"empty":true}),
             _ => conflict(),
         }
