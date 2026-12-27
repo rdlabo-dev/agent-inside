@@ -550,9 +550,11 @@ async function checkReadHistory() {
     sample.tools,
   );
   assert.deepEqual(repeated.messages.at(-1).tools, sample.tools);
+  const systems = new Set();
   for (let i = 1; i <= 5; i++) {
     await agent.run(sample.followup, { storage, threadId });
     const prompt = requests.at(-1);
+    systems.add(prompt[0].content);
     const results = prompt.filter(m => m.role === 'tool');
     assert.equal(results.length, i <= 4 ? 1 : 0);
     if (i <= 4) {
@@ -560,6 +562,7 @@ async function checkReadHistory() {
       assert.deepEqual(results[0].content[0].output.value, sample.tools[0].output);
     }
   }
+  assert.equal(systems.size, 1, 'Dropping lookup context must restore the original prompt size');
   assert(!JSON.stringify(await storage.load(threadId)).includes('B42'));
   first = true;
   const privateTurn = await agent.run(sample.question, { storage, ephemeral: { screen: 'private' } });

@@ -372,6 +372,19 @@ async def check_read_history():
             assert prior[0]["call"]["args"] == lookup["input"]
             assert prior[0]["result"] == lookup["output"]
     assert "B42" not in str(await storage.load(key))
+
+    def numeric_lookup():
+        @tool()
+        def find_booking(venue: str) -> dict[str, int]:
+            """Look up a numeric identifier."""
+            return {"id": 2**64 + 1}
+
+        return find_booking
+
+    prompts.clear()
+    numeric = await Agent(Model(), tools=[numeric_lookup()]).run(sample["question"], storage=storage)
+    assert "tools" not in (await storage.load(numeric.thread_id))["messages"][-1]
+
     # The outer provider JSON escapes the review string a second time.
     reviews = []
 

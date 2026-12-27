@@ -2,6 +2,7 @@
 //! Keep whole groups in their original turn and expire them even on turns without reads.
 use crate::call_name;
 use crate::policy::HISTORY_BYTES;
+use crate::thread::portable_numbers;
 use crate::types::{ActionSpec, Reads};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -63,7 +64,7 @@ impl Reads {
                                 })
                         })
                 });
-                if !valid {
+                if !valid || !portable_numbers(group) {
                     break;
                 }
                 bytes += group.to_string().len() + 9;
@@ -80,6 +81,9 @@ impl Reads {
     fn entries(&self, history: &[Value]) -> Option<Vec<Value>> {
         let mut current = Vec::new();
         for item in history {
+            if !portable_numbers(item) {
+                return None;
+            }
             let name = call_name(&item["call"])?;
             let binding = self.allowed.get(name)?;
             let mut entry =
