@@ -3,6 +3,7 @@ from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
 from functools import lru_cache
+from inspect import signature
 from math import isfinite
 from typing import Annotated
 
@@ -59,23 +60,65 @@ def _distinct_value(raw, validate):
     return value
 
 
-def _distinct_keys(raw, validate):
-    # A wrap validator receives Python objects. Re-enter JSON mode so a
-    # declared integer key still accepts a JSON property such as "1".
-    value = validate(json.dumps(raw, allow_nan=False))
-    if isinstance(raw, dict) and len(raw) != len(value):
+def _tag_key(key):
+    # Keep each entry until we can detect keys made equal by validation.
+    return object(), key
+
+
+def _distinct_keys(entries):
+    values = {key: item for (_, key), item in entries.items()}
+    if len(entries) != len(values):
         raise ValueError("Dictionary keys must stay distinct")
-    return value
+    return values
 
 
-@lru_cache
-def _json_validator(inputs):
+def _boolean_shape(value):
+    # Equality of a frozen record also compares its fields using True == 1.
+    if isinstance(value, BaseModel):
+        return tuple(_boolean_shape(getattr(value, name)) for name in type(value).model_fields), _boolean_shape(
+            value.model_extra
+        )
+    if is_dataclass(value) and not isinstance(value, type):
+        return tuple(_boolean_shape(getattr(value, field.name)) for field in fields(value) if field.compare)
+    if isinstance(value, dict):
+        return frozenset((_tag_member(k), _boolean_shape(v)) for k, v in value.items())
+    if isinstance(value, (tuple, list)):
+        return tuple(map(_boolean_shape, value))
+    if isinstance(value, (set, frozenset)):
+        return frozenset(map(_tag_member, value))
+    return isinstance(value, bool)
+
+
+def _tag_member(value):
+    # Retain same-type deduplication while keeping booleans separate until the collision check.
+    return _boolean_shape(value), value
+
+
+def _distinct_members(entries):
+    values = type(entries)(item for _, item in entries)
+    if len(values) != len(entries):
+        raise ValueError("Boolean and numeric set members must stay distinct")
+    return values
+
+
+class _Constructor(type):
+    # On Pyodide, keep Pydantic's native model validator (including union
+    # scoring) but build it from the checked fields, not the cached class.
+    def __instancecheck__(self, value):
+        return isinstance(value, self.model)
+
+    def __call__(self, *args, **kwargs):
+        return self.model(*args, **kwargs)
+
+
+def _validator(source, original):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
-    changed = False
+    changes = references = 0
+    can_rebuild = "_use_prebuilt" in signature(SchemaValidator).parameters
 
     def protect(node):
-        nonlocal changed
+        nonlocal changes, references
         if isinstance(node, list):
             return [protect(item) for item in node]
         if isinstance(node, tuple):
@@ -86,13 +129,42 @@ def _json_validator(inputs):
         # Field names can themselves be "default", "metadata" or "type".
         if not isinstance(kind, str):
             return {name: protect(field) for name, field in node.items()}
+        before = changes, references
         schema = {
-            k: v if k in ("metadata", "serialization", "default", "config") else protect(v) for k, v in node.items()
+            k: v if k in ("metadata", "serialization", "default", "config", "keys_schema") else protect(v)
+            for k, v in node.items()
         }
-        if kind == "dict" and (schema.get("keys_schema") or {}).get("type") == "int":
-            ref = schema.pop("ref", None)
-            changed = True
-            return core_schema.no_info_wrap_validator_function(_distinct_keys, core_schema.json_schema(schema), ref=ref)
+        if kind == "definitions":
+            # A shared alias can occur as a JSON key and as a value. Keep
+            # the original definitions for keys, which Pydantic reads as strings.
+            for item in schema["definitions"]:
+                item["ref"] = "value:" + item["ref"]
+            schema["definitions"].extend(node["definitions"])
+        elif kind == "definition-ref":
+            references += 1
+            schema["schema_ref"] = "value:" + schema["schema_ref"]
+        if (
+            not can_rebuild
+            and node is not source
+            and kind in ("model", "dataclass")
+            and before != (changes, references)
+        ):
+            cls = schema["cls"]
+            schema["cls"] = _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
+        if kind in ("set", "frozenset"):
+            changes += 1
+            items = schema.get("items_schema") or core_schema.any_schema()
+            schema["items_schema"] = core_schema.no_info_after_validator_function(_tag_member, items)
+            return core_schema.no_info_after_validator_function(_distinct_members, schema, ref=schema.pop("ref", None))
+        if kind == "dict" and schema.get("keys_schema"):
+            # Let Pydantic validate keys in their original mode. Wrapping the
+            # whole dictionary before validation loses JSON key semantics.
+            changes += 1
+            keys = schema["keys_schema"]
+            # Direct Python calls can supply booleans even as keys.
+            key = core_schema.json_or_python_schema(keys, protect(keys))
+            schema["keys_schema"] = core_schema.no_info_after_validator_function(_tag_key, key)
+            return core_schema.no_info_after_validator_function(_distinct_keys, schema, ref=schema.pop("ref", None))
         if kind == "enum":
             values = [member.value for member in schema["members"]]
         elif kind == "literal":
@@ -101,29 +173,45 @@ def _json_validator(inputs):
             return schema
         if not any(isinstance(v, (int, float, Decimal)) for v in values):
             return schema
-        changed = True
+        changes += 1
         return core_schema.no_info_wrap_validator_function(_distinct_value, schema, ref=schema.pop("ref", None))
 
-    schema = protect(inputs.__pydantic_core_schema__)
-    if not changed:
-        return inputs.model_validate_json
+    schema = protect(source)
+    if not changes:
+        return original
     # Existing nested model validators do not contain the checks above.
-    return SchemaValidator(schema, _use_prebuilt=False).validate_json
+    # The Pydantic version bundled with Pyodide lacks this constructor option.
+    if can_rebuild:
+        return SchemaValidator(schema, _use_prebuilt=False)
+    return SchemaValidator(schema)
 
 
-def validate_arguments(inputs, args, *, direct=False):
+@lru_cache
+def _input_validator(inputs):
+    return _validator(inputs.__pydantic_core_schema__, inputs.__pydantic_validator__)
+
+
+def validate_output(adapter, raw):
+    return _validator(adapter.core_schema, adapter.validator).validate_json(raw, strict=True)
+
+
+def validate_arguments(inputs, args, *, direct=False, by_name=False):
+    validator = _input_validator(inputs)
     if direct:
         # Python callers can explicitly opt into field conversions.
-        parsed = inputs.model_validate(args)
+        if by_name:
+            return validator.validate_python(args, by_name=True, by_alias=False)
+        parsed = validator.validate_python(args)
     else:
         # Strict JSON validation applies to nested models and accepts dates, enums and tuples.
         # Parsing fresh isolates the original proposal from mutating validators.
         try:
             _check_values(args, raw=True)
-            raw = json.dumps(args, allow_nan=False)
+            # Match the key order of saved proposals when an approval revalidates the input.
+            raw = json.dumps(args, allow_nan=False, sort_keys=True)
         except (TypeError, RecursionError) as exc:
             raise ValueError("Expected JSON input") from exc
-        parsed = _json_validator(inputs)(raw, strict=True)
+        parsed = validator.validate_json(raw, strict=True)
     _check_values(parsed)
     return parsed
 

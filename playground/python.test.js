@@ -36,6 +36,91 @@ assert usage(0, 10**400) is None
 `);
 });
 
+test('Python validates numeric choices in Wasm', async () => {
+  await py.runPythonAsync(`
+from agent_inside import Agent, AgentError, tool
+from pydantic import BaseModel
+from types import SimpleNamespace
+from typing import Literal
+
+async def check_guests():
+    type Count = Literal[1, 2]
+
+    class Party(BaseModel):
+        guests: Count
+        minimum: Count = 1
+
+    class Booking(BaseModel):
+        party: Party
+
+    seen = []
+
+    @tool()
+    def seats(booking: Booking) -> int:
+        """Check available seats."""
+        seen.append(booking.party.guests)
+        return booking.party.guests
+
+    def generate(*args, history, **kwargs):
+        if history:
+            return {"text": "Available"}
+        booking = {"party": {"guests": value}}
+        return {"calls": [{"name": "seats", "args": {"booking": booking}}]}
+
+    agent = Agent(SimpleNamespace(generate=generate), tools=[seats], limits={"max_steps": 2})
+    value = True
+    try:
+        await agent.run("Check seats")
+    except AgentError:
+        pass
+    assert not seen
+    value = 1
+    assert (await agent.run("Check seats")).output == "Available"
+    assert seen == [1]
+
+await check_guests()
+`);
+});
+
+test('Python keeps the most specific booking through approval in Wasm', async () => {
+  await py.runPythonAsync(`
+from agent_inside import Agent, memory_storage, tool
+from pydantic import BaseModel
+from types import SimpleNamespace
+from typing import Literal
+
+async def reserve_seat(seat_type):
+    class Party(BaseModel):
+        name: str
+
+    class Reserved(Party):
+        seat: seat_type
+
+    writes = []
+
+    def preview(booking, **kwargs):
+        return {"revision": "1", "summary": "Reserve?", "changes": {"seat": getattr(booking, "seat", None)}}
+
+    @tool(id="reserve", preview=preview)
+    def reserve(booking: Party | Reserved, prices: dict[str, int]) -> str:
+        """Reserve a seat."""
+        writes.append(booking)
+        return "Reserved"
+
+    args = {"booking": {"name": "Sam", "seat": 2}, "prices": {"adult": 1}}
+    model = SimpleNamespace(generate=lambda *a, **kw: {"calls": [{"name": "reserve", "args": args}]})
+    agent = Agent(model, tools=[reserve], version="1")
+    storage = memory_storage()
+    offer = await agent.run("Reserve seat 2", storage=storage)
+    assert offer.changes == {"seat": 2} and not writes
+    await agent.run(action="approve", action_id=offer.action_id, storage=storage)
+    assert writes == [Reserved(name="Sam", seat=2)]
+
+await reserve_seat(int)
+await reserve_seat(Literal[1, 2])
+`);
+});
+
 test('Python can recover a first reply by its caller-supplied thread ID in Wasm', async () => {
   await py.runPythonAsync(`
 from agent_inside import Agent, memory_storage

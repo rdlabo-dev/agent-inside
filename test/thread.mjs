@@ -738,6 +738,7 @@ async function checkApprovalBounds() {
     return Array.from({ length: depth }).reduce(value => [value], 1);
   }
   const seats = nested(bounds.inputDepth);
+  let receipt = bounds.receipt;
   let changes = { seats: 1 };
   const change = tool({
     id: 'booking.update',
@@ -747,7 +748,7 @@ async function checkApprovalBounds() {
     preview: () => ({ revision: '1', summary: 'Seats?', changes }),
     execute(input) {
       writes.push(input.seats);
-      return { status: 'completed', text: bounds.receipt, extra: nested(bounds.resultDepth) };
+      return { status: 'completed', text: receipt, extra: nested(bounds.resultDepth) };
     },
   });
   const model = {
@@ -801,5 +802,22 @@ async function checkApprovalBounds() {
   assert.deepEqual(await change.restore(direct.threadId, { storage }), direct);
   assert.equal((await change({ actionId: direct.actionId, action: 'reject', storage })).status, 'rejected');
   assert.deepEqual(writes, [seats]);
+
+  // A truncated display string must not lose a completed write.
+  const complete = 'Reserved 🎉';
+  for (const [text, expected] of [
+    [complete, complete],
+    [complete.slice(0, -1), 'Action completed.'],
+  ]) {
+    receipt = text;
+    const offer = await change({ seats: 2 }, { storage });
+    const approve = { actionId: offer.actionId, action: 'approve', storage };
+    const saved = await change(approve);
+    assert.equal(saved.status, 'executed');
+    assert.equal(saved.output, expected);
+    assert.equal((await change.restore(offer.threadId, { storage })).output, saved.output);
+    assert.deepEqual(await change(approve), saved);
+  }
+  assert.deepEqual(writes, [seats, 2, 2]);
 }
 await checkApprovalBounds();

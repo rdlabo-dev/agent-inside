@@ -10,6 +10,7 @@ from enum import Enum
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
 from typing import Any, get_type_hints, overload
+from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, TypeAdapter, create_model
 
@@ -22,19 +23,22 @@ from ._validation import dump_result, validate_arguments
 
 def _canonical(value, *, raw=False):
     """Snapshot managed inputs for preview and execution."""
-    if not raw and (type(value) in (date, datetime) or (type(value) is Decimal and value.is_finite())):
+    if not raw and (type(value) in (date, datetime, UUID) or (type(value) is Decimal and value.is_finite())):
         return value
     if not raw and isinstance(value, Enum):
         return value
-    if not raw and type(value) is tuple:
-        return tuple(_canonical(item) for item in value)
+    if not raw and type(value) in (tuple, set, frozenset):
+        return type(value)(_canonical(item) for item in value)
     if not raw and (isinstance(value, BaseModel) or (is_dataclass(value) and not isinstance(value, type))):
         # Managed calls persist the original JSON and reconstruct the validated model on approval.
         return deepcopy(value)
     if type(value) is float and not math.isfinite(value):
         raise TypeError("Expected finite JSON input")
-    if type(value) is dict and all(type(key) is str for key in value):
-        return {key: _canonical(value[key], raw=raw) for key in sorted(value)}
+    if type(value) is dict:
+        if all(type(key) is str for key in value):
+            return {key: _canonical(value[key], raw=raw) for key in sorted(value)}
+        if not raw:
+            return {_canonical(key): _canonical(item) for key, item in value.items()}
     if type(value) is list:
         return [_canonical(item, raw=raw) for item in value]
     if value is None or type(value) in (str, int, float, bool):
@@ -184,7 +188,7 @@ def tool(*, id=None, enabled=None, preview=None):
 
         def arguments(args, *, by_name=False):
             if by_name:
-                data = inputs.model_validate(args, by_name=True, by_alias=False)
+                data = validate_arguments(inputs, args, direct=True, by_name=True)
             else:
                 data = args if isinstance(args, inputs) else validate_arguments(inputs, args)
             return {name: getattr(data, name) for name in fields}

@@ -29,6 +29,20 @@ class _StreamBuffer:
         self.emitted = False
         self.saw_tool = False
         self.notified_tool = False
+        self.response_id = None
+        self.finish_reason = None
+
+    def choice(self, choices, response_id):
+        # Later chunks can omit the ID, but cannot complete another response.
+        if self.finish_reason is not None:
+            raise RuntimeError("Incomplete model stream")
+        if response_id is not None:
+            if self.response_id is not None and self.response_id != response_id:
+                raise RuntimeError("Incomplete model stream")
+            self.response_id = response_id
+        choice = _single_choice(choices, stream=True)
+        self.finish_reason = getattr(choice, "finish_reason", None)
+        return choice
 
     def reset(self):
         if not self.emitted:
@@ -141,15 +155,24 @@ def _stream_usage(previous, current):
     return current
 
 
+def _incomplete(stream, usage):
+    return RuntimeError("Incomplete model stream") if stream else _IncompleteResponse(usage)
+
+
 def _single_choice(choices, *, stream=False, usage=None):
     # Never complete a tool call with a finish signal from another candidate.
     if len(choices) == 1:
         index = getattr(choices[0], "index", None)
         if index is None or (type(index) is int and index == 0):
             return choices[0]
-    if stream:
-        raise RuntimeError("Incomplete model stream")
-    raise _IncompleteResponse(usage)
+    raise _incomplete(stream, usage)
+
+
+def _gemini_call(call, *, stream=False, usage=None):
+    # Only complete calls can omit args and use the tool's defaults.
+    if getattr(call, "partial_args", None) or getattr(call, "will_continue", False):
+        raise _incomplete(stream, usage)
+    return dict(name=call.name, args={} if call.args is None else call.args)
 
 
 def _parse_calls(calls):
@@ -299,7 +322,6 @@ def _chat(create, model, *, openai):
             if not hasattr(response, "__aiter__"):
                 return _parse_message(*_extract_message(response, options))
             tokens = None
-            finish_reason = None
             refusal = False
             tool_calls = {}
             buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
@@ -312,11 +334,7 @@ def _chat(create, model, *, openai):
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
-                    # Usage-only chunks can follow the final choice.
-                    if finish_reason is not None:
-                        raise RuntimeError("Incomplete model stream")
-                    choice = _single_choice(choices, stream=True)
-                    finish_reason = getattr(choice, "finish_reason", None)
+                    choice = buf.choice(choices, getattr(chunk, "id", None))
                     delta = getattr(choice, "delta", None)
                     if getattr(delta, "refusal", None):
                         refusal = True
@@ -342,11 +360,11 @@ def _chat(create, model, *, openai):
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
-                    if _inconsistent(finish_reason, tool_calls):
+                    if _inconsistent(buf.finish_reason, tool_calls):
                         raise RuntimeError("Incomplete model stream")
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):
-                        if refusal or finish_reason not in (None, "stop"):
+                        if refusal or buf.finish_reason not in (None, "stop"):
                             return None, tokens
                         return buf.finish_text(), None
             except BaseException:
@@ -354,11 +372,13 @@ def _chat(create, model, *, openai):
                 raise
             finally:
                 await buf.aclose()
-            if finish_reason is None:
+            if buf.finish_reason is None:
                 buf.reset()
                 raise RuntimeError("Incomplete model stream")
             buf.flush_tool_progress()
-            if refusal or (finish_reason != "stop" and not (options.get("tools") and finish_reason == "tool_calls")):
+            if refusal or (
+                buf.finish_reason != "stop" and not (options.get("tools") and buf.finish_reason == "tool_calls")
+            ):
                 buf.reset()
                 return None, tokens
             if tool_calls:
@@ -443,7 +463,7 @@ class _Gemini(ChatAdapter):
         if candidate.finish_reason != "STOP" or not candidate.content:
             return None, tokens
         output = [p for p in candidate.content.parts or [] if not p.thought]
-        calls = [dict(name=p.function_call.name, args=p.function_call.args or {}) for p in output if p.function_call]
+        calls = [_gemini_call(p.function_call, usage=tokens) for p in output if p.function_call]
         if calls:
             return {"calls": calls}, tokens
         return {"text": "".join(p.text or "" for p in output)}, tokens
@@ -460,7 +480,6 @@ class _Gemini(ChatAdapter):
         stream = await resolve(stream_fn(**payload))
         tokens = None
         blocked = False
-        finish_reason = None
         calls = []
         buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
 
@@ -474,19 +493,16 @@ class _Gemini(ChatAdapter):
                 candidates = getattr(chunk, "candidates", None) or []
                 if not candidates:
                     continue
-                if finish_reason is not None:
-                    raise RuntimeError("Incomplete model stream")
-                candidate = _single_choice(candidates, stream=True)
-                finish_reason = getattr(candidate, "finish_reason", None)
+                candidate = buf.choice(candidates, getattr(chunk, "response_id", None))
                 content = getattr(candidate, "content", None)
                 for p in (content.parts or []) if content else []:
                     if getattr(p, "thought", False):
                         continue
                     if getattr(p, "function_call", None):
+                        calls.append(_gemini_call(p.function_call, stream=True))
                         buf.mark_tool(p.function_call.name)
-                        calls.append(dict(name=p.function_call.name, args=p.function_call.args or {}))
                     elif getattr(p, "text", None) and buf.add_text(p.text):
-                        if blocked or finish_reason not in (None, "STOP"):
+                        if blocked or buf.finish_reason not in (None, "STOP"):
                             return None, tokens
                         return buf.finish_text(), None
         except BaseException:
@@ -494,11 +510,11 @@ class _Gemini(ChatAdapter):
             raise
         finally:
             await buf.aclose()
-        if finish_reason is None and not blocked:
+        if buf.finish_reason is None and not blocked:
             buf.reset()
             raise RuntimeError("Incomplete model stream")
         buf.flush_tool_progress()
-        if blocked or finish_reason != "STOP":
+        if blocked or buf.finish_reason != "STOP":
             buf.reset()
             return None, tokens
         if calls:

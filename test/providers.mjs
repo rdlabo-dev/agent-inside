@@ -263,17 +263,21 @@ try {
 }
 await lookup(workers);
 
-// Chat can normalize contradictory chunks to the same final V4 call as a valid booking.
+// Verify conflicting evidence even when an adapter returns a single, well-formed V4 call.
 {
   const writes = [];
   const book = tool({
     id: 'booking.create',
     description: 'Book a table',
-    inputSchema: z.object({ guests: z.int() }),
+    inputSchema: z.object({
+      guests: z.int().default(2),
+      seats: z.array(z.int()).optional(),
+      note: z.string().optional(),
+    }),
     outputSchema: z.number(),
     preview: assert.fail,
-    execute({ guests }) {
-      writes.push(guests);
+    execute({ guests, seats, note }) {
+      writes.push(seats ? { seats, note } : guests);
       return 1;
     },
   });
@@ -282,20 +286,27 @@ await lookup(workers);
   const finish = { index: 0, delta: {}, finish_reason: 'tool_calls' };
   const begin = { index: 0, delta: { tool_calls: [{ ...call, function: { name: 'book', arguments: '{"guests":' } }] } };
   const end = (index, id) => ({ index: 0, delta: { tool_calls: [{ index, id, function: { arguments: '4}' } }] } });
-  const usage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
-  async function attempt(steps) {
-    const chat = createOpenAI({
+  const chatUsage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
+  async function booking(connect, payload, question = 'Book for 4') {
+    const stream = Array.isArray(payload);
+    const model = connect({
       apiKey: 'offline',
       async fetch() {
-        const chunks = [...steps.map(item => ({ choices: [item] })), usage];
+        if (!stream) return Response.json(payload);
         return new Response(
-          chunks.map(chunk => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') + 'data: [DONE]\n\n',
+          payload.map(chunk => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') +
+            (connect === chat ? 'data: [DONE]\n\n' : ''),
           { headers: { 'Content-Type': 'text/event-stream' } },
         );
       },
-    }).chat('gpt-4.1');
-    const agent = createAgent({ model: chat, tools: { book }, version: '1' });
-    return agent.stream('Book for 4', { storage: memoryStorage(), preview: false }).result;
+    });
+    const agent = createAgent({ model, tools: { book }, version: '1' });
+    const options = { storage: memoryStorage(), preview: false };
+    return stream ? agent.stream(question, options).result : agent.run(question, options);
+  }
+  const [[openai], [chat], [anthropic], [google]] = responses;
+  function attempt(steps) {
+    return booking(chat, [...steps.map(item => ({ choices: [item] })), chatUsage]);
   }
   for (const steps of [
     [choice, { ...finish, finish_reason: 'stop' }, finish],
@@ -315,4 +326,171 @@ await lookup(workers);
   assert.equal((await attempt([choice, finish])).status, 'executed');
   assert.equal((await attempt([begin, end(0), finish])).status, 'executed');
   assert.deepEqual(writes, [4, 4]);
+  writes.length = 0;
+  async function reject(connect, payload, question) {
+    await assert.rejects(booking(connect, payload, question), /Incomplete model (stream|response)/);
+    assert.deepEqual(writes, []);
+  }
+  await reject(chat, [
+    { id: 'a', choices: [choice] },
+    { id: 'b', choices: [finish] },
+  ]);
+
+  // The last Responses event can contradict a complete item with the same call ID.
+  const item = { ...request, name: 'book', status: 'completed' };
+  const body = { id: 'res', status: 'completed', output: [item], usage };
+  const created = { type: 'response.created', response: { id: body.id, created_at: 1711450000, model: 'gpt-4.1' } };
+  const added = {
+    type: 'response.output_item.added',
+    output_index: 0,
+    item: { ...item, arguments: '', status: 'in_progress' },
+  };
+  const delta = {
+    type: 'response.function_call_arguments.delta',
+    output_index: 0,
+    item_id: item.id,
+    delta: item.arguments,
+  };
+  const args = {
+    type: 'response.function_call_arguments.done',
+    output_index: 0,
+    item_id: item.id,
+    arguments: item.arguments,
+    name: item.name,
+  };
+  const done = { type: 'response.output_item.done', output_index: 0, item };
+  const completed = { type: 'response.completed', response: body };
+  const two = '{"guests":2}';
+  const incomplete = { ...item, status: 'incomplete' };
+  const initial = value => ({ ...added, item: { ...added.item, arguments: value } });
+  await reject(
+    openai,
+    [created, added, delta, args, done, { ...completed, response: { ...body, output: [{ ...item, arguments: two }] } }],
+    'Book for 2',
+  );
+  for (const frames of [
+    [created, initial(two), delta, args, done, completed],
+    [created, { ...delta, delta: two }, added, delta, args, done, completed],
+    [created, { ...delta, delta: two }, added, args, done, completed],
+    [{ ...created, response: { ...created.response, status: 'failed' } }, added, delta, args, done, completed],
+    [created, { ...added, item: { ...added.item, status: 'incomplete' } }, delta, args, done, completed],
+    [created, added, delta, { ...args, arguments: two }, done, completed],
+    [created, added, delta, { ...args, arguments: two }, args, done, completed],
+    [created, added, delta, completed, done, completed],
+    [created, added, { ...delta, item_id: 'other' }, done, completed],
+    [created, added, delta, done, { ...completed, response: { ...body, id: 'other' } }],
+    [created, added, delta, { ...done, item: incomplete }, completed],
+    [created, added, delta, done, { ...completed, response: { status: 'incomplete' } }],
+    [created, added, delta, done, { type: 'response.incomplete', response: { ...body, status: 'incomplete' } }],
+  ])
+    await reject(openai, frames);
+  await reject(openai, { ...body, output: [incomplete] });
+  await reject(openai, { ...body, status: 'incomplete' });
+
+  const part = { functionCall: { id: 'c', name: 'book', args: { guests: 4 } } };
+  const gemini = (parts, finishReason, index = 0) => ({ index, content: { role: 'model', parts }, finishReason });
+  const start = { responseId: 'res', candidates: [gemini([part])] };
+  const stop = { responseId: 'res', candidates: [gemini([], 'STOP')] };
+  const partial = { functionCall: { name: 'book', partialArgs: [{ jsonPath: '$.guests', numberValue: 4 }] } };
+  const frame = (functionCall, reason = 'STOP') => ({
+    responseId: 'res',
+    candidates: [gemini([{ functionCall }], reason)],
+  });
+  const first = frame({ name: 'book', id: 'c', willContinue: true }, null);
+  const last = id => frame({ id, partialArgs: partial.functionCall.partialArgs });
+  const fragment = arg => frame({ id: 'c', partialArgs: [arg] });
+  const seats = second => [
+    { jsonPath: '$.seats[0]', numberValue: 4 },
+    { jsonPath: '$.seats[' + second + ']', numberValue: 2 },
+  ];
+  for (const payload of [
+    [first, fragment({ jsonPath: '$.guests', numberValue: 4, boolValue: false })],
+    [first, fragment({ jsonPath: '$', numberValue: 4 })],
+    [first, fragment({ jsonPath: '$.guests[1]', numberValue: 4 })],
+    [first, frame({ partialArgs: seats(2) })],
+    [start, last('c')],
+    [start, frame({ id: 'c', willContinue: true })],
+    [first, last('other')],
+    [frame({ ...part.functionCall, partialArgs: partial.functionCall.partialArgs })],
+    [start, { ...stop, responseId: 'other' }],
+    [start, { candidates: [gemini([], 'STOP', 1)] }],
+    [{ candidates: [gemini([part], 'SAFETY')] }, stop],
+    { candidates: [gemini([part], 'STOP'), gemini([part], 'STOP', 1)] },
+    { candidates: [gemini([{ ...part, thought: true }], 'STOP')] },
+    { candidates: [gemini([partial], 'STOP')] },
+    { candidates: [gemini([{ functionCall: { name: 'book', willContinue: true } }], 'STOP')] },
+    { candidates: [gemini([part], 'STOP')], promptFeedback: { blockReason: 'SAFETY' } },
+  ])
+    await reject(google, payload);
+
+  // A split string is one value. An array terminator does not add a value.
+  const note = (stringValue, willContinue) => ({ jsonPath: '$.note', stringValue, willContinue });
+  const details = [
+    first,
+    frame({ partialArgs: [...seats(1), { jsonPath: '$.seats[]' }, note('Near ', true)] }, null),
+    fragment(note('the window', false)),
+  ];
+  assert.equal((await booking(google, details, 'Reserve seats 4 and 2 near the window')).status, 'executed');
+  assert.deepEqual(writes, [{ seats: [4, 2], note: 'Near the window' }]);
+  writes.length = 0;
+
+  const message = {
+    type: 'message_start',
+    message: {
+      id: 'msg',
+      model: 'claude-sonnet-4-6',
+      role: 'assistant',
+      content: [],
+      usage: { input_tokens: 1, output_tokens: 1 },
+    },
+  };
+  const block = {
+    type: 'content_block_start',
+    index: 0,
+    content_block: { type: 'tool_use', id: 'c', name: 'book', input: { guests: 4 } },
+  };
+  const blockEnd = { type: 'content_block_stop', index: 0 };
+  const reason = stop_reason => ({ type: 'message_delta', delta: { stop_reason }, usage: { output_tokens: 3 } });
+  const close = { type: 'message_stop' };
+  const inputDelta = partial_json => ({
+    type: 'content_block_delta',
+    index: 0,
+    delta: { type: 'input_json_delta', partial_json },
+  });
+  const finishTool = reason('tool_use');
+  for (const events of [
+    [{ ...message, message: { ...message.message, stop_reason: 'refusal' } }, block, blockEnd, finishTool, close],
+    [message, block, { ...inputDelta(two), index: 1 }, blockEnd, finishTool, close],
+    [message, block, blockEnd, reason('refusal'), finishTool, close],
+    [message, inputDelta(two), block, blockEnd, finishTool, close],
+    [message, block, blockEnd, inputDelta(two), finishTool, close],
+    [message, finishTool, block, blockEnd, close],
+    [message, block, finishTool, blockEnd, close],
+  ])
+    await reject(anthropic, events);
+
+  const emptyBlock = { ...block, content_block: { ...block.content_block, input: {} } };
+  const split = [emptyBlock, inputDelta('{"guests":'), inputDelta('4}')];
+  const resumed = {
+    ...message,
+    message: { ...message.message, content: [block.content_block], stop_reason: 'tool_use' },
+  };
+  assert.equal((await booking(anthropic, [resumed, close])).status, 'executed');
+  for (const events of [[block], split])
+    assert.equal((await booking(anthropic, [message, ...events, blockEnd, finishTool, close])).status, 'executed');
+  assert.equal((await booking(google, [start, stop])).status, 'executed');
+  assert.equal((await booking(google, [{ candidates: [gemini([partial], 'STOP')] }])).status, 'executed');
+  assert.equal(
+    (await booking(openai, [created, added, delta, { ...args, arguments: '{ "guests": 4 }' }, done, completed])).status,
+    'executed',
+  );
+  assert.deepEqual(writes, [4, 4, 4, 4, 4, 4]);
+  writes.length = 0;
+  for (const frames of [
+    [created, initial('{ "guests": 4 }'), delta, args, done, completed],
+    [created, initial('{"guests":'), { ...delta, delta: '4}' }, args, done, completed],
+  ])
+    assert.equal((await booking(openai, frames)).status, 'executed');
+  for (const id of ['c', undefined]) assert.equal((await booking(google, [first, last(id)])).status, 'executed');
+  assert.deepEqual(writes, [4, 4, 4, 4]);
 }

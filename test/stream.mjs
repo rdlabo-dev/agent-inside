@@ -620,6 +620,24 @@ for (const extra of ['', '!']) {
   }
   const stop = { type: 'finish', finishReason: { unified: 'stop' } };
   const finish = { type: 'finish', finishReason: { unified: 'tool-calls' } };
+  // A second stream-start cannot retract an earlier unsupported attachment warning.
+  const unsupported = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [{ type: 'unsupported', feature: 'image/png' }] },
+        { type: 'stream-start', warnings: [] },
+        call,
+        finish,
+      ],
+    },
+  ]);
+  const booking = createAgent({ model: unsupported, tools: { book }, version: '1' });
+  const files = [{ mediaType: 'image/png', data: Uint8Array.of(1) }];
+  await assert.rejects(
+    booking.stream('Book from this image', { files, storage: memoryStorage(), preview: false }).result,
+    { reason: 'error' },
+  );
+  assert.equal(writes, 0);
   const start = { type: 'tool-input-start', id: 'c', toolName: 'book' };
   // Never wait for a final call before bounding an unfinished input.
   for (const many of [false, true]) {
