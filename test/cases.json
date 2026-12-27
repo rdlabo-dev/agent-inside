@@ -190,6 +190,20 @@
     "calls": [4]
   },
   {
+    "question": "Which shop has stock?",
+    "maxSteps": 1,
+    "steps": [["warehouse", {}], "arguments"],
+    "stop": "error",
+    "calls": []
+  },
+  {
+    "question": "Which shop has stock?",
+    "maxSteps": 1,
+    "steps": [["warehouse", {}], "intent", "$answerOnly"],
+    "text": "I cannot verify shop stock.",
+    "calls": []
+  },
+  {
     "question": "Can you seat my group?",
     "maxSteps": 1,
     "steps": [["tables", { "guests": 4 }], "arguments", "$answerOnly"],

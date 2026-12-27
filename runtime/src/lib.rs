@@ -501,9 +501,13 @@ impl Turn {
             let cmd = self.generate("That proposal was rejected. Ask for clarification or explain what cannot be verified.");
             return self.answer_only(cmd);
         }
-        self.phase = Phase::Review(call.clone());
         // A validated empty lookup still needs a scope check, but has no values to ground.
-        if !action && call["args"].as_object().is_some_and(|args| args.is_empty()) {
+        let source_only = !action && call["args"].as_object().is_some_and(|args| args.is_empty());
+        self.phase = Phase::Review {
+            call: call.clone(),
+            source_only,
+        };
+        if source_only {
             return json!({"review":SOURCE,"read":call,"history":self.history});
         }
         let purpose = if !action {
@@ -590,7 +594,8 @@ impl Turn {
                 }
                 _ => json!({"stop":"error"}),
             },
-            Phase::Review(call) => match input.as_str() {
+            Phase::Review { call, source_only } => match input.as_str() {
+                Some("arguments") if source_only => json!({"stop":"error"}),
                 Some("accept") => self.dispatch(call),
                 Some(reason @ ("intent" | "arguments")) => {
                     let repeated = self.rejected.contains(&call);
