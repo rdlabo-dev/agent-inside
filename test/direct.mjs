@@ -171,24 +171,20 @@ await assert.rejects(bad({}));
       return this.#guests;
     }
   }
-  const opaque = tool({
-    ...definition,
-    id: 'opaque',
-    inputSchema: z.object({}).transform(() => new PrivateInput()),
-  });
-  await assert.rejects(
-    opaque(
-      {},
-      {
-        storage: {
-          load: () => undefined,
-          save: () => assert.fail('Invalid input saved'),
-        },
-        context: { allowed: true },
-      },
-    ),
-    /JSON input/,
-  );
+  const storage = { load: () => undefined, save: () => assert.fail('Invalid input saved') };
+  for (const transformed of [
+    new PrivateInput(),
+    { [Symbol('guests')]: 4 },
+    Object.defineProperty({}, 'guests', { value: 4 }),
+    Object.defineProperty({}, 'guests', { enumerable: true, get: () => assert.fail('Getter called') }),
+  ]) {
+    const opaque = tool({
+      ...definition,
+      id: 'opaque',
+      inputSchema: z.object({}).transform(() => transformed),
+    });
+    await assert.rejects(opaque({}, { storage, context: { allowed: true } }), /JSON input/);
+  }
   assert.throws(() => tool(definition), /id/);
   // A removed preview hook must never turn an action into an executable read.
   const { preview, ...fields } = definition;

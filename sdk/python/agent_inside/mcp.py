@@ -272,8 +272,6 @@ def _install_tools(
     if settings.keys() - catalog.keys():
         raise ValueError("Unknown MCP tool")
     fields = {}
-    inputs = {}
-    descriptions = {}
     for key, fn in catalog.items():
         if fn.enabled is None:
             raise ValueError(f"Declare enabled on MCP tool: {key}")
@@ -288,9 +286,10 @@ def _install_tools(
         read = key not in actions
         if hints.read_only_hint is not None and hints.read_only_hint != read:
             raise ValueError(f"Contradictory readOnlyHint for {key}")
-        fields[key] = {**extra, "annotations": hints.model_copy(update={"read_only_hint": read})}
-        descriptions[key] = tool_description(fn)
-        schema = inputs[key] = fn.inputs.model_json_schema()
+        extra["annotations"] = hints.model_copy(update={"read_only_hint": read})
+        extra["description"] = tool_description(fn)
+        schema = extra["input_schema"] = fn.inputs.model_json_schema()
+        fields[key] = extra
         if key in requests:
             # Validate the wire shape without applying the tool's Pydantic transforms twice.
             validators[key] = Draft202012Validator(schema)
@@ -332,15 +331,7 @@ def _install_tools(
                 # Preserve the document root for local references inside the legacy envelope.
                 root = {key: schema.pop(key) for key in ("$schema", "$id", "$defs") if key in schema}
                 schema = {**root, "type": "object", "properties": {"result": schema}, "required": ["result"]}
-            offered.append(
-                types.Tool(
-                    name=key,
-                    description=descriptions[key],
-                    input_schema=inputs[key],
-                    output_schema=schema,
-                    **fields[key],
-                )
-            )
+            offered.append(types.Tool(name=key, output_schema=schema, **fields[key]))
         if native:
             offered.extend((await native_list(ctx, params)).tools)
         listing = types.ListToolsResult(tools=offered)
