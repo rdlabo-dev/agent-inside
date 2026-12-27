@@ -18,8 +18,8 @@ assert.throws(() => createAgent({ model: { ...unused, reviewer: unused } }), /re
 assert.throws(() => createAgent(Object.create({ model: unused, storage: {} })), /storage/);
 await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ images: [] })), /files/);
 
-// JSON.parse accepts 1e999 as Infinity. Reject it before running validators.
-{
+// Reject overflow and ambiguous integer IDs before running validators.
+for (const literal of ['1e999', '9007199254740993', '[-9007199254740993]']) {
   const validated = [];
   const amount = tool({
     description: 'Check a value',
@@ -33,7 +33,7 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
     execute: assert.fail,
   });
   const steps = [
-    { type: 'tool-call', toolName: 'amount', input: '{"value":1e999}' },
+    { type: 'tool-call', toolName: 'amount', input: `{"value":${literal}}` },
     { type: 'text', text: 'Try again' },
   ];
   const model = {
@@ -45,6 +45,42 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
   const answer = await createAgent({ model, tools: { amount } }).run('Check amount');
   assert.equal(answer.output, 'Try again');
   assert.deepEqual(validated, []);
+}
+
+// A loose schema can pass non-finite values. They must never reach the model or storage as null.
+for (const value of [NaN, { price: Infinity }, [-Infinity], null]) {
+  const price = tool({
+    description: 'Look up the price',
+    inputSchema: z.object({ id: z.string(), amount: z.number(), count: z.number() }),
+    outputSchema: z.unknown(),
+    execute: () => value,
+  });
+  const args = { id: '9007199254740993', amount: 1.25, count: Number.MAX_SAFE_INTEGER };
+  assert.deepEqual(await price(args), value);
+  const prompts = [];
+  const model = {
+    async doGenerate({ prompt }) {
+      prompts.push(prompt);
+      const part =
+        prompts.length === 1
+          ? { type: 'tool-call', toolName: 'price', input: JSON.stringify(args) }
+          : { type: 'text', text: 'Unknown' };
+      return { content: [part] };
+    },
+  };
+  const storage = memoryStorage();
+  const newThreadId = crypto.randomUUID();
+  const pending = createAgent({ model, tools: { price } }).run('How much?', { storage, newThreadId });
+  if (value === null) {
+    await pending;
+    assert.equal(prompts[1].at(-1).content[0].output.value, null);
+    const saved = (await storage.load(newThreadId)).messages.at(-1).tools;
+    assert.deepEqual(saved, [{ name: 'price', input: args, output: null }]);
+  } else {
+    await assert.rejects(pending, /finite/);
+    assert.equal(prompts.length, 1);
+    assert.equal(await storage.load(newThreadId), undefined);
+  }
 }
 
 const files = [

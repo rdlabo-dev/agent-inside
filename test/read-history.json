@@ -2,5 +2,14 @@
   "question": "Find my reservation at West.",
   "answer": "I found your reservation.",
   "followup": "Which booking was it?",
+  "recheck": {
+    "sizes": { "old": 9000, "repeat": 5000, "id": 1000 },
+    "questionBytes": 2000,
+    "instructionBytes": 50000,
+    "calls": ["old", "repeat", "id", "repeat"],
+    "before": ["repeat", "id"],
+    "after": ["id", "repeat"]
+  },
+  "depths": [120, 121, 122, 126],
   "tools": [{"name":"find_booking","input":{"venue":"West"},"output":{"booking":"B42"}}]
 }

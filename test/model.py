@@ -7,9 +7,9 @@ from typing import Annotated, Any, TypedDict
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
-from agent_inside import Agent, memory_storage, tool
+from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field, WithJsonSchema, field_validator
 from tools import calls, tables
 from turn import capture
 
@@ -221,6 +221,59 @@ async def adapter_totals():
 asyncio.run(adapter_totals())
 
 
+async def adapter_limits():
+    # Providers omit the unconstrained output schema. A custom model receives it in full.
+    def lookup() -> Annotated[Any, WithJsonSchema({"$schema": "https://json-schema.org/draft/2020-12/schema"})]:
+        """Look up a booking."""
+        return "B42"
+
+    tools = []
+    for i in range(8):
+        lookup.__name__ = f"lookup{i}"
+        tools.append(tool()(lookup))
+
+    def generate(question, *, history, **kwargs):
+        return {"text": "Found"} if history else {"calls": [{"name": "lookup0", "args": {}}]}
+
+    seed = Agent(Item(generate=generate), tools=tools)
+    requests = []
+
+    async def answer(**request):
+        requests.append(json.dumps(request, ensure_ascii=False, separators=(",", ":")).encode())
+        if "contents" in request:
+            part = Item(thought=False, function_call=None, text="OK")
+            return Item(candidates=[Item(content=Item(parts=[part]), finish_reason="STOP")], prompt_feedback=None)
+        return Item(choices=[Item(message=Item(content="OK", tool_calls=[]))])
+
+    async def follow_up(agent, rules):
+        storage = memory_storage()
+        first = await seed.run("Find it", storage=storage)
+        await agent.run("Which booking?", storage=storage, thread_id=first.thread_id, instructions=rules)
+        return requests.pop()
+
+    for model in [chat(answer, model="local"), create_google(Item(models=Item(generate_content=answer)))("local")]:
+        agent = Agent(model, tools=tools)
+        small = await follow_up(agent, "x")
+        rules = "x" * (65536 - len(small) + 1)
+        exact = await follow_up(agent, rules)
+        assert len(exact) == 65536 and b"B42" in exact
+        assert b"B42" not in await follow_up(agent, rules + "x")
+        await agent.run("Which booking?", instructions=rules)
+        assert len(requests.pop()) < 65536
+        with TestCase().assertRaises(AgentError) as stopped:
+            await agent.run("Which booking?", instructions="x" * 65000)
+        assert stopped.exception.limit_reason == "request_size" and not requests
+
+    custom = Item(generate=AsyncMock())
+    with TestCase().assertRaises(AgentError) as stopped:
+        await Agent(custom, tools=tools).run("Which booking?", instructions="x" * 65000)
+    assert stopped.exception.limit_reason == "request_size"
+    custom.generate.assert_not_called()
+
+
+asyncio.run(adapter_limits())
+
+
 async def partial_usage():
     async def create(**kwargs):
         return Item(
@@ -329,6 +382,25 @@ async def checked_input():
 
 
 asyncio.run(checked_input())
+
+
+async def broken_validator():
+    def validate(value):
+        raise TypeError("validator failed")
+
+    @tool()
+    def lookup(guests: Annotated[int, AfterValidator(validate)]) -> int:
+        """Look up a table."""
+        raise AssertionError("A failed validator must block dispatch")
+
+    call = {"calls": [{"name": "lookup", "args": {"guests": 4}}]}
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "No tables"}]))
+    with TestCase().assertRaisesRegex(TypeError, "validator failed"):
+        await Agent(model, tools=[lookup]).run("Table for four?")
+    model.generate.assert_awaited_once()
+
+
+asyncio.run(broken_validator())
 
 
 async def changed_proposal():

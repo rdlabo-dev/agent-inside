@@ -187,15 +187,21 @@ def _chat(create, model, *, openai):
             ]
         return payload
 
+    def _inconsistent(reason, calls):
+        return (reason == "tool_calls" and not calls) or (reason == "stop" and bool(calls))
+
     def _extract_message(response, options):
         tokens = _chat_usage(getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = response.choices[0]
         reason = getattr(choice, "finish_reason", None)
+        message = getattr(choice, "message", None)
+        if _inconsistent(reason, getattr(message, "tool_calls", None)):
+            raise RuntimeError("Incomplete model response")
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
-        return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
+        return (None if getattr(message, "refusal", None) else message), tokens
 
     def _build_options(tools, output):
         functions = [
@@ -257,10 +263,10 @@ def _chat(create, model, *, openai):
                     question, tools=tools, system=system, history=history, output=output, files=files
                 )
             options = _build_options(tools, output)
-            payload = _build_payload(system, question, history, files, options)
-            payload["stream"] = True
+            options["stream"] = True
             if openai:
-                payload["stream_options"] = {"include_usage": True}
+                options["stream_options"] = {"include_usage": True}
+            payload = _build_payload(system, question, history, files, options)
             response = await resolve(create(**payload))
             if not hasattr(response, "__aiter__"):
                 return _parse_message(*_extract_message(response, options))
@@ -305,7 +311,9 @@ def _chat(create, model, *, openai):
                         buf.mark_tool(matched_name)
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):
-                        if refusal or finish_reason not in (None, "stop"):
+                        if finish_reason not in (None, "stop"):
+                            break  # Check the declared finish even when the text overflowed.
+                        if refusal:
                             return None, tokens
                         return buf.finish_text(), None
             except BaseException:
@@ -313,11 +321,7 @@ def _chat(create, model, *, openai):
                 raise
             finally:
                 await buf.aclose()
-            if (
-                finish_reason is None
-                or (finish_reason == "tool_calls" and not tool_calls)
-                or (finish_reason == "stop" and tool_calls)
-            ):
+            if finish_reason is None or _inconsistent(finish_reason, tool_calls):
                 buf.reset()
                 raise RuntimeError("Incomplete model stream")
             buf.flush_tool_progress()

@@ -236,8 +236,9 @@ export function runtime<C extends object>({
         for (;;) {
           signal?.throwIfAborted();
           checkAccess();
-          const proposal = input && typeof input === 'object' && ('terms' in input || 'proposal' in input);
-          let cmd: Command = JSON.parse(turn.step(JSON.stringify(input, proposal ? finiteNumber : undefined)));
+          const toolData =
+            input && typeof input === 'object' && ('terms' in input || 'proposal' in input || 'readOK' in input);
+          let cmd: Command = JSON.parse(turn.step(JSON.stringify(input, toolData ? finiteNumber : undefined)));
           if (logger && (cmd.routing || cmd.compressionOutcome)) {
             const now = performance.now();
             if (cmd.routing) emit(logger, 'debug', now, { event: 'routing', ...cmd.routing });
@@ -432,8 +433,9 @@ export function runtime<C extends object>({
       operation.op === 'run' && !controls.files?.length && !controls.ephemeral
         ? Object.fromEntries(tools.filter(n => !actions.has(n)).map(n => [n, catalog.get(n)!.tool.id ?? null]))
         : undefined;
+    let messages;
     if (saved) {
-      saved.messages = await Promise.all(
+      messages = await Promise.all(
         saved.messages.map(async message => {
           if (!('tools' in message)) return message;
           const { tools: entries, ...text } = message;
@@ -449,7 +451,8 @@ export function runtime<C extends object>({
               )
                 return text;
             }
-            return message;
+            // The enclosing thread must not reduce a result's JSON nesting limit.
+            return { ...text, tools: entries.map(entry => JSON.stringify(entry, finiteNumber)) };
           } catch {
             return text; // A changed schema must not prevent reopening the conversation.
           }
@@ -459,7 +462,7 @@ export function runtime<C extends object>({
     const open = {
       readBindings,
       id: row.id,
-      saved,
+      saved: saved && { ...saved, messages },
       budgeted: controls.tokenBudget !== undefined,
       fresh,
       ...operation,

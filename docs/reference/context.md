@@ -25,9 +25,11 @@ Set `context`, `instructions` and `ephemeral` for each turn that needs them. For
 
 The SDK saves new messages in full even if the latest turn exceeds the history limit. Starting with the most recent question and answer, `restore()` selects as many complete pairs as fit in 16 KiB and returns them in chronological order. The SDK measures the compact UTF-8 JSON array containing each message’s `role` and `content`. Shorter messages leave room for more turns. The limit applies to that array alone, excluding the rest of the HTTP response.
 
-With storage, the SDK automatically saves successful lookups on assistant messages in `Message.tools`. For example, a follow-up can refer to a booking ID that the previous answer omitted. The answering model can see historical inputs and outputs. These can add input tokens. They cannot prove a current fact, a user choice or permission to act. If the model repeats a lookup on a later turn, the tool runs again. When the tool, arguments and result match, the SDK omits the older copy from the model request.
+With storage, the SDK automatically saves successful lookups on assistant messages in `Message.tools`. For example, a follow-up can refer to a booking ID that the previous answer omitted. The answering model can see historical inputs and outputs. These can add input tokens. They cannot prove a current fact, a user choice or permission to act. If the model repeats a lookup on a later turn, the tool runs again. The SDK selects recent lookups that fit, then omits older copies that exactly match a current lookup. It keeps the space free so an older turn cannot displace another recent result.
 
 The TypeScript provider and Python chat adapter surround string results with single quotes in model requests. This keeps a seat label like `'12'` distinct from a count of `12` on transports that send both as text. Quotes and line breaks inside the string stay intact. Stored values keep their original types and contents.
+
+Use strings for large identifiers. TypeScript rejects model tool arguments containing integers with magnitude 2⁵³ or greater before validation. A non-finite TypeScript lookup result or a Python integer result that loses precision or changes type in transit stops the turn before the next model call.
 
 The snapshot keeps up to four recent turns of lookups, including turns without a lookup in the count. Exact duplicates keep their latest occurrence. Lookup data has a separate 16 KiB storage limit and uses remaining dialogue space when sent. The SDK may omit it to fit a request. Turns with attachments or `ephemeral` skip lookup history. If a number has magnitude 2⁵³ or greater, or validation changes arguments or supplies omitted defaults, the SDK skips saving that turn’s lookups. A pending action or a write can also clear lookup history. Recheck mutable data and keep any required cursor in the app.
 
@@ -62,7 +64,7 @@ An authorized change on the fifth step still uses the configured approval flow. 
 
 ## Limits
 
-Keep screen state and previous conversation history within 16 KiB combined. Serialized guidance, including instructions, can take up to 64 KiB. The entire model request, including tool definitions, must also fit in 64 KiB before adding attachments.
+Keep screen state and previous conversation history within 16 KiB combined. Serialized guidance, including instructions, can take up to 64 KiB. Each model request, including tool definitions, must also fit in 64 KiB. The SDK measures the serialized provider options or custom model arguments before adding attachments. A provider may encode a larger HTTP body.
 
 For an [`AgentError`](errors.md#when-a-turn-stops) with reason `limit`, check `limitReason` in TypeScript or `limit_reason` in Python. Both SDKs also log `limitReason` and `totalTokens` when available.
 

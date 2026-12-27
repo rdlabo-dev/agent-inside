@@ -48,32 +48,44 @@ impl Reads {
                 .filter(|m| m["role"] == "assistant")
                 .take(TURNS)
             {
-                let Some(group) = m.get("tools") else {
+                let Some(raw) = m.get("tools") else {
                     continue;
                 };
-                let valid = group.as_array().is_some_and(|entries| {
-                    !entries.is_empty()
-                        && entries.iter().all(|e| {
-                            e.as_object().is_some_and(|o| {
-                                o.len() == 3 + usize::from(e.get("toolId").is_some())
-                            }) && e["input"].is_object()
-                                && e.get("output").is_some()
-                                && e["name"].as_str().is_some_and(|name| {
-                                    names.iter().any(|n| n == name)
-                                        && reads.allowed.get(name) == Some(&e["toolId"])
-                                })
-                        })
-                });
-                if !valid || !portable_numbers(group) {
+                let Some(entries) = raw.as_array() else {
+                    break;
+                };
+                // A read has one enclosing object on its original turn. Decode it
+                // independently of the thread, also accepting native snapshots.
+                let Some(group) = entries
+                    .iter()
+                    .map(|entry| match entry {
+                        Value::String(raw) => serde_json::from_str(raw).ok(),
+                        _ => Some(entry.clone()),
+                    })
+                    .collect::<Option<Vec<_>>>()
+                else {
+                    continue;
+                };
+                let valid = !group.is_empty()
+                    && group.iter().all(|e| {
+                        e.as_object()
+                            .is_some_and(|o| o.len() == 3 + usize::from(e.get("toolId").is_some()))
+                            && e["input"].is_object()
+                            && e.get("output").is_some()
+                            && e["name"].as_str().is_some_and(|name| {
+                                names.iter().any(|n| n == name)
+                                    && reads.allowed.get(name) == Some(&e["toolId"])
+                            })
+                            && portable_numbers(e)
+                    });
+                if !valid {
                     break;
                 }
-                bytes += group.to_string().len() + 9;
+                bytes += serde_json::to_string(&group).ok()?.len() + 9;
                 if bytes > HISTORY_BYTES {
                     break;
                 }
-                reads
-                    .previous
-                    .insert(m["messageId"].as_u64()?, group.as_array()?.clone());
+                reads.previous.insert(m["messageId"].as_u64()?, group);
             }
         }
         Some(reads)
@@ -143,21 +155,21 @@ impl Reads {
             let Some(tools) = self.previous.get(id) else {
                 continue;
             };
-            let pairs: Vec<_> = tools
+            let mut pairs: Vec<_> = tools
                 .iter()
                 .map(|t| json!({"call":{"name":t["name"],"args":t["input"]},"result":t["output"]}))
-                .filter(|pair| !current.contains(pair))
                 .collect();
-            if pairs.is_empty() {
-                continue;
-            }
+            // Charge the whole group so a repeat cannot pull older reads into the prompt.
             // The field joins an existing object with a comma in place of the two braces.
             let extra = json!({"previousReads":pairs}).to_string().len() - 1;
             if extra > budget {
                 break;
             }
             budget -= extra;
-            msg["previousReads"] = Value::Array(pairs);
+            pairs.retain(|pair| !current.contains(pair));
+            if !pairs.is_empty() {
+                msg["previousReads"] = Value::Array(pairs);
+            }
         }
     }
 }

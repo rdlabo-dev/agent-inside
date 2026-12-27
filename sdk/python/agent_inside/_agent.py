@@ -426,10 +426,21 @@ class Agent:
             attachments = () if internal else files
             if not internal:
                 kwargs.update(options)
+            tier = cmd.get("tier")
+            if "classify" in cmd and self._router is not None:
+                model = self._router
+                tier = None
+            else:
+                model = self._tiers[tier] if tier else self.model
+            adapted = isinstance(model, ChatAdapter)
 
             def check_size():
+                # SDK adapters measure the translated payload before attaching files.
                 check_request(
-                    [args, kwargs], question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget
+                    None if adapted else [args, kwargs],
+                    question_bytes=question_bytes,
+                    total=totals.total_tokens,
+                    budget=token_budget,
                 )
 
             try:
@@ -442,15 +453,9 @@ class Agent:
                 progress("compress" if "compress" in cmd else "generate")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
-            tier = cmd.get("tier")
-            if "classify" in cmd and self._router is not None:
-                model = self._router
-                tier = None
-            else:
-                model = self._tiers[tier] if tier else self.model
             use_stream = _observer is not None and not internal and callable(getattr(model, "generate_stream", None))
             method = "generate_stream" if use_stream else "generate"
-            if isinstance(model, ChatAdapter):
+            if adapted:
                 method = "_" + method
             method = getattr(model, method)
             start = time.perf_counter() if self._logger is not None else 0
@@ -466,8 +471,7 @@ class Agent:
                 try:
                     response = await resolve(method(*args, **kwargs))
                 except PreflightLimit as error:
-                    # SDK adapters check the final serialized payload before calling the client.
-                    if not isinstance(model, ChatAdapter) or not omit_previous(kwargs["history"], error):
+                    if not adapted or not omit_previous(kwargs["history"], error):
                         raise
                     response = await resolve(method(*args, **kwargs))
                 value, tokens = response if isinstance(response, tuple) else (response, None)
@@ -561,6 +565,9 @@ class Agent:
                         cmd[key], sort_keys=True
                     ):
                         return _Stop("error")
+            if isinstance(value, dict) and "readOK" in value and "history" in cmd:
+                if not _unchanged(value["result"], cmd["history"][-1]["result"]):
+                    return _Stop("error")
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
                 if "routing" in cmd:
@@ -696,13 +703,18 @@ class Agent:
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
+                name, args = call["name"], call["args"]
+                fn = visible[name]
                 # Reject overflow (1e999) and non-JSON values before validators run.
-                json.dumps(call["args"], allow_nan=False)
-                # Validation may mutate nested values. Keep the original for the turn history.
-                parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
-                return {"calls": [{"name": call["name"], "args": call["args"]}]}, parsed
+                json.dumps(args, allow_nan=False)
             except (ValueError, TypeError, KeyError):
                 return None, None
+            try:
+                # Validation may mutate nested values. Keep the original for the turn history.
+                parsed = fn.inputs.model_validate(deepcopy(args))
+            except ValidationError:
+                return None, None
+            return {"calls": [{"name": name, "args": args}]}, parsed
         return value, None
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
@@ -733,8 +745,10 @@ class Agent:
             bindings = {n: self.tools[n].id for n in names if n not in self.actions}
         if saved:
             for message in saved["messages"]:
-                if "tools" in message and not all(self._compatible_read(t, bindings) for t in message["tools"]):
-                    del message["tools"]
+                entries = message.pop("tools", None)
+                if entries and all(self._compatible_read(t, bindings) for t in entries):
+                    # The enclosing thread must not reduce a result's JSON nesting limit.
+                    message["tools"] = [json.dumps(t, allow_nan=False, separators=(",", ":")) for t in entries]
         opening = {
             "readBindings": bindings,
             **operation,

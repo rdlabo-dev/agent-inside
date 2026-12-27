@@ -47,6 +47,6 @@ def omit_previous(history, error):
 def check_request(payload, *, question_bytes=0, total=None, budget=None):
     from ._turn import Turn
 
-    size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
+    size = 0 if payload is None else len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
     if reason := Turn.limit_reason(question_bytes, size, total, budget):
         raise PreflightLimit(reason)

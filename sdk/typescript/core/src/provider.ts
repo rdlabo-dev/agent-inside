@@ -1,6 +1,6 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
-import { finiteNumber, jsonSchema } from './schema.js';
+import { toolArgument, jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -121,6 +121,14 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
   }
 }
 
+function inconsistentFinish(
+  reason: LanguageModelV4FinishReason['unified'] | undefined,
+  calls: LanguageModelV4ToolCall[],
+  sawTool = calls.length > 0,
+) {
+  return (reason === 'tool-calls' && !calls.length) || (reason === 'stop' && sawTool);
+}
+
 async function consumeStream(
   opened: Awaited<ReturnType<LanguageModelV4['doStream']>>,
   cmd: Inference,
@@ -235,13 +243,7 @@ async function consumeStream(
     }
     signal?.throwIfAborted();
     const reason = finishReason?.unified;
-    if (
-      !reason ||
-      deferred.size ||
-      reason === 'interrupted' ||
-      (reason === 'tool-calls' && !calls.length) ||
-      (reason === 'stop' && sawTool)
-    ) {
+    if (!reason || deferred.size || reason === 'interrupted' || inconsistentFinish(reason, calls, sawTool)) {
       throw new Error('Incomplete model stream');
     }
   } catch (error) {
@@ -280,6 +282,7 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');
+  if (inconsistentFinish(reason, calls)) throw new Error('Incomplete model response');
   if (!calls.length)
     return {
       text: content
@@ -292,7 +295,7 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   const { toolName: name, input: raw } = calls[0];
   let args: unknown;
   try {
-    args = JSON.parse(raw, finiteNumber);
+    args = JSON.parse(raw, toolArgument);
   } catch {
     return null;
   }

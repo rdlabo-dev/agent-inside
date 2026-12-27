@@ -589,13 +589,74 @@ async function checkReadHistory() {
       .map(m => m.content[0].output.value.booking),
     ['B41', sample.tools[0].output.booking],
   );
-  first = true;
-  const stale = await agent.run(sample.question, { storage });
-  const row = await storage.load(stale.threadId);
-  row.messages[1].tools[0].output.booking = 42;
-  assert(await storage.save(stale.threadId, row, []));
-  await agent.run(sample.followup, { storage, threadId: stale.threadId });
-  assert(!requests.at(-1).some(m => m.role === 'tool'));
-  assert(!('tools' in (await storage.load(stale.threadId)).messages[1]));
+  // A stored string must never bypass schema validation as a pre-encoded read.
+  const invalid = { ...sample.tools[0], output: { booking: 42 } };
+  for (const tools of [[invalid], [JSON.stringify(invalid)], JSON.stringify([invalid])]) {
+    first = true;
+    const stale = await agent.run(sample.question, { storage });
+    const row = await storage.load(stale.threadId);
+    row.messages[1].tools = tools;
+    assert(await storage.save(stale.threadId, row, []));
+    await agent.run(sample.followup, { storage, threadId: stale.threadId });
+    assert(!requests.at(-1).some(m => m.role === 'tool'));
+    assert(!('tools' in (await storage.load(stale.threadId)).messages[1]));
+  }
 }
 await checkReadHistory();
+
+async function checkReadBounds() {
+  const { recheck, depths } = sample;
+  const storage = memoryStorage();
+  const prompts = [];
+  const calls = [];
+  const steps = [];
+  let nested;
+  const check = tool({
+    description: 'Return the requested data.',
+    inputSchema: z.object({ key: z.string() }),
+    outputSchema: z.unknown(),
+    execute({ key }) {
+      calls.push(key);
+      return key === 'deep' ? nested : { key, data: 'x'.repeat(recheck.sizes[key]) };
+    },
+  });
+  const model = {
+    async doGenerate({ prompt }) {
+      prompts.push(prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value));
+      const key = steps.shift();
+      return {
+        content: [
+          key ? { type: 'tool-call', toolName: 'check', input: JSON.stringify({ key }) } : { type: 'text', text: 'ok' },
+        ],
+      };
+    },
+  };
+  const agent = createAgent({ model, tools: { check } });
+  steps.push('old');
+  const { threadId } = await agent.run('a'.repeat(recheck.questionBytes), { storage });
+  steps.push('repeat', 'id');
+  await agent.run('important', { storage, threadId });
+  steps.push('repeat');
+  await agent.run('latest', { storage, threadId, instructions: 't'.repeat(recheck.instructionBytes) });
+  assert.deepEqual(calls, recheck.calls);
+  // Removing an exact repeat must not add older reads or evict the recent ID.
+  assert.deepEqual(
+    prompts.at(-2).map(value => value.key),
+    recheck.before,
+  );
+  assert.deepEqual(
+    prompts.at(-1).map(value => value.key),
+    recheck.after,
+  );
+  for (const depth of depths) {
+    nested = 'B42';
+    for (let i = 0; i < depth; i++) nested = [nested];
+    steps.push('deep');
+    const turn = await agent.run(sample.question, { storage });
+    assert.deepEqual(prompts.at(-1), [nested]);
+    assert.deepEqual((await storage.load(turn.threadId)).messages[1].tools[0].output, nested);
+    await agent.run(sample.followup, { storage, threadId: turn.threadId, instructions: 'abc' });
+    assert.deepEqual(prompts.at(-1), [nested]);
+  }
+}
+await checkReadBounds();
