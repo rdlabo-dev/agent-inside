@@ -1,6 +1,6 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
-import { finiteNumber, jsonSchema } from './schema.js';
+import { toolArgument, jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -122,6 +122,14 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
   }
 }
 
+function inconsistentFinish(
+  reason: LanguageModelV4FinishReason['unified'] | undefined,
+  calls: LanguageModelV4ToolCall[],
+  sawTool = calls.length > 0,
+) {
+  return (reason === 'tool-calls' && !calls.length) || (reason === 'stop' && sawTool);
+}
+
 async function consumeStream(
   opened: Awaited<ReturnType<LanguageModelV4['doStream']>>,
   cmd: Inference,
@@ -170,6 +178,8 @@ async function consumeStream(
     for (;;) {
       const { done, value: part } = await reader.read();
       if (done) break;
+      if (part.type === 'ping' || part.type === 'raw' || part.type === 'response-metadata') continue;
+      if (finishReason) throw new Error('Incomplete model stream');
       switch (part.type) {
         case 'stream-start':
           unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
@@ -216,24 +226,21 @@ async function consumeStream(
           markTool(part.toolName);
           calls.push(part);
           break;
-        case 'finish':
+        case 'finish': {
+          const reason = part.finishReason?.unified;
+          if (!reason || deferred.size || reason === 'interrupted' || inconsistentFinish(reason, calls, sawTool)) {
+            throw new Error('Incomplete model stream');
+          }
           finishReason = part.finishReason;
           usageReport = part.usage;
           break;
+        }
         case 'error':
           throw part.error instanceof Error ? part.error : new Error('Model stream failed');
       }
     }
     signal?.throwIfAborted();
-    if (
-      !finishReason?.unified ||
-      deferred.size ||
-      finishReason.unified === 'interrupted' ||
-      (finishReason.unified === 'tool-calls' && !calls.length) ||
-      (finishReason.unified === 'stop' && sawTool)
-    ) {
-      throw new Error('Incomplete model stream');
-    }
+    if (!finishReason) throw new Error('Incomplete model stream');
   } catch (error) {
     observer.onReset?.();
     await cancelReader();
@@ -261,6 +268,10 @@ function modelResponse(
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');
+  if (inconsistentFinish(reason, calls)) {
+    if (cmd.compress || cmd.classify) return null;
+    throw new Error('Incomplete model response');
+  }
   if (!calls.length)
     return {
       text: content
@@ -273,7 +284,7 @@ function modelResponse(
   const { toolName: name, input: raw } = calls[0];
   let args: unknown;
   try {
-    args = JSON.parse(raw, finiteNumber);
+    args = JSON.parse(raw, toolArgument);
   } catch {
     return null;
   }

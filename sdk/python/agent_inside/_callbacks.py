@@ -21,6 +21,14 @@ async def _total(request):
     return value, usage.total_tokens if usage is not None else None
 
 
+class _IncompleteResponse(RuntimeError):
+    """A completed provider request with unusable content and an independent usage report."""
+
+    def __init__(self, usage):
+        super().__init__("Incomplete model response")
+        self.usage = usage
+
+
 class ChatAdapter:
     """The agent records detailed usage while public methods return totals."""
 

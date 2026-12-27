@@ -15,7 +15,9 @@ the shared runtime can make it from facts the host already has.
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
 - Call `Turn.use_read_history` before running the current schemas on stored
-  lookups. Rust rechecks the final request when opening the turn. Attachments
+  lookups. Pass each validated lookup to `Turn.step` as a JSON string so the
+  enclosing thread does not reduce its nesting limit. Storage keeps ordinary
+  objects. Rust rechecks the final request when opening the turn. Attachments
   and ephemeral screen data exclude both prior lookups and new lookup storage.
   For other questions Rust selects complete groups from recent assistant
   messages, checks tool bindings and attaches them to their original dialogue

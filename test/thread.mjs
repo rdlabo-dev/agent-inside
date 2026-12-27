@@ -370,7 +370,17 @@ for (const extra of [0, 1]) {
 }
 
 // Compression cannot consume a spent budget or replace a successful answer.
-for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'shape', 'unicode']) {
+for (const failure of [
+  'budget',
+  'size',
+  'provider',
+  'invalid',
+  'truncated',
+  'shape',
+  'unicode',
+  'extraCall',
+  'missingCall',
+]) {
   let attempts = 0;
   const events = [];
   const fallback = createAgent({
@@ -383,8 +393,21 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
     model: {
       async doGenerate({ prompt }) {
         const compressing = prompt.at(-1).content[0].text.startsWith('{');
+        const usage = { inputTokens: { total: 1 }, outputTokens: { total: 1 } };
         if (compressing) {
           attempts++;
+          if (failure === 'extraCall')
+            return {
+              content: [{ type: 'tool-call', toolCallId: 'x', toolName: 'write', input: '{}' }],
+              finishReason: { unified: 'stop' },
+              usage,
+            };
+          if (failure === 'missingCall')
+            return {
+              content: [{ type: 'text', text: JSON.stringify(memory) }],
+              finishReason: { unified: 'tool-calls' },
+              usage,
+            };
           if (failure === 'unicode') return { content: [{ type: 'text', text: '\ud800' }] };
           if (failure === 'truncated') return { content: [], finishReason: { unified: 'length' } };
           if (failure === 'shape')
@@ -393,7 +416,7 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
         }
         return {
           content: [{ type: 'text', text: compressing ? '{"summary":"bad","goals":[],"approve":true}' : 'OK' }],
-          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          usage,
         };
       },
     },
@@ -431,6 +454,9 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
   assert.equal(result.output, 'OK');
   assert.equal(attempts, ['budget', 'size'].includes(failure) ? 0 : 1);
   assert.equal(saves, 3);
+  if (failure === 'extraCall' || failure === 'missingCall') {
+    assert.deepEqual(result.usage, { requests: 2, inputTokens: 2, outputTokens: 2, totalTokens: 4 });
+  }
   assert.equal((await fallback.restore(first.threadId, { storage })).history.length, 4);
   assert.equal((await storage.load(first.threadId)).compression, undefined);
   const outcome = {
@@ -440,6 +466,8 @@ for (const failure of ['budget', 'size', 'provider', 'invalid', 'truncated', 'sh
     invalid: 'invalid',
     truncated: 'invalid',
     shape: 'invalid',
+    extraCall: 'invalid',
+    missingCall: 'invalid',
     unicode: 'invalid',
   }[failure];
   assert.deepEqual(
@@ -589,6 +617,15 @@ async function checkReadHistory() {
       .map(m => m.content[0].output.value.booking),
     ['B41', sample.tools[0].output.booking],
   );
+  // An empty group stops selection before older results.
+  const empty = await storage.load(changed.threadId);
+  empty.messages.at(-1).tools = [];
+  assert(await storage.save(changed.threadId, empty, []));
+  await agent.run(sample.followup, { storage, threadId: changed.threadId });
+  assert(!requests.at(-1).some(m => m.role === 'tool'));
+  assert(!(await storage.load(changed.threadId)).messages.some(m => 'tools' in m));
+  first = true;
+  const prior = await agent.run(sample.question, { storage });
   // A file can be added while a saved lookup is being revalidated.
   const files = [];
   const withFile = tool({
@@ -601,22 +638,83 @@ async function checkReadHistory() {
     execute: () => sample.tools[0].output,
   });
   const attached = createAgent({ model, tools: { find_booking: withFile } });
-  await attached.restore(changed.threadId, { storage });
+  await attached.restore(prior.threadId, { storage });
   assert.equal(files.length, 0, 'Restoring dialogue must skip lookup validation');
   first = true;
-  await attached.run(sample.question, { storage, threadId: changed.threadId, files });
+  await attached.run(sample.question, { storage, threadId: prior.threadId, files });
   const prompt = requests.at(-2);
   assert.ok(prompt.at(-1).content.some(part => part.type === 'file'));
   assert.ok(!prompt.some(m => m.role === 'tool'));
   assert.equal(requests.at(-1).filter(m => m.role === 'tool').length, 1);
-  assert.ok((await storage.load(changed.threadId)).messages.every(m => !m.tools));
-  first = true;
-  const stale = await agent.run(sample.question, { storage });
-  const row = await storage.load(stale.threadId);
-  row.messages[1].tools[0].output.booking = 42;
-  assert(await storage.save(stale.threadId, row, []));
-  await agent.run(sample.followup, { storage, threadId: stale.threadId });
-  assert(!requests.at(-1).some(m => m.role === 'tool'));
-  assert(!('tools' in (await storage.load(stale.threadId)).messages[1]));
+  assert.ok((await storage.load(prior.threadId)).messages.every(m => !m.tools));
+  // A stored string must never bypass schema validation as a pre-encoded read.
+  const invalid = { ...sample.tools[0], output: { booking: 42 } };
+  for (const tools of [[invalid], [JSON.stringify(invalid)], JSON.stringify([invalid])]) {
+    first = true;
+    const stale = await agent.run(sample.question, { storage });
+    const row = await storage.load(stale.threadId);
+    row.messages[1].tools = tools;
+    assert(await storage.save(stale.threadId, row, []));
+    await agent.run(sample.followup, { storage, threadId: stale.threadId });
+    assert(!requests.at(-1).some(m => m.role === 'tool'));
+    assert(!('tools' in (await storage.load(stale.threadId)).messages[1]));
+  }
 }
 await checkReadHistory();
+
+async function checkReadBounds() {
+  const { recheck, depths } = sample;
+  const storage = memoryStorage();
+  const prompts = [];
+  const calls = [];
+  const steps = [];
+  let nested;
+  const check = tool({
+    description: 'Return the requested data.',
+    inputSchema: z.object({ key: z.string() }),
+    outputSchema: z.unknown(),
+    execute({ key }) {
+      calls.push(key);
+      return key === 'deep' ? nested : { key, data: 'x'.repeat(recheck.sizes[key]) };
+    },
+  });
+  const model = {
+    async doGenerate({ prompt }) {
+      prompts.push(prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value));
+      const key = steps.shift();
+      return {
+        content: [
+          key ? { type: 'tool-call', toolName: 'check', input: JSON.stringify({ key }) } : { type: 'text', text: 'ok' },
+        ],
+      };
+    },
+  };
+  const agent = createAgent({ model, tools: { check } });
+  steps.push('old');
+  const { threadId } = await agent.run('a'.repeat(recheck.questionBytes), { storage });
+  steps.push('repeat', 'id');
+  await agent.run('important', { storage, threadId });
+  steps.push('repeat');
+  await agent.run('latest', { storage, threadId, instructions: 't'.repeat(recheck.instructionBytes) });
+  assert.deepEqual(calls, recheck.calls);
+  // Removing an exact repeat must not add older reads or evict the recent ID.
+  assert.deepEqual(
+    prompts.at(-2).map(value => value.key),
+    recheck.before,
+  );
+  assert.deepEqual(
+    prompts.at(-1).map(value => value.key),
+    recheck.after,
+  );
+  for (const depth of depths) {
+    nested = 'B42';
+    for (let i = 0; i < depth; i++) nested = [nested];
+    steps.push('deep');
+    const turn = await agent.run(sample.question, { storage });
+    assert.deepEqual(prompts.at(-1), [nested]);
+    assert.deepEqual((await storage.load(turn.threadId)).messages[1].tools[0].output, nested);
+    await agent.run(sample.followup, { storage, threadId: turn.threadId, instructions: 'abc' });
+    assert.deepEqual(prompts.at(-1), [nested]);
+  }
+}
+await checkReadBounds();

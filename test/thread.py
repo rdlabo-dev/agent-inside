@@ -3,15 +3,15 @@ import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Any
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside._limits import Limit
-from agent_inside.providers import chat
+from agent_inside.providers import chat, create_google
 from agent_inside.redis import redis_storage
-from pydantic import AfterValidator
+from pydantic import AfterValidator, TypeAdapter
 
 
 async def create(*, model, messages):
@@ -177,6 +177,30 @@ async def check_compression():
     saved = await blocked.restore(first.thread_id, storage=storage)
     assert saved.history[0]["content"] == "b" * 9000
     assert saved.output == "Blocked"
+
+
+async def rejected_compression_usage():
+    # Rejected summaries still consume tokens. Keep the provider's usage report.
+    part = SimpleNamespace(thought=False, function_call=None, text="OK")
+    candidate = SimpleNamespace(finish_reason="STOP", content=SimpleNamespace(parts=[part]))
+
+    async def generate_content(*, contents, **options):
+        compressing = contents[-1]["parts"][0]["text"].startswith("{")
+        return SimpleNamespace(
+            prompt_feedback=None,
+            candidates=[candidate, candidate] if compressing else [candidate],
+            usage_metadata=SimpleNamespace(prompt_token_count=8, candidates_token_count=2, total_token_count=10),
+        )
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    agent = Agent(create_google(client)("offline"))
+    storage = memory_storage()
+    first = await agent.run("a" * 9000, storage=storage)
+    await agent.run("b" * 9000, storage=storage, thread_id=first.thread_id)
+    result = await agent.run("next", storage=storage, thread_id=first.thread_id)
+    assert result.output == "OK" and result.usage.requests == 2
+    assert (await storage.load(first.thread_id)).get("compression") is None
+    assert (result.usage.input_tokens, result.usage.output_tokens, result.usage.total_tokens) == (16, 4, 20)
 
 
 async def compression_outcomes():
@@ -382,17 +406,27 @@ async def check_read_history():
             assert prior[0]["result"] == lookup["output"]
     assert "B42" not in str(await storage.load(key))
 
-    def numeric_lookup():
+    def numeric_lookup(identifier):
         @tool()
         def find_booking(venue: str) -> dict[str, int]:
             """Look up a numeric identifier."""
-            return {"id": 2**64 + 1}
+            return {"id": identifier}
 
         return find_booking
 
-    prompts.clear()
-    numeric = await Agent(Model(), tools=[numeric_lookup()]).run(sample["question"], storage=storage)
-    assert "tools" not in (await storage.load(numeric.thread_id))["messages"][-1]
+    for identifier in (2**53 + 1, 2**64 - 1, -(2**63)):
+        prompts.clear()
+        numeric = await Agent(Model(), tools=[numeric_lookup(identifier)]).run(sample["question"], storage=storage)
+        received = prompts[-1][-1]["result"]["id"]
+        assert type(received) is int and received == identifier
+        assert "tools" not in (await storage.load(numeric.thread_id))["messages"][-1]
+
+    for identifier in (2**64, 2**64 + 1, -(2**63) - 1):
+        prompts.clear()
+        with TestCase().assertRaises(AgentError) as error:
+            await Agent(Model(), tools=[numeric_lookup(identifier)]).run(sample["question"], storage=storage)
+        assert error.exception.reason == "error"
+        assert len(prompts) == 1
 
     # Escaping a stored read again inside the provider's tool message can exceed its request limit.
     requests = []
@@ -428,6 +462,15 @@ async def check_read_history():
     assert [t["result"]["booking"] for m in prompts[-1] for t in m.get("previousReads", [])] == ["B41"]
     assert prompts[-1][-1]["result"] == lookup["output"]
 
+    # An empty group stops selection before older results.
+    row = await storage.load(changed.thread_id)
+    row["messages"][-1]["tools"] = []
+    assert await storage.save(changed.thread_id, row, [])
+    await agent.run(sample["followup"], storage=storage, thread_id=changed.thread_id)
+    assert all("previousReads" not in m for m in prompts[-1])
+    assert all("tools" not in m for m in (await storage.load(changed.thread_id))["messages"])
+    prompts.clear()
+    prior = await agent.run(sample["question"], storage=storage)
     # A file can be added while a saved lookup is being revalidated.
     files = []
 
@@ -446,28 +489,97 @@ async def check_read_history():
 
     model = Model()
     attached = Agent(model, tools=[with_file()])
-    await attached.restore(changed.thread_id, storage=storage)
+    await attached.restore(prior.thread_id, storage=storage)
     assert not files, "Restoring dialogue must skip lookup validation"
     prompts.clear()
-    await attached.run(sample["question"], storage=storage, thread_id=changed.thread_id, files=files)
+    await attached.run(sample["question"], storage=storage, thread_id=prior.thread_id, files=files)
     assert files and model.first_files == files
     assert all("previousReads" not in m for m in prompts[0])
     assert prompts[-1][-1]["result"] == lookup["output"]
-    assert all("tools" not in m for m in (await storage.load(changed.thread_id))["messages"])
-    prompts.clear()
-    stale = await agent.run(sample["question"], storage=storage)
-    row = await storage.load(stale.thread_id)
-    row["messages"][1]["tools"][0]["output"]["booking"] = 42
-    assert await storage.save(stale.thread_id, row, [])
-    await agent.run(sample["followup"], storage=storage, thread_id=stale.thread_id)
-    assert all("previousReads" not in m for m in prompts[-1])
-    assert "tools" not in (await storage.load(stale.thread_id))["messages"][1]
+    assert all("tools" not in m for m in (await storage.load(prior.thread_id))["messages"])
+    # A stored string must never bypass schema validation as a pre-encoded read.
+    invalid = {**lookup, "output": {"booking": 42}}
+    for tools in ([invalid], [json.dumps(invalid)], json.dumps([invalid])):
+        prompts.clear()
+        stale = await agent.run(sample["question"], storage=storage)
+        row = await storage.load(stale.thread_id)
+        row["messages"][1]["tools"] = tools
+        assert await storage.save(stale.thread_id, row, [])
+        await agent.run(sample["followup"], storage=storage, thread_id=stale.thread_id)
+        assert all("previousReads" not in m for m in prompts[-1])
+        assert "tools" not in (await storage.load(stale.thread_id))["messages"][1]
+
+
+async def check_read_bounds():
+    sample = json.loads(Path(__file__).with_name("read-history.json").read_text())
+    recheck = sample["recheck"]
+    storage = memory_storage()
+    prompts = []
+    calls = []
+    steps = []
+
+    @tool()
+    def check(key: str) -> Any:
+        """Return the requested data."""
+        calls.append(key)
+        return nested if key == "deep" else {"key": key, "data": "x" * recheck["sizes"][key]}
+
+    class Model:
+        def generate(self, question, *, history, **options):
+            prompts.append(
+                [t["result"] for m in history for t in m.get("previousReads", [])]
+                + [m["result"] for m in history if "call" in m]
+            )
+            if steps:
+                return {"calls": [{"name": "check", "args": {"key": steps.pop(0)}}]}
+            return {"text": "ok"}
+
+    agent = Agent(Model(), tools=[check])
+    steps.append("old")
+    first = await agent.run("a" * recheck["questionBytes"], storage=storage)
+    steps.extend(["repeat", "id"])
+    await agent.run("important", storage=storage, thread_id=first.thread_id)
+    steps.append("repeat")
+    await agent.run(
+        "latest", storage=storage, thread_id=first.thread_id, instructions="t" * recheck["instructionBytes"]
+    )
+    assert calls == recheck["calls"]
+    # Removing an exact repeat must not add older reads or evict the recent ID.
+    assert [value["key"] for value in prompts[-2]] == recheck["before"]
+    assert [value["key"] for value in prompts[-1]] == recheck["after"]
+    serializer = TypeAdapter(Any)
+    for depth in sample["depths"]:
+        nested = "B42"
+        for _ in range(depth):
+            nested = [nested]
+        try:
+            serializer.dump_python(nested, mode="json")
+            expected = [nested]
+        except ValueError as error:
+            # Some platforms cannot encode a result saved by another SDK.
+            assert "Maximum serialization depth exceeded" in str(error)
+            expected = []
+        steps.append("deep" if expected else "id")
+        turn = await agent.run(sample["question"], storage=storage)
+        row = await storage.load(turn.thread_id)
+        if expected:
+            assert prompts[-1] == expected
+            assert row["messages"][1]["tools"][0]["output"] == nested
+        else:
+            row["messages"][1]["tools"][0]["output"] = nested
+            assert await storage.save(turn.thread_id, row, [])
+        before = len(calls)
+        await agent.run(sample["followup"], storage=storage, thread_id=turn.thread_id, instructions="abc")
+        assert len(calls) == before and prompts[-1] == expected
+        assert (await storage.load(turn.thread_id))["messages"][0]["content"] == sample["question"]
 
 
 async def main():
+    await check_read_bounds()
     await check_read_history()
     await check_compression()
     await compression_outcomes()
+    await rejected_compression_usage()
     agent = Agent(chat(create, model="offline"))
     await check_redis()
     a, b = memory_storage(), memory_storage()

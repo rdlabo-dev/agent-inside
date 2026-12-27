@@ -13,7 +13,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChatAdapter, resolve, tool_description
+from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
 from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
@@ -426,31 +426,31 @@ class Agent:
             attachments = () if internal else files
             if not internal:
                 kwargs.update(options)
-
-            def check_size():
-                check_request(
-                    [args, kwargs], question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget
-                )
-
-            try:
-                check_size()
-            except Limit as error:
-                if not omit_previous(kwargs["history"], error):
-                    raise
-                check_size()
-            if "classify" not in cmd:
-                progress("compress" if "compress" in cmd else "generate")
-            if attachments:
-                kwargs["files"] = tuple(file.copy() for file in attachments)
             tier = cmd.get("tier")
             if "classify" in cmd and self._router is not None:
                 model = self._router
                 tier = None
             else:
                 model = self._tiers[tier] if tier else self.model
+            adapted = isinstance(model, ChatAdapter)
+            limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
+            if adapted:
+                # Check size and budget together once the provider payload is ready.
+                kwargs["_limits"] = limits
+            else:
+                try:
+                    check_request([args, kwargs], **limits)
+                except PreflightLimit as error:
+                    if not omit_previous(kwargs["history"], error):
+                        raise
+                    check_request([args, kwargs], **limits)
+            if "classify" not in cmd:
+                progress("compress" if "compress" in cmd else "generate")
+            if attachments:
+                kwargs["files"] = tuple(file.copy() for file in attachments)
             use_stream = _observer is not None and not internal and callable(getattr(model, "generate_stream", None))
             method = "generate_stream" if use_stream else "generate"
-            if isinstance(model, ChatAdapter):
+            if adapted:
                 method = "_" + method
             method = getattr(model, method)
             start = time.perf_counter() if self._logger is not None else 0
@@ -466,13 +466,17 @@ class Agent:
                 try:
                     response = await resolve(method(*args, **kwargs))
                 except PreflightLimit as error:
-                    # SDK adapters check the final serialized payload before calling the client.
-                    if not isinstance(model, ChatAdapter) or not omit_previous(kwargs["history"], error):
+                    if not adapted or not omit_previous(kwargs["history"], error):
                         raise
                     response = await resolve(method(*args, **kwargs))
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
                 raise
+            except _IncompleteResponse as error:
+                if not internal:
+                    record(totals, error.usage)
+                    raise
+                value, tokens = None, error.usage
             except BaseException as error:
                 if "compress" not in cmd or not isinstance(error, Exception):
                     record(totals, None)
@@ -567,6 +571,9 @@ class Agent:
                         cmd[key], sort_keys=True
                     ):
                         return _Stop("error")
+            if isinstance(value, dict) and "readOK" in value and "history" in cmd:
+                if not _unchanged(value["result"], cmd["history"][-1]["result"]):
+                    return _Stop("error")
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
                 if "routing" in cmd:
@@ -699,13 +706,18 @@ class Agent:
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]
+                name, args = call["name"], call["args"]
+                fn = visible[name]
                 # Reject overflow (1e999) and non-JSON values before validators run.
-                json.dumps(call["args"], allow_nan=False)
-                # Validation may mutate nested values. Keep the original for the turn history.
-                parsed = visible[call["name"]].inputs.model_validate(deepcopy(call["args"]))
-                return {"calls": [{"name": call["name"], "args": call["args"]}]}, parsed
+                json.dumps(args, allow_nan=False)
             except (ValueError, TypeError, KeyError):
                 return None, None
+            try:
+                # Validation may mutate nested values. Keep the original for the turn history.
+                parsed = fn.inputs.model_validate(deepcopy(args))
+            except ValidationError:
+                return None, None
+            return {"calls": [{"name": name, "args": args}]}, parsed
         return value, None
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
@@ -738,8 +750,10 @@ class Agent:
             bindings = {n: self.tools[n].id for n in names if n not in self.actions}
         if saved:
             for message in saved["messages"]:
-                if "tools" in message and not all(self._compatible_read(t, bindings) for t in message["tools"]):
-                    del message["tools"]
+                entries = message.pop("tools", None)
+                if entries is not None and all(self._compatible_read(t, bindings) for t in entries):
+                    # The enclosing thread must not reduce a result's JSON nesting limit.
+                    message["tools"] = [json.dumps(t, allow_nan=False, separators=(",", ":")) for t in entries]
         opening = {
             "readBindings": bindings,
             **operation,

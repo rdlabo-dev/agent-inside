@@ -1,6 +1,7 @@
 import routing from './routing.json' with { type: 'json' };
 import { capture } from './turn.mjs';
 import assert from 'node:assert/strict';
+import { runInNewContext } from 'node:vm';
 import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { tables, calls } from './tools.ts';
@@ -18,8 +19,8 @@ assert.throws(() => createAgent({ model: { ...unused, reviewer: unused } }), /re
 assert.throws(() => createAgent(Object.create({ model: unused, storage: {} })), /storage/);
 await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ images: [] })), /files/);
 
-// JSON.parse accepts 1e999 as Infinity. Reject it before running validators.
-{
+// Reject overflow and ambiguous integer IDs before running validators.
+for (const literal of ['1e999', '9007199254740993', '[-9007199254740993]']) {
   const validated = [];
   const amount = tool({
     description: 'Check a value',
@@ -33,7 +34,7 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
     execute: assert.fail,
   });
   const steps = [
-    { type: 'tool-call', toolName: 'amount', input: '{"value":1e999}' },
+    { type: 'tool-call', toolName: 'amount', input: `{"value":${literal}}` },
     { type: 'text', text: 'Try again' },
   ];
   const model = {
@@ -45,6 +46,53 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
   const answer = await createAgent({ model, tools: { amount } }).run('Check amount');
   assert.equal(answer.output, 'Try again');
   assert.deepEqual(validated, []);
+}
+
+// A loose schema can pass non-finite values. They must never reach the model or storage as null.
+for (const [value, output] of [
+  [NaN],
+  [{ price: Infinity }],
+  [[-Infinity]],
+  [{ price: Object(Infinity) }],
+  [Object.assign(Object(Infinity), { [Symbol.toStringTag]: 'Amount' })],
+  [{ amount: 2, [Symbol.toStringTag]: 'Number' }, { amount: 2 }],
+  [Object.assign(Object(1), { valueOf: () => 42 }), 42],
+  [runInNewContext('Object(NaN)')],
+  [runInNewContext('Object(12)'), 12],
+  [null, null],
+]) {
+  const price = tool({
+    description: 'Look up the price',
+    inputSchema: z.object({ id: z.string(), amount: z.number(), count: z.number() }),
+    outputSchema: z.unknown(),
+    execute: () => value,
+  });
+  const args = { id: '9007199254740993', amount: 1.25, count: Number.MAX_SAFE_INTEGER };
+  assert.deepEqual(await price(args), value);
+  const prompts = [];
+  const model = {
+    async doGenerate({ prompt }) {
+      prompts.push(prompt);
+      const part =
+        prompts.length === 1
+          ? { type: 'tool-call', toolName: 'price', input: JSON.stringify(args) }
+          : { type: 'text', text: 'Unknown' };
+      return { content: [part] };
+    },
+  };
+  const storage = memoryStorage();
+  const newThreadId = crypto.randomUUID();
+  const pending = createAgent({ model, tools: { price } }).run('How much?', { storage, newThreadId });
+  if (output !== undefined) {
+    await pending;
+    assert.deepEqual(prompts[1].at(-1).content[0].output.value, output);
+    const saved = (await storage.load(newThreadId)).messages.at(-1).tools;
+    assert.deepEqual(saved, [{ name: 'price', input: args, output }]);
+  } else {
+    await assert.rejects(pending, /finite/);
+    assert.equal(prompts.length, 1);
+    assert.equal(await storage.load(newThreadId), undefined);
+  }
 }
 
 const files = [
@@ -452,4 +500,23 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
       { purpose: undefined, tier: 'reasoning' },
     ],
   );
+}
+
+// Invalid router content still counts toward usage and selects the fallback tier.
+{
+  const usage = { inputTokens: { total: 3 }, outputTokens: { total: 1 } };
+  const router = {
+    async doGenerate() {
+      return {
+        content: [{ type: 'text', text: '{"tier":"advanced","confidence":1}' }],
+        finishReason: { unified: 'tool-calls' },
+        usage,
+      };
+    },
+  };
+  const reasoning = { doGenerate: async () => ({ content: [{ type: 'text', text: 'OK' }], usage }) };
+  const agent = createAgent({ model: { routine: unused, reasoning, advanced: unused }, router });
+  const result = await agent.run('Question');
+  assert.equal(result.output, 'OK');
+  assert.equal(result.usage.totalTokens, 8);
 }

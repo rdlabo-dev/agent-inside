@@ -2,8 +2,28 @@ import type { Schema, Output } from './types.js';
 
 // JSON.parse accepts 1e999 as Infinity and JSON.stringify converts it to null.
 export function finiteNumber(_key: string, value: unknown) {
+  // JSON.stringify unboxes Number objects after calling the replacer.
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    (Symbol.toStringTag in value || Object.prototype.toString.call(value) === '[object Number]')
+  ) {
+    // A custom tag can mask a boxed number or make a plain object resemble one.
+    try {
+      Number.prototype.valueOf.call(value);
+    } catch {
+      return value;
+    }
+    value = +value;
+  }
   if (typeof value === 'number' && !Number.isFinite(value)) throw new TypeError('Expected finite JSON numbers');
   return value;
+}
+
+// Providers may have already parsed and reserialized a rounded identifier.
+export function toolArgument(key: string, value: unknown) {
+  if (Number.isInteger(value) && !Number.isSafeInteger(value)) throw new TypeError('Expected a safe integer');
+  return finiteNumber(key, value);
 }
 
 export function jsonSchema(schema: Schema, io: 'input' | 'output') {

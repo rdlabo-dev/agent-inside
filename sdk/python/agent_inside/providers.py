@@ -7,7 +7,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from typing import Any
 
-from ._callbacks import ChatAdapter, resolve
+from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
 from ._limits import check_request
 from ._types import Usage, _Chat, _Provider
 
@@ -145,6 +145,17 @@ def _invalid_constant(token):
     raise ValueError(token)
 
 
+def _single_choice(choices, *, stream=False, usage=None):
+    # Never complete a tool call with a finish signal from another candidate.
+    if len(choices) == 1:
+        index = getattr(choices[0], "index", None)
+        if index is None or (type(index) is int and index == 0):
+            return choices[0]
+    if stream:
+        raise RuntimeError("Incomplete model stream")
+    raise _IncompleteResponse(usage)
+
+
 def _parse_calls(calls):
     try:
         return {
@@ -186,25 +197,31 @@ def _chat(create, model, *, openai):
                 pair(entry, f"read{i}")
         return rows, user
 
-    def _build_payload(system, question, history, files, options):
+    def _build_payload(system, question, history, files, options, limits):
         rows, user = messages(system, question, history)
         payload = dict(model=model, messages=rows, **options)
-        check_request(payload)
+        check_request(payload, **(limits or {}))
         if files:
             user["content"] = [{"type": "text", "text": user["content"]}] + [
                 _chat_file(i, **file) for i, file in enumerate(files)
             ]
         return payload
 
+    def _inconsistent(reason, calls):
+        return (reason == "tool_calls" and not calls) or (reason == "stop" and bool(calls))
+
     def _extract_message(response, options):
         tokens = _chat_usage(getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
-        choice = response.choices[0]
+        choice = _single_choice(response.choices, usage=tokens)
         reason = getattr(choice, "finish_reason", None)
+        message = getattr(choice, "message", None)
+        if _inconsistent(reason, getattr(message, "tool_calls", None)):
+            raise _IncompleteResponse(tokens)
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
-        return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
+        return (None if getattr(message, "refusal", None) else message), tokens
 
     def _build_options(tools, output):
         functions = [
@@ -250,23 +267,33 @@ def _chat(create, model, *, openai):
         _can_stream = True
 
     class Chat(ChatAdapter):
-        async def _generate(self, question, *, tools, system, history, output=None, files=()):
+        async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
             options = _build_options(tools, output)
-            payload = _build_payload(system, question, history, files, options)
+            payload = _build_payload(system, question, history, files, options, _limits)
             return _parse_message(*_extract_message(await resolve(create(**payload)), options))
 
         async def _generate_stream(
-            self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
+            self,
+            question,
+            *,
+            tools,
+            system,
+            history,
+            output=None,
+            files=(),
+            allow_text=False,
+            observer=None,
+            _limits=None,
         ):
             if not _can_stream:
                 return await self._generate(
-                    question, tools=tools, system=system, history=history, output=output, files=files
+                    question, tools=tools, system=system, history=history, output=output, files=files, _limits=_limits
                 )
             options = _build_options(tools, output)
-            payload = _build_payload(system, question, history, files, options)
-            payload["stream"] = True
+            options["stream"] = True
             if openai:
-                payload["stream_options"] = {"include_usage": True}
+                options["stream_options"] = {"include_usage": True}
+            payload = _build_payload(system, question, history, files, options, _limits)
             response = await resolve(create(**payload))
             if not hasattr(response, "__aiter__"):
                 return _parse_message(*_extract_message(response, options))
@@ -284,13 +311,12 @@ def _chat(create, model, *, openai):
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
-                    choice = choices[0]
-                    reason = getattr(choice, "finish_reason", None)
-                    if reason is not None:
-                        finish_reason = reason
+                    # Usage-only chunks can follow the final choice.
+                    if finish_reason is not None:
+                        raise RuntimeError("Incomplete model stream")
+                    choice = _single_choice(choices, stream=True)
+                    finish_reason = getattr(choice, "finish_reason", None)
                     delta = getattr(choice, "delta", None)
-                    if delta is None:
-                        continue
                     if getattr(delta, "refusal", None):
                         refusal = True
                     delta_calls = getattr(delta, "tool_calls", None)
@@ -309,6 +335,8 @@ def _chat(create, model, *, openai):
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
+                    if _inconsistent(finish_reason, tool_calls):
+                        raise RuntimeError("Incomplete model stream")
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):
                         if refusal or finish_reason not in (None, "stop"):
@@ -319,11 +347,7 @@ def _chat(create, model, *, openai):
                 raise
             finally:
                 await buf.aclose()
-            if (
-                finish_reason is None
-                or (finish_reason == "tool_calls" and not tool_calls)
-                or (finish_reason == "stop" and tool_calls)
-            ):
+            if finish_reason is None:
                 buf.reset()
                 raise RuntimeError("Incomplete model stream")
             buf.flush_tool_progress()
@@ -361,7 +385,7 @@ class _Gemini(ChatAdapter):
         self.models = models
         self.model = model
 
-    def _payload(self, system, question, history, files, **config):
+    def _payload(self, system, question, history, files, config, limits):
         contents = []
         for row in history:
             if "user" in row:
@@ -378,7 +402,7 @@ class _Gemini(ChatAdapter):
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
-        check_request(payload)
+        check_request(payload, **(limits or {}))
         for file in files:
             blob = dict(mime_type=file["media_type"], data=file["data"])
             if "filename" in file:
@@ -402,13 +426,13 @@ class _Gemini(ChatAdapter):
             config.update(response_mime_type="application/json", response_json_schema=output)
         return config
 
-    async def _generate(self, question, *, tools, system, history, output=None, files=()):
-        payload = self._payload(system, question, history, files, **self._config(tools, output))
+    async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
+        payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
         tokens = _gemini_usage(getattr(result, "usage_metadata", None))
-        if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:
+        if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
             return None, tokens
-        candidate = result.candidates[0]
+        candidate = _single_choice(result.candidates, usage=tokens)
         if candidate.finish_reason != "STOP" or not candidate.content:
             return None, tokens
         output = [p for p in candidate.content.parts or [] if not p.thought]
@@ -418,14 +442,14 @@ class _Gemini(ChatAdapter):
         return {"text": "".join(p.text or "" for p in output)}, tokens
 
     async def _generate_stream(
-        self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
+        self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None, _limits=None
     ):
         stream_fn = getattr(self.models, "generate_content_stream", None)
         if not callable(stream_fn):
             return await self._generate(
-                question, tools=tools, system=system, history=history, output=output, files=files
+                question, tools=tools, system=system, history=history, output=output, files=files, _limits=_limits
             )
-        payload = self._payload(system, question, history, files, **self._config(tools, output))
+        payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         stream = await resolve(stream_fn(**payload))
         tokens = None
         blocked = False
@@ -441,11 +465,12 @@ class _Gemini(ChatAdapter):
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
-                if len(candidates) != 1:
+                if not candidates:
                     continue
-                candidate = candidates[0]
-                if getattr(candidate, "finish_reason", None) is not None:
-                    finish_reason = candidate.finish_reason
+                if finish_reason is not None:
+                    raise RuntimeError("Incomplete model stream")
+                candidate = _single_choice(candidates, stream=True)
+                finish_reason = getattr(candidate, "finish_reason", None)
                 content = getattr(candidate, "content", None)
                 for p in (content.parts or []) if content else []:
                     if getattr(p, "thought", False):

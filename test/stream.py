@@ -1,6 +1,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
+from unittest import TestCase
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
@@ -20,9 +21,9 @@ def _openai_tc(index, *, name=None, arguments=None):
     return SimpleNamespace(index=index, function=SimpleNamespace(name=name, arguments=arguments))
 
 
-def _openai_reply(*, text=None, total_tokens=10):
-    msg = SimpleNamespace(content=text, tool_calls=None, refusal=None)
-    choice = SimpleNamespace(message=msg, finish_reason="stop")
+def _openai_reply(*, text=None, total_tokens=10, tool_calls=None, finish_reason="stop"):
+    msg = SimpleNamespace(content=text, tool_calls=tool_calls, refusal=None)
+    choice = SimpleNamespace(message=msg, finish_reason=finish_reason)
     return SimpleNamespace(choices=[choice], usage=SimpleNamespace(total_tokens=total_tokens))
 
 
@@ -128,6 +129,18 @@ async def check_concurrent_reads():
 
 async def main():
     await check_concurrent_reads()
+
+    # Include streaming options in the request limit, before attaching files.
+    sent = []
+    agent = Agent(_scripted_openai([_openai_reply(text="OK")] * 3, on_call=sent.append))
+    await agent.stream("Hello", instructions="x").result
+    size = len(json.dumps(sent[0], ensure_ascii=False, separators=(",", ":")).encode())
+    rules = "x" * (65536 - size + 1)
+    files = [{"media_type": "image/png", "data": bytes(65536)}]
+    assert (await agent.stream("Hello", instructions=rules, files=files).result).output == "OK"
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.stream("Hello", instructions=rules + "x").result
+    assert stopped.exception.limit_reason == "request_size" and len(sent) == 2
 
     # 1. Live text streaming for stateless chat (OpenAI provider + include_usage)
     seen_payloads = []
@@ -568,9 +581,9 @@ async def main():
     assert await asyncio.wait_for(anext(early.stream, None), timeout=1) is None
 
     # An interrupted generation must never save a partial answer or dispatch a write.
-    for reason in (None, "tool_calls"):
+    for reason, tail in [(None, ""), ("tool_calls", ""), ("tool_calls", "x" * 17000)]:
         store = TrackingStorage()
-        chunks = [_openai_chunk(content="Partial", finish_reason=reason)]
+        chunks = [_openai_chunk(content="Partial"), _openai_chunk(content=tail, finish_reason=reason)]
         reply = Agent(_scripted_openai([_aiter(chunks)]), tools=[tables]).stream("Table for 4?", storage=store)
         events = [ev async for ev in reply.stream]
         try:
@@ -590,17 +603,42 @@ async def main():
         writes += 1
         return writes
 
-    chunks = [_openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])]
-    model = _scripted_openai([_aiter(chunks)])
-    reply = Agent(model, tools=[reserve], version="1").stream(
-        "Book a table for 4", storage=memory_storage(), preview=False
-    )
-    try:
-        await reply.result
-        raise AssertionError("Accepted an incomplete tool call")
-    except RuntimeError as exc:
-        assert "Incomplete model stream" in str(exc)
-    assert writes == 0
+    call = _openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])
+    call.choices[0].index = 0
+    stop = _openai_chunk(finish_reason="stop")
+    finish = _openai_chunk(finish_reason="tool_calls")
+    other = _openai_chunk(finish_reason="tool_calls")
+    other.choices[0].index = 1
+    both = SimpleNamespace(choices=finish.choices + other.choices)
+    for chunks in ([call], [call, stop, finish], [finish, call], [call, finish, call], [call, other], [call, both]):
+        store = TrackingStorage()
+        agent = Agent(_scripted_openai([_aiter(chunks)]), tools=[reserve], version="1")
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await agent.stream("Book a table for 4", storage=store, preview=False).result
+        assert store.saves == writes == 0
+
+    complete = _openai_reply(tool_calls=call.choices[0].delta.tool_calls, finish_reason="tool_calls")
+    complete.choices[0].index = 1
+    for choices in [complete.choices, _openai_reply(text="Partial").choices + complete.choices]:
+        store = TrackingStorage()
+        agent = Agent(_scripted_openai([SimpleNamespace(choices=choices)]), tools=[reserve], version="1")
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
+            await agent.run("Book a table for 4", storage=store, preview=False)
+        assert store.saves == writes == 0
+
+    # A contradictory completion must not become a saved answer or an immediate write.
+    for reason, calls in (("tool_calls", None), ("stop", [_openai_tc(0, name="reserve", arguments='{"guests":4}')])):
+        complete = _openai_reply(text="Partial", tool_calls=calls, finish_reason=reason)
+        chunk = _openai_chunk(content="Partial", tool_calls=calls, finish_reason=reason)
+        for streaming, step in [(False, complete), (True, complete), (True, _aiter([chunk]))]:
+            store = TrackingStorage()
+            agent = Agent(_scripted_openai([step]), tools=[reserve], version="1")
+            with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model"):
+                if streaming:
+                    await agent.stream("Book a table for 4", storage=store, preview=False).result
+                else:
+                    await agent.run("Book a table for 4", storage=store, preview=False)
+            assert store.saves == writes == 0
 
     # Classification is internal. Show only the actual generation.
     model = _scripted_openai(
@@ -864,6 +902,42 @@ async def main():
         {"type": "text", "text": "Hello "},
         {"type": "text", "text": "world!"},
     ]
+
+    part = SimpleNamespace(function_call=SimpleNamespace(name="reserve", args={"guests": 4}), thought=False)
+    booking = _gemini_chunk([part], finish_reason="STOP")
+    partial = _gemini_chunk([part])
+    partial.candidates[0].index = 0
+    other = _gemini_chunk([], finish_reason="STOP")
+    other.candidates[0].index = 1
+    extra = SimpleNamespace(candidates=booking.candidates * 2, prompt_feedback=None)
+
+    async def late_call(**payload):
+        return _aiter(chunks)
+
+    google_client.models.generate_content_stream = late_call
+    agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1")
+    for chunks in (
+        [_gemini_chunk([], finish_reason="STOP"), booking],
+        [booking, extra],
+        [extra, booking],
+        [partial, other],
+    ):
+        store = TrackingStorage()
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await agent.stream("Book a table for 4", storage=store, preview=False).result
+        assert store.saves == writes == 0
+
+    async def generate_content(**payload):
+        return response
+
+    google_client.models.generate_content = generate_content
+    wrong = _gemini_chunk([part], finish_reason="STOP")
+    wrong.candidates[0].index = 1
+    for response in (wrong, extra):
+        store = TrackingStorage()
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
+            await agent.run("Book a table for 4", storage=store, preview=False)
+        assert store.saves == writes == 0
 
     async def truncated(**payload):
         return _aiter([_gemini_chunk([SimpleNamespace(thought=False, text="Partial", function_call=None)])])
