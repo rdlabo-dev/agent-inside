@@ -325,8 +325,33 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
   if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
   const { content } = result;
   if ('review' in cmd) {
-    const verdict = content.filter(part => part.type !== 'reasoning');
-    return verdict.length === 1 && verdict[0].type === 'text' ? verdict[0].text.trim() : null;
+    const parts = content.filter(part => part.type !== 'reasoning');
+    const final = parts.pop();
+    if (final?.type !== 'text') return null;
+    const phase = final.providerMetadata?.openai?.phase;
+    // Responses can report an incomplete message even when the adapter emits a stop.
+    const body = result.response?.body;
+    if (final.providerMetadata?.openai && body && typeof body === 'object') {
+      if ('status' in body && body.status !== 'completed') return null;
+      if (
+        'output' in body &&
+        Array.isArray(body.output) &&
+        body.output.some(item => item?.type === 'message' && item.status != null && item.status !== 'completed')
+      )
+        return null;
+    }
+    if (phase == null) return parts.length ? null : final.text.trim();
+    // OpenAI Responses can emit commentary before a verdict. Never choose between verdicts.
+    if (phase !== 'final_answer' || reason !== 'stop') return null;
+    for (const part of parts) {
+      if (
+        part.type !== 'text' ||
+        part.providerMetadata?.openai?.phase !== 'commentary' ||
+        Object.hasOwn(cmd.criteria, part.text.trim())
+      )
+        return null;
+    }
+    return final.text.trim();
   }
   const calls = content.filter(part => part.type === 'tool-call');
   if (!calls.length)

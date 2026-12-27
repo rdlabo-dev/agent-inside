@@ -174,6 +174,34 @@ const model = createOpenAI({
   },
 })('gpt-4.1');
 await lookup({ model });
+
+// OpenAI Responses can put a draft before the actual verdict. Only the final message may decide.
+function reviewMessage(phase, text) {
+  return { ...answer, id: phase, phase, status: 'completed', content: [{ ...answer.content[0], text }] };
+}
+
+const draft = reviewMessage('commentary', '{"guests":4}');
+const final = reviewMessage('final_answer', 'accept');
+for (const [output, finish, status = 'completed'] of [
+  [[draft, final], 'completed'],
+  [[reviewMessage('commentary', 'accept')], 'error'],
+  [[reviewMessage('commentary', 'intent'), final], 'error'],
+  [[draft, { ...final, phase: undefined }], 'error'],
+  [[final, draft], 'error'],
+  [[final, final], 'error'],
+  [[draft, final], 'error', 'incomplete'],
+  [[draft, { ...final, status: 'incomplete' }], 'error'],
+  [[{ ...draft, content: [{ type: 'refusal', refusal: 'No' }] }, final], 'error'],
+]) {
+  const reviewer = createOpenAI({
+    apiKey: 'local',
+    async fetch() {
+      return Response.json({ output, status, usage });
+    },
+  }).responses('gpt-4.1');
+  await lookup({ model, reviewer }, finish);
+}
+
 let truncated;
 let routerAnswer = review;
 const reviewer = openRouterJev({
