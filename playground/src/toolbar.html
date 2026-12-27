@@ -50,7 +50,7 @@
   <h2>{{ selection() === 'Vercel' ? 'Vercel AI Gateway' : selection() }}</h2>
   @if (selection() === 'ChatGPT') {
     @if (local) {
-      <p>Use your ChatGPT plan for routing, review and replies. Signing in starts a new conversation.</p>
+      <p>Use your ChatGPT plan for tool calls and replies. Signing in starts a new conversation.</p>
       <form method="post" action="/auth/start"><button type="submit">Continue with ChatGPT</button></form>
     } @else {
       <p>ChatGPT plan access requires the local Playground. Run <code>npm run chatgpt</code> in the playground directory after setup.</p>

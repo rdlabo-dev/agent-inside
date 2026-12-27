@@ -54,8 +54,7 @@ const open = {
 };
 const call = { name: 'book', args: { guests: 4 } };
 const quote = { terms: { revision: 'r', summary: '変更 🪑', changes: { seats: { before: 2, after: 4 } } }, now: 11 };
-const [, review, preview, offer] = replay(open, { calls: [call] }, 'accept', quote);
-assert.deepEqual(review.proposal, call);
+const [, preview, offer] = replay(open, { calls: [call] }, quote);
 assert.deepEqual(preview.preview, call);
 assert.equal(offer.pending.summary, quote.terms.summary);
 const approval = {
@@ -125,14 +124,13 @@ const withEstimate = {
   ...open,
   tools: ['book', 'preview_book'],
 };
-const firstAnswer = replay({ ...withEstimate, question: 'Q' }, { text: 'A' }, 'accept').at(-1);
-const [, , , evidence] = replay(
+const firstAnswer = replay({ ...withEstimate, question: 'Q' }, { text: 'A' }).at(-1);
+const [, , evidence] = replay(
   {
     open: { ...withEstimate, fresh: false, saved: firstAnswer.save },
     guidance: { ephemeral: { guests: 4 } },
   },
   { calls: [estimate] },
-  'accept',
   { result: { price: 42 } },
 );
 assert.deepEqual(evidence.history, [
@@ -143,69 +141,30 @@ assert.ok(evidence.screen.includes('guests'));
 
 // A provider cannot reopen dispatch by ignoring the request for an answer only.
 const proposal = { calls: [call] };
-const rejected = replay(open, proposal, 'intent', proposal, proposal);
-assert.equal(rejected.at(-2).answerOnly, true);
-assert.deepEqual(rejected.at(-1), { stop: 'error' });
-
-// A completion check only classifies what the reply claims. A correction still needs the app's rules.
-const [initial, check, correction, changed] = replay(
-  { open, guidance: { instructions: 'Reply in JSON', ephemeral: { selected: 'A' } } },
-  { text: 'Booked.' },
-  'intent',
-  { calls: [call] },
-);
-assert.deepEqual(check.proposal, { answer: 'Booked.' });
-assert.deepEqual(Object.keys(check.criteria).sort(), ['accept', 'intent']);
-assert.equal(check.agentBrief, undefined);
-assert.equal(check.screen, undefined);
-assert.ok(initial.screen.includes('selected'));
-assert.equal(correction.screen, initial.screen);
-assert.equal(changed.agentBrief, 'Reply in JSON');
-assert.equal(changed.screen, initial.screen);
-
-// A changed proposal or fresh evidence can resolve a rejection. Repetition alone cannot.
-const revised = { ...call, args: { guests: 2 } };
-const corrected = replay(open, proposal, 'arguments', { calls: [revised] }, 'accept');
-assert.deepEqual(corrected.at(-1).preview, revised);
 const lookup = { calls: [{ name: 'availability', args: {} }] };
 const withLookup = { ...open, tools: ['book', 'availability'] };
 const atLimit = replay(
   { open: { ...withLookup, preview: false }, maxSteps: 1, guidance: {} },
   lookup,
-  'accept',
   { result: { available: true } },
   proposal,
 );
 assert.equal(atLimit.at(-2).answerOnly, true);
 assert.deepEqual(atLimit.at(-1), { stop: 'max_steps' });
-// A rejected final action cannot execute, reopen tools or bypass the completion check.
-const denied = [{ open, maxSteps: 1, guidance: {} }, proposal, 'intent'];
-const blocked = replay(...denied, proposal);
-assert.equal(blocked.at(-2).answerOnly, true);
-assert.deepEqual(blocked.at(-1), { stop: 'max_steps' });
-const claimed = replay(...denied, { text: 'Booked.' }, 'intent');
-assert.deepEqual(claimed.at(-2).proposal, { answer: 'Booked.' });
-assert.deepEqual(claimed.at(-1), { stop: 'error' });
-const readRetry = replay(
-  { open: withLookup, guidance: { instructions: 'Reply in JSON' } },
-  lookup,
-  'intent',
-  lookup,
-  'intent',
+const correction = replay(
+  { open, guidance: { instructions: 'Reply in JSON', ephemeral: { selected: 'A' } } },
+  null,
+  proposal,
+);
+assert.ok(correction[1].generate.includes('Reply in JSON'));
+assert.equal(correction[1].screen, correction[0].screen);
+assert.deepEqual(correction[2], { preview: call });
+const [route, chosen, read] = replay(
+  { open: withLookup, tiered: true, guidance: { instructions: 'private' } },
+  { text: JSON.stringify({ tier: 'advanced', confidence: 0.98 }) },
   lookup,
 );
-assert.deepEqual(Object.keys(readRetry[1].criteria).sort(), ['accept', 'intent']);
-assert.equal(readRetry[1].sources, true);
-assert.doesNotMatch(readRetry[1].verdictRequest, /arguments/);
-assert.deepEqual(readRetry[3].proposal, lookup.calls[0]);
-assert.equal(readRetry.at(-1).answerOnly, true);
-for (const call of [
-  { name: 'book', args: {} },
-  { name: 'availability', args: { guests: 2 } },
-]) {
-  const [, review] = replay(withLookup, { calls: [call], fields: [] });
-  assert.ok(!review.sources);
-  assert.ok(review.criteria.arguments);
-}
-const reconsidered = replay(withLookup, proposal, 'intent', lookup, 'accept', { result: { available: 4 } }, proposal);
-assert.deepEqual(reconsidered.at(-1).proposal, call);
+assert.ok(route.classify);
+assert.ok(!route.generate.includes('private'));
+assert.equal(chosen.tier, 'advanced');
+assert.deepEqual(read, { read: lookup.calls[0] });

@@ -26,7 +26,7 @@ export function createAgent<C extends object = object, T extends Tools<C> = Tool
 ): Chat<C, T>;
 
 /**
- * Create a chat agent with a model and optional tools and reviewer.
+ * Create a chat agent with a model or three model tiers and optional tools.
  * Use `restore(threadId, { storage })` to read saved messages and the latest result without executing tools.
  * Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
  */
@@ -37,8 +37,8 @@ export function createAgent<C extends object = object, T extends Tools<C> = Tool
 export function createAgent<C extends object = object>(options: AgentOptions<C>) {
   const { model } = options;
   if (!model) throw new TypeError('A model is required');
-  // Never silently discard a host's review provider or storage, including class members.
-  if ('decide' in options || 'decide' in model) throw new TypeError('Use reviewer instead of decide');
+  // A removed review provider must not silently lose its checks.
+  if ('reviewer' in options || 'decide' in options) throw new TypeError('The reviewer option is no longer supported');
   if ('storage' in options) throw new TypeError('Pass storage on each request');
   if ('maxSteps' in options) throw new TypeError('Set limits.maxSteps when creating the agent');
   const { run, stream, handle, restore } = runtime(options);

@@ -15,17 +15,15 @@ The [TypeScript reference](reference/typescript.md) and
 | TypeScript import | Runtime exports |
 | --- | --- |
 | `@agent-inside/core` | `createAgent`, `tool`, `memoryStorage`, `durableStorage`, `webStorage`, `AgentError`, `VersionConflictError` |
-| `@agent-inside/core/cloudflare` | `workersProvider`, `workersJev` |
-| `@agent-inside/core/openrouter` | `openRouterJev` |
+| `@agent-inside/core/cloudflare` | `workersProvider` |
 | `@agent-inside/core/redis` | `redisStorage` |
-| `@agent-inside/core/vercel` | `vercelDecisions` |
 | `@agent-inside/mcp` | `createMcpServer` |
 | `@agent-inside/auth` | `protectMcp` |
 
 | Python import from `agent-inside` | Public names |
 | --- | --- |
 | `agent_inside` | Names in `agent_inside.__all__`, including `Agent` and `tool` |
-| `agent_inside.providers` | `chat`, `decision`, `create_openai`, `create_google` |
+| `agent_inside.providers` | `chat`, `create_openai`, `create_google` |
 | `agent_inside.redis` | `redis_storage` |
 | `agent_inside.mcp` | `create_mcp_server`, `register_tools` |
 

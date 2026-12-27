@@ -110,7 +110,7 @@ class Attachment(TypedDict):
     filename: NotRequired[str]
 
 
-type ProgressStage = Literal["compress", "generate", "tool", "review", "read", "preview"]
+type ProgressStage = Literal["compress", "generate", "tool", "read", "preview"]
 """A stage reported while a turn is running."""
 
 
@@ -349,23 +349,10 @@ class _Chat(Protocol):
         output: Any = ...,
         files: Sequence[Attachment] = ...,
     ) -> tuple[dict[str, Any] | None, int | None]: ...
-    async def review(
-        self,
-        question: str,
-        proposal: Any,
-        *,
-        system: str,
-        history: Any,
-        description: Any,
-        brief: Any = ...,
-        verdict_request: str = ...,
-        files: Sequence[Attachment] = ...,
-    ) -> tuple[str | None, int | None]: ...
 
 
 class _Provider(Protocol):
     def __call__(self, model: str) -> _Chat: ...
-    def decision_model(self, model: str) -> Any: ...
 
 
 class _RedisClient(Protocol):

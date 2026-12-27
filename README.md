@@ -120,7 +120,6 @@ For changes, [define an action](docs/typescript/approval.md). If the terms chang
 | Live text streaming | ✅ | — | ✅ | ✅ |
 | MCP support | Client | Client & server | Client & server | Server |
 | Tool authorization across chat and MCP | — | — | [FGA](https://mastra.ai/docs/auth/fga) (EE) | ✅ |
-| Model review of intent before chat tool calls | — | — | — | ✅ |
 | Built-in tool approval | [Chat](https://ai-sdk.dev/docs/ai-sdk-core/tools-and-tool-calling#tool-execution-approval) | — | Chat | Form, Chat, MCP |
 | Reapproval on preview changes | — | — | — | ✅ |
 | License | [Apache 2.0](https://github.com/vercel/ai/blob/main/LICENSE) | [Apache 2.0 / MIT](https://github.com/modelcontextprotocol/typescript-sdk/blob/main/LICENSE) | [Apache 2.0 + EE](https://mastra.ai/docs/license#distributing-mastra-in-your-product) | [MIT](LICENSE) |
@@ -131,23 +130,23 @@ For changes, [define an action](docs/typescript/approval.md). If the terms chang
 ## How a turn works
 
 In chat, the model proposes one step at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
-decides when to review, retry or pause for approval, while your SDK checks permissions and runs your tools.
+selects a model when routing is configured and decides when to retry or pause for approval, while your SDK checks permissions and runs your tools.
 MCP clients run their own loop.
 
 ```mermaid
 flowchart TD
     Start[User request and authorized tools] --> Model[Generate next step]
     Model -->|Reply| Reply[Validate and reply]
-    Model -->|Tool call| Review[Validate arguments and review]
-    Review -->|Rejected| Model
-    Review -->|Read| Read[Run tool and add evidence] --> Model
-    Review -->|Change| Offer[Show a new preview for approval]
+    Model -->|Tool call| Validate[Check access and validate inputs]
+    Validate -->|Invalid input| Model
+    Validate -->|Read| Read[Run tool and add evidence] --> Model
+    Validate -->|Change| Offer[Show a new preview for approval]
     Offer -->|Approved| Check{Terms unchanged?}
     Check -->|No| Offer
     Check -->|Yes| Commit[Commit and save receipt]
 ```
 
-See how the [harness reviews a turn](docs/concepts/agent-loop.md), how to
+See how the [harness handles a turn](docs/concepts/agent-loop.md), how to
 [collect approval](docs/typescript/approval.md) and how to
 [recover a lost reply](docs/reference/errors.md#when-the-outcome-is-unknown).
 

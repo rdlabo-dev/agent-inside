@@ -1,9 +1,0 @@
-[
-  {"choices":["accept"], "finish":"completed"},
-  {"choices":["accept"], "confidence":null, "finish":"error"},
-  {"choices":["accept"], "truncated":true, "finish":"error"},
-  {"choices":["accept","accept"], "finish":"error"},
-  {"choices":["unknown"], "finish":"error"},
-  {"choices":[null], "finish":"error"},
-  {"choices":[], "finish":"error"}
-]

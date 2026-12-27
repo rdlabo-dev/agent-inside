@@ -82,7 +82,7 @@ await session.definitions()
   assert.equal(definitions[0].outputSchema.properties.result.type, 'string');
 });
 
-test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', async t => {
+test('Python SDK runs the displayed reads and typed outputs in WASM', async t => {
   trackDeadlines(t);
   for (const [id, question, result] of [
     ['restaurant', '4 guests', ['7 pm', '8 pm']],
@@ -99,11 +99,8 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
       assert.deepEqual(trace.result, result);
       assert.equal(trace.finishReason, 'completed');
       assert.deepEqual(trace.args, call.args);
-      assert.deepEqual(
-        trace.reviews.map(r => r.decision),
-        id === 'restaurant' ? ['accept', 'accept'] : ['accept'],
-      );
-      assert.ok(inspect(trace, 'Reviewer').rows[0][1].includes(call.name));
+      assert.equal(trace.usage.total_tokens, 14);
+      assert.ok(inspect(trace, 'Model').tools.some(tool => tool.name === call.name));
       assert.ok(trace.events.some(e => e.type === 'tool.completed'));
       if (source === 'tables')
         assert.ok(
@@ -117,7 +114,7 @@ test('Python SDK runs the displayed reads, typed outputs and reviews in WASM', a
   }
 });
 
-test('Python walkthrough keeps history, rejects blue and stops before writing or spending', async t => {
+test('Python walkthrough keeps history, corrects a missing SKU and stops before writing or spending', async t => {
   trackDeadlines(t);
   const session = create('walkthrough');
   const { ask } = demoSession(demos.walkthrough, null, async (question, call) =>
@@ -126,17 +123,18 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
   try {
     assert.equal(await ask('Use six'), null);
     const first = await ask('Check red');
+    assert.deepEqual(first.args, { sku: 'red' });
     assert.deepEqual(
-      first.reviews.map(r => r.decision),
-      ['arguments', 'accept', 'accept'],
+      first.events.slice(0, 3).map(event => event.type),
+      ['generate.started', 'generate.started', 'read.started'],
     );
     assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
     const eventTypes = first.events.map(e => e.type);
     const readStarted = eventTypes.indexOf('read.started');
     assert.ok(readStarted >= 0);
     assert.ok(readStarted < eventTypes.indexOf('tool.completed'));
-    assert.equal(first.usage.total_tokens, 24);
-    assert.equal(first.events.at(-1).totalTokens, 24);
+    assert.equal(first.usage.total_tokens, 21);
+    assert.equal(first.events.at(-1).totalTokens, 21);
     assert.ok(first.events.at(-1).durationMs >= 0);
     const fresh = create('walkthrough');
     try {
@@ -167,30 +165,22 @@ test('Python walkthrough keeps history, rejects blue and stops before writing or
   }
 });
 
-test('Python live bridge uses SDK-selected tools, evidence and review criteria', async t => {
+test('Python live bridge uses SDK-selected tools and evidence', async t => {
   trackDeadlines(t);
-  let calls = 0,
-    reviews = 0;
+  let calls = 0;
   const provider = {
     provider: 'fixture',
     specificationVersion: 'v4',
     modelId: 'fixture',
     supportedUrls: {},
     async doGenerate({ tools, prompt }) {
-      if (!tools) {
-        reviews++;
-        assert.match(JSON.stringify(prompt), /proposal/);
-        return {
-          content: [{ type: 'text', text: 'accept' }],
-          usage: { inputTokens: { total: 1 }, outputTokens: { total: 0 } },
-        };
-      }
       calls++;
       assert.equal(tools[0].name, 'stock');
       const done = calls === 2;
       if (done) assert.match(JSON.stringify(prompt), /count.*12/);
       return {
         content: [
+          { type: 'text', text: 'Checking stock.', providerMetadata: { openai: { phase: 'commentary' } } },
           done
             ? { type: 'text', text: 'Twelve.' }
             : { type: 'tool-call', toolCallId: '1', toolName: 'stock', input: '{"sku":"red"}' },
@@ -207,8 +197,8 @@ test('Python live bridge uses SDK-selected tools, evidence and review criteria',
     const result = await session.ask('在庫を調べてください');
     assert.equal(result.answer, 'Twelve.');
     assert.equal(calls, 2);
-    assert.equal(reviews, 1);
-    assert.equal(result.usage.total_tokens, 15);
+    assert.deepEqual(result.args, { sku: 'red' });
+    assert.equal(result.usage.total_tokens, 14);
   } finally {
     session.close();
   }

@@ -50,7 +50,7 @@ Run the [TypeScript](../docs/typescript/README.md) or [Python](../docs/python/RE
 Select OpenRouter or Vercel AI Gateway and paste a temporary, spend-limited
 key into the password field. The browser sends requests directly to the
 selected provider. Use synthetic data. A single Send can share conversation
-history, schemas and results across several paid model and review requests.
+history, schemas and results across several paid model requests.
 Provider access, browser cross-origin support and model availability apply.
 Selecting a provider, resetting the conversation or clicking a live suggestion
 does not start inference. Select Mock model or reload to discard the key.

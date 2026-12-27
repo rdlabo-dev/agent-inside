@@ -17,7 +17,8 @@ from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
 from tau2.runner.presets import BenchmarkRequest, ExecutionSettings, execute_plan, resolve_benchmark
 
-TARGETS = ("vercel-ai-sdk", "llm_agent", "next", "without-tool", "main", "openai-agents", "read-history")
+SDK_TARGETS = ("next", "main", "read-history", "router-agent")
+TARGETS = ("vercel-ai-sdk", "llm_agent", *SDK_TARGETS, "openai-agents")
 
 
 def target_name(target):
@@ -70,7 +71,7 @@ def conditions(target, profile, live):
             raise SystemExit("Install the optional OpenAI Agents SDK per benchmark/README.md")
         identity["agents"] = git(".", "ls-tree", "HEAD", "benchmark/openai.mjs")
         identity["agents_lock"] = hashlib.sha256(lockfile.read_bytes()).hexdigest()
-    if target in ("main", "next", "without-tool", "read-history"):
+    if target in SDK_TARGETS:
         path = Path("dist/main" if target == "main" else ".")
         if live and (
             not (path / ".git").exists()
@@ -180,7 +181,6 @@ def main():
     parser = ArgumentParser(allow_abbrev=False)
     parser.add_argument("--chatgpt", action="store_true", help="Use ChatGPT plan usage for OpenAI models")
     parser.add_argument("--live", action="store_true")
-    parser.add_argument("--ablation", action="store_true")
     parser.add_argument("--target", choices=TARGETS, action="append", help="Repeat to compare against the first target")
     parser.add_argument("--suite", choices=("pilot", "quick", "full"), default="quick")
     parser.add_argument("--refresh", action="store_true", help="Start fresh trials for the selected targets")
@@ -188,8 +188,6 @@ def main():
     args = parser.parse_args()
     profile = "official" if args.official else "development"
     targets = args.target or TARGETS[:3]
-    if args.ablation:
-        targets = [*targets, "without-tool"]
     targets = list(dict.fromkeys(targets))
     root = Path("dist/benchmarks").resolve() / profile
     if args.chatgpt:

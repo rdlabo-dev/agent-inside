@@ -172,7 +172,6 @@ async def main():
                     _openai_chunk(total_tokens=10),
                 ]
             ),
-            _openai_reply(text="accept"),  # review uses non-stream generate
             _aiter(
                 [
                     _openai_chunk(content="19:00 "),
@@ -188,20 +187,19 @@ async def main():
     res = await reply.result
     assert res.status == "completed"
     assert res.output == "19:00 is open."
-    assert res.usage.requests == 3
+    assert res.usage.requests == 2
     assert events == [
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Let me check..."},
         {"type": "reset"},
         {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
-        {"type": "progress", "stage": "review"},
         {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "19:00 "},
         {"type": "text", "text": "is open."},
     ]
 
-    # 3. Action-registered agent: answer review buffers text; action proposal emits tool + preview
+    # 3. Turns with authorized actions buffer text and report tool selection and preview.
     def preview_book(guests: int, *, context):
         return {"summary": f"Book for {guests}", "changes": {"guests": guests}, "revision": "r1"}
 
@@ -223,7 +221,6 @@ async def main():
                     _openai_chunk(total_tokens=10),
                 ]
             ),
-            _openai_reply(text="accept"),  # answer.review
         ]
     )
     agent_a = Agent(model_a, tools=[book], version="1")
@@ -234,7 +231,6 @@ async def main():
     assert res_a.output == "We are open until 22:00."
     assert events_a == [
         {"type": "progress", "stage": "generate"},
-        {"type": "progress", "stage": "review"},
     ]
 
     padded = _scripted_openai(
@@ -259,7 +255,6 @@ async def main():
                     _openai_chunk(total_tokens=10),
                 ]
             ),
-            _openai_reply(text="accept"),  # tool.review
         ],
         on_call=requests.append,
     )
@@ -275,7 +270,6 @@ async def main():
     assert events_b == [
         {"type": "progress", "stage": "generate"},
         {"type": "progress", "stage": "tool", "description": "Create a booking."},
-        {"type": "progress", "stage": "review"},
         {"type": "progress", "stage": "preview", "description": "Create a booking."},
     ]
 
@@ -357,9 +351,6 @@ async def main():
         async def generate(self, question, *, tools, system, history, output=None, files=()):
             return {"text": "Buffered reply"}, 5
 
-        async def review(self, *args, **kwargs):
-            return "ok", 2
-
     agent = Agent(BufferedModel())
     reply = agent.stream("Hi")
     events = [event async for event in reply.stream]
@@ -431,7 +422,6 @@ async def main():
                     _openai_chunk(total_tokens=6),
                 ]
             ),
-            _openai_reply(text="accept"),
             _aiter(
                 [
                     _openai_chunk(content="20:00 open.", finish_reason="stop"),
@@ -448,7 +438,6 @@ async def main():
         {"event": "text", "data": "Checking..."},
         {"event": "reset", "data": None},
         {"event": "progress", "data": {"stage": "tool", "description": "List open tables for the party size."}},
-        {"event": "progress", "data": "review"},
         {"event": "progress", "data": {"stage": "read", "description": "List open tables for the party size."}},
         {"event": "progress", "data": "generate"},
         {"event": "text", "data": "20:00 open."},
@@ -584,7 +573,7 @@ async def main():
         return writes
 
     chunks = [_openai_chunk(tool_calls=[_openai_tc(0, name="reserve", arguments='{"guests":4}')])]
-    model = _scripted_openai([_aiter(chunks), _openai_reply(text="accept")])
+    model = _scripted_openai([_aiter(chunks)])
     reply = Agent(model, tools=[reserve], version="1").stream(
         "Book a table for 4", storage=memory_storage(), preview=False
     )
@@ -621,7 +610,6 @@ async def main():
                     ),
                 ]
             ),
-            _openai_reply(text="accept"),
             _aiter([_openai_chunk(content="19:00 open.", finish_reason="stop")]),
         ]
     )
@@ -635,7 +623,6 @@ async def main():
         {"type": "text", "text": "Checking..."},
         {"type": "reset"},
         {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
-        {"type": "progress", "stage": "review"},
         {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "19:00 open."},
@@ -779,7 +766,6 @@ async def main():
                     )
                 ]
             ),
-            _openai_reply(text="accept"),
             lambda p: asyncio.sleep(0, result=revoke_text_stream(p)),
         ]
     )
@@ -793,7 +779,6 @@ async def main():
     assert text_events == [
         {"type": "progress", "stage": "generate"},
         {"type": "progress", "stage": "tool", "description": "List open tables for the party size."},
-        {"type": "progress", "stage": "review"},
         {"type": "progress", "stage": "read", "description": "List open tables for the party size."},
         {"type": "progress", "stage": "generate"},
     ]

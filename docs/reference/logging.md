@@ -1,6 +1,6 @@
 # Logging
 
-Pass an existing logger to see which tools ran, what the reviewer decided and how long each step took. The SDK disables diagnostic logging by default.
+Pass an existing logger to see which tools ran, which model tier was selected and how long each step took. The SDK disables diagnostic logging by default.
 
 ```ts
 const agent = createAgent({ model, tools, logger: console })
@@ -19,13 +19,12 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | Field | Type | When and what the SDK records |
 | --- | --- | --- |
 | `message` | string | TypeScript entry. Python logs the readable message separately. |
-| `event` | string | Always. `generate`, `tool.review`, `answer.review`, `read`, `preview`, `execute`, `routing`, `compression` or `turn`. |
+| `event` | string | Always. `generate`, `read`, `preview`, `execute`, `routing`, `compression` or `turn`. |
 | `durationMs` | number | Elapsed time for each event. |
 | `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
 | `tool` | string | Tool name when available. |
-| `verdict` | string | Review decision when available. |
 | `purpose` | string | Internal model call purpose, `classify` or `compress`. Absent for ordinary generation. |
-| `tier` | string | Effective routing tier on `routing` and tiered `generate` events, one of `routine`, `reasoning` or `advanced`. |
+| `tier` | string | Effective routing tier on `routing` and tiered `generate` events, one of `routine`, `reasoning` or `advanced`. Omitted when a separate router classifies the question. |
 | `classification` | string | Routing outcome, one of `selected`, `below_threshold` or `invalid`. |
 | `confidence` | number | Raw classifier-reported confidence when valid. It is not a calibrated probability. |
 | `compressionOutcome` | string | Compression outcome, one of `accepted`, `invalid`, `unavailable`, `skipped_budget`, `skipped_request_size`, `skipped_oversized_pair`. |
@@ -40,4 +39,4 @@ An `execute` event times the callback. Check the receipt for the business outcom
 
 Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions. Keep thread IDs and proposal IDs out of your app’s own logs as well.
 
-Use `agent.stream()` for UI updates during compression (`compress`), generation (`generate`), tool selection (`tool`), review (`review`), lookups (`read`), and previews (`preview`). The SDK isolates logger failures so they do not affect stream updates.
+Use `agent.stream()` for UI updates during compression (`compress`), generation (`generate`), tool selection (`tool`), lookups (`read`), and previews (`preview`). The SDK isolates logger failures so they do not affect stream updates.

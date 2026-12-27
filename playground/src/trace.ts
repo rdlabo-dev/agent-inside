@@ -21,7 +21,6 @@ export interface Trace {
     name?: string;
     status?: string;
     model?: string;
-    verdict?: string;
     targetStepId?: number;
     selected?: string;
     tokens?: number;
@@ -44,21 +43,9 @@ export interface Trace {
   result?: unknown;
   answer: string;
   model: ToolDefinition[];
-  reviews: {
-    state: {
-      proposal: {
-        name?: string;
-        args?: unknown;
-        text?: string;
-        calls?: { name: string; args: unknown }[];
-        answer?: string;
-      };
-    };
-    decision: string;
-  }[];
 }
 
-export const tabs = ['Model', 'Reviewer', 'Events'] as const;
+export const tabs = ['Model', 'Events'] as const;
 export type View = (typeof tabs)[number];
 
 function fields(schema: Schema) {
@@ -137,7 +124,6 @@ export function inspect(trace: Trace, tab: View) {
             e.model,
             e.selected,
             e.targetStepId && '→ #' + e.targetStepId,
-            e.verdict,
             e.status,
             tokens != null && tokens + ' tokens',
             e.durationMs != null && e.durationMs.toFixed(1) + ' ms',
@@ -145,20 +131,6 @@ export function inspect(trace: Trace, tab: View) {
             .filter(Boolean)
             .join(' · '),
         ]);
-      }
-      break;
-    case 'Reviewer':
-      data = trace.reviews;
-      for (const { state, decision } of trace.reviews) {
-        const call =
-          state.proposal.calls?.[0] ??
-          (state.proposal.name ? { name: state.proposal.name, args: state.proposal.args } : undefined);
-        rows.push(
-          call
-            ? ['Tool call', call.name + '(' + JSON.stringify(call.args) + ')']
-            : ['Answer', state.proposal.answer ?? state.proposal.text ?? ''],
-          ['Decision', decision],
-        );
       }
       break;
   }

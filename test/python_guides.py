@@ -26,11 +26,7 @@ def generate(question, *, history, **kwargs):
     return {"text": ", ".join(history[-1]["result"])}, 270
 
 
-def review(*args, **kwargs):
-    return "accept", 200
-
-
-model = SimpleNamespace(generate=generate, review=review)
+model = SimpleNamespace(generate=generate)
 events = []
 
 
@@ -57,4 +53,4 @@ output.assert_any_call("User", "Can you seat four tonight?")
 output.assert_any_call("User", "What about six?")
 output.assert_any_call("Agent", "20:00")
 assert any(e["event"] == "generate" and e["tokens"] == 320 for e in events), events
-assert any(e["event"] == "turn" and e["totalTokens"] == 790 for e in events), events
+assert any(e["event"] == "turn" and e["totalTokens"] == 590 for e in events), events

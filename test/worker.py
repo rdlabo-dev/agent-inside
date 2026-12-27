@@ -64,7 +64,7 @@ script = json.loads(ids[1]) if mode == "ask" else None
 
 
 class Model:
-    step = reviews = 0
+    step = 0
 
     def generate(self, question, *, history, **kwargs):
         assert script
@@ -77,8 +77,6 @@ class Model:
             assert script["historyContains"] in json.dumps(history), history
         if script.get("compare") and self.step <= 4:
             return {"calls": [{"name": "tables", "args": {"guests": self.step}}]}
-        if script.get("correction") and self.step > 2:
-            return {"text": script["correction"]}
         if "reply" in script and not script.get("tool"):
             return {"text": script["reply"]}
         if script.get("compare") and self.step == 6:
@@ -90,13 +88,6 @@ class Model:
             return {"text": json.dumps(result["totalJPY"] if script["priceOnly"] else result)}
         assert script["tool"] in kwargs["tools"], kwargs["tools"]
         return {"calls": [{"name": script["tool"], "args": script["args"]}]}
-
-    def review(self, question, proposal, **kwargs):
-        assert script
-        self.reviews += 1
-        if script.get("correction") and proposal.get("answer") == script["reply"]:
-            return "intent"
-        return "accept"
 
 
 async def request():
@@ -114,8 +105,8 @@ async def request():
             approval_timeout_ms=script.get("approvalTimeoutMs"),
         )
         if script.get("compare"):
-            expected = (5, 5, 1) if script["tool"] == "update" else (6, 6, 0)
-            assert (model.step, model.reviews, context.reads) == expected
+            expected = (5, 1) if script["tool"] == "update" else (6, 0)
+            assert (model.step, context.reads) == expected
         if result.status == "pending":
             return [result.thread_id, result.action_id, result.changes]
         assert result.status == "completed", result

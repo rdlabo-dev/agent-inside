@@ -11,8 +11,7 @@ const app = await tables(args);
 
 // Script only the model. The chat answer comes from the real tool result.
 const model = {
-  async doGenerate({ prompt, tools }) {
-    if (!tools) return { content: [{ type: 'text', text: 'accept' }] };
+  async doGenerate({ prompt }) {
     const last = prompt.at(-1);
     const part =
       last.role === 'tool'

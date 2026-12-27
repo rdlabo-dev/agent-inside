@@ -79,8 +79,6 @@ macro_rules! text_export {
 }
 
 text_export!(turn_catalog, catalog);
-text_export!(turn_review_context, review_context);
-text_export!(turn_review_choice, review_choice);
 text_export!(turn_media_type, media_type);
 
 #[unsafe(no_mangle)]
@@ -141,9 +139,4 @@ unsafe extern "C" fn turn_valid_filename(data: *const c_char, len: usize) -> boo
 #[unsafe(no_mangle)]
 unsafe extern "C" fn turn_stream(data: *const c_char, len: usize) -> i32 {
     Turn::stream(unsafe { input(data, len) }).map_or(-1, i32::from)
-}
-
-#[unsafe(no_mangle)]
-extern "C" fn turn_accepts_files(text_only: bool, has_tools: bool, reviewing: bool) -> bool {
-    Turn::accepts_files(text_only, has_tools, reviewing)
 }

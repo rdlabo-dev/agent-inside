@@ -14,7 +14,7 @@
     "overrideZone": "America/New_York",
     "instant": "2026-03-08T07:00:00Z",
     "localTime": "2026-03-08T03:00:00-04:00 Sunday (America/New_York)",
-    "steps": [["tables", { "guests": 4 }], "accept", "$result"],
+    "steps": [["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
@@ -28,15 +28,33 @@
   {
     "question": "What would dinner for twice my party of two cost?",
     "maxSteps": 2,
-    "tiers": ["routine", "reasoning", "routine", "reasoning"],
-    "steps": [{ "tier": "reasoning", "confidence": 1 }, ["tables", { "guests": 4 }], "accept", "$result"],
+    "tiers": ["routine", "reasoning", "reasoning"],
+    "steps": [{ "tier": "reasoning", "confidence": 1 }, ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
   {
+    "question": "What is the total price for four?",
+    "tiers": ["router", "advanced", "advanced", "advanced"],
+    "steps": [{ "tier": "advanced", "confidence": 1 }, ["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "$result"],
+    "events": ["generate", "generate", "read", "generate"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Find a table for four",
+    "tokenBudget": 2,
+    "tiers": ["router"],
+    "steps": [{ "tier": "reasoning", "confidence": 1 }],
+    "stop": "limit",
+    "limitReason": "token_budget",
+    "totalTokens": 2,
+    "calls": []
+  },
+  {
     "question": "Tables for four?",
-    "tiers": ["routine", "routine", "routine", "reasoning", "routine", "reasoning"],
-    "steps": [{ "tier": "routine", "confidence": 1 }, ["tables", { "guests": 4 }], "intent", ["tables", { "guests": 4 }], "accept", "$result"],
+    "tiers": ["routine", "routine", "reasoning", "reasoning"],
+    "steps": [{ "tier": "routine", "confidence": 1 }, ["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
@@ -75,45 +93,13 @@
   {
     "question": "What is the price for my party?",
     "allowed": false,
-    "steps": [["party", {}], "accept", "$party", "accept", "$result"],
+    "steps": [["party", {}], "$party", "$result"],
     "text": "20000",
     "calls": ["party", 4]
   },
   {
-    "question": "How much was actually transferred for claim R04?",
-    "expenses": {
-      "claimed": ["Read claim totals", "claimId", "Submitted claim number", 2508],
-      "transferred": ["Read transfers", "claimId", "Paid claim number", 2608]
-    },
-    "steps": [["claimed", {"claimId": "R04"}], "intent", ["transferred", {"claimId": "R04"}], "accept", "$result"],
-    "text": "2608",
-    "calls": ["transferred:R04"]
-  },
-  {
-    "question": "How much was paid in March 2026 by transfer date?",
-    "expenses": {
-      "posted": ["Read postings", "period", "Posting month", 2710],
-      "paid": ["Read payments", "period", "Transfer month", 2810]
-    },
-    "steps": [["posted", {"period": "2026-03"}], "intent", ["paid", {"period": "2026-03"}], "accept", "$result"],
-    "text": "2810",
-    "calls": ["paid:2026-03"]
-  },
-  {
-    "question": "How many bottles are available in the shop?",
-    "steps": [["warehouse", {}], "intent", ["warehouse", {}], "intent", ["warehouse", {}], "$answerOnly"],
-    "text": "Cannot verify shop stock.",
-    "calls": []
-  },
-  {
     "question": "A table for four?",
-    "steps": [["tables", { "guests": 4 }], "$truncatedAccept"],
-    "stop": "error",
-    "calls": []
-  },
-  {
-    "question": "A table for four?",
-    "steps": ["$invalidJson", ["tables", { "guests": 4 }], "accept", "$result"],
+    "steps": ["$invalidJson", ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
@@ -121,34 +107,22 @@
   { "question": "Find a table", "steps": ["How many guests?"], "text": "How many guests?", "calls": [] },
   {
     "question": "What is my booking?",
-    "steps": [["booking", {}], "accept", "$result"],
+    "steps": [["booking", {}], "$result"],
     "text": "19:00",
     "calls": []
   },
   {
     "question": "A table for four?",
-    "logs": ["generate", "tool.review", "generate", "tool.review", "read", "generate", "turn"],
-    "steps": [["tables", { "guests": 5 }], "arguments", ["tables", { "guests": 4 }], "accept", "$result"],
+    "logs": ["generate", "generate", "read", "generate", "turn"],
+    "steps": [["tables", {}], ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
   {
     "question": "Four guests",
-    "steps": [["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "accept", "$result"],
+    "steps": [["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
-  },
-  {
-    "question": "I want a table",
-    "steps": [["tables", { "guests": 3 }], "arguments", "How many guests?"],
-    "text": "How many guests?",
-    "calls": []
-  },
-  {
-    "question": "Hello",
-    "steps": [["tables", { "guests": 1 }], "intent", "Hello"],
-    "text": "Hello",
-    "calls": []
   },
   {
     "question": "Unavailable",
@@ -162,13 +136,7 @@
     "stop": "max_steps",
     "calls": []
   },
-  { "question": "My booking", "steps": [["booking", {}], "revoke"], "stop": "denied", "calls": [] },
-  {
-    "question": "Review failed",
-    "steps": [["tables", { "guests": 4 }], "maybe"],
-    "stop": "error",
-    "calls": []
-  },
+  { "question": "My booking", "steps": ["$revokeBooking"], "stop": "denied", "calls": [] },
   {
     "question": "What is my booking?",
     "allowed": false,
@@ -185,49 +153,28 @@
   {
     "question": "Can you seat four?",
     "maxSteps": 1,
-    "steps": [["tables", { "guests": 4 }], "accept", "$result"],
+    "steps": [["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
   {
-    "question": "Which shop has stock?",
-    "maxSteps": 1,
-    "steps": [["warehouse", {}], "arguments"],
-    "stop": "error",
-    "calls": []
-  },
-  {
-    "question": "Which shop has stock?",
-    "maxSteps": 1,
-    "steps": [["warehouse", {}], "intent", "$answerOnly"],
-    "text": "I cannot verify shop stock.",
-    "calls": []
-  },
-  {
-    "question": "Can you seat my group?",
-    "maxSteps": 1,
-    "steps": [["tables", { "guests": 4 }], "arguments", "$answerOnly"],
-    "text": "How many guests?",
-    "calls": []
-  },
-  {
     "question": "Can you seat four tonight?",
     "maxSteps": 2,
-    "steps": [["tables", { "guests": 4 }], "accept", ["tables", { "guests": 4 }], "$answerOnly"],
+    "steps": [["tables", { "guests": 4 }], ["tables", { "guests": 4 }], "$answerOnly"],
     "text": "I found one option for four.",
     "calls": [4]
   },
   {
     "question": "Can you seat four and six?",
     "maxSteps": 1,
-    "steps": [["tables", { "guests": 4 }], "accept", ["tables", { "guests": 6 }]],
+    "steps": [["tables", { "guests": 4 }], ["tables", { "guests": 6 }]],
     "stop": "max_steps",
     "calls": [4]
   },
   {
     "question": "Can you seat four?",
     "maxSteps": 2,
-    "steps": [["tables", { "guests": 5 }], "arguments", ["tables", { "guests": 4 }], "accept", "$result"],
+    "steps": [["tables", {}], ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]
   },
@@ -235,35 +182,31 @@
     "question": "List the first four items.",
     "steps": [
       ["page", { "cursor": "p1" }],
-      "accept",
       "$next",
-      "accept",
       "$next",
-      "accept",
       "$next",
-      "accept",
       "$items"
     ],
     "text": "1,2,3,4",
     "events": [
-      "generate", "review", "read",
-      "generate", "review", "read",
-      "generate", "review", "read",
-      "generate", "review", "read",
+      "generate", "read",
+      "generate", "read",
+      "generate", "read",
+      "generate", "read",
       "generate"
     ],
     "calls": ["p1", "p2", "p3", "p4"]
   },
   {
     "question": "List the first five items.",
-    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$items"],
+    "steps": [["page", { "cursor": "p1" }], "$next", "$next", "$next", "$next", "$items"],
     "text": "1,2,3,4,5",
     "events": [
-      "generate", "review", "read",
-      "generate", "review", "read",
-      "generate", "review", "read",
-      "generate", "review", "read",
-      "generate", "review", "read",
+      "generate", "read",
+      "generate", "read",
+      "generate", "read",
+      "generate", "read",
+      "generate", "read",
       "generate"
     ],
     "calls": ["p1", "p2", "p3", "p4", "p5"]
@@ -271,7 +214,7 @@
   {
     "question": "List the first six items.",
     "maxSteps": 10,
-    "steps": [["page", { "cursor": "p1" }], "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$next", "accept", "$items"],
+    "steps": [["page", { "cursor": "p1" }], "$next", "$next", "$next", "$next", "$next", "$items"],
     "text": "1,2,3,4,5,6",
     "calls": ["p1", "p2", "p3", "p4", "p5", "p6"]
   }

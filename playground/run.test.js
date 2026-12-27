@@ -20,7 +20,7 @@ for (const [question, times] of [
     const trace = await run('restaurant', question);
     assert.deepEqual(trace.result, times);
     assert.equal(trace.model[0].name, 'tables');
-    assert.equal(trace.reviews[0].state.question, question);
+    assert.equal(trace.usage.totalTokens, 14);
     assert.ok(trace.answer.includes(times.length ? times.join(' or ') : 'No tables'));
   });
 }
@@ -28,13 +28,8 @@ for (const [question, times] of [
 test('a previous run retains its own proposal and answer', async () => {
   const first = await run('restaurant', '4 guests');
   const second = await run('restaurant', '8 guests');
-  for (const trace of [first, second]) {
-    assert.deepEqual(trace.reviews[0].state.proposal.calls[0].args, trace.args);
-    assert.deepEqual(
-      trace.reviews.map(r => r.decision),
-      ['accept', 'accept'],
-    );
-  }
+  assert.deepEqual(first.args, { guests: 4 });
+  assert.deepEqual(second.args, { guests: 8 });
   assert.match(first.answer, /7 pm or 8 pm/);
   assert.match(second.answer, /No tables/);
   assert.notDeepEqual(first.result, second.result);
@@ -145,14 +140,15 @@ test('the displayed TypeScript files type-check together for all demos', async t
   );
 });
 
-test('walkthrough uses thread history, rejects blue, and blocks writes and over-budget turns', async () => {
+test('walkthrough uses thread history, corrects a missing SKU, and blocks writes and over-budget turns', async () => {
   const session = createSession('walkthrough');
   const first = await session.ask('Check red');
+  assert.deepEqual(first.args, { sku: 'red' });
+  assert.equal(first.usage.totalTokens, 21);
   assert.deepEqual(
-    first.reviews.map(r => r.decision),
-    ['arguments', 'accept', 'accept'],
+    first.events.slice(0, 3).map(event => event.type),
+    ['generate.started', 'generate.started', 'read.started'],
   );
-  assert.equal(first.usage.totalTokens, 24);
   assert.equal(first.events.filter(e => e.type === 'tool.completed').length, 1);
   const eventTypes = first.events.map(e => e.type);
   const readStarted = eventTypes.indexOf('read.started');
@@ -195,21 +191,7 @@ for (const name of ['OpenRouter', 'Vercel'])
     t.mock.method(globalThis, 'fetch', async (input, init) => {
       const req = new Request(input, init);
       seen.push([req.url, req.headers.get('authorization')]);
-      const { model, questions } = await req.json();
-      if (req.url.endsWith('/decisions')) {
-        const keys = Array.isArray(questions) ? questions.map(q => q.name) : Object.keys(questions);
-        const values = keys.map(name => ({
-          name,
-          type: 'choice',
-          choice: name === 'difficulty' ? 'routine' : name === 'read' ? 'other' : 'accept',
-          confidence: 1,
-        }));
-        return Response.json({
-          model,
-          answers: Array.isArray(questions) ? values : Object.fromEntries(values.map(({ name, ...v }) => [name, v])),
-          usage: { input_tokens: 1, output_tokens: 1 },
-        });
-      }
+      const { model } = await req.json();
       if (name === 'Vercel')
         return Response.json({
           content: [{ type: 'text', text: 'Hello' }],
@@ -394,7 +376,7 @@ test('walkthrough commands remain ordinary SKUs outside the walkthrough', async 
     assert.equal(trace.finishReason, 'completed');
     assert.equal(trace.args.sku, 'cases');
     assert.equal(trace.result.count, 0);
-    assert.equal(trace.reviews[0].state.proposal.calls[0].name, 'stock');
+    assert.equal(trace.events.find(e => e.type === 'tool.completed').name, 'stock');
   }
 });
 

@@ -11,20 +11,26 @@ npm run benchmark
 
 The default dry run prints the resolved models and task counts without calling a model. Add `-- --official` to preview final verification. Only `--live` starts paid trials.
 
-| Profile | Agent and active tool reviewer | User simulator | Communication judge | Assertion judge |
+| Profile | Agent and optional router | User simulator | Communication judge | Assertion judge |
 | --- | --- | --- | --- | --- |
 | Development (default) | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna | GPT-6 Luna |
 | Final verification (`--official`) | GPT-6 Luna | GPT-5.5 | GPT-5.5 | GPT-5.4 mini |
 
 With an API key, Luna calls use Chat Completions with `reasoning_effort: none` for tool support. The model ID is an alias, so compare targets within the same run. The development worker overrides the pinned assertion model locally. Final verification inherits the released simulator and judges. Keep the profiles separate because the simulator and judges can change the measured outcome. Both profiles use custom agent orchestration.
 
-Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside uses its normal five-generation limit, thread and reviews. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. The agent process receives no hidden task data or expected answer.
+Each target uses the same simulator settings, single-call tool interface and domain instructions within a profile. The Vercel AI SDK baseline (`vercel-ai-sdk`) calls `generateText` directly with a five-step limit. Agent Inside (`next`) uses its standard single-model configuration with a five-step limit and thread history. The τ-bench target (`llm_agent`) uses the stock Python loop and its own stopping rules. For the Node targets, each conversation starts a fresh Node process and each simulator observation returns to the pending tool call. The agent process receives no hidden task data or expected answer.
 
-**Scope** — [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization. With no SDK actions, answer review never runs. The only ablation replaces tool review with a local accept. It does not change the SDK.
+**Scope** — [custom text agent](https://github.com/sierra-research/tau2-bench/blob/9daa383b5fe51615248e320759c86a9e100ba5fa/docs/leaderboard-submission.md#standard-and-custom-submissions). This is a comparison of orchestration under the official evaluator. It is ineligible for a standard text claim. All tools, including simulated mutations, are requests for observations through read proxies. Only the official synthetic environment executes them. Never connect this adapter to app data or production tools. The benchmark does not test host approval, recovery or authorization.
+
+To measure routing overhead, compare `next` and `router-agent`. The latter uses a separate `router` to classify each user message from the question alone. The greeting, earlier conversation, application policy and tools go only to the agent. All three tiers and the router use the same Luna model. Agent totals include classification.
+
+```sh
+npm run benchmark -- --suite pilot --target next --target router-agent
+```
 
 ## Sign in with ChatGPT (optional)
 
-Add `--chatgpt` to use your ChatGPT plan for OpenAI models across agents, tool reviews, the user simulator and both judges. Other providers keep their own credentials, settings and billing. The current profiles use only OpenAI models, so no API key is required. Targets, suites and model IDs stay the same.
+Add `--chatgpt` to use your ChatGPT plan for OpenAI models across agents, routing, the user simulator and both judges. Other providers keep their own credentials, settings and billing. The current profiles use only OpenAI models, so no API key is required. Targets, suites and model IDs stay the same.
 
 ```sh
 npm run benchmark -- --chatgpt
@@ -57,13 +63,12 @@ Start with a clean build, a provider spending limit and an explicit key. Both si
 | `quick` (default) | 36 | First two tasks per domain and language, in released order |
 | `full` | 900 | All 18 cells, 50 tasks each |
 
-Compare the current checkout with the opt-in `--target next --target read-history` experiment. Only `read-history` passes earlier successful, non-mutating simulator reads to generation and tool review via `ephemeral.previousReads`. It keeps up to 12 KiB of whole observations per conversation, replaces repeated lookups and clears them on errors or non-read calls. Clearing takes effect on the next turn. Generation and review keep the snapshot supplied at the start of the current turn. Every requested lookup still runs. Past observations can become stale and cannot authorize changes. In an exploratory run a cancellation outside the allowed window passed review. Inspect unexpected writes separately from speed and score.
+Compare the current checkout with the opt-in `--target next --target read-history` experiment. Only `read-history` passes earlier successful, non-mutating simulator reads to the agent via `ephemeral.previousReads`. It keeps up to 12 KiB of whole observations per conversation, replaces repeated lookups and clears them on errors or non-read calls. Clearing takes effect on the next turn. The agent keeps the snapshot supplied at the start of the current turn. Every requested lookup still runs. Past observations can become stale and cannot authorize changes. An earlier exploratory run cancelled a reservation outside the allowed window. Inspect unexpected writes separately from speed and score.
 
 Pilot and quick scores are exploratory. Translations reuse scenarios. Only the full suite can yield an overall score. CI runs offline checks only. Omit `--live` to preview the plan.
 
 ```sh
 npm run benchmark -- --live --suite pilot
-npm run benchmark -- --live --ablation
 npm run benchmark -- --live --target vercel-ai-sdk --target next
 npm run benchmark -- --live --target llm_agent --refresh
 npm run benchmark -- --live --official --suite full

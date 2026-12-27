@@ -34,33 +34,33 @@ function record(input, output, cached) {
     usage.completion_tokens += output;
     usage.cached_tokens += cached ?? 0;
   }
-  // Flush known usage before a later request (e.g. review) can fail.
+  // Flush known usage before a later request can fail.
   console.log(JSON.stringify({ progress: usage }));
 }
+async function generate(options) {
+  const result = await base.doGenerate({
+    ...options,
+    ...(settings.seed !== undefined && { seed: settings.seed }),
+    providerOptions: {
+      openai: {
+        ...(chatgpt && { store: false }),
+        reasoningEffort: settings.reasoning_effort,
+        parallelToolCalls: options.tools?.length ? settings.parallel_tool_calls : undefined,
+      },
+    },
+  });
+  const { inputTokens, outputTokens } = result.usage;
+  record(inputTokens.total, outputTokens.total, inputTokens.cacheRead);
+  return result;
+}
+
+// Add the simulator opening only to the agent's conversation. The classifier uses the SDK prompt as-is.
+const greeting = opening.map(({ role, content }) => ({ role, content: [{ type: 'text', text: content }] }));
 const model = Object.create(base, {
   doGenerate: {
-    async value(options) {
+    value(options) {
       const [system, ...rest] = options.prompt;
-      const prompt = [
-        system,
-        ...opening.map(({ role, content }) => ({ role, content: [{ type: 'text', text: content }] })),
-        ...rest,
-      ];
-      const result = await base.doGenerate({
-        ...options,
-        ...(settings.seed !== undefined && { seed: settings.seed }),
-        prompt,
-        providerOptions: {
-          openai: {
-            ...(chatgpt && { store: false }),
-            reasoningEffort: settings.reasoning_effort,
-            parallelToolCalls: options.tools?.length ? settings.parallel_tool_calls : undefined,
-          },
-        },
-      });
-      const { inputTokens, outputTokens } = result.usage;
-      record(inputTokens.total, outputTokens.total, inputTokens.cacheRead);
-      return result;
+      return generate({ ...options, prompt: [system, ...greeting, ...rest] });
     },
   },
 });
@@ -105,13 +105,17 @@ const tools = Object.fromEntries(
     return [name, sdk.tool({ description, inputSchema, outputSchema: z.json(), execute })];
   }),
 );
-// Simulator RPCs never run application handlers, so no host action or answer check is present.
-const reviewer = target === 'without-tool' ? async () => ({ choice: 'accept', tokens: 0 }) : model;
 let failure;
 function recordStop(entry) {
   if (entry.event === 'turn' && entry.finishReason) failure = entry.finishReason;
 }
-const thread = sdk?.createAgent({ model, tools, reviewer, logger: { warn: recordStop, error: recordStop } });
+const thread = sdk?.createAgent({
+  ...(target === 'router-agent'
+    ? { model: { routine: model, reasoning: model, advanced: model }, router: { doGenerate: generate } }
+    : { model }),
+  tools,
+  logger: { warn: recordStop, error: recordStop },
+});
 let threadId;
 const storage = sdk?.memoryStorage();
 const agents =

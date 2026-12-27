@@ -61,9 +61,6 @@ async def main():
         def generate(self, *args, **kwargs):
             return {"calls": [{"name": "reserve", "args": {}}]}, 7
 
-        def review(self, *args, **kwargs):
-            return "accept", 1
-
     failure = RuntimeError("Service unavailable")
 
     @tool()
@@ -97,7 +94,7 @@ async def main():
 
         def generate(self, *args, **kwargs):
             self.attempts += 1
-            return {"calls": [{"name": "missing", "args": {}}]}
+            return {"calls": [{"name": "missing", "args": {}}]}, 7
 
     missing = MissingTool()
     agent = Agent(missing, tools=[check], limits={"max_steps": 2})
@@ -106,6 +103,11 @@ async def main():
     stream = await post({"question": "Unavailable"}, stream=True)
     assert b"event: error" in stream and b'"error":"max_steps"' in stream.replace(b" ", b"")
     assert missing.attempts == 4
+    assert await post({"question": "Unavailable"}, 422, token_budget=7) == {
+        "error": "limit",
+        "limitReason": "token_budget",
+    }
+    assert missing.attempts == 5 and not rows
     agent = Agent(ReadModel(), tools=[check])
     unsupported = {"threadId": "00000000-0000-4000-8000-000000000001", "restore": True}
     assert await post(unsupported, 409) == {"error": "thread_conflict"}
@@ -123,10 +125,9 @@ async def main():
     assert blocked == {"error": "limit", "limitReason": "token_budget"}
     stream = await post({"question": "Reserve four"}, stream=True, instructions="x" * 65000)
     assert b"event: error" in stream and b'"limitReason":"request_size"' in stream.replace(b" ", b"")
-    assert "threadId" not in await post({"question": "Reserve four"}, 422, token_budget=7)
     await post({"question": "x" * 17000}, 422)
     await post({"question": "x" * 66000}, 413)
-    # Reviewer acceptance cannot override availability, even on a later approval.
+    # The app rechecks availability before preview and on later approval.
     assert await post({"question": "Reserve four"}, 500) == {"error": "error"}
     assert not rows
 

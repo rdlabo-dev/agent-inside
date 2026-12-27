@@ -29,7 +29,7 @@ def closed_cases(result: Result[str], event: StreamEvent, stage: ProgressStage, 
         result.status, Literal["completed", "pending", "executed", "rejected", "not_executed", "outcome_unknown"]
     )
     assert_type(event["type"], Literal["progress", "text", "reset"])
-    assert_type(stage, Literal["compress", "generate", "tool", "review", "read", "preview"])
+    assert_type(stage, Literal["compress", "generate", "tool", "read", "preview"])
     assert_type(error.reason, Literal["error", "limit", "max_steps", "thread_conflict"])
     assert_type(error.limit_reason, Literal["request_size", "token_budget"] | None)
 
@@ -88,9 +88,8 @@ async def check(show: bool) -> None:
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
-    _, reviewed = await model.review("Hello", {}, system="", history=[], description="")
     assert_type(generated, int | None)
-    assert_type(reviewed, int | None)
+    Agent({"routine": model, "reasoning": model, "advanced": model}, router=model)
     agent = Agent(model, tools=[lookup], time_zone="UTC", limits={"max_steps": 10})
     answer = await agent.run(
         "Count", output=Answer, files=[{"media_type": "application/pdf", "data": b"x", "filename": "menu.pdf"}]

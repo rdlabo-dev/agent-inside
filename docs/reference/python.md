@@ -8,8 +8,11 @@
 
 Create a chat agent with a model and optional tools.
 
+With routine, reasoning and advanced models, pass router to classify each question
+with a separate model. By default the routine model handles classification.
+
 ```text
-Agent(model: object, *, reviewer: Any = None, limits=None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -231,19 +234,9 @@ Adapt an async chat completion function for the selected model.
 chat(create: Callable[..., Any], *, model: str)
 ```
 
-### `decision`
-
-Review text proposals with an OpenAI-compatible Decisions resource.
-
-```text
-decision(resource: Any, *, model: str) -> ChoiceReviewer
-```
-
 ### `create_openai`
 
-Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat.
-
-Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
+Bind a caller-owned OpenAI-compatible client. Call the returned factory with a model ID.
 
 ```text
 create_openai(client: Any)
@@ -251,9 +244,7 @@ create_openai(client: Any)
 
 ### `create_google`
 
-Bind an async Google Gen AI client. The caller owns its lifetime.
-
-Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
+Bind a caller-owned async Google Gen AI client. Call the returned factory with a model ID.
 
 ```text
 create_google(client: Any)

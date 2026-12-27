@@ -2,26 +2,17 @@
 
 “How much would it cost for four?” and “Change my booking to four guests” can both produce the input `{ "guests": 4 }`. Both pass schema validation. Only the second request asks for a change.
 
-The agent harness controls what the model sees, when a proposed tool call runs, and when to stop. Changing a booking through in-app chat involves two decisions.
+## Choosing a model
 
-| Who decides | Question |
-| --- | --- |
-| Reviewer | Does the operation the model proposed match the user's request? |
-| User | Should the booking change to the proposed number of guests at the quoted price? |
+Start with one model. For requests that vary in difficulty, configure three tiers and optionally choose a lightweight router. The router sees the current question once. The selected model then uses the authorized tools and conversation to answer. See the examples for [TypeScript](../typescript/agent.md#route-questions-by-difficulty) and [Python](../python/agent.md#route-questions-by-difficulty).
 
-Unless you specify a reviewer, the model that proposed the call usually reviews it against the request. Direct calls and MCP calls bypass the Agent Inside chat reviewer.
+## Checking a tool call
 
-## Reviewing a tool call
-
-Suppose the model proposes changing the guest count in response to “How much would it cost for four?” The number is correct, but the user asked for a price. Even someone with permission to change the booking may just want a quote.
-
-Before calling the tool, the harness asks the reviewer to compare the proposed operation with the conversation. If the reviewer rejects the proposal, the model can choose a pricing tool or ask the user to clarify an ambiguous request.
+For a price question, offer a lookup that calculates the total without changing the booking. The SDK checks tool availability and validates the arguments. It can return an invalid proposal to the model for correction. A valid guest count can still be the wrong number, and a valid change can still be the wrong operation.
 
 ## Asking for user approval
 
-Now consider “Change my booking to four guests.” The reviewer may agree that the user requested a change, but the user has yet to see the new price.
-
-For a tool that requires approval, the harness saves the proposal and waits for the user's decision.
+For “Change my booking to four guests”, show the booking, guest count and new price. The harness saves the proposal and waits for the user's decision when approval is required.
 
 ```mermaid
 flowchart TD
@@ -34,10 +25,8 @@ flowchart TD
 
 If the total rises from $200 to $220 while the user is reading the proposal, the harness asks again even though the guest count stayed the same. Committing the approved change requires no further model call.
 
-## What a review can establish
+## Checking the outcome
 
-A reviewer can make mistakes. The app verifies booking ownership and availability and rechecks permissions and conditions immediately before saving a change.
+A quote supports the answer “The total is $200.” It cannot establish that the booking changed. The business service rechecks ownership, permissions and availability at commit time. Display the [service receipt](../reference/errors.md#when-the-outcome-is-unknown) to confirm an update.
 
-A quote supports the answer “The total is $200.” It cannot establish that the booking changed. Agents that handle changes also review answers. To verify that the update actually happened, check the [booking service's receipt](../reference/errors.md#when-the-outcome-is-unknown).
-
-Reviews take time and tokens and can reject valid proposals. The [benchmarks](benchmarks.md) measure both task success and what it cost to achieve it.
+The [benchmarks](benchmarks.md) measure task success, time and token usage.

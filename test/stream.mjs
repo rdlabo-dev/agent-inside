@@ -75,6 +75,9 @@ function parseSse(body) {
     {
       parts: [
         { type: 'stream-start', warnings: [] },
+        { type: 'text-start', id: 'draft', providerMetadata: { openai: { phase: 'commentary' } } },
+        { type: 'text-delta', id: 'draft', delta: '{"guests":4}' },
+        { type: 'text-end', id: 'draft' },
         { type: 'text-delta', id: '1', delta: 'Tables open at ' },
         { type: 'text-delta', id: '1', delta: '19:00 and 20:00.' },
         {
@@ -122,7 +125,6 @@ function parseSse(body) {
         },
       ],
     },
-    { text: 'accept' }, // tool review uses doGenerate
     {
       parts: [
         { type: 'stream-start', warnings: [] },
@@ -143,13 +145,12 @@ function parseSse(body) {
   const res = await reply.result;
   assert.equal(res.status, 'completed');
   assert.equal(res.output, '19:00 is open.');
-  assert.equal(res.usage.requests, 3);
+  assert.equal(res.usage.requests, 2);
   assert.deepEqual(events, [
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Let me check...' },
     { type: 'reset' },
     { type: 'progress', stage: 'tool', description: 'List open tables for the party size' },
-    { type: 'progress', stage: 'review' },
     { type: 'progress', stage: 'read', description: 'List open tables for the party size' },
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: '19:00 ' },
@@ -157,7 +158,7 @@ function parseSse(body) {
   ]);
 }
 
-// 3. Action-registered agent: answer review buffers text; action proposal emits tool + preview progress
+// 3. Buffer text on turns with authorized actions.
 {
   const book = tool({
     id: 'booking.create',
@@ -174,7 +175,7 @@ function parseSse(body) {
     execute: () => ({ ledgerId: 'bill-42' }),
   });
 
-  // 3a. Text answer turn -> zero text events before answer.review
+  // 3a. Return the completed answer without streaming draft text.
   const storage = memoryStorage();
   const modelA = scriptedStream([
     {
@@ -189,7 +190,6 @@ function parseSse(body) {
         },
       ],
     },
-    { text: 'accept' }, // answer.review
   ]);
   const agentA = createAgent({ model: modelA, tools: { book }, version: '1' });
   const replyA = agentA.stream('When do you close?', { context: {}, storage });
@@ -198,10 +198,7 @@ function parseSse(body) {
   const resA = await replyA.result;
   assert.equal(resA.status, 'completed');
   assert.equal(resA.output, 'We are open until 22:00.');
-  assert.deepEqual(eventsA, [
-    { type: 'progress', stage: 'generate' },
-    { type: 'progress', stage: 'review' },
-  ]);
+  assert.deepEqual(eventsA, [{ type: 'progress', stage: 'generate' }]);
 
   const padded = scriptedStream([
     {
@@ -215,7 +212,7 @@ function parseSse(body) {
   const oversized = createAgent({ model: padded, tools: { book }, version: '1' }).stream('Hours?', { storage });
   await assert.rejects(oversized.result, { reason: 'limit' });
 
-  // 3b. Action proposal turn -> emits tool + review + preview progress, zero text events
+  // 3b. Send progress for selection and preview without draft text.
   const requests = [];
   const modelB = scriptedStream(
     [
@@ -232,7 +229,6 @@ function parseSse(body) {
           },
         ],
       },
-      { text: 'accept' }, // tool.review
     ],
     { onCall: (_, options) => requests.push(options) },
   );
@@ -249,7 +245,6 @@ function parseSse(body) {
   assert.deepEqual(eventsB, [
     { type: 'progress', stage: 'generate' },
     { type: 'progress', stage: 'tool', description: 'Create a booking' },
-    { type: 'progress', stage: 'review' },
     { type: 'progress', stage: 'preview', description: 'Create a booking' },
   ]);
 }
@@ -414,7 +409,6 @@ for (const extra of ['', '!']) {
         },
       ],
     },
-    { text: 'accept' },
     {
       parts: [
         { type: 'stream-start', warnings: [] },
@@ -441,7 +435,6 @@ for (const extra of ['', '!']) {
     { event: 'text', data: 'Checking...' },
     { event: 'reset', data: null },
     { event: 'progress', data: { stage: 'tool', description: 'List open tables for the party size' } },
-    { event: 'progress', data: 'review' },
     { event: 'progress', data: { stage: 'read', description: 'List open tables for the party size' } },
     { event: 'progress', data: 'generate' },
     { event: 'text', data: '20:00 open.' },
@@ -603,7 +596,6 @@ for (const extra of ['', '!']) {
   });
   const model = scriptedStream([
     { parts: [{ type: 'tool-call', toolCallId: 'c', toolName: 'book', input: '{"guests":4}' }] },
-    { text: 'accept' },
   ]);
   const agent = createAgent({ model, tools: { book }, version: '1' });
   const reply = agent.stream('Book a table for 4', { storage: memoryStorage(), preview: false });
@@ -854,7 +846,6 @@ for (const extra of ['', '!']) {
         { type: 'finish', finishReason: { unified: 'tool-calls' }, usage: undefined },
       ],
     },
-    { text: 'accept' },
     () => ({
       stream: streamFrom(
         [
@@ -877,7 +868,6 @@ for (const extra of ['', '!']) {
   assert.deepEqual(textEvents, [
     { type: 'progress', stage: 'generate' },
     { type: 'progress', stage: 'tool', description: 'List open tables for the party size' },
-    { type: 'progress', stage: 'review' },
     { type: 'progress', stage: 'read', description: 'List open tables for the party size' },
     { type: 'progress', stage: 'generate' },
   ]);

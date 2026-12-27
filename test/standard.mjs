@@ -30,7 +30,6 @@ const chat = createAgent({
   model: {
     async doGenerate({ prompt, tools }) {
       assert.doesNotMatch(JSON.stringify({ prompt, tools }), /supplierId|supplier-secret/);
-      if (!tools) return { content: [{ type: 'text', text: 'accept' }] };
       const last = prompt.at(-1);
       if (last.role === 'tool')
         return { content: [{ type: 'text', text: String(last.content[0].output.value.quantity) }] };

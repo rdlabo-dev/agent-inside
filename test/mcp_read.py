@@ -63,15 +63,11 @@ def note(
 
 class NoteModel:
     def generate(self, question, *, history, **kwargs):
+        assert kwargs["tools"]["note"]["inputSchema"]["properties"]["partySize"]["description"] == "Number of guests"
         if not history:
             return {"calls": [{"name": "note", "args": {"partySize": 2}}]}
         assert history[-1]["result"] == "hidden"
         return {"text": "Hidden"}
-
-    def review(self, question, proposal, *, description, **kwargs):
-        if "name" in proposal:
-            assert "Number of guests" in description
-        return "accept"
 
 
 assert note(count=2) == "private 2"

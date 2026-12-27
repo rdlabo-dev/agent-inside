@@ -6,7 +6,7 @@ import { partySize } from './guests.js';
 
 export const bookingRequest = 'Change my booking to four.';
 
-const checkStock = { wrongSku: 'blue' };
+const checkStock = { missingSku: true };
 const walkthroughSteps = {
   'Check red': checkStock,
   'Use six': { needsStock: true, response: 'Six bottles would remain.' },
@@ -144,7 +144,7 @@ export const demos = {
     source: 'walkthrough',
     question: 'How many red bottles are in stock?',
     placeholder: 'Choose a step above…',
-    prompt: 'Start with Check red to see the Reviewer correct a wrong SKU.',
+    prompt: 'Choose Check red to see the agent retry a lookup after omitting the SKU.',
     hint: 'Start with Check red, then choose Use six, Cases, Preview, Reserve or Budget.',
     suggestions: Object.keys(walkthroughSteps),
     icon: 'wine',

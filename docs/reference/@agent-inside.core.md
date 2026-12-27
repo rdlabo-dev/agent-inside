@@ -278,33 +278,6 @@ goal: string;
 
 ***
 
-### DecisionProvider
-
-```ts
-type DecisionProvider = (input: Review, signal?: AbortSignal) => Promise<{
-  choice: string | null;
-  tokens?: number;
-}>;
-```
-
-Select a review criterion or return a null choice when the decision is inconclusive.
-
-#### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `input` | `Review` |
-| `signal?` | `AbortSignal` |
-
-#### Returns
-
-`Promise`\<\{
-  `choice`: `string` \| `null`;
-  `tokens?`: `number`;
-\}\>
-
-***
-
 ### LogEntry
 
 ```ts
@@ -350,8 +323,6 @@ durationMs: number;
 ```ts
 event:
   | "generate"
-  | "tool.review"
-  | "answer.review"
   | "read"
   | "preview"
   | "execute"
@@ -418,12 +389,6 @@ tool?: string;
 
 ```ts
 totalTokens?: number;
-```
-
-##### verdict?
-
-```ts
-verdict?: string;
 ```
 
 ***
@@ -557,7 +522,7 @@ toolId?: string;
 ### ProgressStage
 
 ```ts
-type ProgressStage = "compress" | "generate" | "tool" | "review" | "read" | "preview";
+type ProgressStage = "compress" | "generate" | "tool" | "read" | "preview";
 ```
 
 A stage reported while a turn is running.
@@ -900,7 +865,7 @@ Set `approvalTimeoutMs` on `run` to change the 15-minute approval window.
 #### Call Signature
 
 ```ts
-function createAgent<T extends Tools<never>>(options: ModelOptions & Partial<ActionOptions<ToolServices<T>, T>> & object & (HasKnownAction<T> extends true ? never : unknown)): Chat<ToolServices<T>>;
+function createAgent<T extends Tools<never>>(options: AgentOptions<ToolServices<T>, T> & object & (HasKnownAction<T> extends true ? never : unknown)): Chat<ToolServices<T>>;
 ```
 
 Infer the caller context from all registered reads.
@@ -915,7 +880,7 @@ Infer the caller context from all registered reads.
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `ModelOptions` & `Partial`\<`ActionOptions`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\>\> & `object` & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
+| `options` | `AgentOptions`\<[`ToolServices`](#toolservices)\<`T`\>, `T`\> & `object` & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
 
 ##### Returns
 
@@ -949,10 +914,10 @@ Use an explicit host context for a versioned agent.
 #### Call Signature
 
 ```ts
-function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: ModelOptions & Partial<ActionOptions<C, T>> & (HasKnownAction<T> extends true ? never : unknown)): Chat<C>;
+function createAgent<C extends object = object, T extends Tools<C> = Tools<C>>(options: AgentOptions<C, T> & (HasKnownAction<T> extends true ? never : unknown)): Chat<C>;
 ```
 
-Create a chat agent with a model and optional tools and reviewer.
+Create a chat agent with a model or three model tiers and optional tools.
 Use `restore(threadId, { storage })` to read saved messages and the latest result without executing tools.
 Use `run(question)` for one turn, `run(question, { threadId, storage })` for conversation, or `handle(request)` for HTTP.
 
@@ -967,7 +932,7 @@ Use `run(question)` for one turn, `run(question, { threadId, storage })` for con
 
 | Parameter | Type |
 | ------ | ------ |
-| `options` | `ModelOptions` & `Partial`\<`ActionOptions`\<`C`, `T`\>\> & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
+| `options` | `AgentOptions`\<`C`, `T`\> & (`HasKnownAction`\<`T`\> *extends* `true` ? `never` : `unknown`) |
 
 ##### Returns
 

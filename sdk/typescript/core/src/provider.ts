@@ -1,6 +1,5 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
-import { prepareDecision } from './decisions.js';
 import { finiteNumber, jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
@@ -10,16 +9,7 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4Usage,
 } from '@ai-sdk/provider';
-import type {
-  ModelTool,
-  Attachment,
-  Entry,
-  Inference,
-  Catalog,
-  ModelOptions,
-  Reviewer,
-  StreamObserver,
-} from './types.js';
+import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -54,44 +44,19 @@ function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
-function inputSchema(tool: ModelTool) {
-  return jsonSchema(tool.inputSchema, 'input') as JSONSchema7;
-}
-
-function reviewDescription(
-  visible: Catalog,
-  name: string,
-  { fields, sources }: Extract<Inference, { review: string }>,
-) {
-  const tool = visible.get(name)!;
-  const reads = tool.read ? [...visible].filter(([, entry]) => entry.read) : [];
-  const input = inputSchema(tool);
-  const facts = {
-    fields,
-    input,
-    reads:
-      reads.length > 1
-        ? reads.map(([id, entry]) => [
-            id,
-            id === name ? input : inputSchema(entry),
-            entry.outputSchema(),
-            sources ? entry.description : undefined,
-          ])
-        : [],
-  };
-  return tool.description + loadTurn().review_context(JSON.stringify(facts));
-}
-
-export function connect(model: ModelOptions['model'], override?: Reviewer) {
+export function connect(model: ModelOptions['model'], router?: ModelOptions['router']) {
   const single = 'doGenerate' in model;
   const tiers = single ? undefined : model;
   const base = single ? model : model.routine;
   const keys = ['routine', 'reasoning', 'advanced'] as const;
-  if (tiers && keys.some(key => key in tiers) && keys.some(key => typeof tiers[key]?.doGenerate !== 'function'))
+  if (router !== undefined && (single || typeof router?.doGenerate !== 'function'))
+    throw new TypeError('A router must be a language model used with routine, reasoning and advanced models');
+  if (tiers && keys.some(key => typeof tiers[key]?.doGenerate !== 'function'))
     throw new TypeError('Expected routine, reasoning and advanced models');
-  if (tiers && keys.some(key => tiers[key] && 'decide' in tiers[key]))
-    throw new TypeError('Use reviewer instead of decide');
-  const reviewer = override ?? base?.reviewer ?? base;
+  for (const provider of [model, router, ...(tiers ? keys.map(key => tiers[key]) : [])]) {
+    if (provider && ('reviewer' in provider || 'decide' in provider))
+      throw new TypeError('A model with a reviewer is no longer supported');
+  }
   return { tiered: !!tiers, prepare };
 
   function prepare(
@@ -100,58 +65,22 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
     visible: Catalog,
     { files, output }: { files: readonly Attachment[]; output?: JSONSchema7 },
   ) {
-    if (files.length && !loadTurn().accepts_files(!('doGenerate' in reviewer), visible.size > 0, 'review' in cmd))
-      return null;
     if (cmd.screen) question = cmd.screen + question;
-    // Review the transcript as evidence, without continuing the agent's conversation.
-    const { messages, user } =
-      'review' in cmd
-        ? prompt(
-            cmd.review,
-            JSON.stringify({
-              agentBrief: cmd.agentBrief,
-              question,
-              history: cmd.history,
-              proposal: cmd.proposal,
-              description:
-                'name' in cmd.proposal ? reviewDescription(visible, cmd.proposal.name, cmd) : 'Proposed answer',
-            }) + (cmd.verdictRequest && 'doGenerate' in reviewer ? `\n${cmd.verdictRequest}` : ''),
-            [],
-          )
-        : prompt(cmd.generate, question, cmd.history);
+    const { messages, user } = prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
-    if ('generate' in cmd) {
-      if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
-      // The turn reviews one proposal at a time. Ask OpenAI to emit at most one.
-      if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
-      options.tools = [...visible].map(([name, tool]) => ({
-        type: 'function',
-        name,
-        description: tool.read
-          ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
-          : tool.description,
-        inputSchema: inputSchema(tool),
-      }));
-    }
+    if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
+    // Dispatch one call at a time.
+    if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
+    options.tools = [...visible].map(([name, tool]) => ({
+      type: 'function',
+      name,
+      description: tool.read
+        ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
+        : tool.description,
+      inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
+    }));
+    const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
-    const provider = 'review' in cmd ? reviewer : cmd.tier && tiers ? tiers[cmd.tier] : base;
-    if (!provider) return null;
-    if (!('doGenerate' in provider)) {
-      if (!('review' in cmd)) return null;
-      const request = prepareDecision(provider, {
-        instructions: cmd.review,
-        messages: messages.slice(1),
-        criteria: cmd.criteria,
-      });
-      if (!request) return null;
-      return {
-        bytes: jsonBytes(request.input),
-        async send(signal?: AbortSignal) {
-          const result = await request.send(signal);
-          return { counts: result, response: result?.choice ?? null };
-        },
-      };
-    }
     const bytes = jsonBytes(options);
     for (const { mediaType, data, filename } of files) {
       user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
@@ -161,7 +90,6 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
       async send(signal?: AbortSignal, observer?: StreamObserver) {
         if (
           observer &&
-          'generate' in cmd &&
           !cmd.compress &&
           !cmd.classify &&
           'doStream' in provider &&
@@ -190,7 +118,7 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
 
 async function consumeStream(
   opened: Awaited<ReturnType<LanguageModelV4['doStream']>>,
-  cmd: Extract<Inference, { generate: string }>,
+  cmd: Inference,
   visible: Catalog,
   hasFiles: boolean,
   structured: boolean,
@@ -205,6 +133,9 @@ async function consumeStream(
   const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
+  // OpenAI Responses may first label a message at text-end. Discard known
+  // commentary (null) and hold unclassified items until their phase is known.
+  const deferred = new Map<string, string | null>();
   let text = '';
   let textBytes = 0;
   let emitted = false;
@@ -243,11 +174,28 @@ async function consumeStream(
         case 'stream-start':
           unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
           break;
-        case 'text-delta':
-          if (!part.delta || sawTool || textBytes > textLimit) break;
-          text += part.delta;
+        case 'text-start': {
+          const metadata = part.providerMetadata?.openai;
+          if (metadata?.phase === 'commentary') deferred.set(part.id, null);
+          else if (metadata?.itemId && metadata.phase == null) deferred.set(part.id, '');
+          break;
+        }
+        case 'text-end':
+        case 'text-delta': {
+          const pending = deferred.get(part.id);
+          if (part.type === 'text-end') {
+            deferred.delete(part.id);
+            if (part.providerMetadata?.openai?.phase === 'commentary') break;
+          } else if (pending !== undefined) {
+            if (pending !== null && (structured || pending.length <= textLimit))
+              deferred.set(part.id, pending + part.delta);
+            break;
+          }
+          const delta = part.type === 'text-end' ? pending : part.delta;
+          if (!delta || sawTool || textBytes > textLimit) break;
+          text += delta;
           if (structured) break;
-          textBytes += encoder.encode(part.delta).length;
+          textBytes += encoder.encode(delta).length;
           // A surrogate pair split across deltas costs four bytes together, six separately.
           if (textBytes > textLimit && text.length <= textLimit) textBytes = encoder.encode(text).length;
           if (textBytes > textLimit) {
@@ -259,10 +207,11 @@ async function consumeStream(
             return { counts: undefined, response: unsupported ? undefined : overflow };
           }
           if (allowText) {
-            observer.onText?.(part.delta);
+            observer.onText?.(delta);
             emitted = true;
           }
           break;
+        }
         case 'tool-input-start':
           markTool(part.toolName);
           break;
@@ -283,6 +232,7 @@ async function consumeStream(
     const reason = finishReason?.unified;
     if (
       !reason ||
+      deferred.size ||
       reason === 'interrupted' ||
       (reason === 'tool-calls' && !calls.length) ||
       (reason === 'stop' && sawTool)
@@ -322,17 +272,14 @@ async function consumeStream(
 
 function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
   const reason = result.finishReason?.unified;
-  if (reason && reason !== 'stop' && !('generate' in cmd && reason === 'tool-calls')) return null;
+  if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
-  if ('review' in cmd) {
-    const verdict = content.filter(part => part.type !== 'reasoning');
-    return verdict.length === 1 && verdict[0].type === 'text' ? verdict[0].text.trim() : null;
-  }
   const calls = content.filter(part => part.type === 'tool-call');
   if (!calls.length)
     return {
       text: content
         .filter(part => part.type === 'text')
+        .filter(part => part.providerMetadata?.openai?.phase !== 'commentary')
         .map(part => part.text)
         .join(''),
     };

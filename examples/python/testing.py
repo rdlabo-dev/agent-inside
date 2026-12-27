@@ -5,13 +5,10 @@ from uuid import uuid4
 from agent_inside import Agent, AgentError, memory_storage, tool
 
 
-# Script only the model. An accepting reviewer cannot approve a write.
+# Script only the model. A proposal still needs human approval.
 class Model:
     def generate(self, question: str, **kwargs: Any) -> tuple[dict[str, Any], int]:
         return {"calls": [{"name": "reserve", "args": {"guests": 4}}]}, 7
-
-    def review(self, question: str, proposal: dict[str, Any], **kwargs: Any) -> tuple[str, int]:
-        return "accept", 7
 
 
 async def main() -> None:
@@ -32,7 +29,7 @@ async def main() -> None:
     storage = memory_storage()
     question = "Reserve four seats"
     try:
-        await agent.run(question, context=True, storage=storage, token_budget=1)
+        await agent.run(question, context=True, storage=storage, token_budget=0)
     except AgentError as error:
         assert error.limit_reason == "token_budget"
     else:
@@ -41,7 +38,7 @@ async def main() -> None:
     first = await agent.run(question, context=True, storage=storage, new_thread_id=new_thread_id)
     assert first.status == "pending" and not bookings
     assert first.changes == {"total": 80}
-    assert first.usage.total_tokens == 14
+    assert first.usage.total_tokens == 7
     saved = await agent.restore(new_thread_id, context=True, storage=storage)
     assert saved.status == "pending" and saved.action_id == first.action_id
     assert saved.usage.requests == 0

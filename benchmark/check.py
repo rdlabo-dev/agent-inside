@@ -25,7 +25,7 @@ if os.getenv("INSIDE_TAU_PROFILE") == "development":
 env = get_environment()
 os.environ["TEST_EXPECT_SEED"] = "626729"
 # 'next' must have been registered by the worker bootstrap.
-targets = [("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2)]
+targets = [("next", 2), ("vercel-ai-sdk", 2), ("router-agent", 3)]
 if Path("dist/agents/package-lock.json").is_file():
     targets.append(("openai-agents", 2))
 for target, requests in targets:
@@ -41,8 +41,12 @@ for target, requests in targets:
         assert call.name == "calculate"
         value = env.make_tool_call(call.name, **call.arguments)
         answer, state = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content=str(value)), state)
-        assert answer.content == ("42" if target == "next" else "36")
+        assert answer.content == "42"
         assert turn.usage["prompt_tokens"] + answer.usage["prompt_tokens"] == requests * 10
+        if target in ("next", "router-agent"):
+            reply, state = agent.generate_next_message(UserMessage.text("Repeat the result"), state)
+            assert reply.content == "42"
+            assert reply.usage["prompt_tokens"] == (requests - 1) * 10
         print(target_name(target), "received", answer.content)
     finally:
         agent.stop()
@@ -92,21 +96,21 @@ finally:
 del os.environ["TEST_NO_ANSWER"]
 with TemporaryDirectory() as folder:
     os.environ["INSIDE_TAU_OUTPUT"] = folder
-    os.environ["TEST_REVIEW_ERROR"] = "1"
+    os.environ.update(INSIDE_TAU_TARGET="router-agent", TEST_GENERATION_ERROR="1")
     for attempt in range(2):
-        agent = build_agent("next", env, llm=MODEL, llm_args=AGENT_ARGS)
+        agent = build_agent("router-agent", env, llm=MODEL, llm_args=AGENT_ARGS)
         try:
             state = agent.get_init_state([AssistantMessage.text("Hello!")])
             turn, _ = agent.generate_next_message(UserMessage.text("Calculate 6*7"), state)
             assert attempt == 1 and turn.tool_calls
         except ConnectionError:
             assert attempt == 0
-            del os.environ["TEST_REVIEW_ERROR"]
+            del os.environ["TEST_GENERATION_ERROR"]
         finally:
             agent.stop()
     first, retry = [json.loads(line) for line in (Path(folder) / "agent.jsonl").read_text().splitlines()]
     assert first["usage"]["prompt_tokens"] == 10 and first["usage"]["completion_tokens"] == 2
-    assert first["seconds"] > 0 and retry["usage"]["prompt_tokens"] == 40
+    assert first["seconds"] > 0 and retry["usage"]["prompt_tokens"] == 20
     saved = SimpleNamespace(
         trials=[],
         requested=None,

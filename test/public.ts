@@ -5,11 +5,23 @@ import type { LanguageModelV4 } from '@ai-sdk/provider';
 import { booking, tables } from './tools.ts';
 
 declare const model: LanguageModelV4;
-createAgent({ model: { routine: model, reasoning: model, advanced: model } });
+const tiers = { routine: model, reasoning: model, advanced: model };
+createAgent({ model: tiers });
+declare const configured: LanguageModelV4 | typeof tiers;
+createAgent({ model: configured });
+// @ts-expect-error a configured model must be narrowed to three tiers before passing a router
+createAgent({ model: configured, router: model });
 // @ts-expect-error routing needs all three models
 createAgent({ model: { routine: model, advanced: model } });
-createAgent({ model: openai('gpt-4.1'), reviewer: google('gemini-2.5-flash'), tools: { tables } });
-createAgent({ model, reviewer: google.decisionModel('gemini-decision-2'), tools: { tables } });
+createAgent({
+  model: { routine: openai('gpt-4.1-nano'), reasoning: model, advanced: model },
+  router: google('gemini-2.5-flash'),
+  tools: { tables },
+});
+// @ts-expect-error a single model has no tiers to route between
+createAgent({ model, router: model });
+// @ts-expect-error review providers were removed
+createAgent({ model, reviewer: model });
 const _result: Promise<{ times: string[]; totalJPY: number }> = tables({ guests: 4 });
 createAgent({ model, tools: { tables } }).run('four?');
 const agent = createAgent({ model, tools: { tables, booking } });
@@ -58,7 +70,7 @@ type _Status = Check<
   Same<Result['status'], 'completed' | 'pending' | 'executed' | 'rejected' | 'not_executed' | 'outcome_unknown'>
 >;
 type _Event = Check<Same<StreamEvent['type'], 'progress' | 'text' | 'reset'>>;
-type _Stage = Check<Same<ProgressStage, 'compress' | 'generate' | 'tool' | 'review' | 'read' | 'preview'>>;
+type _Stage = Check<Same<ProgressStage, 'compress' | 'generate' | 'tool' | 'read' | 'preview'>>;
 type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' | 'thread_conflict'>>;
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
 
@@ -255,7 +267,7 @@ const draft = await createAgent({ model }).run('Add two guests', {
   ephemeral: { guests: 2 },
 });
 if (draft.status === 'completed') draft.output.guests.toFixed();
-createAgent({ model, reviewer: model, tools: { tables }, timeZone: 'UTC' }).run('Which?', {
+createAgent({ model, tools: { tables }, timeZone: 'UTC' }).run('Which?', {
   timeZone: 'Asia/Tokyo',
   instructions: 'Use JPY',
   ephemeral: { day: 'Tonight' },

@@ -1,4 +1,4 @@
-"""Adapt client-owned chat and decision connections."""
+"""Adapt client-owned chat connections."""
 
 import contextlib
 import inspect
@@ -7,9 +7,8 @@ from base64 import b64encode
 from collections.abc import Callable
 from typing import Any
 
-from ._callbacks import ChoiceReviewer, ReviewAdapter, resolve
+from ._callbacks import ChatAdapter, resolve
 from ._limits import check_request
-from ._limits import usage as add_tokens
 from ._types import Usage, _Chat, _Provider
 
 
@@ -151,12 +150,6 @@ def chat(create: Callable[..., Any], *, model: str) -> _Chat:
     return _chat(create, model, openai=False)
 
 
-def _review_input(question, history, proposal, description, brief):
-    data = {"agentBrief": brief} if brief is not None else {}
-    data.update(question=question, history=history, proposal=proposal, description=description)
-    return json.dumps(data, ensure_ascii=False)
-
-
 def _chat(create, model, *, openai):
     def messages(system, question, history):
         rows = [{"role": "system", "content": system}]
@@ -202,10 +195,6 @@ def _chat(create, model, *, openai):
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
         return (None if getattr(choice.message, "refusal", None) else choice.message), tokens
-
-    async def request(system, question, history, files, **options):
-        payload = _build_payload(system, question, history, files, options)
-        return _extract_message(await resolve(create(**payload)), options)
 
     def _build_options(tools, output):
         functions = [
@@ -253,11 +242,11 @@ def _chat(create, model, *, openai):
     except (TypeError, ValueError):
         _can_stream = True
 
-    class Chat(ReviewAdapter):
+    class Chat(ChatAdapter):
         async def _generate(self, question, *, tools, system, history, output=None, files=()):
             options = _build_options(tools, output)
-            reply, tokens = await request(system, question, history, files, **options)
-            return _parse_message(reply, tokens)
+            payload = _build_payload(system, question, history, files, options)
+            return _parse_message(*_extract_message(await resolve(create(**payload)), options))
 
         async def _generate_stream(
             self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
@@ -350,123 +339,28 @@ def _chat(create, model, *, openai):
                     return None, tokens
             return buf.finish_text(), tokens
 
-        async def _review(
-            self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
-        ):
-            review = _review_input(question, history, proposal, description, brief) + verdict_request
-            message, tokens = await request(system, review, [], files)
-            verdict = None if message is None or message.tool_calls else (message.content or "").strip()
-            return verdict, tokens
-
     return Chat()
 
 
-def decision(resource: Any, *, model: str) -> ChoiceReviewer:
-    """Review text proposals with an OpenAI-compatible Decisions resource."""
-
-    async def ask(state, system, criteria):
-        choices = [dict(value=k, description=v) for k, v in criteria.items()]
-        questions = [dict(name="review", type="choice", instructions=system, choices=choices)]
-        payload = dict(model=model, input=state, questions=questions)
-        check_request(payload)
-        result = await resolve(resource.create(**payload))
-        usage = getattr(result, "usage", None)
-        counts = (getattr(usage, "input_tokens", None), getattr(usage, "output_tokens", None))
-        tokens = Usage(1, *counts, add_tokens(*counts))
-        answers = getattr(result, "answers", None)
-        return result, answers if isinstance(answers, list) else None, tokens
-
-    return _choice_reviewer(ask)
-
-
-def _choice_reviewer(ask):
-    async def review(question, proposal, *, history, description, system, criteria, brief=None, files=()):
-        if files:
-            return None
-        from ._turn import Turn
-
-        state = _review_input(question, history, proposal, description, brief)
-        result, answers, tokens = await ask(state, system, criteria)
-        if not answers:
-            return None, tokens
-        if isinstance(answers, list):
-            answer = answers[0]
-            name = getattr(answer, "name", None)
-        else:
-            name, answer = next(iter(answers.items()))
-        facts = {
-            "truncated": getattr(result, "truncated", False),
-            "count": len(answers),
-            "name": name,
-            "type": getattr(answer, "type", None),
-            "choice": getattr(answer, "choice", None),
-        }
-        # Preserve explicit nulls while ignoring defaults added by the client.
-        fields = getattr(answer, "model_fields_set", None)
-        supplied = "confidence" in fields if fields is not None else hasattr(answer, "confidence")
-        if supplied:
-            facts["confidence"] = answer.confidence
-        try:
-            return Turn.review_choice(json.dumps(facts, allow_nan=False)), tokens
-        except (TypeError, ValueError):
-            return None, tokens
-
-    return ChoiceReviewer(review)
-
-
 def create_openai(client: Any) -> _Provider:
-    """Bind a caller-owned OpenAI-compatible client without requiring Decisions support for chat.
+    """Bind a caller-owned OpenAI-compatible client. Call the returned factory with a model ID."""
 
-    Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
-    """
+    def select(model: str):
+        return _chat(client.chat.completions.create, model, openai=True)
 
-    class OpenAI:
-        def __call__(self, model: str):
-            return _chat(client.chat.completions.create, model, openai=True)
-
-        def decision_model(self, model: str):
-            return decision(client.decisions, model=model)
-
-    return OpenAI()
+    return select
 
 
 def create_google(client: Any) -> _Provider:
-    """Bind an async Google Gen AI client. The caller owns its lifetime.
+    """Bind a caller-owned async Google Gen AI client. Call the returned factory with a model ID."""
 
-    Call the returned factory with a model ID for chat or use `factory.decision_model(model)` for reviews.
-    """
+    def select(model: str):
+        return _Gemini(client.models, model)
 
-    class Google:
-        def __call__(self, model: str):
-            return _Gemini(client.models, model)
-
-        def decision_model(self, model: str):
-            async def ask(state, system, criteria):
-                question = dict(type="choice", instructions=system, criteria=criteria)
-                payload = dict(model=model, input=state, questions={"review": question})
-                check_request(payload)
-                result = await client.decisions.create(**payload)
-                answers = result.answers or {}
-                blocked = getattr(result.prompt_feedback, "block_reason", None)
-                answers = answers if not blocked and isinstance(answers, dict) else None
-                report = getattr(result, "usage", None)
-                return (
-                    result,
-                    answers,
-                    Usage(
-                        1,
-                        getattr(report, "total_input_tokens", None),
-                        getattr(report, "total_output_tokens", None),
-                        getattr(report, "total_tokens", None),
-                    ),
-                )
-
-            return _choice_reviewer(ask)
-
-    return Google()
+    return select
 
 
-class _Gemini(ReviewAdapter):
+class _Gemini(ChatAdapter):
     def __init__(self, models, model):
         self.models = models
         self.model = model
@@ -512,8 +406,8 @@ class _Gemini(ReviewAdapter):
             config.update(response_mime_type="application/json", response_json_schema=output)
         return config
 
-    async def _request(self, system, question, history, files, **config):
-        payload = self._payload(system, question, history, files, **config)
+    async def _generate(self, question, *, tools, system, history, output=None, files=()):
+        payload = self._payload(system, question, history, files, **self._config(tools, output))
         result = await self.models.generate_content(**payload)
         tokens = _gemini_usage(getattr(result, "usage_metadata", None))
         if getattr(result.prompt_feedback, "block_reason", None) or len(result.candidates or []) != 1:
@@ -526,9 +420,6 @@ class _Gemini(ReviewAdapter):
         if calls:
             return {"calls": calls}, tokens
         return {"text": "".join(p.text or "" for p in output)}, tokens
-
-    async def _generate(self, question, *, tools, system, history, output=None, files=()):
-        return await self._request(system, question, history, files, **self._config(tools, output))
 
     async def _generate_stream(
         self, question, *, tools, system, history, output=None, files=(), allow_text=False, observer=None
@@ -586,10 +477,3 @@ class _Gemini(ReviewAdapter):
             buf.reset()
             return {"calls": calls}, tokens
         return buf.finish_text(), tokens
-
-    async def _review(
-        self, question, proposal, *, system, history, description, brief=None, verdict_request="", files=()
-    ):
-        review = _review_input(question, history, proposal, description, brief) + verdict_request
-        reply, tokens = await self._request(system, review, [], files)
-        return (reply["text"].strip() if reply and "text" in reply else None), tokens

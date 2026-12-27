@@ -542,9 +542,6 @@ class PriceModel:
         assert history[-1]["result"] == {"totalJPY": "10000"}
         return {"text": "10000"}
 
-    def review(self, *args, **kwargs):
-        return "accept"
-
 
 assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).output == "10000"
 

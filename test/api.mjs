@@ -6,11 +6,11 @@ import cases from './api.json' with { type: 'json' };
 
 const effects = [];
 const model = {
-  async doGenerate({ tools }) {
+  async doGenerate({ prompt, tools }) {
     effects.push('model');
-    if (tools?.some(tool => tool.name === 'update'))
+    if (tools?.some(tool => tool.name === 'update') && prompt[1].content[0].text !== 'Hello')
       return { content: [{ type: 'tool-call', toolName: 'update', input: '{"guests":4}' }] };
-    return { content: [{ type: 'text', text: tools ? 'echo' : 'accept' }] };
+    return { content: [{ type: 'text', text: 'echo' }] };
   },
 };
 
@@ -82,6 +82,21 @@ async function invoke(test) {
       const result =
         typeof question === 'object' ? await chat.run({ ...question, ...input }) : await chat.run(question, input);
       return { status: result.status, thread: Boolean(result.threadId) };
+    }
+    case 'change': {
+      const answer = await actions.run('Hello', access);
+      const proposal = await actions.run(test.question, access);
+      assert.ok(!effects.includes('execute'));
+      const decision = await actions.run({ actionId: proposal.actionId, action: test.action, ...access });
+      assert.equal(effects.filter(effect => effect === 'model').length, 2);
+      return {
+        answer: answer.output,
+        requests: [answer.usage.requests, proposal.usage.requests],
+        status: proposal.status,
+        guests: proposal.changes.guests,
+        decision: decision.status,
+        writes: effects.filter(effect => effect === 'execute').length,
+      };
     }
     case 'revoke': {
       const context = { revoked: false };

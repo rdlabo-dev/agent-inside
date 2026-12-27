@@ -112,9 +112,9 @@ event: result
 data: {"status":"completed","output":"19:00"}
 ```
 
-Progress stages are `compress` (when the SDK [summarizes previous turns](context.md#long-conversations)), `generate`, `tool` (while the model selects or builds a tool call), `review`, `read` and `preview`. For `tool`, `read` and `preview`, when the authorized tool has a description, `event: progress` sends `{"stage":"tool","description":"..."}` instead of a bare string.
+Progress stages are `compress` (when the SDK [summarizes previous turns](context.md#long-conversations)), `generate`, `tool` (while the model selects or builds a tool call), `read` and `preview`. For `tool`, `read` and `preview`, when the authorized tool has a description, `event: progress` sends `{"stage":"tool","description":"..."}` instead of a bare string.
 
-Live `text` chunks stream only for steps that do not require an answer review (read-only or tool-free turns without a structured `output` schema). HTTP requests reject attachment fields; in the direct SDK streaming API, answers with attachments buffer because a provider can reject unsupported files only when it finishes. If the model emits preamble text before starting a tool call, or stops early, the handler sends `event: reset` (`data: null`) so the client clears the draft before `progress: "tool"` or the terminal event. Turns with authorized actions buffer answer text until `answer.review` passes and deliver the verified reply in `event: result`.
+Live `text` chunks stream only for read-only or tool-free turns without a structured `output` schema. HTTP requests reject attachment fields; in the direct SDK streaming API, answers with attachments buffer because a provider can reject unsupported files only when it finishes. If the model emits preamble text before starting a tool call, or stops early, the handler sends `event: reset` (`data: null`) so the client clears the draft before `progress: "tool"` or the terminal event. Turns with authorized actions buffer answer text and deliver the reply in `event: result`.
 
 Once streaming starts, the HTTP status stays 200. Handle both terminal events. A successful `result` contains the same JSON as above and is always authoritative over earlier `text` chunks. An `error` event carries the same error object as JSON, including the limit reason when available.
 
@@ -126,4 +126,4 @@ The runtime limits questions to 16 KiB and serialized model requests to 64 KiB b
 
 Each question uses the step limit set when the host created the agent ([TypeScript](../typescript/agent.md#limit-steps-per-question), [Python](../python/agent.md#limit-steps-per-question)). The default is five. A client that sends `limits` or `maxSteps` in the request body receives HTTP 400.
 
-A host may set `tokenBudget` or `token_budget` per request. Each generation and review counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
+A host may set `tokenBudget` or `token_budget` per request. Each model request counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.

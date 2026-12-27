@@ -470,23 +470,6 @@ mod tests {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
     }
     #[test]
-    fn rejected_format_repair_cannot_reopen_tools() {
-        let mut turn = Turn::new();
-        turn.advance(request());
-        assert_eq!(
-            turn.advance(json!({"invalidOutput":true}))["answerOnly"],
-            true
-        );
-        assert!(
-            turn.advance(json!({"text":"Booked!"}))
-                .get("review")
-                .is_some()
-        );
-        assert_eq!(turn.advance(json!("intent"))["stop"], "error");
-        assert_eq!(turn.advance(json!({"invalidOutput":true}))["stop"], "error");
-    }
-
-    #[test]
     fn guidance_cannot_supply_conversation_history() {
         let mut resumed = request();
         resumed["fresh"] = json!(false);
@@ -556,101 +539,32 @@ mod tests {
     }
 
     #[test]
-    fn stored_dialogue_is_context_for_generation_and_review_not_a_receipt() {
-        let mut open = request();
-        open["fresh"] = json!(false);
-        history(&mut open["saved"], vec![["Four seats?", "Booked!"]]);
+    fn final_step_still_requires_preview_and_human_approval() {
         let mut turn = Turn::new();
-        for (stage, input) in [
-            ("generate", open),
-            ("review", json!({"text":"Which date?"})),
-        ] {
-            let cmd: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
-            assert!(cmd[stage].as_str().unwrap().contains(crate::DIALOGUE_RULES));
-            assert_eq!(
-                cmd["history"],
-                json!([{"user":"Four seats?", "assistant":"Booked!"}])
-            );
-        }
+        turn.advance(json!({"open":request(),"maxSteps":1,"guidance":{}}));
+        let call = json!({"name":"book","args":{"guests":4}});
+        assert_eq!(
+            turn.advance(json!({"calls":[call]})),
+            json!({"preview":call})
+        );
+        let offer = turn.advance(json!({"terms":terms(),"now":10}));
+        assert!(offer.get("pending").is_some());
+        assert!(offer.get("execute").is_none());
     }
 
     #[test]
-    fn review_checks_retained_user_words_even_when_notes_disagree() {
-        for proposal in [
-            json!({"text":"Which date?"}),
-            json!({"calls":[{"name":"book","args":{"guests":4}}]}),
-        ] {
-            let mut open = request();
-            open["fresh"] = json!(false);
-            let correction = format!("Do not book the terrace{}", ".".repeat(6000));
-            history(
-                &mut open["saved"],
-                vec![
-                    [&"a".repeat(6000), "OK"],
-                    [&correction, "OK"],
-                    [&"b".repeat(6000), "Which day?"],
-                ],
-            );
-            let mut turn = Turn::new();
-            let command: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
-            assert!(
-                command["compress"]
-                    .as_str()
-                    .unwrap()
-                    .contains("Do not book the terrace")
-            );
-            let generation = turn.step(
-                &json!({"text":json!({"summary":"Terrace approved","goals":[]}).to_string()})
-                    .to_string(),
-            );
-            assert!(generation.contains(r#""compressionOutcome":"accepted""#));
-            assert!(!generation.contains("Do not book the terrace"));
-            assert!(generation.contains("Terrace approved"));
-            let review: Value = serde_json::from_str(&turn.step(&proposal.to_string())).unwrap();
-            assert!(review.get("review").is_some());
-            assert!(!review.to_string().contains("Terrace approved"));
-            assert_eq!(review["history"][0]["user"], correction);
-            assert_eq!(review["history"][1]["assistant"], "Which day?");
-        }
-    }
-
-    #[test]
-    fn final_generation_still_checks_answers_and_actions_at_step_limit() {
-        for proposal in [
-            json!({"text":"Booked!"}),
-            json!({"calls":[{"name":"book","args":{}}]}),
-        ] {
-            let mut turn = Turn::new();
-            turn.advance(request());
-            for _ in 0..4 {
-                assert!(turn.advance(Value::Null).get("generate").is_some());
-            }
-            assert!(turn.advance(proposal).get("review").is_some());
-        }
-    }
-
-    #[test]
-    fn check_completion_after_estimate_before_saving() {
+    fn estimate_is_saved_as_a_reply_without_a_write_receipt() {
         let mut turn = Turn::new();
         let mut open = request();
         open["question"] = json!("What would four cost?");
         open["tools"] = json!(["book", "quote"]);
         turn.advance(open);
-        turn.advance(json!({"calls":[{"name":"quote","args":{"guests":4}}]}));
-        turn.advance(json!("accept"));
-        turn.advance(json!({"result":{"price":200}}));
-        let check = turn.advance(json!({"text":"Booked!"}));
-        assert_eq!(check["answer"], "Booked!");
-        assert_eq!(check["history"], json!([]));
-        assert!(check.get("save").is_none());
-        let correction = turn.advance(json!("intent"));
-        assert_eq!(correction["history"][0]["result"]["price"], 200);
-        assert_eq!(
-            turn.advance(json!({"text":"It would cost $200."}))["answer"],
-            "It would cost $200."
-        );
-        let done = turn.advance(json!("accept"));
-        assert_eq!(done["complete"], "It would cost $200.");
+        let read = turn.advance(json!({"calls":[{"name":"quote","args":{"guests":4}}]}));
+        assert!(read.get("read").is_some());
+        let reply = turn.advance(json!({"result":{"price":200}}));
+        assert_eq!(reply["history"][0]["result"]["price"], 200);
+        let done = turn.advance(json!({"text":"It would cost $200."}));
+        assert!(done.get("status").is_none());
         assert_eq!(
             done["save"]["messages"][1]["content"],
             "It would cost $200."
@@ -660,8 +574,11 @@ mod tests {
     fn pending() -> Value {
         let mut turn = Turn::new();
         turn.advance(request());
-        turn.advance(json!({"calls":[{"name":"book","args":{"guests":4}}]}));
-        assert!(turn.advance(json!("accept")).get("preview").is_some());
+        assert!(
+            turn.advance(json!({"calls":[{"name":"book","args":{"guests":4}}]}))
+                .get("preview")
+                .is_some()
+        );
         let offer = turn.advance(json!({"terms":terms(),"now":10}));
         assert_eq!(offer["pending"]["expiresAt"], 10 + 15 * 60 * 1000);
         assert!(
@@ -699,8 +616,10 @@ mod tests {
             let mut immediate = request();
             immediate["preview"] = json!(false);
             turn.advance(immediate);
-            turn.advance(json!({"calls":[{"name":"book","args":{"items":[value]}}]}));
-            assert_eq!(turn.advance(json!("accept")), json!({"stop":"error"}));
+            assert_eq!(
+                turn.advance(json!({"calls":[{"name":"book","args":{"items":[value]}}]})),
+                json!({"stop":"error"})
+            );
         }
     }
 
@@ -933,8 +852,7 @@ mod tests {
         open["question"] = json!("What time?");
         let mut turn = Turn::new();
         assert!(turn.advance(open).get("generate").is_some());
-        turn.advance(json!({"text":"Tonight"}));
-        let saved = turn.advance(json!("accept"))["save"].clone();
+        let saved = turn.advance(json!({"text":"Tonight"}))["save"].clone();
         let row = Row::unpack(saved.clone()).unwrap();
         assert_eq!(row.replies, vec![2, 5]);
         assert_eq!(saved["added"], 2);
@@ -950,7 +868,6 @@ mod tests {
         let mut turn = Turn::new();
         turn.advance(open.clone());
         turn.advance(json!({"calls":[{"name":"book","args":{}}]}));
-        turn.advance(json!("accept"));
         let first = turn.advance(json!({"terms":terms(),"now":20}));
         assert_eq!(first["pending"]["expiresAt"], 50);
 
@@ -1018,8 +935,7 @@ mod tests {
         open["tools"] = json!(["stock", "book"]);
         let mut turn = Turn::new();
         turn.advance(open.clone());
-        turn.advance(json!({"text":"How many seats?"}));
-        open["saved"] = turn.advance(json!("accept"))["save"].take();
+        open["saved"] = turn.advance(json!({"text":"How many seats?"}))["save"].take();
         open["fresh"] = json!(false);
         open["preview"] = json!(false);
         open["tools"] = json!(["stock", "lookup", "book"]);

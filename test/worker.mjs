@@ -22,8 +22,7 @@ const storage = {
 function confirmation(guests) {
   return { status: 'completed', text: 'Booking updated for ' + guests };
 }
-let currentReads = 0,
-  reviews = 0;
+let currentReads = 0;
 const context = {
   canChange: !mode.endsWith('revoked'),
   current() {
@@ -53,16 +52,6 @@ const model = new MockLanguageModelV4({
   modelId: 'offline',
   async doGenerate({ prompt, tools }) {
     assert.ok(script);
-    if (!tools) {
-      reviews++;
-      const reject = script.correction && JSON.parse(prompt.at(-1).content[0].text).proposal.answer === script.reply;
-      return {
-        content: [{ type: 'text', text: reject ? 'intent' : 'accept' }],
-        finishReason: { unified: 'stop' },
-        usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
-        warnings: [],
-      };
-    }
     if (script.absent) assert.ok(!JSON.stringify(prompt).includes(script.absent));
     if (script.historyContains) {
       assert.ok(JSON.stringify(prompt).includes(script.historyContains), JSON.stringify(prompt));
@@ -86,10 +75,7 @@ const model = new MockLanguageModelV4({
         }
       : {
           type: 'text',
-          text:
-            script.correction && step > 2
-              ? script.correction
-              : (script.reply ?? JSON.stringify(script.priceOnly ? value.totalJPY : value)),
+          text: script.reply ?? JSON.stringify(script.priceOnly ? value.totalJPY : value),
         };
     return {
       content: [part],
@@ -110,8 +96,7 @@ async function request() {
       storage,
       approvalTimeoutMs: script.approvalTimeoutMs,
     });
-    if (script.compare)
-      assert.deepEqual([step, reviews, currentReads], script.tool === 'update' ? [5, 5, 1] : [6, 6, 0]);
+    if (script.compare) assert.deepEqual([step, currentReads], script.tool === 'update' ? [5, 1] : [6, 0]);
     if (result.status === 'pending') return [result.threadId, result.actionId, result.changes];
     assert.equal(result.status, 'completed', JSON.stringify(result));
     return [result.threadId, script.reply ? result.output : JSON.parse(result.output)];

@@ -48,18 +48,8 @@ export function unchanged(raw: unknown, parsed: unknown): boolean {
   );
 }
 
-// Keep transformed values local while Rust and the reviewer see the original proposal.
+// Keep transformed values local while Rust sees the original proposal.
 export class CheckedInput {
-  unchangedFields(raw: unknown) {
-    const parsed = this.value;
-    if (!raw || typeof raw !== 'object' || !parsed || typeof parsed !== 'object') return [];
-    return Object.entries(raw)
-      .filter(
-        ([key, value]) => Object.hasOwn(parsed, key) && unchanged(value, (parsed as Record<string, unknown>)[key]),
-      )
-      .map(([key]) => key);
-  }
-
   constructor(
     readonly schema: Schema,
     readonly value: unknown,

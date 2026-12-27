@@ -5,9 +5,9 @@
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `model` | [Object with `generate`](python-models.md#what-model-accepts) or [three models](../python/agent.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
+| `router` | [Object with `generate`](python-models.md#how-the-sdk-selects-a-model) | No | `routine` with three tiers | Choose which tier handles each question. Omit for a single model. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
-| `limits["max_steps"]` | Integer from 1 to 255 | No | 5 | [Steps per question](../python/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. |
-| `reviewer` | [Object with `review`](../python/agent.md#choose-a-reviewer) | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
+| `limits["max_steps"]` | Integer from 1 to 255 | No | 5 | [Steps per question](../python/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](logging.md) | No | None | Record diagnostic events. |
 
@@ -26,7 +26,7 @@ Pass the question followed by any keyword arguments. See [context and history](c
 | `ephemeral` | JSON object | No | None | Model-visible facts for this turn. |
 | `files` | [Attachments](../python/agent.md#attach-images-and-pdfs) | No | Empty | Send files in order. |
 | `output` | Python type | No | Text | Request a [typed reply](../python/agent.md#get-a-typed-response). |
-| `token_budget` | Integer | No | No custom budget | Limit tokens for classification, generation and review. |
+| `token_budget` | Integer | No | No custom budget | Check available tokens before each classification or generation request. |
 | `preview` | Boolean | No | `True` | Require human approval. Only the host may change this. |
 | `approval_timeout_ms` | Integer | No | 900000 | Positive lifetime in milliseconds per proposal. |
 
@@ -43,7 +43,7 @@ Omit the question. Supply only these fields and the same scoped `storage` and fr
 
 Use the same question and options as `agent.run()`. Send approval decisions through `agent.run()`. Calling `agent.stream()` starts the turn immediately and returns a `StreamResult` with three members.
 
-- Iterate over `stream` for [progress, text and reset events](../python/agent.md#track-the-agent-loop). Text is provisional. Calls that require answer review, structured output or attachments withhold text until the final result.
+- Iterate over `stream` for [progress, text and reset events](../python/agent.md#track-the-agent-loop). Text is provisional. Turns with authorized actions, structured output or attachments withhold text until the final result.
 - Await `result` to get the outcome, even when the stream emits no text. A provider disconnect before its finish signal fails the turn.
 - Await `close()` to cancel and wait for cleanup if you stop reading early. Cancellation cannot undo a write that has already started.
 

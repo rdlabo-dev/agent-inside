@@ -21,7 +21,6 @@ export function emit(
       fields.operation,
       fields.event,
       fields.tool,
-      fields.verdict,
       fields.purpose,
       fields.tier,
       fields.classification,

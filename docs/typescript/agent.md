@@ -6,7 +6,7 @@ The harness coordinates the model and tools as they work through a request. Here
 
 1. The agent sends the user’s message and the available tool definitions to the model.
 2. The model selects the availability tool `tables` and proposes the arguments `{ guests: 4 }`.
-3. The agent validates the arguments and checks whether the proposed call matches the request. It runs `tables` and sends the result `['19:00', '20:00']` back to the model.
+3. The agent checks access and validates the arguments against the tool’s schema. It runs `tables` and sends the result `['19:00', '20:00']` back to the model.
 4. The model uses that result to answer, “We have tables at 7 pm and 8 pm.”
 
 If the model needs another tool, the agent repeats the process. This cycle of asking the model what to do and running the tools it selects is the agent loop.
@@ -34,7 +34,7 @@ This guide explains how to configure `createAgent()`, run the agent, and continu
 | `model` | Propose tool calls and turn their results into answers | Use the model returned by `openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
-| `reviewer` | Choose the model that checks proposals against the user’s request | Omit it here to let the same model generate and review proposals |
+| `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
 | `logger` | Record model and tool calls | [Enable logging](#log-calls-and-token-usage) as needed |
 
@@ -114,7 +114,6 @@ For “What about six?”, a single call to `tables` produces this sequence.
 | --- | --- |
 | `generate` | Send the question and available tools to the model and ask for the next step |
 | `tool` | Stream or build the selected tool call |
-| `review` | Check that the proposed operation matches the user’s request |
 | `read` | Call `tables` to check availability |
 | `generate` | Send the result to the model and ask for an answer |
 
@@ -260,7 +259,7 @@ The SDK doesn’t send `context` directly to the model. Use `context` for values
 
 Find the name of a dish by comparing a photo with the restaurant’s menu. Pass the photo and a PDF of the menu together in `files` when you call `agent.run()`.
 
-Validate the file types and sizes in your app. Check that both the model and the reviewer [support the formats](../reference/typescript-inputs.md#check-file-support-before-sending).
+Validate the file types and sizes in your app. Check that all models that answer questions [support the formats](../reference/typescript-inputs.md#check-file-support-before-sending).
 
 <!-- text=agent-attachment-data -->
 In this example, `photoBytes` is a `Uint8Array` containing the JPEG data, and `menuPdf` is a `File` containing the menu.
@@ -300,7 +299,7 @@ For a match, you might see `Margherita`. You can also use `output` with plain te
 
 ## Choose a model for the task
 
-The following settings are optional. Start with the availability agent from the beginning of this guide. Use `model` to change providers and `reviewer` to have a different model check proposals.
+The following settings are optional. Start with the availability agent from the beginning of this guide. Use `model` to change providers and `router` to choose which model classifies each question when using tiers.
 
 ### Switch providers
 
@@ -324,13 +323,14 @@ const routed = createAgent({
     reasoning: openai('gpt-4.1-mini'),
     advanced: openai('gpt-4.1'),
   },
+  router: gemini,
   tools: { tables, getBooking },
 })
 
 await routed.run('When can you seat us tonight if two more join booking B42?', { context, storage })
 ```
 
-The `routine` model, `gpt-4.1-nano` here, classifies the difficulty of each question. It sees only the current question during classification. Conversation history, attachments, and tool definitions stay out of this step.
+The `gemini` model from the previous example classifies each question by difficulty. It sees only the current question during classification. Conversation history, attachments, and tool definitions stay out of this step.
 
 | Tier | Typical task | Example question |
 | --- | --- | --- |
@@ -348,30 +348,17 @@ If a proposal needs revision, the agent may switch to a higher tier during the s
 
 The agent classifies each new question, even in the same thread. The extra model call counts toward the [token budget](#set-a-token-budget).
 
-### Choose a reviewer
+A single model handles every question directly. When you configure three tiers, you can supply a separate lightweight model as `router`. Only classification uses it. If you omit it, `routine` handles classification. The `routine` model also handles history compression.
 
-The reviewer stays the same when routing switches the model that answers a question. Here the `routine` model, `gpt-4.1-nano`, reviews proposals. Set `reviewer` on `createAgent()` to override that choice.
-
-<!-- text=agent-review -->
-If the user asks for four and the model proposes six, the reviewer can reject the call before it runs. Use the Google model `gemini` from above to review OpenAI’s proposals.
-
-```ts id=agent-reviewer
-const reviewed = createAgent({
-  model: openai('gpt-4.1'),
-  reviewer: gemini,
-  tools: { tables },
-})
-```
-
-[Providers, routing, and review](../reference/typescript-models.md)
+[Providers and routing](../reference/typescript-models.md)
 
 ## Manage agent runs
 
-Even one availability check can involve separate model calls to select a tool, review the proposal, and generate the answer. Start by measuring the tokens used for one question.
+Even one availability check can involve separate model calls to select a tool and generate the answer. Start by measuring the tokens used for one question.
 
 ### Log calls and token usage
 
-Read `result.usage` after `agent.run()` or after awaiting a stream’s result. `requests` counts model calls in this turn, including routing, compression, reviews and retries. For a lookup followed by a review and another generation, expect three requests. Tool execution itself adds none.
+Read `result.usage` after `agent.run()` or after awaiting a stream’s result. `requests` counts model calls in this turn, including routing, compression and retries. With a single model, a lookup followed by an answer takes two requests. Tool execution itself adds none.
 
 Check `usage.inputTokens`, `usage.outputTokens` and `usage.totalTokens` independently. A missing or invalid count makes that field `undefined` for the turn. Some providers report only a total. Calls without model requests, including `restore`, return zero counts. The SDK keeps usage out of saved threads, HTTP responses, server-sent events and MCP responses.
 
@@ -388,10 +375,10 @@ await traced.run('Can you seat four tonight?', { storage })
 ```
 
 <!-- text=agent-log-record -->
-Suppose the first generation uses 320 tokens and the entire turn, including review and a second generation, uses 790. Look for these values in the logs.
+Suppose the first generation uses 320 tokens and the second uses 270, for a total of 590. Look for these values in the logs.
 
 ```json
-[{"event":"generate","tokens":320},{"event":"turn","operation":"run","totalTokens":790}]
+[{"event":"generate","tokens":320},{"event":"turn","operation":"run","totalTokens":590}]
 ```
 
 The `tokens` field counts tokens for one model call. The `totalTokens` field covers the entire turn.
@@ -408,9 +395,9 @@ const search = createAgent({
 })
 ```
 
-The limit resets for every question through `run()`, `stream()` or `handle()`. A correction uses another step. Reviews, tool execution, model routing, history compression and approval decisions use no steps.
+The limit resets for every question through `run()`, `stream()` or `handle()`. A correction uses another step. Tool execution, model routing, history compression and approval decisions use no steps.
 
-If the last step completes a lookup, repeats a lookup already answered this turn or proposes a tool the reviewer rejects, the model gets one more request to answer without tools. It can explain a gap or ask for clarification. With a limit of 1, an availability lookup, its review and the answer use three model requests. A direct reply or a change proposal needs no extra generation.
+If the last step completes a lookup or repeats a lookup already answered this turn, the model gets one more request to answer without tools. It can explain a gap or ask for clarification. With a limit of 1, a single model uses two requests for an availability lookup and the answer. A direct reply or a change proposal needs no extra generation.
 
 If the agent needs another step, the SDK raises `AgentError` with `reason` set to `max_steps`. The token budget still applies to every request, including the final answer.
 

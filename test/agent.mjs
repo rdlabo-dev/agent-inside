@@ -16,15 +16,6 @@ const party = tool({
     return [{ guests: 4 }];
   },
 });
-const warehouse = tool({
-  description: 'Warehouse stock only',
-  inputSchema: z.object({}),
-  outputSchema: z.int(),
-  execute() {
-    throw Error('Wrong source');
-  },
-});
-
 const cursorInput = z.object({ cursor: z.string() }).strict()['~standard'];
 let cursorSchemas = 0;
 const page = tool({
@@ -49,34 +40,19 @@ const page = tool({
   },
 });
 
-function expense(name, description, field, label, amount) {
-  return tool({
-    description,
-    inputSchema: z.object({ [field]: z.string().describe(label) }),
-    outputSchema: z.object({ amount: z.int().describe('Expense amount') }),
-    execute(args) {
-      calls.push(name + ':' + args[field]);
-      return { amount };
-    },
-  });
-}
-
 for (const scenario of cases) {
   const clock = scenario.instant && mock.method(Date, 'now', () => Date.parse(scenario.instant));
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
   const requestText = scenario.localTime ? `Turn start: ${scenario.localTime}\nUser request: ${question}` : question;
   calls.length = 0;
   let generates = 0;
-  let priorSchemas = cursorSchemas;
   const context = { allowed };
   const model = new MockLanguageModelV4({
     modelId: 'offline',
     async doGenerate({ prompt, tools }) {
-      const conversions = cursorSchemas - priorSchemas;
-      priorSchemas = cursorSchemas;
       let step = steps.shift();
       assert.ok(step);
-      if (tools) assert.equal(prompt[1].content[0].text, requestText);
+      assert.equal(prompt[1].content[0].text, requestText);
       if (clock) {
         clock.mock.mockImplementation(() => Date.parse(scenario.instant) + 86400000);
         assert.doesNotMatch(prompt[0].content, /Use screen data/);
@@ -89,14 +65,9 @@ for (const scenario of cases) {
       } else if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
         step = text;
-      } else if (tools && ++generates === (scenario.maxSteps ?? 5) + 1) {
+      } else if (++generates === (scenario.maxSteps ?? 5) + 1) {
         assert.deepEqual(tools, []);
-      } else if (tools && scenario.expenses) {
-        assert.deepEqual(
-          tools.map(t => t.name),
-          Object.keys(scenario.expenses),
-        );
-      } else if (tools) {
+      } else {
         assert.equal(
           tools.some(t => t.name === 'booking'),
           context.allowed,
@@ -104,41 +75,12 @@ for (const scenario of cases) {
         const def = tools.find(t => t.name === 'tables');
         assert.ok(def.description.includes('totalJPY'));
         assert.ok(def.inputSchema.properties.guests);
-      } else {
-        assert.deepEqual(
-          prompt.map(m => m.role),
-          ['system', 'user'],
-        );
-        const { proposal, description, question: request, history } = JSON.parse(prompt[1].content[0].text);
-        assert.equal(request, requestText);
-        assert.equal(history.length, calls.length);
-        assert.ok(proposal.name);
-        if (scenario.expenses) {
-          const [source, field, label] = scenario.expenses[proposal.name];
-          assert.doesNotMatch(description, /Expense amount/);
-          const [base, reads] = description.split('\nReads [name,input,output]: ');
-          assert.equal(base, source + '\nParameters: ' + JSON.stringify({ [field]: label }));
-          assert.deepEqual(
-            JSON.parse(reads),
-            Object.keys(scenario.expenses).map(name => [name, [field], ['amount']]),
-          );
-        }
-        if (proposal.name === 'party') {
-          assert.ok(description.includes('[["guests"]]'));
-          assert.match(description, /Warehouse stock only/);
-          assert.match(description, /tables/);
-          assert.match(description, /totalJPY/);
-          assert.doesNotMatch(description, /booking/);
-        }
-        if (proposal.name === 'page') {
-          // A dynamic input schema is read once for this review and kept fresh across requests.
-          assert.equal(conversions, 1);
-          assert.ok(description.includes('Opaque page token ' + cursorSchemas));
-        }
-        if (step === 'revoke') {
-          context.allowed = false;
-          step = 'accept';
-        }
+        const cursor = tools.find(t => t.name === 'page').inputSchema.properties.cursor;
+        assert.equal(cursor.description, 'Opaque page token ' + cursorSchemas);
+      }
+      if (step === '$revokeBooking') {
+        context.allowed = false;
+        step = ['booking', {}];
       }
       if (step === '$next' || step === '$items') {
         const pages = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
@@ -147,11 +89,9 @@ for (const scenario of cases) {
       if (step === '$party') step = ['tables', { guests: prompt.at(-1).content[0].output.value[0].guests }];
       if (step === '$result') {
         const result = prompt.at(-1).content[0].output.value;
-        step = String(result.totalJPY ?? result.amount ?? result[0]);
+        step = String(result.totalJPY ?? result[0]);
       }
-      const truncated = step === '$truncatedAccept';
       const malformed = step === '$invalidJson';
-      if (truncated) step = 'accept';
       if (malformed) step = ['tables'];
       const part = Array.isArray(step)
         ? {
@@ -162,8 +102,8 @@ for (const scenario of cases) {
           }
         : { type: 'text', text: step };
       return {
-        content: tools ? [part] : [{ type: 'reasoning', text: 'private' }, part],
-        finishReason: { unified: truncated ? 'length' : Array.isArray(step) ? 'tool-calls' : 'stop' },
+        content: [part],
+        finishReason: { unified: Array.isArray(step) ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],
       };
@@ -190,12 +130,11 @@ for (const scenario of cases) {
     : model;
   const agent = createAgent({
     model: selected,
+    router: scenario.tiers?.[0] === 'router' ? provider('router') : undefined,
     limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
     logger,
-    tools: scenario.expenses
-      ? Object.fromEntries(Object.entries(scenario.expenses).map(([name, values]) => [name, expense(name, ...values)]))
-      : { tables, booking, page, party, warehouse },
+    tools: { tables, booking, page, party },
   });
   const run = (async () => {
     const reply = agent.stream(question, {
@@ -228,7 +167,7 @@ for (const scenario of cases) {
     const turn = logs.at(-1);
     assert.equal(turn.finishReason, stop ?? 'completed');
     assert.equal(turn.limitReason, scenario.limitReason);
-    if (scenario.limitReason) assert.equal(turn.totalTokens, 0);
+    if (scenario.limitReason) assert.equal(turn.totalTokens, scenario.totalTokens ?? 0);
     else assert.ok(turn.totalTokens > 0);
   }
   if (scenario.logs) {
@@ -236,12 +175,8 @@ for (const scenario of cases) {
       logs.map(e => e.event),
       scenario.logs,
     );
-    assert.deepEqual(
-      logs.filter(e => e.verdict).map(e => e.verdict),
-      ['arguments', 'accept'],
-    );
-    assert.equal(logs.at(-1).totalTokens, 10);
-    assert.equal(logs[4].tool, 'tables');
+    assert.equal(logs.at(-1).totalTokens, 6);
+    assert.equal(logs[2].tool, 'tables');
     assert.ok(logs.every(e => e.durationMs >= 0));
     assert.doesNotMatch(JSON.stringify(logs), /guests|20000|private|four|mutated/);
   }
@@ -258,7 +193,6 @@ console.log('TypeScript', cases.length, 'shared cases passed');
   const model = {
     async doGenerate({ tools }) {
       const usage = { inputTokens: { total: 1 }, outputTokens: { total: 0 } };
-      if (!tools) return { usage, content: [{ type: 'text', text: 'accept' }] };
       if (!tools.length) return { usage, content: [{ type: 'text', text: '19:00 is open' }] };
       return { usage, content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }] };
     },
@@ -275,29 +209,28 @@ console.log('TypeScript', cases.length, 'shared cases passed');
   const storage = memoryStorage();
   const [first, parallel] = await Promise.all([agent.run('First', { storage }), agent.stream('Parallel').result]);
   const next = await agent.run('Next', { storage, threadId: first.threadId });
-  for (const reply of [first, parallel, next]) assert.equal(reply.usage.requests, 3);
+  for (const reply of [first, parallel, next]) assert.equal(reply.usage.requests, 2);
   calls.length = 0;
-  await assert.rejects(agent.run('Budget', { tokenBudget: 2 }), { reason: 'limit', limitReason: 'token_budget' });
+  await assert.rejects(agent.run('Budget', { tokenBudget: 1 }), { reason: 'limit', limitReason: 'token_budget' });
   assert.deepEqual(calls, [4]);
 }
 
-// The review or the generation after a read may be the first oversized request.
-// A result that exceeds the separate runtime evidence cap has no model limit reason.
+// Oversized calls stop before dispatch. A valid read can exceed the evidence
+// budget or leave too little room for a second model request.
 for (const [query, size, expected, reason] of [
-  ['q'.repeat(13200), 0, ['generate'], 'request_size'],
-  ['q', 13200, ['generate', 'review', 'read'], 'request_size'],
-  ['q', 20000, ['generate', 'review', 'read'], undefined],
+  ['q'.repeat(20000), 0, ['generate'], undefined],
+  ['q'.repeat(13200), 0, ['generate', 'read'], 'request_size'],
+  ['q', 13200, ['generate', 'read'], 'request_size'],
+  ['q', 20000, ['generate', 'read'], undefined],
 ]) {
   const events = [];
   const { turn: result, logger } = diagnostics();
   const agent = createAgent({
     logger,
     model: {
-      async doGenerate({ tools }) {
-        events.push(tools ? 'generate' : 'review');
-        const part = tools
-          ? { type: 'tool-call', toolName: 'lookup', input: JSON.stringify({ query }) }
-          : { type: 'text', text: 'accept' };
+      async doGenerate() {
+        events.push('generate');
+        const part = { type: 'tool-call', toolName: 'lookup', input: JSON.stringify({ query }) };
         return { content: [part] };
       },
     },
@@ -319,7 +252,7 @@ for (const [query, size, expected, reason] of [
   assert.deepEqual(events, expected);
 }
 
-// A malformed review charge must not buy another model request.
+// A malformed usage report must not buy another model request.
 {
   let requests = 0;
   const { turn: result, logger } = diagnostics();
@@ -333,7 +266,7 @@ for (const [query, size, expected, reason] of [
           content:
             requests === 1
               ? [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }]
-              : [{ type: 'text', text: 'intent' }],
+              : [{ type: 'tool-call', toolName: 'tables', input: '{}' }],
           usage: { inputTokens: { total: requests === 1 ? 5 : -4 }, outputTokens: { total: 0 } },
         };
       },
@@ -383,19 +316,17 @@ for (const [query, size, expected, reason] of [
       count: z.int().default(2).describe('Default count'),
     }),
     outputSchema: z.int(),
-    execute: () => 1,
+    execute(args) {
+      assert.deepEqual(args, { ids: [1], amounts: [200], count: 2 });
+      return 1;
+    },
   });
-  let requests = 0;
   const model = {
     async doGenerate({ prompt }) {
-      if (++requests === 1)
+      if (prompt.at(-1).role !== 'tool')
         return { content: [{ type: 'tool-call', toolName: 'lookup', input: '{"ids":[1],"amounts":[2]}' }] };
-      if (requests === 2) {
-        const { description } = JSON.parse(prompt.at(-1).content[0].text);
-        assert.match(description, /Chosen IDs/);
-        assert.doesNotMatch(description, /Original units|Default count/);
-      }
-      return { content: [{ type: 'text', text: requests === 2 ? 'accept' : 'done' }] };
+      assert.equal(prompt.at(-1).content[0].output.value, 1);
+      return { content: [{ type: 'text', text: 'done' }] };
     },
   };
   assert.equal((await createAgent({ model, tools: { lookup } }).run('Read')).output, 'done');

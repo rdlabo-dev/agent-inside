@@ -41,10 +41,6 @@ class Session:
             )
         return json.dumps(result)
 
-    async def request(self, **data):
-        reply = json.loads(await self.infer(json.dumps(data)))
-        return (reply["value"], reply["tokens"])
-
     async def generate(self, question, *, tools, history, system):
         await asyncio.sleep(0)
         available = [dict(name=name, **tool) for name, tool in tools.items()]
@@ -55,15 +51,19 @@ class Session:
             self.trace["result"] = results[0]
             self.trace["events"].append(dict(type="tool.completed", name=self.name))
         if self.infer is not None:
-            return await self.request(question=question, history=history, tools=available, system=system)
+            request = dict(question=question, history=history, tools=available, system=system)
+            reply = json.loads(await self.infer(json.dumps(request)))
+            value = reply["value"]
+            if value.get("calls"):
+                self.trace["args"] = value["calls"][0]["args"]
+            return value, reply["tokens"]
         if self.call.get("needsStock") and not any(row.get("assistant") == self.call["stockAnswer"] for row in history):
             raise ValueError("Missing history")
         if self.call.get("response"):
             text = self.call["response"]
         elif not results:
-            args = (
-                {"sku": self.call["wrongSku"]} if self.call.get("wrongSku") and not self.trace["reviews"] else self.args
-            )
+            args = {} if self.call.pop("missingSku", False) else self.args
+            self.trace["args"] = args
             return ({"calls": [{"name": self.name, "args": args}]}, 7)
         elif self.source == "tables":
             text = " or ".join(results[0]) if results[0] else "No tables available tonight."
@@ -75,18 +75,6 @@ class Session:
         else:
             text = f"{results[0]['count']} {self.args['sku']} bottles in stock."
         return ({"text": text}, 7)
-
-    async def review(self, question, proposal, *, system, description, history):
-        if "args" in proposal:
-            self.trace["args"] = proposal["args"]
-        state = dict(question=question, proposal=proposal)
-        if self.infer is None:
-            wrong = self.call.get("wrongSku") and proposal.get("args", {}).get("sku") == self.call["wrongSku"]
-            verdict = ("arguments" if wrong else "accept", 1)
-        else:
-            verdict = await self.request(**state, history=history, system=system, description=description)
-        self.trace["reviews"].append(dict(state=state, decision=verdict[0]))
-        return verdict
 
     def log(self, level, message, *, extra):
         entry = extra["agent_inside"]
@@ -100,7 +88,7 @@ class Session:
         changing_booking = self.name == "updateBooking"
         if changing_booking:
             self.name = self.update_booking.__name__
-        self.trace = dict(model=[], reviews=[], events=[])
+        self.trace = dict(model=[], events=[])
         started = perf_counter()
         if self.call.get("reprice"):
             self.booking.change_price()

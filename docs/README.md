@@ -44,7 +44,7 @@ Define `tables` once to answer “Can you seat four tonight?” and use it in yo
 - Inputs and outputs
   - [TypeScript](reference/typescript-inputs.md)
   - [Python](reference/python-inputs.md)
-- Models and reviewers
+- Models and routing
   - [TypeScript](reference/typescript-models.md)
   - [Python](reference/python-models.md)
 - [Errors](reference/errors.md#when-a-turn-stops)

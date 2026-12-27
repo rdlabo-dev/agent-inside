@@ -508,12 +508,10 @@ async function checkReadHistory() {
   let first = true;
   const requests = [];
   const model = new MockLanguageModelV4({
-    async doGenerate({ tools, prompt }) {
-      const read = tools && first;
-      if (tools) {
-        requests.push(prompt);
-        first = false;
-      }
+    async doGenerate({ prompt }) {
+      const read = first;
+      requests.push(prompt);
+      first = false;
       return {
         content: [
           read
@@ -523,7 +521,7 @@ async function checkReadHistory() {
                 toolCallId: 'one',
                 input: JSON.stringify(args),
               }
-            : { type: 'text', text: tools ? sample.answer : 'accept' },
+            : { type: 'text', text: sample.answer },
         ],
         finishReason: { unified: read ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },

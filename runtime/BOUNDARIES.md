@@ -7,8 +7,8 @@ the shared runtime can make it from facts the host already has.
   `Turn.catalog`. Only render authorized entries. Estimates are ordinary
   reads with their own output schema and access policy.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
-  orders dialogue from the stored thread before read evidence and selects
-  the proposal to review. Render the current question between dialogue and reads. Send
+  orders dialogue from the stored thread before read evidence and dispatches
+  validated tool calls. Render the current question between dialogue and reads. Send
   files only via provider fields. Check supplied filenames with
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
@@ -21,11 +21,12 @@ the shared runtime can make it from facts the host already has.
   while a complex planning question can use advanced on the same thread.
   Only the question text reaches classification. Its result can select a
   tier but never dispatch a tool. Rust owns selection and escalation.
+  Use the configured router for classification only, defaulting to routine.
   Count the extra request against usage. Single-model runs and human
   decisions must incur no routing request.
 - A `compress` command supplies its own input for one tool-free generation.
   Rust may request it before generation on the next unbudgeted chat turn.
-  Reviewers receive retained originals for that turn. Exclude covered
+  Exclude covered
   messages when committing the notes, so later turns cannot replay them.
   Omit current files, output schema and app guidance. Return a text response,
   null on provider failure or a skip receipt when the measured request cannot
@@ -49,27 +50,23 @@ the shared runtime can make it from facts the host already has.
   operation before returning a request or a thread conflict. Malformed input
   remains HTTP 400. Use `Turn.chat_status` for JSON results. SSE sends the
   same result on the open stream. Rust marks `generate` commands with
-  `stream: true` only when no answer review applies (never for `classify`,
-  `compress`, `review` or turns with authorized actions). Bindings own
+  `stream: true` only when there are no authorized actions (never for `classify`,
+  `compress` or turns with authorized actions). Bindings own
   transport, provider streaming, preamble resets and cancellation.
   Use `Turn.text_limit()` to bound live drafts. Require a provider finish
   signal before accepting an answer or dispatching a tool. On a truncated
   stream discard the draft and fail the turn without saving it.
-- For Decisions, pass the original answer count, truncation flag and first
-  answer's name, type, choice and optional confidence.
-  `Turn.review_choice` requires a single review choice with valid confidence
-  when supplied. Check the original and normalized answers when
-  both are available. A reviewer cannot grant human approval.
-- Measure serialized requests in the host. Combine generation and review
+- Validate tool input and check access before dispatch. Rust bounds the
+  proposal together with current read evidence and suppresses duplicate calls.
+- Measure serialized requests in the host. Combine model request
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns
   `token_budget` if a configured budget is spent or usage is unknown. Human
   decisions and restores do not consume inference budget.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
-  Rust counts steps, including corrections. Routing, compression and
-  review leave the count unchanged. After a completed or duplicate read or a rejected
-  tool proposal on the last step, Rust requests one tool-free answer. The usual request, token,
-  access and answer review checks still apply.
+  Rust counts generation steps, including corrections. Classification and
+  compression leave the count unchanged. A completed or duplicate read on
+  the last step allows one tool-free answer within the request and token limits.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.
