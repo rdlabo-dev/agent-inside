@@ -145,6 +145,15 @@ def _invalid_constant(token):
     raise ValueError(token)
 
 
+def _parse_calls(calls):
+    try:
+        return {
+            "calls": [{"name": name, "args": json.loads(raw, parse_constant=_invalid_constant)} for name, raw in calls]
+        }
+    except (ValueError, TypeError):
+        return None
+
+
 def chat(create: Callable[..., Any], *, model: str) -> _Chat:
     """Adapt an async chat completion function for the selected model."""
     return _chat(create, model, openai=False)
@@ -219,23 +228,20 @@ def _chat(create, model, *, openai):
             }
         return options
 
+    def _message_calls(reply):
+        for call in reply.tool_calls:
+            yield call.function.name, call.function.arguments
+
+    def _stream_calls(parts):
+        for _, entry in sorted(parts.items()):
+            yield entry["name"], entry["arguments"]
+
     def _parse_message(reply, tokens):
         if reply is None:
             return None, tokens
         if not reply.tool_calls:
             return {"text": reply.content}, tokens
-        try:
-            return {
-                "calls": [
-                    {
-                        "name": c.function.name,
-                        "args": json.loads(c.function.arguments, parse_constant=_invalid_constant),
-                    }
-                    for c in reply.tool_calls
-                ]
-            }, tokens
-        except (ValueError, TypeError):
-            return None, tokens
+        return _parse_calls(_message_calls(reply)), tokens
 
     try:
         _params = inspect.signature(create).parameters
@@ -326,18 +332,7 @@ def _chat(create, model, *, openai):
                 return None, tokens
             if tool_calls:
                 buf.reset()
-                try:
-                    return {
-                        "calls": [
-                            {
-                                "name": entry["name"],
-                                "args": json.loads(entry["arguments"], parse_constant=_invalid_constant),
-                            }
-                            for _, entry in sorted(tool_calls.items())
-                        ]
-                    }, tokens
-                except (ValueError, TypeError):
-                    return None, tokens
+                return _parse_calls(_stream_calls(tool_calls)), tokens
             return buf.finish_text(), tokens
 
     return Chat()

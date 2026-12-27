@@ -29,21 +29,11 @@ function scriptedStream(steps, { onCall } = {}) {
     async doGenerate(options) {
       onCall?.('doGenerate', options);
       const next = queue.shift();
-      if (!next) throw new Error('Unexpected model call');
-      if (typeof next === 'function') return next(options);
-      const content = next.calls
-        ? next.calls.map((c, i) => ({
-            type: 'tool-call',
-            toolCallId: `c${i}`,
-            toolName: c.name,
-            input: JSON.stringify(c.args),
-          }))
-        : [{ type: 'text', text: next.text ?? '' }];
+      assert.equal(typeof next?.text, 'string', 'Unexpected model call');
       return {
-        content,
-        finishReason: { unified: next.calls ? 'tool-calls' : 'stop' },
-        usage:
-          next.tokens === null ? undefined : { inputTokens: { total: next.tokens ?? 5 }, outputTokens: { total: 5 } },
+        content: [{ type: 'text', text: next.text }],
+        finishReason: { unified: 'stop' },
+        usage: { inputTokens: { total: 5 }, outputTokens: { total: 5 } },
       };
     },
     async doStream(options) {
@@ -107,6 +97,24 @@ function parseSse(body) {
     { type: 'text', text: 'Tables open at ' },
     { type: 'text', text: '19:00 and 20:00.' },
   ]);
+}
+
+// Saving can still fail after the provider has finished the draft.
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'text-delta', id: '1', delta: 'Draft' },
+        { type: 'finish', finishReason: { unified: 'stop' } },
+      ],
+    },
+  ]);
+  const storage = { ...memoryStorage(), save: async () => false };
+  const reply = createAgent({ model }).stream('Hello', { storage });
+  const events = [];
+  for await (const event of reply.stream) events.push(event.type);
+  await assert.rejects(reply.result, { reason: 'thread_conflict' });
+  assert.deepEqual(events, ['progress', 'text', 'reset']);
 }
 
 // 2. Tool selection progress + preamble reset -> read -> final live text

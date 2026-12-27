@@ -6,6 +6,7 @@ import type {
   LanguageModelV4Prompt,
   LanguageModelV4,
   LanguageModelV4FinishReason,
+  LanguageModelV4GenerateResult,
   LanguageModelV4ToolCall,
   LanguageModelV4Usage,
 } from '@ai-sdk/provider';
@@ -143,19 +144,13 @@ async function consumeStream(
   const deferred = new Map<string, string | null>();
   let text = '';
   let textBytes = 0;
-  let emitted = false;
   let sawTool = false;
   let finishReason: LanguageModelV4FinishReason | undefined;
   let usageReport: LanguageModelV4Usage | undefined;
-  const reset = () => {
-    if (!emitted) return;
-    emitted = false;
-    observer.onReset?.();
-  };
   const markTool = (toolName?: string) => {
     if (sawTool) return;
     sawTool = true;
-    reset();
+    observer.onReset?.();
     observer.onTool?.(toolName);
   };
   let cancellation: Promise<void> | undefined;
@@ -207,14 +202,11 @@ async function consumeStream(
             text = '';
             // Hidden text can still turn out to be a discarded tool preamble.
             if (!onText && visible.size) break;
-            reset();
+            observer.onReset?.();
             await cancelReader();
             return { counts: undefined, response: unsupported ? undefined : overflow };
           }
-          if (onText) {
-            onText(delta);
-            emitted = true;
-          }
+          if (onText) onText(delta);
           break;
         }
         case 'tool-input-start':
@@ -229,23 +221,21 @@ async function consumeStream(
           usageReport = part.usage;
           break;
         case 'error':
-          reset();
           throw part.error instanceof Error ? part.error : new Error('Model stream failed');
       }
     }
     signal?.throwIfAborted();
-    const reason = finishReason?.unified;
     if (
-      !reason ||
+      !finishReason?.unified ||
       deferred.size ||
-      reason === 'interrupted' ||
-      (reason === 'tool-calls' && !calls.length) ||
-      (reason === 'stop' && sawTool)
+      finishReason.unified === 'interrupted' ||
+      (finishReason.unified === 'tool-calls' && !calls.length) ||
+      (finishReason.unified === 'stop' && sawTool)
     ) {
       throw new Error('Incomplete model stream');
     }
   } catch (error) {
-    reset();
+    observer.onReset?.();
     await cancelReader();
     throw error;
   } finally {
@@ -255,27 +245,18 @@ async function consumeStream(
   }
   const counts = tokenCounts(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);
   if (unsupported) return { counts, response: undefined };
-  if (textBytes > textLimit && finishReason?.unified === 'stop') return { counts, response: overflow };
+  if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
-  const response = modelResponse(
-    cmd,
-    { content, finishReason } as Awaited<ReturnType<LanguageModelV4['doGenerate']>>,
-    visible,
-  );
-  if (
-    emitted &&
-    (!response ||
-      typeof response !== 'object' ||
-      !('text' in response) ||
-      typeof response.text !== 'string' ||
-      !response.text.trim())
-  ) {
-    reset();
-  }
+  const response = modelResponse(cmd, { content, finishReason }, visible);
+  if (onText && !sawTool && !response?.text?.trim()) observer.onReset?.();
   return { counts, response };
 }
 
-function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV4['doGenerate']>>, visible: Catalog) {
+function modelResponse(
+  cmd: Inference,
+  result: Pick<LanguageModelV4GenerateResult, 'content' | 'finishReason'>,
+  visible: Catalog,
+) {
   const reason = result.finishReason?.unified;
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;

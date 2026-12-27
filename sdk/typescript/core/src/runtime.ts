@@ -180,7 +180,7 @@ export function runtime<C extends object>({
                 observer.onText!(delta);
               }
             : undefined,
-          onReset: () => reset(),
+          onReset: reset,
         }
       : undefined;
     if (session && controls.preview === false) session.open.preview = false;
