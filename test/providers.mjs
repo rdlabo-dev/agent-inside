@@ -471,6 +471,11 @@ await lookup(workers);
 
   const emptyBlock = { ...block, content_block: { ...block.content_block, input: {} } };
   const split = [emptyBlock, inputDelta('{"guests":'), inputDelta('4}')];
+  const resumed = {
+    ...message,
+    message: { ...message.message, content: [block.content_block], stop_reason: 'tool_use' },
+  };
+  assert.equal((await booking(anthropic, [resumed, close])).status, 'executed');
   for (const events of [[block], split])
     assert.equal((await booking(anthropic, [message, ...events, blockEnd, finishTool, close])).status, 'executed');
   assert.equal((await booking(google, [start, stop])).status, 'executed');
@@ -479,7 +484,7 @@ await lookup(workers);
     (await booking(openai, [created, added, delta, { ...args, arguments: '{ "guests": 4 }' }, done, completed])).status,
     'executed',
   );
-  assert.deepEqual(writes, [4, 4, 4, 4, 4]);
+  assert.deepEqual(writes, [4, 4, 4, 4, 4, 4]);
   writes.length = 0;
   for (const frames of [
     [created, initial('{ "guests": 4 }'), delta, args, done, completed],

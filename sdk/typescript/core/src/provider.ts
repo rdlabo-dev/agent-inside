@@ -293,8 +293,6 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
       return;
     }
     // Anthropic drops argument fragments outside their open content block.
-    if (body.type === 'message_start' && fields(body.message).stop_reason != null)
-      throw new Error('Incomplete model stream');
     if (
       body.type === 'content_block_start' ||
       body.type === 'content_block_delta' ||
@@ -313,7 +311,12 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
         throw new Error('Incomplete model stream');
       return;
     }
-    if (body.type === 'message_stop' || (body.type === 'message_delta' && fields(body.delta).stop_reason != null)) {
+    // A resumed message may already contain the complete call and its stop reason.
+    if (
+      body.type === 'message_stop' ||
+      (body.type === 'message_start' && fields(body.message).stop_reason != null) ||
+      (body.type === 'message_delta' && fields(body.delta).stop_reason != null)
+    ) {
       if (blocks.size || (finished && body.type !== 'message_stop')) throw new Error('Incomplete model stream');
       finished = true;
       return;

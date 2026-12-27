@@ -74,6 +74,10 @@ def _distinct_keys(entries):
 
 def _tag_member(value):
     # True and 1 compare equal in Python. Repeated members of the same type are valid.
+    if isinstance(value, tuple):
+        return tuple(map(_tag_member, value)), value
+    if isinstance(value, frozenset):
+        return frozenset(map(_tag_member, value)), value
     return isinstance(value, bool), value
 
 

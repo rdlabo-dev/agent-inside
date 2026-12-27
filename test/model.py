@@ -785,15 +785,26 @@ async def invalid_results():
         tier: Literal[1, 2]
         quantities: dict[int, int]
         options: frozenset[Literal[True, 1]] = frozenset()
+        seats: set[tuple[str, int | bool]] = set()
+        groups: set[frozenset[int | bool]] = set()
 
     valid = {"guests": 1, "tier": 1, "quantities": {"1": 3, "2": 7}}
-    for change in ({"guests": True}, {"tier": True}, {"quantities": {"1": 3, "01": 7}}, {"options": [True, 1]}):
+    for change in (
+        {"guests": True},
+        {"tier": True},
+        {"quantities": {"1": 3, "01": 7}},
+        {"options": [True, 1]},
+        {"seats": [["A", True], ["A", 1]]},
+        {"groups": [[True], [1]]},
+    ):
         model = Item(generate=AsyncMock(return_value={"text": json.dumps({**valid, **change})}))
         with TestCase().assertRaises(AgentError):
             await Agent(model).run("Check booking", output=Booking, storage=guard)
+    valid.update(seats=[["A", 1], ["A", 1]], groups=[[False], [1]])
     model = Item(generate=AsyncMock(return_value={"text": json.dumps(valid)}))
     checked = await Agent(model).run("Check booking", output=Booking)
     assert checked.output.guests is Guests.ONE and checked.output.quantities == {1: 3, 2: 7}
+    assert checked.output.seats == {("A", 1)} and checked.output.groups == {frozenset([False]), frozenset([1])}
 
     class Total(BaseModel):
         price: Annotated[float, AfterValidator(lambda _: float("nan"))]
