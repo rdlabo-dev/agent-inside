@@ -11,8 +11,6 @@ export type {
   Access,
   Thread,
   Message,
-  Compression,
-  CompressionGoal,
   ThreadStorage,
   Result,
   Usage,

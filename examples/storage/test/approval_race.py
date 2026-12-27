@@ -95,6 +95,8 @@ async def main():
 
     wrong_key = '{"message_id":2,"summary":"Wrong wire key","goals":[]}'
     assert "compression" not in restore(("state", 1, wrong_key), [])
+    future = '{"version":2,"format":"future"}'
+    assert restore(("state", 1, future), [])["compression"] == {"version": 2, "format": "future"}
 
     scope = str(uuid4())
     prefix = "agent-inside:" + scope

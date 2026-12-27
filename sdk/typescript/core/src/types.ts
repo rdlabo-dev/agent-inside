@@ -23,11 +23,8 @@ export type RunAccess<C, Options> = object extends C
     : [options?: Options & { context?: C }]
   : [options: Options & { context: C }];
 
-/** Direct reads accept storage for convenience without accessing it. */
-export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger; storage?: ThreadStorage }> = RunAccess<
-  C,
-  Controls
->;
+/** Per-call controls and the context required by a tool. */
+export type Access<C, Controls = { signal?: AbortSignal; logger?: Logger; storage?: never }> = RunAccess<C, Controls>;
 
 /** A lookup shared by chat and MCP. Set enabled explicitly to allow MCP access. */
 export type Read<C> = {
@@ -230,17 +227,12 @@ export type Message = {
   tools?: { name: string; input: Record<string, JSONValue>; output: JSONValue; toolId?: string }[];
 };
 
-/** An open goal and its constraints. */
-export type CompressionGoal = { goal: string; constraints: string[] };
-
-/** Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present. */
-export type Compression = { messageId: number; version?: number; summary: string; goals: CompressionGoal[] };
-
 /** The active window and execution state. On save, version identifies the previous commit. */
 export type Thread = {
   state: string;
   messages: Message[];
-  compression?: Compression;
+  /** Opaque conversation notes. Preserve the JSON object unchanged when present. */
+  compression?: Record<string, JSONValue>;
   version: number;
 };
 

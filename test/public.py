@@ -5,7 +5,6 @@ from typing import Any, Literal, assert_type
 from agent_inside import (
     Agent,
     AgentError,
-    Compression,
     Message,
     ProgressStage,
     Restored,
@@ -56,9 +55,19 @@ class LocalStorage:
 
 
 local: ThreadStorage = LocalStorage()
-compression_notes = Compression(message_id=2, version=1, summary="Earlier", goals=[])
-current_thread: Thread = {"state": "{}", "messages": [], "compression": compression_notes, "version": 0}
-assert_type(current_thread["compression"]["summary"], str)
+current_thread: Thread = {
+    "state": "{}",
+    "messages": [],
+    "compression": {"message_id": 2, "version": 2, "format": "future"},
+    "version": 0,
+}
+assert_type(current_thread["compression"].get("summary"), object | None)
+for message in current_thread["messages"]:
+    for saved in message.get("tools", []):
+        assert_type(saved["name"], str)
+        assert_type(saved.get("tool_id"), str | None)
+        assert_type(saved["input"], dict[str, Any])
+        assert_type(saved["output"], Any)
 
 
 def approve(*, offer: Result[None], context: object) -> bool:
@@ -83,9 +92,9 @@ async def save_count(count: int) -> Answer:
 
 async def check(show: bool) -> None:
     assert_type(lookup(2, context="host"), int)
-    assert_type(lookup(2, context="host", storage=storage), int)
-    lookup(2)  # type: ignore[call-overload]
-    lookup("2", context="host")  # type: ignore[call-overload]
+    lookup(2, context="host", storage=storage)  # type: ignore[call-arg]
+    lookup(2)  # type: ignore[call-arg]
+    lookup("2", context="host")  # type: ignore[arg-type]
     model = chat(lookup, model="offline")
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
     assert_type(generated, int | None)
@@ -160,6 +169,7 @@ async def check(show: bool) -> None:
         assert_type(offer.changes, dict[str, Any])
     restored = await forms.restore("thread", storage=storage)
     assert_type(restored, Restored)
+    assert_type(restored.history[0]["role"], Literal["user", "assistant"])
     assert_type(restored.history[0]["content"], str)
     if restored.status == "outcome_unknown":
         assert_type(restored.action_id, str)

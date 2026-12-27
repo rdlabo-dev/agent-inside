@@ -69,6 +69,8 @@ assert answer.status == "completed" and answer.output == "We close at 8 PM."
 
 ### Implement `generate`
 
+For a custom provider, both `Agent.run()` and `Agent.stream()` call `generate`. With `stream()`, you can follow progress and await the final reply. The agent ignores any `generate_stream` method on a custom provider. To stream draft text, use one of the [built-in adapters](#create-a-provider) with a streaming endpoint.
+
 | Argument | Meaning |
 | --- | --- |
 | `question` | Current user message or the text to process for an internal request. |

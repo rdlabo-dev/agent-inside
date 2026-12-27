@@ -22,12 +22,12 @@ def to_wire(thread: Thread):
             for m in thread["messages"]
         ],
     }
-    if compression := thread.get("compression"):
-        if isinstance(compression, dict):
-            row["compression"] = dict(compression)
-            if "message_id" in compression and "messageId" not in compression:
-                del row["compression"]["message_id"]
-                row["compression"]["messageId"] = compression["message_id"]
+    compression = thread.get("compression")
+    if isinstance(compression, dict):
+        notes = dict(compression)
+        if "message_id" in notes and "messageId" not in notes:
+            notes["messageId"] = notes.pop("message_id")
+        row["compression"] = notes
     return row
 
 
@@ -41,9 +41,10 @@ def from_wire(row) -> Thread:
         ],
     }
     compression = row.get("compression")
-    if isinstance(compression, dict) and "messageId" in compression and "message_id" not in compression:
+    if isinstance(compression, dict) and "message_id" not in compression:
         notes = dict(compression)
-        notes["message_id"] = notes.pop("messageId")
+        if "messageId" in notes:
+            notes["message_id"] = notes.pop("messageId")
         thread["compression"] = notes
     return thread
 

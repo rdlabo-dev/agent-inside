@@ -20,8 +20,6 @@ and permissions you already have.
 
 The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
 
-> On 0.6.1, omit `storage` from the direct lookup. Keep it for chat.
-
 ### TypeScript
 
 **1. Call `tables` directly in your app**
@@ -29,10 +27,8 @@ The same `tables` function works in your **app**, in **chat** and over **MCP**. 
 <!-- quickstart js -->
 
 ```js
-import { memoryStorage, tool } from '@agent-inside/core'
+import { tool } from '@agent-inside/core'
 import { z } from 'zod'
-
-const storage = memoryStorage()
 
 const tables = tool({
   description: 'Find tables tonight',
@@ -42,7 +38,7 @@ const tables = tool({
   execute: ({ guests }) => guests > 6 ? [] : guests <= 4 ? ['19:00', '20:00'] : ['20:00'],
 })
 
-const times = await tables({ guests: 4 }, { storage })
+const times = await tables({ guests: 4 })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
@@ -52,7 +48,7 @@ console.log(times.join(', ')) // 19:00, 20:00
 import { createAgent } from '@agent-inside/core'
 
 const agent = createAgent({ model, tools: { tables } })
-const reply = await agent.run('A table for four tonight?', { storage })
+const reply = await agent.run('A table for four tonight?')
 ```
 
 **3. Expose `tables` through your MCP server**
@@ -72,9 +68,7 @@ const mcp = createMcpServer({ name: 'restaurant', version: '1', tools: { tables 
 <!-- quickstart python -->
 
 ```python
-from agent_inside import memory_storage, tool
-
-storage = memory_storage()
+from agent_inside import tool
 
 @tool(enabled=True)
 def tables(guests: int) -> list[str]:
@@ -85,7 +79,7 @@ def tables(guests: int) -> list[str]:
         return []
     return ["19:00", "20:00"] if guests <= 4 else ["20:00"]
 
-print(", ".join(tables(4, storage=storage)))  # 19:00, 20:00
+print(", ".join(tables(4)))  # 19:00, 20:00
 ```
 
 **2. Let your chat agent call `tables`**
@@ -95,7 +89,7 @@ from agent_inside import Agent
 
 # Inside your app's async request handler
 agent = Agent(model, tools=[tables])
-reply = await agent.run("A table for four tonight?", storage=storage)
+reply = await agent.run("A table for four tonight?")
 ```
 
 **3. Expose `tables` through your MCP server**

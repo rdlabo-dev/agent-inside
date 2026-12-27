@@ -203,28 +203,15 @@ class Message(TypedDict):
     tools: NotRequired[list[_SavedTool]]
 
 
-class CompressionGoal(TypedDict):
-    """An open goal and its constraints."""
-
-    goal: str
-    constraints: list[str]
-
-
-class Compression(TypedDict):
-    """Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present."""
-
-    message_id: int
-    version: NotRequired[int]
-    summary: str
-    goals: list[CompressionGoal]
-
-
 class Thread(TypedDict):
-    """Active messages and execution state. On save, version identifies the previous commit."""
+    """Active messages and execution state. On save, version identifies the previous commit.
+
+    Preserve the opaque compression notes as a JSON object when present.
+    """
 
     state: str
     messages: list[Message]
-    compression: NotRequired[Compression]
+    compression: NotRequired[dict[str, object]]
     version: int
 
 
@@ -262,10 +249,7 @@ class _Read[R, **P](Protocol):
     inputs: type[BaseModel]
 
     async def _invoke(self, args: Any, context: Any) -> Any: ...
-    @overload
     def __call__(self, *args: P.args, **kwargs: P.kwargs) -> R: ...
-    @overload
-    def __call__(self, *args: Any, storage: ThreadStorage, **kwargs: Any) -> R: ...
 
 
 class _ReadDecorator(Protocol):

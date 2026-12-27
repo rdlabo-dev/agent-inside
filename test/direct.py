@@ -25,14 +25,11 @@ else:
     raise AssertionError("Invalid count")
 assert calls == [4]
 ctx = SimpleNamespace(allowed=True)
-unused_store = Mock()
-assert booking(context=ctx, storage=unused_store) == ["19:00"]
+with TestCase().assertRaisesRegex(TypeError, "storage"):
+    booking(context=ctx, storage=memory_storage())
+assert booking(context=ctx) == ["19:00"]
 with TestCase().assertRaisesRegex(TypeError, "context"):
-    booking(storage=unused_store)
-with TestCase().assertRaises(ValueError):
-    tables("4", storage=unused_store)
-assert calls == [4]
-assert not unused_store.mock_calls
+    booking()
 
 
 @tool()
@@ -183,6 +180,7 @@ async def edit_draft():
     else:
         raise AssertionError("Missing model accepted")
     access = dict(context=context, storage=storage, version="1")
+    unused_store = Mock()
     with TestCase().assertRaisesRegex(TypeError, "context"):
         await update(4, storage=unused_store)
     with redirect_stderr(StringIO()) as errors, TestCase().assertRaises(ValueError):

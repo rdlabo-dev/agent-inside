@@ -350,8 +350,8 @@ export function runtime<C extends object>({
           try {
             reply = await request.send(signal, streamObserver);
           } catch (error) {
-            if (!compress) throw error;
             signal?.throwIfAborted();
+            if (!compress) throw error;
           } finally {
             tokens = record(totals, reply?.counts);
           }

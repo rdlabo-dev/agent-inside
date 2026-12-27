@@ -357,10 +357,25 @@ function parseSse(body) {
   assert.equal(res.status, 'completed');
   assert.equal(res.output, 'Buffered reply');
   assert.deepEqual(res.usage, { requests: 1, inputTokens: 2, outputTokens: 3, totalTokens: 5 });
-  fallback.doStream = async () => {
-    throw new Error('Not implemented');
-  };
-  assert.deepEqual((await agent.stream('Again').result).usage, res.usage);
+  // A failed stream request must never dispatch a second request.
+  for (const cancel of [false, true]) {
+    const controller = new AbortController();
+    const failure = new Error('Not implemented');
+    let retries = 0;
+    const model = {
+      async doStream() {
+        if (cancel) controller.abort();
+        throw failure;
+      },
+      async doGenerate() {
+        retries++;
+        return fallback.doGenerate();
+      },
+    };
+    const reply = createAgent({ model }).stream('Again', { signal: controller.signal });
+    await assert.rejects(reply.result, error => error === (cancel ? controller.signal.reason : failure));
+    assert.equal(retries, 0);
+  }
   assert.deepEqual(events, [{ type: 'progress', stage: 'generate' }]);
 }
 
@@ -439,12 +454,12 @@ for (const extra of ['', '!']) {
   assert.equal(res.status, 200);
   const frames = parseSse(await res.text());
   assert.deepEqual(frames, [
-    { event: 'progress', data: 'generate' },
+    { event: 'progress', data: { stage: 'generate' } },
     { event: 'text', data: 'Checking...' },
     { event: 'reset', data: null },
     { event: 'progress', data: { stage: 'tool', description: 'List open tables for the party size' } },
     { event: 'progress', data: { stage: 'read', description: 'List open tables for the party size' } },
-    { event: 'progress', data: 'generate' },
+    { event: 'progress', data: { stage: 'generate' } },
     { event: 'text', data: '20:00 open.' },
     { event: 'result', data: { status: 'completed', output: '20:00 open.' } },
   ]);

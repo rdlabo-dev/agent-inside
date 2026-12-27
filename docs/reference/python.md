@@ -73,22 +73,6 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 - `data: bytes`
 - `filename: NotRequired[str]`
 
-### `Compression`
-
-Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present.
-
-- `message_id: int`
-- `version: NotRequired[int]`
-- `summary: str`
-- `goals: list[CompressionGoal]`
-
-### `CompressionGoal`
-
-An open goal and its constraints.
-
-- `goal: str`
-- `constraints: list[str]`
-
 ### `Message`
 
 Original text with a stable, increasing ID within this thread.
@@ -141,9 +125,11 @@ StreamResult(stream: AsyncIterator[StreamEvent], result: Awaitable[Result[T]], c
 
 Active messages and execution state. On save, version identifies the previous commit.
 
+Preserve the opaque compression notes as a JSON object when present.
+
 - `state: str`
 - `messages: list[Message]`
-- `compression: NotRequired[Compression]`
+- `compression: NotRequired[dict[str, object]]`
 - `version: int`
 
 ### `ThreadStorage`

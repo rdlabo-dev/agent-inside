@@ -17,10 +17,8 @@ python -m pip install agent-inside
 Use `@tool` to define `tables`, a function that returns available times tonight for a given party size.
 
 ```python id=quickstart-define-tables
-from agent_inside import memory_storage, tool
+from agent_inside import tool
 from pydantic import PositiveInt
-
-storage = memory_storage()
 
 @tool(enabled=True)
 def tables(guests: PositiveInt) -> list[str]:
@@ -36,7 +34,7 @@ def tables(guests: PositiveInt) -> list[str]:
 Call `tables` to find out when a party of four can get a table.
 
 ```python id=quickstart-call-tables
-times = tables(4, storage=storage)
+times = tables(4)
 print(", ".join(times))  # 19:00, 20:00
 ```
 
@@ -66,7 +64,7 @@ async def main():
     async with AsyncOpenAI() as client:
         model = create_openai(client)("gpt-4.1")
         agent = Agent(model, tools=[tables])
-        reply = await agent.run("Can you seat four tonight?", storage=storage)
+        reply = await agent.run("Can you seat four tonight?")
         if reply.status == "completed":
             print(reply.output)
 

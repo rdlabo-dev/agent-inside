@@ -10,7 +10,11 @@ For actions, [check the approved revision alongside `action_id`](../migration.md
 
 If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `on_progress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
 
-If you consume [HTTP event streams](../reference/http.md#streaming), handle both a stage string and an object with `stage` and `description` in `progress` events. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in every `progress` event. Older servers could also send a bare string. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+
+Remove `storage=` from direct reads unless the function declares it as a business input. Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. Custom models only need [`generate`](../reference/python-model-providers.md#implement-generate), including for buffered replies to `stream()`.
+
+In [custom stores](../reference/python-storage.md#thread-fields), preserve `Thread.compression` as a JSON object. Remove imports of `Compression` and `CompressionGoal`. Only the runtime interprets the notes.
 
 ## Migrate from 0.6.x
 

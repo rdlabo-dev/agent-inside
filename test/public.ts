@@ -52,7 +52,7 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type {
   AgentError,
-  Compression,
+  LogEntry,
   ProgressStage,
   Read,
   Restored,
@@ -75,9 +75,21 @@ type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' 
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
 
 const storage: ThreadStorage = memoryStorage();
-const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [] };
-compressionNotes.goals.map(goal => goal.goal);
-const _summary: string | undefined = (await storage.load('thread'))?.compression?.summary;
+const compressionNotes = { messageId: 2, version: 2, format: 'future' };
+const row = await storage.load('thread');
+// @ts-expect-error stored notes can have an unfamiliar format
+const _summary: string | undefined = row?.compression?.summary;
+for (const lookup of row?.messages[0]?.tools ?? []) {
+  lookup.name satisfies string;
+  lookup.toolId satisfies string | undefined;
+  lookup.input satisfies Record<string, unknown>;
+  JSON.stringify(lookup.output);
+}
+declare const log: LogEntry;
+log.durationMs.toFixed();
+log.classification?.toUpperCase();
+log.compressionOutcome?.toUpperCase();
+log.confidence?.toFixed();
 const _saved: Promise<boolean> = storage.save(
   'thread',
   {
@@ -379,7 +391,10 @@ const reads = { mine: bookingTools.booking, booking };
 createAgent({ model, tools: reads }).run('When?', { context: caller });
 // @ts-expect-error questions need permissions for both reads
 createAgent({ model, tools: reads }).run('When?', { context: guest });
-booking({}, { context: { allowed: true }, storage });
+const savedAccess = { context: { allowed: true }, storage };
+// @ts-expect-error passing a shared options object cannot add storage to a direct read
+booking({}, savedAccess);
+booking({}, { context: savedAccess.context });
 const combinedServer = createMcpServer({
   name: 'venue',
   version,

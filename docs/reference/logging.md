@@ -20,7 +20,7 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | --- | --- | --- |
 | `message` | string | TypeScript entry. Python logs the readable message separately. |
 | `event` | string | Always. `generate`, `read`, `preview`, `execute`, `routing`, `compression` or `turn`. |
-| `durationMs` | number | Elapsed time for each event. |
+| `durationMs` | number | Elapsed milliseconds. For `routing` and `compression`, this starts after the decision and can be zero. Use the corresponding `generate` event to time the model call. |
 | `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
 | `tool` | string | Tool name when available. |
 | `purpose` | string | Internal model call purpose, `classify` or `compress`. Absent for ordinary generation. |
@@ -35,7 +35,7 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | `limitReason` | string | [Specific limit](context.md#limits) when known. |
 | `failed` | Boolean | A call threw. A finish reason may be absent. |
 
-An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action. `routing` and `compression` events record decisions made by the turn core; use the `generate` event with `purpose` for the duration and usage of the classification or compression call.
+An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action. Filter `generate` events by `purpose` to measure classification or compression time and usage.
 
 Pass the same option to `createMcpServer`, `create_mcp_server` or `register_tools` for MCP reads and action turns. Direct calls use their own diagnostics. Pass a logger with the TypeScript call options or enable DEBUG on the Python logger named agent_inside.tools. Use stable tool names without personal data. Entries omit prompts, arguments, outputs, exception messages and identifiers for threads and actions. Keep thread IDs and proposal IDs out of your app’s own logs as well.
 

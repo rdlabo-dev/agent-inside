@@ -77,6 +77,7 @@ async def check_compression():
         (supported, True),
         (legacy, True),
         (future, False),
+        ({"version": 2, "text": "Terrace"}, False),
         (json.dumps({"messageId": 42, "version": 1, **notes}), False),
         ({**supported, "version": 0}, False),
         (null_version, False),
@@ -306,7 +307,7 @@ async def check_redis():
                         b"1",
                     ]
                 return [
-                    b'{"state":"first","version":1,"messages":[],"compression":{"messageId":2,"summary":"unfinished","goals":[],"version":2,"future":true}}',
+                    b'{"state":"first","version":1,"messages":[],"compression":{"version":2,"format":"future"}}',
                     b"1",
                 ]
             assert key == "guest:one" and args[0] == "1"
@@ -325,14 +326,14 @@ async def check_redis():
     }
     assert await store.load("two") == {
         **snapshot("first", 1),
-        "compression": {"message_id": 2, "summary": "unfinished", "goals": [], "version": 2, "future": True},
+        "compression": {"version": 2, "format": "future"},
     }
     assert await store.load("three") == snapshot("first", 1)
     assert not await store.save("one", snapshot("second", 1), [])
-    notes = {"messageId": 2, "version": 2, "format": "future"}
-    compressed = {**snapshot("second", 1), "compression": dict(notes)}
-    assert not await store.save("one", compressed, [])
-    assert client.written["compression"] == notes
+    for notes in ({}, {"messageId": 2, "version": 2, "format": "future"}):
+        compressed = {**snapshot("second", 1), "compression": dict(notes)}
+        assert not await store.save("one", compressed, [])
+        assert client.written["compression"] == notes
 
     invalid_client = SimpleNamespace(eval=AsyncMock(return_value=None))
     with TestCase().assertRaises(TypeError):

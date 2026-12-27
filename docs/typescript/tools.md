@@ -3,10 +3,8 @@
 A tool is an app function with a description and schemas for its inputs and outputs. Take `tables`, which checks table availability.
 
 ```ts id=tools-define-tables
-import { memoryStorage, tool } from '@agent-inside/core'
+import { tool } from '@agent-inside/core'
 import { z } from 'zod'
-
-const storage = memoryStorage()
 
 const tables = tool({
   description: 'Check table availability tonight',
@@ -95,7 +93,7 @@ The SDK passes the `context` from your app to the function you supply as `enable
 User U1 has `readonly` access, so the check returns `true`. The tool calls `findTables` and returns the available times for four.
 
 ```ts id=tools-call-with-context
-const times = await tables({ guests: 4 }, { context, storage })
+const times = await tables({ guests: 4 }, { context })
 console.log(times) // ['19:00', '20:00']
 ```
 
@@ -135,10 +133,10 @@ Call `tables` directly to test each party size without a model or API key.
 ```ts id=tools-test-availability
 import assert from 'node:assert/strict'
 
-assert.deepEqual(await tables({ guests: 4 }, { context, storage }), ['19:00', '20:00'])
-assert.deepEqual(await tables({ guests: 6 }, { context, storage }), ['20:00'])
-assert.deepEqual(await tables({ guests: 7 }, { context, storage }), [])
-await assert.rejects(tables({ guests: 0 }, { context, storage }))
+assert.deepEqual(await tables({ guests: 4 }, { context }), ['19:00', '20:00'])
+assert.deepEqual(await tables({ guests: 6 }, { context }), ['20:00'])
+assert.deepEqual(await tables({ guests: 7 }, { context }), [])
+await assert.rejects(tables({ guests: 0 }, { context }))
 ```
 
 A party of seven gets an empty result because no table is large enough. A party size of zero is invalid, so the test expects an exception.
@@ -151,8 +149,8 @@ The previous test used `readonly` access. Try the same request for four guests w
 const editor: Context = { ...context, permission: 'readwrite' }
 const denied: Context = { ...context, permission: 'none' }
 
-assert.deepEqual(await tables({ guests: 4 }, { context: editor, storage }), ['19:00', '20:00'])
-await assert.rejects(tables({ guests: 4 }, { context: denied, storage }), {
+assert.deepEqual(await tables({ guests: 4 }, { context: editor }), ['19:00', '20:00'])
+await assert.rejects(tables({ guests: 4 }, { context: denied }), {
   name: 'Error',
   message: 'Access denied',
 })
@@ -200,7 +198,7 @@ const server = createMcpServer({ name: 'restaurant', version: '1', tools })
 Because the tools share the same `Context` type, you can supply the authenticated user's details once per request.
 
 <!-- text=tools-context -->
-- For chat, pass `{ context, storage }` as the second argument to `agent.run()`.
+- For chat, pass `{ context }` as the second argument to `agent.run()`.
 - For MCP, pass `{ context }` as the second argument to `server.handle()`.
 
 With `readonly` access, U1 sees both `tables` and `getBooking` in the MCP `tools/list` response. With `none`, neither tool appears in the list, and the chat model receives neither tool.

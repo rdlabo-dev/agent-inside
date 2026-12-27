@@ -74,7 +74,7 @@ Each call returns a promise. The examples below assume the app supplies the curr
 
 ### Look up a booking
 
-`getBooking({ bookingId: 'B42' }, { context, storage })` returns the validated output. You can pass `logger`, `signal` and `storage`. A direct read never accesses the store.
+`getBooking({ bookingId: 'B42' }, { context })` returns the validated output. Direct reads also accept `logger` and `signal`.
 
 ### Request approval
 
@@ -96,7 +96,7 @@ For a direct proposal, TypeScript infers JSON fields from `preview`. For example
 
 The `preview` function in a tool definition computes a proposal. Passing `preview: false` at call time skips this step. Only trusted host code may set it when the app authorizes immediate execution. Direct immediate calls receive no SDK action ID. Use your app’s request ID to prevent duplicate writes.
 
-For example, `updateBooking({ guests: 4 }, { context, storage, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](../typescript/approval.md#ask-for-approval-before-running-a-tool) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output. If the handler throws `VersionConflictError`, catch it in the app. Use [approval with storage](../typescript/approval.md) when you need durable recovery.
+For example, `updateBooking({ guests: 4 }, { context, preview: false })` requires a handler that accepts writes without a revision or action ID. The [approval example](../typescript/approval.md#ask-for-approval-before-running-a-tool) deliberately rejects such calls. Omit `version` and `approvalTimeoutMs`. The call returns validated output. If the handler throws `VersionConflictError`, catch it in the app. Use [approval with storage](../typescript/approval.md) when you need durable recovery.
 
 ## Schemas
 

@@ -39,7 +39,7 @@ def wire(result, restoring):
 async def serve(agent, scope, receive, send, context, storage, **controls):
     from ._turn import Turn
 
-    if agent.actions and storage is None:
+    if agent._actions and storage is None:
         raise ValueError("Actions need storage")
     headers = [(key.lower(), value) for key, value in scope["headers"]]
 
@@ -81,7 +81,7 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
             break
         body.extend(chunk)
     request = Turn.chat_request(
-        b"".join((body, chunk)) if body else chunk, agent.model is not None, storage is not None, bool(agent.actions)
+        b"".join((body, chunk)) if body else chunk, agent._model is not None, storage is not None, bool(agent._actions)
     )
     if request is None:
         return await finish(400)
@@ -91,7 +91,7 @@ async def serve(agent, scope, receive, send, context, storage, **controls):
     observer = (
         _StreamObserver(
             on_progress=lambda stage, description=None: queue.put_nowait(
-                ("progress", {"stage": stage, "description": description} if description else stage)
+                ("progress", {"stage": stage, "description": description} if description else {"stage": stage})
             ),
             on_text=lambda text: queue.put_nowait(("text", text)),
             on_reset=lambda: queue.put_nowait(("reset", None)),

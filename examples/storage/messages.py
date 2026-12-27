@@ -28,9 +28,10 @@ def decode_notes(raw):
         value = json.loads(raw, parse_constant=_reject_constant)
     except (ValueError, RecursionError):
         return None
-    if type(value) is not dict or "messageId" not in value or "message_id" in value:
+    if type(value) is not dict or "message_id" in value:
         return None
-    value["message_id"] = value.pop("messageId")
+    if "messageId" in value:
+        value["message_id"] = value.pop("messageId")
     return value
 
 

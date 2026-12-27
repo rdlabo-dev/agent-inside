@@ -85,9 +85,8 @@ function compare({ runtime, files, probes }, current, root) {
   return ts.getPreEmitDiagnostics(program);
 }
 
-// The frozen pre-1.0 candidate includes model review. Project only the documented
-// removals onto that contract so unrelated API changes still fail comparison.
-function migrateReviewer({ typescript: ts, python }) {
+// Apply only documented pre-1.0 changes to the frozen candidate.
+function migrateCandidate({ typescript: ts, python }) {
   for (const [name, exports] of [
     ['openrouter', ['openRouterJev']],
     ['vercel', ['vercelDecisions']],
@@ -97,7 +96,7 @@ function migrateReviewer({ typescript: ts, python }) {
     delete ts.runtime[path];
     ts.probes = ts.probes.filter(probe => !probe.includes("'" + path + "'"));
   }
-  ts.probes = ts.probes.filter(probe => !probe.includes('.DecisionProvider>'));
+  ts.probes = ts.probes.filter(probe => !/\.(DecisionProvider|Compression|CompressionGoal)>/.test(probe));
   ts.runtime['@agent-inside/core/cloudflare'] = ts.runtime['@agent-inside/core/cloudflare'].filter(
     name => name !== 'workersJev',
   );
@@ -109,8 +108,15 @@ function migrateReviewer({ typescript: ts, python }) {
     .split('\n');
   const types = 'core/dist/types.d.ts';
   ts.files[types] = ts.files[types].map(line =>
-    line.replace(" | 'review'", '').replace(" | 'tool.review' | 'answer.review'", ''),
+    line
+      .replace(" | 'review'", '')
+      .replace(" | 'tool.review' | 'answer.review'", '')
+      .replace(/^ {4}storage\?: ThreadStorage;$/, '    storage?: never;')
+      .replace('compression?: Compression;', 'compression?: Record<string, JSONValue>;'),
   );
+  delete python['agent_inside.Compression'];
+  delete python['agent_inside.CompressionGoal'];
+  python['agent_inside.Thread'][0].params.compression.type = 'dict[str, object]';
   delete python['agent_inside.providers.decision'];
   delete python['agent_inside.Agent.__init__'][0].params.reviewer;
   const stage = python['agent_inside.ProgressStage'][0];
@@ -159,7 +165,7 @@ const current = {
 };
 for (const id of selected) {
   const old = json(`test/api/${id}.json`);
-  if (id === 'candidate') migrateReviewer(old);
+  if (id === 'candidate') migrateCandidate(old);
   else assert.equal(old.version, id === 'latest' ? manifest.latest : id);
   const issues = compare(old.typescript, current.typescript, 'dist/api/' + id);
   if (issues.length)

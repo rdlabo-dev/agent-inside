@@ -38,12 +38,13 @@ export function sqliteStorage(db: DatabaseSync, userId: string): ThreadStorage {
     async load(id) {
       const row = read.get(userId, id);
       if (!row) return;
+      const compression = row.compression == null ? null : JSON.parse(String(row.compression));
       const active = messages.all(userId, id, row.version, row.version) as Message[];
       return {
         state: row.state as string,
         version: row.version as number,
         messages: active.map(m => ({ ...m, content: JSON.parse(m.content) })),
-        ...(row.compression != null && { compression: JSON.parse(String(row.compression)) }),
+        ...(compression !== null && typeof compression === 'object' && !Array.isArray(compression) && { compression }),
       };
     },
     async save(id, thread, added) {

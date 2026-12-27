@@ -48,18 +48,18 @@ context: Context = Context("U1", "readonly")
 ```
 
 ```python id=tools-call-with-context
-times = tables(4, context=context, storage=storage)
+times = tables(4, context=context)
 print(times)  # ['19:00', '20:00']
 ```
 
 ```python id=tools-test-availability
 from pydantic import ValidationError
 
-assert tables(4, context=context, storage=storage) == ["19:00", "20:00"]
-assert tables(6, context=context, storage=storage) == ["20:00"]
-assert tables(7, context=context, storage=storage) == []
+assert tables(4, context=context) == ["19:00", "20:00"]
+assert tables(6, context=context) == ["20:00"]
+assert tables(7, context=context) == []
 try:
-    tables(0, context=context, storage=storage)
+    tables(0, context=context)
 except ValidationError:
     pass
 else:
@@ -70,9 +70,9 @@ else:
 editor: Context = Context("U1", "readwrite")
 denied: Context = Context("U1", "none")
 
-assert tables(4, context=editor, storage=storage) == ["19:00", "20:00"]
+assert tables(4, context=editor) == ["19:00", "20:00"]
 try:
-    tables(4, context=denied, storage=storage)
+    tables(4, context=denied)
 except PermissionError:
     pass
 else:
@@ -116,7 +116,7 @@ app = create_mcp_server(
 ```
 
 <!-- text=tools-context -->
-- For chat, pass `context` and `storage` as keyword arguments to `agent.run()`.
+- For chat, pass `context` as a keyword argument to `agent.run()`.
 - For MCP, the `authenticated_guest` function supplied as `context` returns the authenticated user's details for each request.
 
 ```python id=tools-public-fields

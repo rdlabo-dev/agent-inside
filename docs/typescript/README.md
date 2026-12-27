@@ -16,10 +16,8 @@ npm install @agent-inside/core zod
 Use `tool()` to define `tables`, a function that returns available times tonight for a given party size.
 
 ```ts id=quickstart-define-tables
-import { memoryStorage, tool } from '@agent-inside/core'
+import { tool } from '@agent-inside/core'
 import { z } from 'zod'
-
-const storage = memoryStorage()
 
 const tables = tool({
   description: 'Check table availability tonight',
@@ -36,7 +34,7 @@ const tables = tool({
 Call `tables` to find out when a party of four can get a table.
 
 ```ts id=quickstart-call-tables
-const times = await tables({ guests: 4 }, { storage })
+const times = await tables({ guests: 4 })
 console.log(times.join(', ')) // 19:00, 20:00
 ```
 
@@ -62,7 +60,7 @@ import { createAgent } from '@agent-inside/core'
 import { openai } from '@ai-sdk/openai'
 
 const agent = createAgent({ model: openai('gpt-4.1'), tools: { tables } })
-const reply = await agent.run('Can you seat four tonight?', { storage })
+const reply = await agent.run('Can you seat four tonight?')
 if (reply.status === 'completed') {
   console.log(reply.output)
 }

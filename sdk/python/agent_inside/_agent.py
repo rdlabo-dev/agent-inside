@@ -137,7 +137,7 @@ class Agent:
             model = None
         self._logger = logger
         self._time_zone = time_zone
-        self.version = version
+        self._version = version
         self._tiers = None
         if isinstance(model, dict) and not hasattr(model, "generate"):
             if not all(
@@ -146,14 +146,14 @@ class Agent:
                 raise TypeError("Expected routine, reasoning and advanced models")
             self._tiers = model.copy()
             model = self._tiers["routine"]
-        self.model = model
+        self._model = model
         if router is not None and (self._tiers is None or not callable(getattr(router, "generate", None))):
             raise TypeError("Expected a router model with routine, reasoning and advanced models")
         self._router = router
         from ._turn import Turn
 
-        self.tools = {}
-        self.actions = {}
+        self._tools = {}
+        self._actions = {}
         facts = []
         ids = set()
         for fn in tools:
@@ -163,21 +163,21 @@ class Agent:
                 ids.add(fn.id)
             # Standalone receipts are scoped by tool ID, independent of the local function name.
             name = fn.id if model is None else fn.__name__
-            self.tools[name] = fn
+            self._tools[name] = fn
             fact = {"name": name}
             if model is not None:
                 fact["description"] = tool_description(fn)
             if hasattr(fn, "_prepare"):
                 if fn._prepare is None:
                     raise TypeError("Declare both revision and action_id as keyword-only parameters or omit both")
-                self.actions[name] = fn
+                self._actions[name] = fn
                 fact["action"] = True
             facts.append(fact)
         catalog = Turn.catalog(json.dumps(facts))
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
-        if self.actions and (not isinstance(version, str) or not version.strip()):
+        if self._actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
 
     def _spec(self, name, fn):
@@ -186,7 +186,7 @@ class Agent:
             "description": entry["description"],
             "inputSchema": fn.inputs.model_json_schema(),
         }
-        if name not in self.actions:
+        if name not in self._actions:
             spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
         return spec
 
@@ -198,14 +198,14 @@ class Agent:
         if not thread_id:
             raise ValueError("Expected a thread ID")
         return await self._request(
-            thread_id, {"op": "restore", "conversation": self.model is not None}, context, storage=storage
+            thread_id, {"op": "restore", "conversation": self._model is not None}, context, storage=storage
         )
 
     async def _propose(self, args, *, context, storage, preview=True, approval_timeout_ms=None):
         return _result(
             await self._request(
                 None,
-                {"op": "propose", "proposal": {"name": next(iter(self.actions)), "args": deepcopy(args)}},
+                {"op": "propose", "proposal": {"name": next(iter(self._actions)), "args": deepcopy(args)}},
                 context,
                 storage=storage,
                 approval_timeout_ms=approval_timeout_ms,
@@ -268,7 +268,7 @@ class Agent:
         if "action_id" in options or "action" in options:
             from ._turn import Turn
 
-            if not self.actions or question is not None or thread_id is not None or len(options) != 2:
+            if not self._actions or question is not None or thread_id is not None or len(options) != 2:
                 raise TypeError("Expected one decision")
             action_id, action = options.get("action_id"), options.get("action")
             if type(action_id) is not str or type(action) is not str:
@@ -286,7 +286,7 @@ class Agent:
                 raise TypeError("Choose either thread_id or new_thread_id")
             if type(options["new_thread_id"]) is not str or not Turn.valid_thread_id(options["new_thread_id"]):
                 raise TypeError("Expected a new thread UUID")
-        if thread_id is not None or "new_thread_id" in options or self.actions or storage is not None:
+        if thread_id is not None or "new_thread_id" in options or self._actions or storage is not None:
             return await self._request(
                 thread_id, {"op": "run", "question": question}, context, storage=storage, **options
             )
@@ -326,7 +326,7 @@ class Agent:
         )
 
     def _visible_tools(self, context):
-        return ((name, fn) for name, fn in self.tools.items() if fn._allowed(context))
+        return ((name, fn) for name, fn in self._tools.items() if fn._allowed(context))
 
     def _names(self, context):
         return [name for name, _ in self._visible_tools(context)]
@@ -348,7 +348,7 @@ class Agent:
         time_zone=None,
         _observer=None,
     ):
-        if self.model is None and (not opening or opening["op"] == "run"):
+        if self._model is None and (not opening or opening["op"] == "run"):
             raise TypeError("A model is required to run a question")
         if type(preview) is not bool:
             raise TypeError("Expected boolean preview")
@@ -410,7 +410,7 @@ class Agent:
             return current == opening["tools"] if opening else disclosed_tools.issubset(current)
 
         def _tool_progress(stage, tool_name=None):
-            fn = self.tools.get(tool_name) if tool_name else None
+            fn = self._tools.get(tool_name) if tool_name else None
             desc = ((fn.__doc__ or "").strip() or None) if fn is not None and fn._allowed(context) else None
             progress(stage, desc)
 
@@ -431,7 +431,7 @@ class Agent:
                 model = self._router
                 tier = None
             else:
-                model = self._tiers[tier] if tier else self.model
+                model = self._tiers[tier] if tier else self._model
             adapted = isinstance(model, ChatAdapter)
             limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
             if adapted:
@@ -448,14 +448,10 @@ class Agent:
                 progress("compress" if "compress" in cmd else "generate")
             if attachments:
                 kwargs["files"] = tuple(file.copy() for file in attachments)
-            use_stream = _observer is not None and not internal and callable(getattr(model, "generate_stream", None))
-            method = "generate_stream" if use_stream else "generate"
-            if adapted:
-                method = "_" + method
-            method = getattr(model, method)
             start = time.perf_counter() if self._logger is not None else 0
             try:
-                if use_stream:
+                if adapted and _observer is not None and not internal:
+                    method = model._generate_stream
                     allow_text = bool(cmd.get("stream") and _observer.on_text)
                     stream_observer = _StreamObserver(
                         on_tool=lambda name: _tool_progress("tool", name),
@@ -463,6 +459,8 @@ class Agent:
                         on_reset=reset,
                     )
                     kwargs.update(allow_text=allow_text, observer=stream_observer)
+                else:
+                    method = model._generate if adapted else model.generate
                 try:
                     response = await resolve(method(*args, **kwargs))
                 except PreflightLimit as error:
@@ -617,7 +615,7 @@ class Agent:
             if "prepare" in cmd:
                 call = cmd["prepare"]
                 args = checked if checked is not None else call["args"]
-                _, commit = await self.actions[call["name"]]._prepare(args, context, False)
+                _, commit = await self._actions[call["name"]]._prepare(args, context, False)
                 value = {"prepared": True}
                 continue
             if "preview" in cmd:
@@ -626,7 +624,7 @@ class Agent:
                 # Direct proposals and resumed approvals validate afresh in this turn.
                 args = checked if checked is not None else call["args"]
                 terms, commit = await observe(
-                    self._logger, "preview", call["name"], self.actions[call["name"]]._prepare(args, context)
+                    self._logger, "preview", call["name"], self._actions[call["name"]]._prepare(args, context)
                 )
                 value = {"terms": terms, "now": now()}
                 continue
@@ -652,7 +650,7 @@ class Agent:
             if "read" in cmd:
                 call = cmd["read"]
                 progress("read", call["name"])
-                fn = self.tools[call["name"]]
+                fn = self._tools[call["name"]]
                 same = checked is not None and _unchanged(
                     {key: getattr(checked, k) for k, key in fn._input_keys.items()}, call["args"]
                 )
@@ -725,7 +723,7 @@ class Agent:
 
         if storage is None:
             raise ValueError("A saved thread needs storage")
-        if approval is None and (operation["op"] == "approve" or (controls.get("preview") is False and self.actions)):
+        if approval is None and (operation["op"] == "approve" or (controls.get("preview") is False and self._actions)):
             return await self._protected(thread_id, operation, context, storage, **controls)
         if thread_id is not None and (not isinstance(thread_id, str) or not thread_id.strip()):
             raise ValueError("Cannot reopen thread")
@@ -747,7 +745,7 @@ class Agent:
         names = self._names(context)
         bindings = {}
         if Turn.use_read_history(operation["op"], bool(controls.get("files")), controls.get("ephemeral") is not None):
-            bindings = {n: self.tools[n].id for n in names if n not in self.actions}
+            bindings = {n: self._tools[n].id for n in names if n not in self._actions}
         if saved:
             for message in saved["messages"]:
                 entries = message.pop("tools", None)
@@ -757,8 +755,8 @@ class Agent:
         opening = {
             "readBindings": bindings,
             **operation,
-            "actions": {n: {"id": fn.id} for n, fn in self.actions.items() if n in names},
-            "version": self.version,
+            "actions": {n: {"id": fn.id} for n, fn in self._actions.items() if n in names},
+            "version": self._version,
             "now": now(),
             "nextId": str(uuid4()),
             "id": thread_id,
@@ -775,7 +773,7 @@ class Agent:
             name = entry["name"]
             if name not in bindings or bindings[name] != entry.get("toolId"):
                 return False
-            fn = self.tools[name]
+            fn = self._tools[name]
             parsed = fn.inputs.model_validate(deepcopy(entry["input"]))
             args = {key: getattr(parsed, k) for k, key in fn._input_keys.items()}
             output = fn.outputs.validate_json(json.dumps(entry["output"], allow_nan=False), strict=True)

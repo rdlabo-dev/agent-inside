@@ -102,15 +102,8 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           typeof provider.doStream === 'function'
         ) {
           signal?.throwIfAborted();
-          let opened: Awaited<ReturnType<LanguageModelV4['doStream']>> | undefined;
-          try {
-            opened = await provider.doStream({ ...options, abortSignal: signal });
-          } catch (error) {
-            if (!(error instanceof Error) || error.message !== 'Not implemented') throw error;
-          }
-          if (opened) {
-            return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
-          }
+          const opened = await provider.doStream({ ...options, abortSignal: signal });
+          return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
         }
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const counts = tokenCounts(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);

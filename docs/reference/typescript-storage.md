@@ -37,12 +37,12 @@ import type { ThreadStorage, Thread, Message } from '@agent-inside/core'
 | --- | --- |
 | `state` | Opaque execution state. Preserve the string exactly. |
 | `messages` | Retain current messages verbatim and in order. Each message has a numeric `messageId`, a `role` of `user` or `assistant` and text `content`. IDs increase within the thread and can have gaps. |
-| `compression` | Optional notes object. Supported format v1 contains the last covered assistant `messageId`, `version` 1, a `summary` and a list of `goals`. Each goal has a `goal` string and a list of `constraints`. Versionless notes written by earlier SDKs have the same fields without `version`. Return a stored JSON object without interpreting its version. Omit a value that is not valid JSON object data. Clear previous notes when absent. |
+| `compression` | Optional conversation notes. Preserve the opaque JSON object. On `load`, return the object even if its format is unfamiliar. Omit invalid JSON, arrays and scalar values. When `save` omits this field, clear any previous notes. |
 | `version` | Number of committed saves. On save, this is the expected version before the write, initially zero. |
 
 Assistant messages can include an optional `tools` array. Each lookup contains `name`, JSON object `input`, validated JSON `output` and, when configured, `toolId`. Replace the snapshot on each save so expired entries disappear. The `added` archive and restored chat history contain text only. Stores that reconstruct messages from that archive, including the normalized SQL example, lose [lookup context](context.md#conversation-history). To keep only text, omit `tools` when saving messages.
 
-The runtime reads versionless notes as v1. Adding fields requires a new format version. If notes are malformed, contain unknown fields or use an unsupported version, the runtime ignores them and drops them on the next save. Retained messages, pending approvals, uncertain claims and receipts remain recoverable. A worker running an older SDK can discard notes from a newer worker, so coordinate upgrades when changing the format.
+The runtime reads versionless notes as v1. If the notes are malformed, contain unknown fields or use an unsupported version, the runtime ignores the entire object and drops it on the next save. Retained messages, pending approvals, uncertain claims and receipts remain recoverable. Coordinate upgrades because older workers can discard notes from newer workers.
 
 The thread’s `version` counts saves independently of the agent’s `version`, which identifies the tool contract.
 

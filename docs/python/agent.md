@@ -52,7 +52,13 @@ Suppose two friends join the party after the user checks availability for four.
 >
 > Agent — We can seat six at 8 pm.
 
-Here’s how to represent that exchange in code.
+Create a [conversation store](storage.md) for this user and reuse it for both messages.
+
+```python id=agent-memory
+from agent_inside import memory_storage
+
+storage = memory_storage()
+```
 
 ```python id=agent-conversation
 messages = ["Can you seat four tonight?", "What about six?"]

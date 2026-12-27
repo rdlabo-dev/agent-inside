@@ -75,7 +75,7 @@ export async function serve(
       };
       try {
         const response = await run(signal, {
-          onProgress: (stage, description) => emit('progress', description ? { stage, description } : stage),
+          onProgress: (stage, description) => emit('progress', { stage, description }),
           onText: text => emit('text', text),
           onReset: () => emit('reset', null),
         });

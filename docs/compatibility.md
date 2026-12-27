@@ -38,12 +38,15 @@ closed. Adding, removing or renaming a case requires a major release.
 A minor release may add optional metadata to `Usage` or an HTTP response.
 Keep handling the existing fields and ignore unfamiliar metadata.
 
+For [diagnostics](reference/logging.md), 1.x keeps the published values of
+`classification` and `compressionOutcome` stable. Internal routing and
+compression strategies may change.
+
 ## Python tool parameters
 
 Declare `context` as a keyword-only parameter when a tool needs host context.
 For a read, other names such as `revision`, `action_id` and `storage` can be
-business inputs. A direct read ignores the caller’s `storage` argument only
-when the function has no parameter with that name.
+business inputs. Direct reads accept only the arguments declared by the function.
 
 For an action registered with an agent, declare both `revision` and `action_id`
 as keyword-only parameters or omit both. The SDK excludes these parameters

@@ -176,11 +176,11 @@ Match version (zero creates) and commit the next version atomically. added conta
 type Access<C, Controls = {
   logger?: Logger;
   signal?: AbortSignal;
-  storage?: ThreadStorage;
+  storage?: never;
 }> = RunAccess<C, Controls>;
 ```
 
-Direct reads accept storage for convenience without accessing it.
+Per-call controls and the context required by a tool.
 
 #### Type Parameters
 
@@ -214,66 +214,6 @@ A change that requests approval by default.
 
 ```ts
 readonly id: string;
-```
-
-***
-
-### Compression
-
-```ts
-type Compression = object;
-```
-
-Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present.
-
-#### Properties
-
-##### goals
-
-```ts
-goals: CompressionGoal[];
-```
-
-##### messageId
-
-```ts
-messageId: number;
-```
-
-##### summary
-
-```ts
-summary: string;
-```
-
-##### version?
-
-```ts
-version?: number;
-```
-
-***
-
-### CompressionGoal
-
-```ts
-type CompressionGoal = object;
-```
-
-An open goal and its constraints.
-
-#### Properties
-
-##### constraints
-
-```ts
-constraints: string[];
-```
-
-##### goal
-
-```ts
-goal: string;
 ```
 
 ***
@@ -727,8 +667,10 @@ The active window and execution state. On save, version identifies the previous 
 ##### compression?
 
 ```ts
-compression?: Compression;
+compression?: Record<string, JSONValue>;
 ```
+
+Opaque conversation notes. Preserve the JSON object unchanged when present.
 
 ##### messages
 
