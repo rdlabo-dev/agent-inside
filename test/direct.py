@@ -15,7 +15,7 @@ from uuid import UUID
 
 from agent_inside import Agent, AgentError, VersionConflictError, memory_storage, tool
 from booking import booking_tools, update
-from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, AliasChoices, AliasPath, BaseModel, ConfigDict, Field, OnErrorOmit, model_validator
 from tools import booking, calls, tables
 from typing_extensions import TypedDict
 
@@ -819,6 +819,43 @@ def nested_extras():
 
 
 nested_extras()
+
+
+async def preserve_bookings():
+    class Booking(BaseModel):
+        guests: int
+
+    writes = []
+
+    def preview(bookings, *, context):
+        return {"revision": "1", "summary": "Replace?", "changes": {"guests": [b.guests for b in bookings]}}
+
+    @tool(id="booking.replace", preview=preview)
+    def replace(bookings: list[OnErrorOmit[Booking]]) -> str:
+        """Replace the bookings."""
+        writes.append([b.guests for b in bookings])
+        return "Done"
+
+    data = [{"guests": 4, "note": "outside"}, {}, {"guests": 3}]
+    storage = memory_storage()
+    offer = await replace(data, storage=storage)
+    assert offer.changes == {"guests": [4, 3]} and not writes
+    await replace(action="approve", action_id=offer.action_id, storage=storage)
+    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "replace", "args": {"bookings": data}}]}))
+    await Agent(model, tools=[replace], version="1").run("Replace bookings", storage=storage, preview=False)
+    assert writes == [[4, 3], [4, 3]]
+
+    # Sharing the definition must not relax validation for ordinary inputs.
+    @tool()
+    def count(first: Booking, others: list[OnErrorOmit[Booking]]) -> int:
+        return first.guests + sum(b.guests for b in others)
+
+    assert count({"guests": 1}, data) == 8
+    with TestCase().assertRaises(ValueError):
+        count(data[0], data)
+
+
+asyncio.run(preserve_bookings())
 
 
 async def custom_init():

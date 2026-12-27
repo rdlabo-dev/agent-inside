@@ -240,23 +240,27 @@ def _validator(source, original, *, inputs=None, direct=False):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
     changes = references = 0
+    fallback_refs = False
     can_rebuild = "_use_prebuilt" in signature(SchemaValidator).parameters
 
-    def protect(node):
-        nonlocal changes, references
+    def protect(node, fallback=False):
+        nonlocal changes, references, fallback_refs
         if isinstance(node, list):
-            return [protect(item) for item in node]
+            return [protect(item, fallback) for item in node]
         if isinstance(node, tuple):
-            return tuple(protect(item) for item in node)
+            return tuple(protect(item, fallback) for item in node)
         if not isinstance(node, dict):
             return node
         kind = node.get("type")
         # Field names can themselves be "default", "metadata" or "type".
         if not isinstance(kind, str):
-            return {name: protect(field) for name, field in node.items()}
+            return {name: protect(field, fallback) for name, field in node.items()}
         before = changes, references
+        # An extra error here could silently remove a booking or replace its value.
+        if inputs is not None and kind == "default" and node.get("on_error") in ("omit", "default"):
+            fallback = True
         schema = {
-            k: v if k in ("metadata", "serialization", "default", "config", "keys_schema") else protect(v)
+            k: v if k in ("metadata", "serialization", "default", "config", "keys_schema") else protect(v, fallback)
             for k, v in node.items()
         }
         if kind == "definitions":
@@ -264,14 +268,20 @@ def _validator(source, original, *, inputs=None, direct=False):
             # the original definitions for keys, which Pydantic reads as strings.
             for item in schema["definitions"]:
                 item["ref"] = "value:" + item["ref"]
+            if fallback_refs:
+                # The same model can also be used outside an explicit fallback.
+                for item in protect(node["definitions"], True):
+                    item["ref"] = "fallback:" + item["ref"]
+                    schema["definitions"].append(item)
             schema["definitions"].extend(node["definitions"])
         elif kind == "definition-ref":
             references += 1
-            schema["schema_ref"] = "value:" + schema["schema_ref"]
-        closed = inputs is not None and _closed_input(schema)
+            fallback_refs |= fallback
+            schema["schema_ref"] = ("fallback:" if fallback else "value:") + schema["schema_ref"]
+        closed = inputs is not None and not fallback and _closed_input(schema)
         if closed:
             schema["config"] = {**(schema.get("config") or {}), "extra_fields_behavior": "forbid"}
-        custom = inputs is not None and kind == "model" and schema.get("custom_init")
+        custom = inputs is not None and not fallback and kind == "model" and schema.get("custom_init")
         # Direct callers can use either spelling inside records. The bound
         # function arguments already have unique wire names at the root.
         record = direct and kind in ("model", "dataclass", "typed-dict") and (custom or node.get("cls") is not inputs)
