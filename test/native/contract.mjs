@@ -191,14 +191,33 @@ for (const facts of [{ guidance: {}, hasFiles: true }, { guidance: { ephemeral: 
   assert.ok(done.save.messages.every(message => !message.tools));
 }
 
+// Only storage includes the tool ID. Pad it to test both storage checks without
+// also exhausting the model request or dialogue budget.
+const result = '席"\\\n🥢'.repeat(512);
+const entry = { ...saved.messages[1].tools[0], output: result, toolId: '' };
+// In an existing message the field adds a comma instead of two braces.
+const fieldBytes = Buffer.byteLength(JSON.stringify({ tools: [entry] })) - 1;
+for (const extra of [-1, 0, 1]) {
+  const toolId = 'x'.repeat(16 * 1024 + extra - fieldBytes);
+  const bound = { ...remembered, readBindings: { availability: toolId } };
+  const group = [{ ...entry, toolId }];
+  const { save } = replay(bound, lookup, { result, readOK: true }, { text: 'Found' }).at(-1);
+  assert.deepEqual(save.messages[1].tools, extra > 0 ? undefined : group);
+
+  // Supply the group even when the current writer dropped it.
+  save.messages[1].tools = group;
+  const [next] = replay({ ...bound, fresh: false, saved: save });
+  assert.deepEqual(next.history[0].previousReads, extra > 0 ? undefined : [{ call: lookup.calls[0], result }]);
+}
+
 // The dialogue budget includes the UTF-8 bytes of the lookup as a JSON field.
 const observation = { result: { seats: '席"'.repeat(2400) }, readOK: true };
 const previousReads = [{ call: lookup.calls[0], result: observation.result }];
 const pair = { user: '', assistant: 'Found', previousReads };
 const space = 16 * 1024 - Buffer.byteLength(JSON.stringify([pair]));
-for (const extra of [0, 1]) {
+for (const extra of [-1, 0, 1]) {
   const question = 'Q'.repeat(space + extra);
   const { save } = replay({ ...remembered, question }, lookup, observation, { text: pair.assistant }).at(-1);
   const [next] = replay({ ...remembered, fresh: false, saved: save, question: 'Which seats?' });
-  assert.deepEqual(next.history[0].previousReads, extra ? undefined : previousReads);
+  assert.deepEqual(next.history[0].previousReads, extra > 0 ? undefined : previousReads);
 }
