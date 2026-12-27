@@ -212,6 +212,24 @@ async def main():
         {"type": "text", "text": "is open."},
     ]
 
+    # A bad argument must invalidate both responses without losing usage or resetting unseen text.
+    for raw in ('{"guests":', '{"guests":NaN}'):
+        reply = _openai_reply(total_tokens=7)
+        reply.choices[0].finish_reason = "tool_calls"
+        reply.choices[0].message.tool_calls = [_openai_tc(0, name="tables", arguments=raw)]
+        chunks = [
+            _openai_chunk(tool_calls=[_openai_tc(0, name="tables", arguments=raw[:5])]),
+            _openai_chunk(tool_calls=[_openai_tc(0, arguments=raw[5:])], finish_reason="tool_calls", total_tokens=7),
+        ]
+        model = _scripted_openai([reply, _aiter(chunks)])
+        spec = {"description": "List tables", "inputSchema": {"type": "object"}}
+        options = dict(tools={"tables": spec}, system="", history=[])
+        assert await model.generate("Tables?", **options) == (None, 7)
+        events = []
+        observer = SimpleNamespace(on_tool=events.append, on_reset=lambda: events.append("reset"))
+        assert await model.generate_stream("Tables?", observer=observer, **options) == (None, 7)
+        assert events == ["tables"]
+
     # 3. Turns with authorized actions buffer text and report tool selection and preview.
     def preview_book(guests: int, *, context):
         return {"summary": f"Book for {guests}", "changes": {"guests": guests}, "revision": "r1"}
