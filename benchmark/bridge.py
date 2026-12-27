@@ -8,6 +8,7 @@ from time import monotonic
 from litellm import BadRequestError, cost_per_token, get_llm_provider, register_model
 from tau2.agent.llm_agent import LLMAgent
 from tau2.data_model.message import AssistantMessage, MultiToolMessage, ToolCall, ToolMessage, UserMessage
+from tau2.environment.toolkit import MUTATES_STATE_ATTR, TOOL_TYPE_ATTR, ToolType
 from tau2.registry import registry
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -89,6 +90,15 @@ class Harness(LLMAgent):
                     "policy": self.system_prompt,
                     "model": self.chatgpt or self.llm,
                     "settings": settings,
+                    "reads": [
+                        tool.name
+                        for tool in self.tools
+                        if (func := getattr(tool, "_func", None))
+                        and getattr(func, TOOL_TYPE_ATTR, None) == ToolType.READ
+                        and getattr(func, MUTATES_STATE_ATTR, True) is False
+                    ]
+                    if env["INSIDE_TAU_TARGET"] == "read-history"
+                    else [],
                     "tools": [tool.openai_schema["function"] for tool in self.tools],
                 }
             )

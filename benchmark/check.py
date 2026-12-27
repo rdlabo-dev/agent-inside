@@ -48,6 +48,26 @@ for target, requests in targets:
         agent.stop()
 del os.environ["TEST_EXPECT_SEED"]
 
+registry.register_agent_factory(Harness, "read-history")
+for target in ("next", "read-history"):
+    # The next turn can use a previous read. A failed refresh invalidates it.
+    os.environ.update(INSIDE_TAU_TARGET=target, TEST_READ_HISTORY="1")
+    agent = build_agent(target, env, llm=MODEL, llm_args=AGENT_ARGS)
+    try:
+        state = agent.get_init_state([AssistantMessage.text("Hello!")])
+        for error in (False, True):
+            turn, state = agent.generate_next_message(UserMessage.text("Look up a@example.org again"), state)
+            [call] = turn.tool_calls
+            assert call.name == "find_user_id_by_email"
+            _, state = agent.generate_next_message(
+                ToolMessage(role="tool", id=call.id, content="failed" if error else "customer-42", error=error), state
+            )
+            reply, state = agent.generate_next_message(UserMessage.text("What did you find?"), state)
+            assert reply.content == ("unknown" if target == "next" or error else "found")
+    finally:
+        agent.stop()
+        del os.environ["TEST_READ_HISTORY"]
+
 # Step exhaustion is a scored agent outcome, never a retryable transport error.
 os.environ.update(INSIDE_TAU_TARGET="next", TEST_NO_ANSWER="1")
 agent = build_agent("next", env, llm=MODEL, llm_args=AGENT_ARGS)

@@ -9,7 +9,23 @@ globalThis.fetch = async (_, init) => {
   assert.equal(messages[1].content, 'Hello!');
   if (!tools && process.env.TEST_REVIEW_ERROR) throw new Error('Review connection dropped');
   let answer = { content: step === 1 ? 'arguments' : 'accept' };
-  if (tools) {
+  if (process.env.TEST_READ_HISTORY) {
+    const last = messages.at(-1);
+    if (!tools) answer = { content: 'accept' };
+    else if (last.role === 'tool') answer = { content: 'Done' };
+    else if (last.content.includes('What did you find?'))
+      answer = { content: last.content.includes('customer-42') ? 'found' : 'unknown' };
+    else
+      answer = {
+        tool_calls: [
+          {
+            id: 'lookup',
+            type: 'function',
+            function: { name: 'find_user_id_by_email', arguments: JSON.stringify({ email: 'a@example.org' }) },
+          },
+        ],
+      };
+  } else if (tools) {
     assert.ok(tools.some(t => t.function.name === 'calculate'));
     if (!messages.some(m => m.role === 'tool')) {
       step++;
