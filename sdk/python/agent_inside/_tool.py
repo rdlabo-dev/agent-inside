@@ -1,9 +1,11 @@
+import json
 import logging
 import math
 from collections.abc import Callable
 from copy import deepcopy
 from datetime import date, datetime
 from decimal import Decimal
+from enum import Enum
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
 from typing import Any, get_type_hints, overload
@@ -14,12 +16,17 @@ from ._agent import _standalone
 from ._callbacks import resolve
 from ._log import direct_call, observe
 from ._types import _ActionDecorator, _Enabled, _ReadDecorator
+from ._validation import dump_result, validate_arguments
 
 
 def _canonical(value, *, raw=False):
     """Snapshot managed inputs for preview and execution."""
     if not raw and (type(value) in (date, datetime) or (type(value) is Decimal and value.is_finite())):
         return value
+    if not raw and isinstance(value, Enum):
+        return value
+    if not raw and type(value) is tuple:
+        return tuple(_canonical(item) for item in value)
     if not raw and isinstance(value, BaseModel):
         # Managed calls persist the original JSON and reconstruct the validated model on approval.
         return deepcopy(value)
@@ -100,7 +107,15 @@ def tool(*, id=None, enabled=None, preview=None):
             if not isinstance(key, str) or not key.strip() or key in input_keys.values():
                 raise TypeError(f"{fn.__name__} needs a unique string input alias for {name}")
             input_keys[name] = key
-        outputs = TypeAdapter(hints["return"])
+        result_type = hints["return"]
+        outputs = TypeAdapter(result_type)
+        output_names = {}
+        if isinstance(result_type, type) and issubclass(result_type, BaseModel):
+            for name, field in result_type.model_fields.items():
+                saved = name if field.serialization_alias is None else field.serialization_alias
+                accepted = name if field.validation_alias is None else field.validation_alias
+                if isinstance(accepted, str) and accepted != saved:
+                    output_names[saved] = accepted
 
         def allowed(context):
             return enabled is None or (enabled(context) if callable(enabled) else enabled) is True
@@ -110,7 +125,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 raise PermissionError("Access denied")
 
         def wire(output, context):
-            data = outputs.dump_python(output, mode="json", by_alias=True)
+            data = json.loads(dump_result(outputs, output, by_alias=True))
             authorize(context)
             return data
 
@@ -119,7 +134,11 @@ def tool(*, id=None, enabled=None, preview=None):
             output = outputs.validate_python(value, strict=True)
             authorize(context)
             if managed:
-                return {"status": "completed", "result": wire(output, context)}
+                data = wire(output, context)
+                receipt = {}
+                if isinstance(data, dict):
+                    receipt = {key: data[key] for key in ("status", "text") if isinstance(data.get(key), str)}
+                return {"status": "completed", "result": receipt}
             return output
 
         async def finish(value, context):
@@ -132,7 +151,10 @@ def tool(*, id=None, enabled=None, preview=None):
             return kwargs.pop("context", default)
 
         def arguments(args, *, by_name=False):
-            data = inputs.model_validate(args, by_name=True, by_alias=False) if by_name else inputs.model_validate(args)
+            if by_name:
+                data = inputs.model_validate(args, by_name=True, by_alias=False)
+            else:
+                data = args if isinstance(args, inputs) else validate_arguments(inputs, args)
             return {name: getattr(data, name) for name in fields}
 
         def execute(values, context):
@@ -148,6 +170,7 @@ def tool(*, id=None, enabled=None, preview=None):
             handler._allowed = allowed
             handler.inputs = inputs
             handler._input_keys = input_keys
+            handler._output_names = output_names
             handler.outputs = outputs
             return handler
 

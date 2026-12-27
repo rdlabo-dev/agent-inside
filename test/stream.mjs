@@ -620,7 +620,17 @@ for (const extra of ['', '!']) {
   }
   const stop = { type: 'finish', finishReason: { unified: 'stop' } };
   const finish = { type: 'finish', finishReason: { unified: 'tool-calls' } };
-  for (const parts of [[call], [call, stop, finish], [finish, call], [call, finish, call]]) {
+  const start = { type: 'tool-input-start', id: 'c', toolName: 'book' };
+  for (const parts of [
+    [call],
+    [call, stop, finish],
+    [finish, call],
+    [call, finish, call],
+    [start, { ...call, toolCallId: 'other' }, finish],
+    [{ ...start, toolName: 'lookup' }, call, finish],
+    [start, call, { ...start, id: 'other' }, finish],
+    [start, { type: 'tool-input-delta', id: 'c', delta: '{"guests":' }, call, finish],
+  ]) {
     const model = scriptedStream([{ parts }]);
     const agent = createAgent({ model, tools: { book }, version: '1' });
     const storage = memoryStorage();

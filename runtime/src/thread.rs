@@ -47,8 +47,12 @@ impl Status {
     }
 }
 
+pub(super) fn user_message(text: &str) -> Value {
+    json!({"role":"user","content":text})
+}
+
 pub(super) fn messages([user, assistant]: &[String; 2]) -> impl Iterator<Item = Value> {
-    let question = (!user.is_empty()).then(|| json!({"role":"user","content":user}));
+    let question = (!user.is_empty()).then(|| user_message(user));
     question
         .into_iter()
         .chain([json!({"role":"assistant","content":assistant})])
@@ -165,7 +169,7 @@ impl Session {
             &self.row.action
             && !question.is_empty()
         {
-            messages.push(json!({"role":"user","content":question}));
+            messages.push(user_message(question));
         }
         Value::Array(messages)
     }
@@ -1103,7 +1107,19 @@ mod tests {
         open["op"] = json!("restore");
         open["now"] = json!(APPROVAL_MS + 100);
         let id = &open["saved"]["state"]["action"]["id"];
-        let expected = json!({"stop":"outcome_unknown", "actionId":id});
+        let mut expected = json!({"stop":"outcome_unknown", "actionId":id});
+        assert_eq!(Turn::new().advance(open.clone()), expected);
+
+        // A claim still reserves room for the question, even after its approval deadline.
+        open["conversation"] = json!(true);
+        let question = "x".repeat(16354);
+        open["saved"]["messages"][0]["content"] = json!(question);
+        history(&mut open["saved"], vec![["Hi", "Hello"]]);
+        expected["dialogue"] = json!([{"role":"user","content":question}]);
+        assert_eq!(
+            expected["dialogue"].to_string().len(),
+            crate::policy::HISTORY_BYTES
+        );
         assert_eq!(Turn::new().advance(open), expected);
     }
 }

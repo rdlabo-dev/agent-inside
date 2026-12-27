@@ -262,3 +262,51 @@ try {
   hook.deregister();
 }
 await lookup(workers);
+
+// Chat can normalize contradictory chunks to the same final V4 call as a valid booking.
+{
+  const writes = [];
+  const book = tool({
+    id: 'booking.create',
+    description: 'Book a table',
+    inputSchema: z.object({ guests: z.int() }),
+    outputSchema: z.number(),
+    preview: assert.fail,
+    execute({ guests }) {
+      writes.push(guests);
+      return 1;
+    },
+  });
+  const call = { index: 0, id: 'a', type: 'function', function: { name: 'book', arguments: '{"guests":4}' } };
+  const choice = { index: 0, delta: { tool_calls: [call] } };
+  const finish = { index: 0, delta: {}, finish_reason: 'tool_calls' };
+  const begin = { index: 0, delta: { tool_calls: [{ ...call, function: { name: 'book', arguments: '{"guests":' } }] } };
+  const end = { index: 0, delta: { tool_calls: [{ index: 0, id: 'b', function: { arguments: '4}' } }] } };
+  const usage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
+  async function attempt(steps) {
+    const chat = createOpenAI({
+      apiKey: 'offline',
+      async fetch() {
+        const chunks = [...steps.map(item => ({ choices: [item] })), usage];
+        return new Response(
+          chunks.map(chunk => 'data: ' + JSON.stringify(chunk) + '\n\n').join('') + 'data: [DONE]\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } },
+        );
+      },
+    }).chat('gpt-4.1');
+    const agent = createAgent({ model: chat, tools: { book }, version: '1' });
+    return agent.stream('Book for 4', { storage: memoryStorage(), preview: false }).result;
+  }
+  for (const steps of [
+    [choice, { ...finish, finish_reason: 'stop' }, finish],
+    [finish, choice],
+    [choice, { ...finish, index: 1 }],
+    [begin, end, finish],
+    [{ index: 0, delta: { refusal: 'Cannot book' } }, choice, finish],
+  ]) {
+    await assert.rejects(attempt(steps), /Incomplete model stream/);
+    assert.deepEqual(writes, []);
+  }
+  assert.equal((await attempt([choice, finish])).status, 'executed');
+  assert.deepEqual(writes, [4]);
+}

@@ -539,11 +539,20 @@ class PriceModel:
     def generate(self, question, *, history, **kwargs):
         if not history:
             return {"calls": [{"name": "price", "args": {"partySize": 2}}]}
-        assert history[-1]["result"] == {"totalJPY": "10000"}
+        entry = history[-1] if "call" in history[-1] else history[0]["previousReads"][0]
+        assert entry["result"] == {"totalJPY": "10000"}
         return {"text": "10000"}
 
 
-assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).output == "10000"
+async def price_history():
+    storage = memory_storage()
+    agent = Agent(PriceModel(), tools=[price])
+    result = await agent.run("Price for two?", storage=storage)
+    assert result.output == "10000"
+    assert (await agent.run("What was the total?", storage=storage, thread_id=result.thread_id)).output == "10000"
+
+
+asyncio.run(price_history())
 
 
 logger = logging.getLogger("agent_inside.tools")

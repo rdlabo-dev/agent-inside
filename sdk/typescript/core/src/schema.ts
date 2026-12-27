@@ -21,7 +21,7 @@ export function finiteNumber(_key: string, value: unknown) {
 }
 
 // Providers may have already parsed and reserialized a rounded identifier.
-export function toolArgument(key: string, value: unknown) {
+export function modelNumber(key: string, value: unknown) {
   if (Number.isInteger(value) && !Number.isSafeInteger(value)) throw new TypeError('Expected a safe integer');
   return finiteNumber(key, value);
 }

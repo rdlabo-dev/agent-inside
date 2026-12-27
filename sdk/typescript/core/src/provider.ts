@@ -1,6 +1,6 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
-import { toolArgument, jsonSchema } from './schema.js';
+import { modelNumber, jsonSchema } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -93,7 +93,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     }
     return {
       bytes,
-      async send(signal?: AbortSignal, observer?: StreamObserver) {
+      async send(checkAccess: () => void, signal?: AbortSignal, observer?: StreamObserver) {
         if (
           observer &&
           !cmd.compress &&
@@ -104,14 +104,17 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           signal?.throwIfAborted();
           let opened: Awaited<ReturnType<LanguageModelV4['doStream']>> | undefined;
           try {
-            opened = await provider.doStream({ ...options, abortSignal: signal });
+            opened = await provider.doStream({ ...options, includeRawChunks: visible.size > 0, abortSignal: signal });
           } catch (error) {
             if (!(error instanceof Error) || error.message !== 'Not implemented') throw error;
           }
           if (opened) {
             return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
           }
+          signal?.throwIfAborted();
+          checkAccess();
         }
+        signal?.throwIfAborted();
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const counts = tokenCounts(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
         // Feature labels are free text. An unsupported request cannot prove the files were considered.
@@ -122,12 +125,49 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
   }
 }
 
+export function parseModelJson(text: string) {
+  if (!loadTurn().valid_model_json(text)) throw new SyntaxError('Invalid model JSON');
+  return JSON.parse(text, modelNumber);
+}
+
 function inconsistentFinish(
   reason: LanguageModelV4FinishReason['unified'] | undefined,
   calls: LanguageModelV4ToolCall[],
   sawTool = calls.length > 0,
 ) {
   return (reason === 'tool-calls' && !calls.length) || (reason === 'stop' && sawTool);
+}
+
+// Chat adapters can keep just the first choice and the last finish reason.
+// Check available wire evidence before a normalized call can cause a write.
+function chatChoice(body: unknown) {
+  if (!body || typeof body !== 'object' || !('choices' in body) || !Array.isArray(body.choices)) return;
+  const [choice] = body.choices;
+  if (body.choices.length > 1 || (choice?.index != null && choice.index !== 0)) return null;
+  return choice;
+}
+
+function chatStream() {
+  let finished = false;
+  let refused = false;
+  const ids = new Map<number, string>();
+  return (raw: unknown) => {
+    const choice = chatChoice(raw);
+    if (choice === undefined) return; // Other formats and usage-only chunks.
+    if (choice === null || finished) throw new Error('Incomplete model stream');
+    finished = choice.finish_reason != null;
+    if (choice.delta?.refusal) refused = true;
+    const parts = choice.delta?.tool_calls;
+    if (Array.isArray(parts)) {
+      for (const part of parts) {
+        if (!part?.id) continue;
+        const index = part.index ?? 0;
+        if (ids.has(index) && ids.get(index) !== part.id) throw new Error('Incomplete model stream');
+        ids.set(index, part.id);
+      }
+    }
+    if (refused && choice.finish_reason === 'tool_calls') throw new Error('Incomplete model stream');
+  };
 }
 
 async function consumeStream(
@@ -140,6 +180,7 @@ async function consumeStream(
   signal?: AbortSignal,
 ) {
   const { stream } = opened;
+  const checkChunk = chatStream();
   const onText = cmd.stream && observer.onText;
   const textLimit = loadTurn().text_limit();
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
@@ -147,6 +188,7 @@ async function consumeStream(
   const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
+  const inputs = new Map<string, { name: string; partial: boolean; ended: boolean }>();
   // OpenAI Responses may first label a message at text-end. Discard known
   // commentary (null) and hold unclassified items until their phase is known.
   const deferred = new Map<string, string | null>();
@@ -178,7 +220,11 @@ async function consumeStream(
     for (;;) {
       const { done, value: part } = await reader.read();
       if (done) break;
-      if (part.type === 'ping' || part.type === 'raw' || part.type === 'response-metadata') continue;
+      if (part.type === 'raw') {
+        checkChunk(part.rawValue);
+        continue;
+      }
+      if (part.type === 'ping' || part.type === 'response-metadata') continue;
       if (finishReason) throw new Error('Incomplete model stream');
       switch (part.type) {
         case 'stream-start':
@@ -220,15 +266,36 @@ async function consumeStream(
           break;
         }
         case 'tool-input-start':
+          if (inputs.has(part.id)) throw new Error('Incomplete model stream');
+          inputs.set(part.id, { name: part.toolName, partial: false, ended: false });
           markTool(part.toolName);
           break;
-        case 'tool-call':
+        case 'tool-input-delta':
+        case 'tool-input-end': {
+          const input = inputs.get(part.id);
+          if (!input || input.ended) throw new Error('Incomplete model stream');
+          input.ended = part.type === 'tool-input-end';
+          input.partial = !input.ended;
+          break;
+        }
+        case 'tool-call': {
+          // A provider can send a complete call without streaming its input.
+          const input = inputs.get(part.toolCallId);
+          if (input && (input.name !== part.toolName || input.partial)) throw new Error('Incomplete model stream');
+          inputs.delete(part.toolCallId);
           markTool(part.toolName);
           calls.push(part);
           break;
+        }
         case 'finish': {
           const reason = part.finishReason?.unified;
-          if (!reason || deferred.size || reason === 'interrupted' || inconsistentFinish(reason, calls, sawTool)) {
+          if (
+            !reason ||
+            deferred.size ||
+            inputs.size ||
+            reason === 'interrupted' ||
+            inconsistentFinish(reason, calls, sawTool)
+          ) {
             throw new Error('Incomplete model stream');
           }
           finishReason = part.finishReason;
@@ -261,14 +328,15 @@ async function consumeStream(
 
 function modelResponse(
   cmd: Inference,
-  result: Pick<LanguageModelV4GenerateResult, 'content' | 'finishReason'>,
+  result: Pick<LanguageModelV4GenerateResult, 'content' | 'finishReason' | 'response'>,
   visible: Catalog,
 ) {
   const reason = result.finishReason?.unified;
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   const { content } = result;
   const calls = content.filter(part => part.type === 'tool-call');
-  if (inconsistentFinish(reason, calls)) {
+  const choice = chatChoice(result.response?.body);
+  if (choice === null || (calls.length && choice?.message?.refusal) || inconsistentFinish(reason, calls)) {
     if (cmd.compress || cmd.classify) return null;
     throw new Error('Incomplete model response');
   }
@@ -284,7 +352,7 @@ function modelResponse(
   const { toolName: name, input: raw } = calls[0];
   let args: unknown;
   try {
-    args = JSON.parse(raw, toolArgument);
+    args = parseModelJson(raw);
   } catch {
     return null;
   }
