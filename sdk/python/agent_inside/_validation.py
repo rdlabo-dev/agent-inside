@@ -274,13 +274,12 @@ def validate_output(adapter, raw, *, by_name=None):
     return output_validator(adapter).validate_json(raw, strict=True, by_name=by_name)
 
 
-def validate_arguments(inputs, args, *, direct=False):
+def validate_arguments(inputs, args, *, direct=False, proposal=False):
     validator = _input_validator(inputs, direct)
-    if direct:
-        # Python callers can explicitly opt into field conversions.
+    if direct and not proposal:
         parsed = validator.validate_python(args)
     else:
-        # Strict JSON validation applies to nested models and accepts dates, enums and tuples.
+        # A direct approval can resume an MCP proposal. Both receive JSON dates, enums and tuples.
         # Parsing fresh isolates the original proposal from mutating validators.
         try:
             _check_values(args, raw=True)
@@ -288,7 +287,8 @@ def validate_arguments(inputs, args, *, direct=False):
             raw = json.dumps(args, allow_nan=False, sort_keys=True)
         except (TypeError, RecursionError) as exc:
             raise ValueError("Expected JSON input") from exc
-        parsed = validator.validate_json(raw, strict=True)
+        # Direct callers can opt into conversions per field. Remote inputs are always strict.
+        parsed = validator.validate_json(raw, strict=None if direct else True)
     _check_values(parsed)
     return parsed
 

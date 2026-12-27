@@ -690,7 +690,7 @@ class Agent:
                 args = checked
                 if args is None:
                     # Proposals from outside chat and resumed approvals validate afresh.
-                    args = validate_arguments(action.inputs, call["args"], direct=self._direct)
+                    args = validate_arguments(action.inputs, call["args"], direct=self._direct, proposal=True)
                 terms, commit = await observe(self._logger, "preview", call["name"], action._prepare(args, context))
                 value = {"terms": terms, "now": now()}
                 continue

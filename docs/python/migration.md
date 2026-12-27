@@ -8,6 +8,8 @@ Start with your installed version. If you persist threads, check the storage for
 
 For actions, [check the approved revision alongside `action_id`](../migration.md#check-approval-separately-from-the-operation-id), [raise `VersionConflictError` before a stale write](../migration.md#report-a-stale-revision-before-writing) and [use strings for large IDs](../migration.md#preserve-numeric-action-inputs).
 
+Direct action proposals now use JSON validation, including when you approve a saved proposal. For example, a `date | str` parameter can receive a `date` for an ISO date string. Direct reads and immediate calls with `preview=False` still use Python validation. If this changes what your action does, resolve pending proposals with the old SDK and change the tool contract version before upgrading.
+
 If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `on_progress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
 
 For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in each `progress` event. Until all servers are upgraded, also accept a bare string as the stage. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.

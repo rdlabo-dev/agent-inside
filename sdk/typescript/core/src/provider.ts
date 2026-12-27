@@ -8,6 +8,7 @@ import type {
   LanguageModelV4GenerateResult,
   LanguageModelV4ToolCall,
   LanguageModelV4Usage,
+  SharedV4ProviderMetadata,
 } from '@ai-sdk/provider';
 import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
 
@@ -177,6 +178,11 @@ function refusal(item: unknown) {
   return Array.isArray(content) && content.some(part => part?.type === 'refusal');
 }
 
+// The Responses adapter uses the deployment's namespace for both messages and calls.
+function responsesMetadata(metadata?: SharedV4ProviderMetadata) {
+  return metadata?.openai ?? metadata?.azure;
+}
+
 // Compare only the visible answer, using the same text that will enter history.
 function matchesText(items: unknown[], text: string | undefined) {
   if (text === undefined) return true;
@@ -219,7 +225,7 @@ function matchesOutput(
     items.length === calls.length &&
     items.every((item, i) => {
       const call = calls[i];
-      const itemId = call.providerMetadata?.openai?.itemId;
+      const itemId = responsesMetadata(call.providerMetadata)?.itemId;
       return (
         item.name === call.toolName &&
         item.call_id === call.toolCallId &&
@@ -582,7 +588,7 @@ async function consumeStream(
           break;
         case 'text-start': {
           textStart = text.length;
-          const metadata = part.providerMetadata?.openai;
+          const metadata = responsesMetadata(part.providerMetadata);
           if (metadata?.phase === 'commentary') deferred.set(part.id, null);
           else if (metadata?.itemId && metadata.phase == null) deferred.set(part.id, '');
           break;
@@ -592,7 +598,7 @@ async function consumeStream(
           const pending = deferred.get(part.id);
           if (part.type === 'text-end') {
             deferred.delete(part.id);
-            if (part.providerMetadata?.openai?.phase === 'commentary') break;
+            if (responsesMetadata(part.providerMetadata)?.phase === 'commentary') break;
           } else if (pending !== undefined) {
             if (pending !== null && (structured || pending.length <= textLimit))
               deferred.set(part.id, pending + part.delta);
@@ -707,7 +713,7 @@ function modelResponse(
     return {
       text: content
         .filter(part => part.type === 'text')
-        .filter(part => part.providerMetadata?.openai?.phase !== 'commentary')
+        .filter(part => responsesMetadata(part.providerMetadata)?.phase !== 'commentary')
         .map(part => part.text)
         .join(''),
     };

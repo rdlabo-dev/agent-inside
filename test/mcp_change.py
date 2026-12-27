@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from datetime import date
 from types import SimpleNamespace
 from unittest import TestCase
 
@@ -51,8 +52,22 @@ async def main():
 
     guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change)
 
+    rescheduled = []
+
+    def preview_day(day, *, context):
+        return {"revision": "1", "summary": "Change date?", "changes": {"day": day.isoformat()}}
+
+    @tool(id="booking.reschedule", enabled=True, preview=preview_day)
+    def reschedule(day: date, *, revision, action_id) -> str:
+        """Change the booking date."""
+        rescheduled.append((day, revision, action_id))
+        return "Done"
+
     def approve(*, offer, context):
         nonlocal revision
+        if offer.tool_id == "booking.reschedule":
+            calls.append(offer.thread_id)
+            raise ConnectionError("Disconnected before approval")
         assert offer.status == "pending" and offer.tool_id == "booking.update"
         assert offer.summary and offer.expires_at and offer.action_id and offer.thread_id
         assert not hasattr(offer, "interrupt") and not hasattr(offer, "revision")
@@ -87,7 +102,7 @@ async def main():
         assert "storage" in str(error)
     else:
         raise AssertionError("Invalid storage accepted at registration")
-    options = dict(tools=booking_tools, storage=scoped_storage, version="1")
+    options = dict(tools=[*booking_tools, reschedule], storage=scoped_storage, version="1")
     logs = []
 
     class Capture(logging.Handler):
@@ -134,6 +149,13 @@ async def main():
             assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error
             assert (await client.call_tool("update", {"approve": "fake"})).is_error
             assert not calls
+            # The host resumes an MCP proposal through the same decorated function.
+            assert (await client.call_tool("reschedule", {"day": "2026-12-29"})).is_error
+            access = dict(storage=storage, context=guest, version="1")
+            pending = await reschedule.restore(calls[-1], **access)
+            assert pending.status == "pending" and pending.changes == {"day": "2026-12-29"} and not rescheduled
+            done = await reschedule(action_id=pending.action_id, action="approve", **access)
+            assert done.status == "executed" and rescheduled == [(date(2026, 12, 29), "1", pending.action_id)]
             for mode in ("decline", "changed", "revoked", "stale", "approve", "lost"):
                 guest.can_change = True
                 logs.clear()
