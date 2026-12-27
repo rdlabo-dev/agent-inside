@@ -6,7 +6,7 @@
 | --- | --- | --- | --- | --- |
 | `model` | [Language model](typescript-models.md#what-model-accepts) or [three models](../typescript/agent.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `tools` | Named tool map | No | Empty | Register only the operations this agent needs. |
-| `limits.maxSteps` | Integer from 1 to 255 | No | 5 | [Steps per question](../typescript/agent.md#limit-steps-per-question), including corrections. A final lookup or rejected tool proposal gets one extra reply without tools. |
+| `limits.maxSteps` | Integer from 1 to 255 | No | 5 | [Steps per question](../typescript/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. |
 | `reviewer` | [Language model, decision model or `DecisionProvider`](../typescript/agent.md#choose-a-reviewer) | No | `model.reviewer` or `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](logging.md) | No | None | Record diagnostic events. |

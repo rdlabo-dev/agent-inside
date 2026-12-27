@@ -442,7 +442,7 @@ export type ModelOptions = {
   model: Model | ModelTiers;
   reviewer?: Reviewer;
   limits?: {
-    /** Steps per question (1–255, default 5). A final lookup or rejected tool proposal gets one tool-free reply. */
+    /** Steps per question (1–255, default 5). If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. */
     maxSteps?: number;
   };
   /** Include the turn start time and weekday in this IANA time zone. Omit to send no clock. */
