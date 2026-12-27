@@ -35,9 +35,16 @@
   {
     "question": "Compare prices within a single step",
     "maxSteps": 1,
-    "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": 4 }]]],
-    "stop": "max_steps",
+    "steps": [[["tables", { "guests": 2 }], ["tables", { "guests": 4 }]], "$answerOnly"],
+    "text": "I could not verify either price.",
     "calls": []
+  },
+  {
+    "question": "Show the verified price if the remaining comparison exceeds the step limit",
+    "maxSteps": 2,
+    "steps": [["tables", { "guests": 2 }], [["tables", { "guests": 3 }], ["tables", { "guests": 4 }]], "$totals"],
+    "text": "10000",
+    "calls": [2]
   },
   {
     "question": "What day is it here?",

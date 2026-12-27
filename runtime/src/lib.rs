@@ -401,7 +401,7 @@ impl Turn {
                         || self.history.iter().any(|entry| entry["call"] == *call)
                 })
             {
-                return self.generate("Use one tool with new, supported arguments.");
+                return self.after_tool("Use one tool with new, supported arguments.");
             }
             if json!({"calls":calls, "history":self.history})
                 .to_string()
