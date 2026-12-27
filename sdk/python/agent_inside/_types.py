@@ -187,12 +187,20 @@ class _Approval:
     claiming: bool = False
 
 
+class _SavedTool(TypedDict):
+    name: str
+    input: dict[str, Any]
+    output: Any
+    tool_id: NotRequired[str]
+
+
 class Message(TypedDict):
     """Original text with a stable, increasing ID within this thread."""
 
     message_id: int
     role: Literal["user", "assistant"]
     content: str
+    tools: NotRequired[list[_SavedTool]]
 
 
 class CompressionGoal(TypedDict):

@@ -12,6 +12,10 @@ the shared runtime can make it from facts the host already has.
   files only via provider fields. Check supplied filenames with
   `Turn.valid_filename` before inference. The host sets upload limits.
   Never persist screen data as dialogue.
+- The bindings check stored lookup data against current schemas. Rust
+  selects complete groups from recent assistant messages, checks tool
+  bindings and attaches them to their original dialogue as `previousReads`.
+  Keep these separate from current evidence, compression and approval.
 - With three models, classify each new question once before proposing a
   tool or answering. A simple lookup should stay on the routine model,
   while a complex planning question can use advanced on the same thread.

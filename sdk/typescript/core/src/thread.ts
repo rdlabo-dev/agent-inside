@@ -49,7 +49,11 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
       const { added, state, messages, compressionJson } = value;
       const thread: Thread = { state: JSON.stringify(state), messages, version };
       if (compressionJson !== undefined) thread.compression = JSON.parse(compressionJson);
-      const saved = await storage.save(threadId, thread, thread.messages.slice(thread.messages.length - added));
+      // Tool data belongs only to the active snapshot, never to the chat archive.
+      const archive = thread.messages
+        .slice(thread.messages.length - added)
+        .map(({ messageId, role, content }) => ({ messageId, role, content }));
+      const saved = await storage.save(threadId, thread, archive);
       if (typeof saved !== 'boolean') throw new TypeError('Expected a boolean from storage.save');
       if (saved) version++;
       return saved;

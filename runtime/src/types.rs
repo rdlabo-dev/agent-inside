@@ -197,7 +197,13 @@ pub(super) struct ActionSpec {
     pub(super) id: String,
 }
 
+pub(super) struct Reads {
+    pub(super) allowed: std::collections::BTreeMap<String, Value>,
+    pub(super) previous: std::collections::BTreeMap<u64, Vec<Value>>,
+}
+
 pub(super) struct Session {
+    pub(super) reads: Option<Reads>,
     pub(super) saved_through: u64,
     pub(super) immediate: bool,
     pub(super) row: Row,

@@ -1,0 +1,6 @@
+{
+  "question": "Find my reservation at West.",
+  "answer": "I found your reservation.",
+  "followup": "Which booking was it?",
+  "tools": [{"name":"find_booking","input":{"venue":"West"},"output":{"booking":"B42"}}]
+}

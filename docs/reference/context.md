@@ -25,7 +25,11 @@ Set `context`, `instructions` and `ephemeral` for each turn that needs them. For
 
 The SDK saves new messages in full even if the latest turn exceeds the history limit. Starting with the most recent question and answer, `restore()` selects as many complete pairs as fit in 16 KiB and returns them in chronological order. The SDK measures the compact UTF-8 JSON array containing each message’s `role` and `content`. Shorter messages leave room for more turns. The limit applies to that array alone, excluding the rest of the HTTP response.
 
-Tool results and cursors do not carry over automatically. The latest receipt for a change is an exception. The SDK can retain the receipt even if dropping the question still leaves more than 16 KiB of history. It stores pending proposals separately.
+With storage, the SDK automatically saves successful lookups on assistant messages in `Message.tools`. For example, a follow-up can refer to a booking ID that the previous answer omitted. Generation and tool review can see historical inputs and outputs. These can add input tokens. They cannot prove a current fact, a user choice or permission to act.
+
+The snapshot keeps up to four recent turns of lookups, including turns without a lookup in the count. Exact duplicates keep their latest occurrence. Lookup data has a separate 16 KiB storage limit and uses remaining dialogue space when sent. The SDK may omit it to fit a request. Turns with attachments or `ephemeral` skip lookup history. If validation changes arguments or supplies omitted defaults, the SDK skips saving that turn’s lookups. A pending action or a write can also clear lookup history. Recheck mutable data and keep any required cursor in the app.
+
+The latest receipt for a change is stored separately. The SDK can retain the receipt even if dropping the question still leaves more than 16 KiB of history. It stores pending proposals separately.
 
 Scope storage to the user and resource even when different users can access the same tools. A model may mistakenly report a successful change after a lookup. Verify important facts with the service.
 

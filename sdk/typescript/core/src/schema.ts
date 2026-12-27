@@ -35,7 +35,7 @@ export async function validate<S extends Schema>(schema: S, value: unknown): Pro
 }
 
 // Validators may clone composite inputs. Compare their JSON structure without serializing transformed values.
-function unchanged(raw: unknown, parsed: unknown): boolean {
+export function unchanged(raw: unknown, parsed: unknown): boolean {
   if (Object.is(raw, parsed)) return true;
   if (!raw || !parsed || typeof raw !== 'object' || typeof parsed !== 'object') return false;
   if (Array.isArray(raw) !== Array.isArray(parsed) || Object.getPrototypeOf(raw) !== Object.getPrototypeOf(parsed))

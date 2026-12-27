@@ -73,6 +73,7 @@ impl Session {
             return None;
         }
         let saved = input.get_mut("saved").map(Value::take).unwrap_or_default();
+        let reads = crate::types::Reads::open(input, &saved, &tools, &actions);
         let row = match (saved, input["fresh"].as_bool()?) {
             (Value::Null, true) => Row {
                 id,
@@ -138,6 +139,7 @@ impl Session {
             _ => return None,
         };
         Some(Self {
+            reads,
             saved_through: row.last,
             immediate: matches!(input["op"].as_str(), Some("run" | "propose"))
                 && input["preview"] == false,

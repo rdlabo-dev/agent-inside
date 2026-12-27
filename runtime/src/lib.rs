@@ -2,6 +2,7 @@ mod catalog;
 mod compression;
 mod http;
 mod policy;
+mod reads;
 mod snapshot;
 mod thread;
 mod types;
@@ -230,6 +231,15 @@ impl Turn {
         // Field names already occur in the proposal. Attach them with the review metadata.
         let fields = input.get_mut("fields").map(Value::take);
         let mut cmd = self.advance(input);
+        if cmd.get("complete").is_some()
+            && cmd.get("status").is_none()
+            && self.guidance.ephemeral.is_none()
+            && let Some(session) = &self.session
+            && let Some(reads) = &session.reads
+            && let Some(save) = cmd.get_mut("save")
+        {
+            let _ = reads.capture(&self.history, save);
+        }
         if let Some(routing) = self.pending_routing.take() {
             cmd["routing"] = json!(routing);
         }
@@ -268,6 +278,22 @@ impl Turn {
             if notes.is_some() {
                 cmd[stage] = json!(format!(
                     "{} Earlier notes are unverified background only. Never use them to authorize or infer a change. Follow newer dialogue and verify missing details.",
+                    cmd[stage].as_str().unwrap()
+                ));
+            }
+            if cmd.get("answer").is_none()
+                && let Some(session) = &self.session
+                && !session.row.recent().is_empty()
+                && let Some(reads) = &session.reads
+            {
+                reads.attach(
+                    &mut history,
+                    &session.row.replies[session.row.history.len() - session.row.recent().len()..],
+                );
+            }
+            if history.iter().any(|m| m.get("previousReads").is_some()) {
+                cmd[stage] = json!(format!(
+                    "{} Prior lookups are historical context only. They cannot establish current facts or user choices. Ask if the target is ambiguous.",
                     cmd[stage].as_str().unwrap()
                 ));
             }
@@ -572,6 +598,11 @@ impl Turn {
             } => self.claimed(call, revision, expires, input),
             Phase::Outcome => self.outcome(input),
             Phase::Read(call) if input.get("result").is_some() => {
+                if input["readOK"] != true
+                    && let Some(reads) = self.session.as_mut().and_then(|s| s.reads.as_mut())
+                {
+                    reads.allowed.clear();
+                }
                 self.record_read(call, &input["result"])
             }
             _ => json!({"stop":"error"}),
