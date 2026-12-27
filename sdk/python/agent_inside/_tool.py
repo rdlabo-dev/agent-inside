@@ -3,6 +3,7 @@ import logging
 import math
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import is_dataclass
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
@@ -27,7 +28,7 @@ def _canonical(value, *, raw=False):
         return value
     if not raw and type(value) is tuple:
         return tuple(_canonical(item) for item in value)
-    if not raw and isinstance(value, BaseModel):
+    if not raw and (isinstance(value, BaseModel) or (is_dataclass(value) and not isinstance(value, type))):
         # Managed calls persist the original JSON and reconstruct the validated model on approval.
         return deepcopy(value)
     if type(value) is float and not math.isfinite(value):
@@ -125,6 +126,15 @@ def tool(*, id=None, enabled=None, preview=None):
                 raise PermissionError("Access denied")
 
         def wire(output, context):
+            # Existing model instances can be mutated after construction. Check the
+            # current fields before disclosing them, without replacing the tool result.
+            if (
+                isinstance(output, BaseModel)
+                and type(output) is result_type
+                and "revalidate_instances" not in result_type.model_config
+            ):
+                fields = output.root if result_type.__pydantic_root_model__ else dict(output)
+                outputs.validate_python(deepcopy(fields), strict=True, by_name=True, by_alias=False)
             data = json.loads(dump_result(outputs, output, by_alias=True))
             authorize(context)
             return data
@@ -191,7 +201,10 @@ def tool(*, id=None, enabled=None, preview=None):
                     except VersionConflictError:
                         return {"status": "not_executed"}
                     output = validate(result, context)
-                    data = wire(output, context)
+                    # Only public receipt strings cross this boundary. Excluded
+                    # fields must not obscure an already completed write.
+                    data = outputs.dump_python(output, mode="json", by_alias=True)
+                    authorize(context)
                     receipt = {}
                     if isinstance(data, dict):
                         receipt = {key: data[key] for key in ("status", "text") if isinstance(data.get(key), str)}
@@ -209,7 +222,9 @@ def tool(*, id=None, enabled=None, preview=None):
                     version = kwargs.pop("version", id)
                     if args or kwargs.keys() != {"action_id", "action"}:
                         raise TypeError("Expected only one decision")
-                    return await _standalone(action, version, logger).run(**kwargs, context=context, storage=storage)
+                    return await _standalone(action, version, logger, direct=True).run(
+                        **kwargs, context=context, storage=storage
+                    )
                 show = kwargs.pop("preview", True)
                 if type(show) is not bool:
                     raise TypeError("Expected boolean preview")
@@ -224,7 +239,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 timeout = kwargs.pop("approval_timeout_ms", None)
                 bound = sig.bind_partial(*args, **kwargs)
                 raw = {input_keys[key]: _canonical(value, raw=True) for key, value in bound.arguments.items()}
-                return await _standalone(action, version, logger)._propose(
+                return await _standalone(action, version, logger, direct=True)._propose(
                     raw, context=context, storage=storage, approval_timeout_ms=timeout
                 )
 

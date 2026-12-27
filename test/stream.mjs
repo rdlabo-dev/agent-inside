@@ -630,6 +630,13 @@ for (const extra of ['', '!']) {
     [{ ...start, toolName: 'lookup' }, call, finish],
     [start, call, { ...start, id: 'other' }, finish],
     [start, { type: 'tool-input-delta', id: 'c', delta: '{"guests":' }, call, finish],
+    ...['{"guests":', '{"guests":2}', '{"guests":2,"guests":4}'].map(delta => [
+      start,
+      { type: 'tool-input-delta', id: 'c', delta },
+      { type: 'tool-input-end', id: 'c' },
+      call,
+      finish,
+    ]),
   ]) {
     const model = scriptedStream([{ parts }]);
     const agent = createAgent({ model, tools: { book }, version: '1' });

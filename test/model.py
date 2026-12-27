@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from dataclasses import dataclass
 from datetime import date
 from enum import Enum
 from pathlib import Path
@@ -465,8 +466,47 @@ async def managed_arguments():
 asyncio.run(managed_arguments())
 
 
+async def dataclass_numbers():
+    @dataclass(slots=True)
+    class Amount:
+        price: float
+
+    @tool()
+    def lookup() -> Amount:
+        """Get the quoted price."""
+        return Amount(float("inf"))
+
+    guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
+    call = {"calls": [{"name": "lookup", "args": {}}]}
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    with TestCase().assertRaises(ValueError):
+        await Agent(model, tools=[lookup]).run("Check price", storage=guard)
+    model.generate.assert_awaited_once()
+
+    writes = []
+
+    @tool(id="quote", preview=lambda **kwargs: {})
+    def quote(price: Annotated[str, AfterValidator(lambda s: Amount(float(s)))]) -> str:
+        """Check a supplied price."""
+        writes.append(price)
+        return "Saved"
+
+    call = {"calls": [{"name": "quote", "args": {"price": "Infinity"}}]}
+    model = Item(generate=AsyncMock(return_value=call))
+    agent = Agent(model, tools=[quote], version="1", limits={"max_steps": 1})
+    with TestCase().assertRaises(AgentError):
+        await agent.run("Save price", storage=guard, preview=False)
+    assert not writes
+    call["calls"][0]["args"]["price"] = "10"
+    result = await agent.run("Save price", storage=memory_storage(), preview=False)
+    assert result.status == "executed" and writes == [Amount(10)]
+
+
+asyncio.run(dataclass_numbers())
+
+
 async def invalid_results():
-    class Count(BaseModel, revalidate_instances="always"):
+    class Count(BaseModel):
         guests: int = Field(gt=0)
 
     count = Count(guests=3)
@@ -755,3 +795,31 @@ async def rejected_routing():
 
 
 asyncio.run(rejected_routing())
+
+
+async def private_receipt():
+    class Receipt(BaseModel):
+        status: str = "completed"
+        text: str = "Done"
+        private: float = Field(default=float("nan"), exclude=True)
+
+    def preview(*, context):
+        return {"summary": "Reserve", "changes": {"guests": 2}, "revision": "v1"}
+
+    writes = []
+
+    @tool(id="reserve", preview=preview)
+    def reserve() -> Receipt:
+        """Reserve a table."""
+        writes.append(2)
+        return Receipt()
+
+    storage = memory_storage()
+    offer = await reserve(storage=storage)
+    receipt = await reserve(action_id=offer.action_id, action="approve", storage=storage)
+    assert receipt.status == "executed" and receipt.output == "Done"
+    assert (await reserve.restore(offer.thread_id, storage=storage)).output == "Done"
+    assert writes == [2]
+
+
+asyncio.run(private_receipt())

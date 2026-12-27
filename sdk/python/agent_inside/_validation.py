@@ -1,4 +1,5 @@
 import json
+from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from math import isfinite
 
@@ -12,6 +13,9 @@ def _check_values(value, *, raw=False):
     if isinstance(value, BaseModel):
         _check_values(vars(value))
         _check_values(value.model_extra)
+    elif is_dataclass(value) and not isinstance(value, type):
+        for field in fields(value):
+            _check_values(getattr(value, field.name))
     elif isinstance(value, dict):
         for key, item in value.items():
             if raw and not isinstance(key, str):
@@ -23,15 +27,19 @@ def _check_values(value, *, raw=False):
             _check_values(item, raw=raw)
 
 
-def validate_arguments(inputs, args):
-    # JSON strictness applies to nested models and still accepts dates, enums and tuples.
-    # Parsing fresh also isolates the original proposal from mutating validators.
-    try:
-        _check_values(args, raw=True)
-        raw = json.dumps(args, allow_nan=False)
-    except (TypeError, RecursionError) as exc:
-        raise ValueError("Expected JSON input") from exc
-    parsed = inputs.model_validate_json(raw, strict=True)
+def validate_arguments(inputs, args, *, direct=False):
+    if direct:
+        # Python callers can explicitly opt into field conversions.
+        parsed = inputs.model_validate(args)
+    else:
+        # Strict JSON validation applies to nested models and accepts dates, enums and tuples.
+        # Parsing fresh isolates the original proposal from mutating validators.
+        try:
+            _check_values(args, raw=True)
+            raw = json.dumps(args, allow_nan=False)
+        except (TypeError, RecursionError) as exc:
+            raise ValueError("Expected JSON input") from exc
+        parsed = inputs.model_validate_json(raw, strict=True)
     _check_values(parsed)
     return parsed
 

@@ -1,6 +1,6 @@
 import { loadTurn } from '#turn';
 import { tokenCounts } from './usage.js';
-import { modelNumber, jsonSchema } from './schema.js';
+import { modelNumber, jsonSchema, unchanged } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -150,6 +150,7 @@ function chatChoice(body: unknown) {
 function chatStream() {
   let finished = false;
   let refused = false;
+  let sawCall = false;
   const ids = new Map<number, string>();
   return (raw: unknown) => {
     const choice = chatChoice(raw);
@@ -158,7 +159,8 @@ function chatStream() {
     finished = choice.finish_reason != null;
     if (choice.delta?.refusal) refused = true;
     const parts = choice.delta?.tool_calls;
-    if (Array.isArray(parts)) {
+    if (Array.isArray(parts) && parts.length) {
+      sawCall = true;
       for (const part of parts) {
         if (!part?.id) continue;
         const index = part.index ?? 0;
@@ -166,8 +168,18 @@ function chatStream() {
         ids.set(index, part.id);
       }
     }
-    if (refused && choice.finish_reason === 'tool_calls') throw new Error('Incomplete model stream');
+    if (refused && sawCall) throw new Error('Incomplete model stream');
   };
+}
+
+function matchingInput(raw: string, complete: string) {
+  if (raw === complete) return true;
+  try {
+    // The provider can reformat JSON while assembling the final call.
+    return unchanged(parseModelJson(raw), parseModelJson(complete));
+  } catch {
+    return false;
+  }
 }
 
 async function consumeStream(
@@ -188,7 +200,7 @@ async function consumeStream(
   const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
-  const inputs = new Map<string, { name: string; partial: boolean; ended: boolean }>();
+  const inputs = new Map<string, { name: string; text: boolean; raw?: string; ended: boolean }>();
   // OpenAI Responses may first label a message at text-end. Discard known
   // commentary (null) and hold unclassified items until their phase is known.
   const deferred = new Map<string, string | null>();
@@ -267,21 +279,25 @@ async function consumeStream(
         }
         case 'tool-input-start':
           if (inputs.has(part.id)) throw new Error('Incomplete model stream');
-          inputs.set(part.id, { name: part.toolName, partial: false, ended: false });
+          inputs.set(part.id, { name: part.toolName, text: part.inputEncoding === 'text', ended: false });
           markTool(part.toolName);
           break;
         case 'tool-input-delta':
         case 'tool-input-end': {
           const input = inputs.get(part.id);
           if (!input || input.ended) throw new Error('Incomplete model stream');
-          input.ended = part.type === 'tool-input-end';
-          input.partial = !input.ended;
+          if (part.type === 'tool-input-end') input.ended = true;
+          else input.raw = (input.raw ?? '') + part.delta;
           break;
         }
         case 'tool-call': {
           // A provider can send a complete call without streaming its input.
           const input = inputs.get(part.toolCallId);
-          if (input && (input.name !== part.toolName || input.partial)) throw new Error('Incomplete model stream');
+          if (input && input.name !== part.toolName) throw new Error('Incomplete model stream');
+          if (input?.raw !== undefined) {
+            const raw = input.text ? JSON.stringify(input.raw) : input.raw;
+            if (!input.ended || !matchingInput(raw, part.input)) throw new Error('Incomplete model stream');
+          }
           inputs.delete(part.toolCallId);
           markTool(part.toolName);
           calls.push(part);

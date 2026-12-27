@@ -1,4 +1,4 @@
-import { CheckedInput, unchanged, validate, check, finiteNumber, jsonSchema } from './schema.js';
+import { modelNumber, CheckedInput, unchanged, validate, check, finiteNumber, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
@@ -419,7 +419,7 @@ export function runtime<C extends object>({
                 continue;
               }
               output = parsed.value;
-              response.text = JSON.stringify(output, finiteNumber);
+              response.text = JSON.stringify(output, modelNumber);
             } catch {
               return { stop: 'error' };
             }

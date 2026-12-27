@@ -512,6 +512,28 @@ async def managed_input():
     await charge(action_id=price.action_id, action="approve", context=ctx, storage=store)
     assert ctx.total == 200
 
+    conversions = []
+
+    def convert(value):
+        conversions.append(value)
+        return value * 100
+
+    @tool(id="payment", preview=quote)
+    def pay_units(value: Annotated[int, Field(strict=False), AfterValidator(convert)]) -> int:
+        """Charge the price."""
+        assert value == 200
+        return value
+
+    assert await pay_units("2", preview=False) == 200
+    pending = await pay_units("2", storage=store)
+    assert pending.changes == {"price": 200}
+    receipt = await pay_units(action_id=pending.action_id, action="approve", storage=store)
+    assert receipt.status == "executed" and conversions == [2, 2, 2]
+    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "pay_units", "args": {"value": "2"}}]}))
+    with TestCase().assertRaises(AgentError):
+        await Agent(model, tools=[pay_units], version="1", limits={"max_steps": 1}).run("Pay", storage=store)
+    assert conversions == [2, 2, 2]
+
     def unexpected_preview(**kwargs):
         raise AssertionError("Unexpected preview")
 

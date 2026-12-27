@@ -203,6 +203,7 @@ for (const [text, field] of [
   ['{"id":9007199254740993}', z.number()],
   ['{"id":1,"id":2}', z.number()],
   ['{"id":"NaN"}', z.string().transform(Number)],
+  ['{"id":"9007199254740993"}', z.string().transform(Number)],
 ]) {
   const model = {
     async doGenerate() {

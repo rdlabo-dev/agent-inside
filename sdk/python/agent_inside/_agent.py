@@ -84,8 +84,10 @@ _STANDALONE = object()
 _UNAVAILABLE = object()
 
 
-def _standalone(action, version, logger):
-    return Agent(_STANDALONE, tools=[action], version=version, logger=logger)
+def _standalone(action, version, logger, *, direct=False):
+    agent = Agent(_STANDALONE, tools=[action], version=version, logger=logger)
+    agent._direct = direct
+    return agent
 
 
 class AgentError(RuntimeError):
@@ -158,6 +160,7 @@ class Agent:
             self._tiers = model.copy()
             model = self._tiers["routine"]
         self.model = model
+        self._direct = False
         if router is not None and (self._tiers is None or not callable(getattr(router, "generate", None))):
             raise TypeError("Expected a router model with routine, reasoning and advanced models")
         self._router = router
@@ -633,11 +636,12 @@ class Agent:
             if "preview" in cmd:
                 call = cmd["preview"]
                 progress("preview", call["name"])
-                # Direct proposals and resumed approvals validate afresh in this turn.
-                args = checked if checked is not None else call["args"]
-                terms, commit = await observe(
-                    self._logger, "preview", call["name"], self.actions[call["name"]]._prepare(args, context)
-                )
+                action = self.actions[call["name"]]
+                args = checked
+                if args is None:
+                    # Proposals from outside chat and resumed approvals validate afresh.
+                    args = validate_arguments(action.inputs, call["args"], direct=self._direct)
+                terms, commit = await observe(self._logger, "preview", call["name"], action._prepare(args, context))
                 value = {"terms": terms, "now": now()}
                 continue
             if "execute" in cmd:

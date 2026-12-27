@@ -303,6 +303,7 @@ await lookup(workers);
     [choice, { ...finish, index: 1 }],
     [begin, end, finish],
     [{ index: 0, delta: { refusal: 'Cannot book' } }, choice, finish],
+    [choice, { index: 0, delta: { refusal: 'Cannot book' } }, { ...finish, finish_reason: 'function_call' }],
   ]) {
     await assert.rejects(attempt(steps), /Incomplete model stream/);
     assert.deepEqual(writes, []);
