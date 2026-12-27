@@ -202,39 +202,44 @@ function message(phase, text) {
   return { ...answer, id: phase, phase, status: 'completed', content: [{ ...answer.content[0], text }] };
 }
 
-const draft = message('commentary', '{"guests":4}');
-const phased = createOpenAI({
-  apiKey: 'local',
-  async fetch() {
-    return Response.json({ status: 'completed', output: [draft, message('final_answer', 'How many?')], usage });
-  },
-}).responses('gpt-4.1');
-assert.equal((await createAgent({ model: phased }).run('Find a table.')).output, 'How many?');
-
-// Responses can identify commentary only when the output item closes.
-const delayedPhase = createOpenAI({
-  apiKey: 'local',
-  async fetch() {
-    const frames = [];
-    for (const [output_index, { id, phase, content }] of [draft, answer].entries()) {
-      const item = { type: 'message', id };
-      frames.push(
-        { type: 'response.output_item.added', output_index, item },
-        { type: 'response.output_text.delta', output_index, item_id: id, delta: content[0].text },
-        { type: 'response.output_item.done', output_index, item: { ...item, phase } },
-      );
-    }
-    frames.push({ type: 'response.completed', response: { usage } });
-    return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
-      headers: { 'Content-Type': 'text/event-stream' },
-    });
-  },
-}).responses('gpt-4.1');
-const streamed = createAgent({ model: delayedPhase }).stream('A table for four?');
-let displayed = '';
-for await (const event of streamed.stream) if (event.type === 'text') displayed += event.text;
-assert.equal(displayed, '20000');
-assert.equal((await streamed.result).output, '20000');
+const responseModels = [undefined, 'azure'].map(name => opts => createOpenAI({ ...opts, name }).responses('gpt-4.1'));
+for (const connect of responseModels) {
+  const output = [message('commentary', '{"guests":4}'), message('final_answer', 'How many?')];
+  const response = { status: 'completed', output, usage };
+  const model = connect({
+    apiKey: 'local',
+    async fetch(_, init) {
+      if (!JSON.parse(init.body).stream) return Response.json(response);
+      // Responses can identify commentary only when the output item closes.
+      const frames = [];
+      for (const [output_index, item] of output.entries()) {
+        const { id, content } = item;
+        frames.push(
+          { type: 'response.output_item.added', output_index, item: { type: 'message', id } },
+          { type: 'response.output_text.delta', output_index, item_id: id, delta: content[0].text },
+          { type: 'response.output_item.done', output_index, item },
+        );
+      }
+      frames.push({ type: 'response.completed', response });
+      return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    },
+  });
+  const agent = createAgent({ model });
+  const storage = memoryStorage();
+  const reply = await agent.run('Find a table.', { storage });
+  assert.equal(reply.output, 'How many?', model.provider);
+  assert.equal((await storage.load(reply.threadId)).messages.at(-1).content, 'How many?');
+  const streamed = agent.stream('Find a table.', { storage });
+  assert.deepEqual(await Array.fromAsync(streamed.stream), [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'How many?' },
+  ]);
+  const result = await streamed.result;
+  assert.equal(result.output, 'How many?');
+  assert.equal((await storage.load(result.threadId)).messages.at(-1).content, 'How many?');
+}
 
 const workers = workersProvider(
   {
@@ -401,6 +406,10 @@ await lookup(workers);
   const refused = { ...body, output: [item, refusal] };
   const early = { ...created.response, output: [{ ...item, arguments: two }] };
   const initial = value => ({ ...added, item: { ...added.item, arguments: value } });
+  for (const connect of responseModels) {
+    const changedId = { ...completed, response: { ...body, output: [{ ...item, id: 'fc_other' }] } };
+    await reject(connect, [created, added, delta, done, changedId]);
+  }
   await reject(
     openai,
     [created, added, delta, args, done, { ...completed, response: { ...body, output: [{ ...item, arguments: two }] } }],
