@@ -29,7 +29,7 @@ For actions, [check the approved revision alongside `actionId`](../migration.md#
 
 If you only need the final result, keep using `agent.run()`. The SDK no longer accepts `onProgress`. To display progress, [iterate over events from `agent.stream()`](agent.md#track-the-agent-loop) and await `streamed.result` for the outcome of that same turn.
 
-For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in every `progress` event. Older servers could also send a bare string. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
+For [HTTP event streams](../reference/http.md#streaming), read `stage` and optional `description` from the JSON object in each `progress` event. Until all servers are upgraded, also accept a bare string as the stage. The new `tool` and `preview` stages report tool selection and proposal preparation. Clients that only show final answers can ignore `text` and `reset`.
 
 When displaying history from `agent.restore()`, read each message’s `role` and `content` directly. Other fields may contain any JSON value or be absent. If your code expects `Record<string, string>[]`, use `history.map(({ role, content }) => ({ role, content }))`. For test fixtures, use `Restored['history'][number]` as the message type.
 

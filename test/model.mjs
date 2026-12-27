@@ -151,6 +151,14 @@ assert.equal(turn.totalTokens, 6);
 assert.deepEqual(answer.usage, { requests: 2, inputTokens: 4, outputTokens: 2, totalTokens: 6 });
 const savedAnswer = await thread.restore(threadId, { storage, output });
 assert.deepEqual(savedAnswer.output, answer.output);
+// Python can serialize a negative zero that JSON.stringify writes as 0.
+const signed = await storage.load(threadId);
+signed.messages.at(-1).content = '{"total":-0.0}';
+const signedReply = await thread.restore(threadId, {
+  storage: { load: async () => signed, save: assert.fail },
+  output,
+});
+assert.equal(signedReply.output.total, -0);
 assert.equal(savedAnswer.history.at(-1).content, JSON.stringify(answer.output));
 assert.equal((await thread.restore(threadId, { storage })).output, JSON.stringify(answer.output));
 assert.deepEqual(savedAnswer.usage, {

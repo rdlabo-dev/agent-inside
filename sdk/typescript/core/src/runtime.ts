@@ -328,8 +328,10 @@ export function runtime<C extends object>({
             if (!asking && answer) {
               // Validate the saved value without applying a transformation twice.
               try {
-                const saved = parseModelJson(cmd.complete);
-                output = await validate(answer, structuredClone(saved));
+                const raw = parseModelJson(cmd.complete);
+                // Snapshot the JSON value before validation so both sides serialize -0 as 0.
+                const saved = JSON.parse(JSON.stringify(raw));
+                output = await validate(answer, raw);
                 if (!unchanged(saved, JSON.parse(JSON.stringify(output, modelNumber))))
                   return { stop: 'thread_conflict' };
               } catch {
@@ -404,6 +406,7 @@ export function runtime<C extends object>({
               ...(tokens !== undefined && { tokens }),
             });
           }
+          signal?.throwIfAborted();
           if (compress || classify) {
             input = reply ? (reply.response ?? { invalid: true }) : null;
             continue;

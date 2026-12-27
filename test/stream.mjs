@@ -381,17 +381,21 @@ function parseSse(body) {
 }
 
 // A provider failure can arrive in a finish part even without an error event.
-for (const [streaming, unified] of [
+for (const [streaming, unified, cancel] of [
   [true, 'error'],
   [false, 'error'],
   [false, 'interrupted'],
+  [false, 'error', true],
+  [false, 'interrupted', true],
 ]) {
+  const controller = new AbortController();
   const finishReason = { unified };
   const usage = { inputTokens: { total: 2 }, outputTokens: { total: 1 } };
   const calls = [];
   const model = {
     async doGenerate() {
       calls.push('generate');
+      if (cancel) controller.abort();
       return { content: [{ type: 'text', text: 'Partial' }], finishReason, usage };
     },
   };
@@ -409,10 +413,16 @@ for (const [streaming, unified] of [
   const { turn, logger } = capture();
   const storage = memoryStorage();
   const newThreadId = crypto.randomUUID();
-  const reply = createAgent({ model, logger }).stream('Check availability', { storage, newThreadId });
+  const reply = createAgent({ model, logger }).stream('Check availability', {
+    storage,
+    newThreadId,
+    signal: controller.signal,
+  });
   const events = await Array.fromAsync(reply.stream);
   assert.deepEqual(calls, [streaming ? 'stream' : 'generate']);
-  await assert.rejects(reply.result, err => err instanceof AgentError && err.reason === 'error');
+  await assert.rejects(reply.result, err =>
+    cancel ? err === controller.signal.reason : err instanceof AgentError && err.reason === 'error',
+  );
   assert.equal(events.filter(e => e.type === 'reset').length, streaming ? 1 : 0);
   assert.equal(turn.totalTokens, 3);
   assert.equal(await storage.load(newThreadId), undefined);
