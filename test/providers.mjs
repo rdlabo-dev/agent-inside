@@ -182,6 +182,14 @@ function reviewMessage(phase, text) {
 
 const draft = reviewMessage('commentary', '{"guests":4}');
 const final = reviewMessage('final_answer', 'accept');
+const phased = createOpenAI({
+  apiKey: 'local',
+  async fetch() {
+    return Response.json({ status: 'completed', output: [draft, reviewMessage('final_answer', 'How many?')], usage });
+  },
+}).responses('gpt-4.1');
+assert.equal((await createAgent({ model: phased }).run('Find a table.')).output, 'How many?');
+
 for (const [output, finish, status = 'completed'] of [
   [[draft, final], 'completed'],
   [[reviewMessage('commentary', 'accept')], 'error'],

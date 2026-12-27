@@ -75,6 +75,9 @@ function parseSse(body) {
     {
       parts: [
         { type: 'stream-start', warnings: [] },
+        { type: 'text-start', id: 'draft', providerMetadata: { openai: { phase: 'commentary' } } },
+        { type: 'text-delta', id: 'draft', delta: '{"guests":4}' },
+        { type: 'text-end', id: 'draft' },
         { type: 'text-delta', id: '1', delta: 'Tables open at ' },
         { type: 'text-delta', id: '1', delta: '19:00 and 20:00.' },
         {

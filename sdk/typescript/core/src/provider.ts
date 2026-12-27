@@ -205,6 +205,7 @@ async function consumeStream(
   const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
+  const commentary = new Set<string>();
   let text = '';
   let textBytes = 0;
   let emitted = false;
@@ -243,8 +244,14 @@ async function consumeStream(
         case 'stream-start':
           unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
           break;
+        case 'text-start':
+          if (part.providerMetadata?.openai?.phase === 'commentary') commentary.add(part.id);
+          break;
+        case 'text-end':
+          commentary.delete(part.id);
+          break;
         case 'text-delta':
-          if (!part.delta || sawTool || textBytes > textLimit) break;
+          if (commentary.has(part.id) || !part.delta || sawTool || textBytes > textLimit) break;
           text += part.delta;
           if (structured) break;
           textBytes += encoder.encode(part.delta).length;
@@ -358,6 +365,7 @@ function modelResponse(cmd: Inference, result: Awaited<ReturnType<LanguageModelV
     return {
       text: content
         .filter(part => part.type === 'text')
+        .filter(part => part.providerMetadata?.openai?.phase !== 'commentary')
         .map(part => part.text)
         .join(''),
     };
