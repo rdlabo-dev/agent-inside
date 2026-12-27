@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 
 const TURNS: usize = 4;
 
+fn stored_bytes(tools: &[Value]) -> Option<usize> {
+    Some(r#","tools":"#.len() + serde_json::to_string(tools).ok()?.len())
+}
+
 impl Reads {
     pub(super) fn open(
         input: &Value,
@@ -78,7 +82,7 @@ impl Reads {
                 if !valid {
                     break;
                 }
-                bytes += serde_json::to_string(&group).ok()?.len() + 9;
+                bytes += stored_bytes(&group)?;
                 if bytes > HISTORY_BYTES {
                     break;
                 }
@@ -135,7 +139,7 @@ impl Reads {
             if toolset.is_empty() {
                 continue;
             }
-            bytes += json!(&toolset).to_string().len() + 9;
+            bytes += stored_bytes(&toolset)?;
             if bytes > HISTORY_BYTES {
                 break;
             }
