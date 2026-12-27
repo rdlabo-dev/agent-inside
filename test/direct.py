@@ -7,7 +7,7 @@ from datetime import date
 from decimal import Decimal
 from inspect import Parameter, Signature
 from io import StringIO
-from types import SimpleNamespace
+from types import MappingProxyType, SimpleNamespace
 from typing import Annotated, Any, Literal
 from unittest import TestCase
 from unittest.mock import Mock
@@ -674,6 +674,9 @@ async def nested_alias():
     class Unaliased(Party):
         guests: int = 2
 
+    class AliasOnly(Unaliased):
+        model_config = ConfigDict(validate_by_name=False)
+
     class Alternate(Party):
         adults: int = Field(validation_alias=AliasChoices("guests", "adultsCount"), default=1)
 
@@ -683,15 +686,15 @@ async def nested_alias():
     def changes(party, *, context):
         return {"revision": "1", "summary": "Change party", "changes": party.model_dump()}
 
-    for kind in (Party, Unaliased, Alternate, SinglePath):
+    for kind in (Party, Unaliased, Alternate, SinglePath, AliasOnly):
 
         @tool(id="booking.resize", preview=changes)
         def resize(party: kind) -> int:
             writes.append((party.adults, party.guests, party.rooms))
             return party.guests
 
-        examples = [{"adults": 3, "guests": 5, "rooms": 4}]
-        if kind is not Unaliased:
+        examples = [] if kind is AliasOnly else [{"adults": 3, "guests": 5, "rooms": 4}]
+        if not issubclass(kind, Unaliased):
             examples.append({"guests": 3, "guestCount": 5, "stay": {"rooms": 4}})
         for data in examples:
             writes.clear()
@@ -704,6 +707,8 @@ async def nested_alias():
         for options in ({"storage": storage}, {"preview": False}):
             with TestCase().assertRaises(ValueError):
                 await resize({"guests": 3}, **options)
+        with TestCase().assertRaises(ValueError):
+            await resize(MappingProxyType({"guests": 3}), preview=False)
         assert not writes
 
 

@@ -1,4 +1,5 @@
 import json
+from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
@@ -117,7 +118,7 @@ def _uncached(cls):
 
 def _direct_record(schema):
     config = schema.get("config") or {}
-    if config.get("validate_by_alias") is False or config.get("validate_by_name") is False:
+    if config.get("validate_by_alias") is False:
         return schema
 
     # Pydantic can bind the same key twice if a name is another field's alias.
@@ -145,9 +146,11 @@ def _direct_record(schema):
     def configured(names, keys):
         return {**schema, "config": {**config, "validate_by_name": names, "validate_by_alias": keys}}
 
+    # An unaliased field still accepts its own name in alias-only mode.
+    allow_names = config.get("validate_by_name") is not False
     overlap = aliases & members.keys()
-    if not overlap and not duplicates:
-        return configured(True, True)
+    if not duplicates and (not allow_names or not overlap):
+        return configured(allow_names, True)
 
     # Pick one original Pydantic schema for the entire record. Rewriting
     # individual keys can discard alternate spellings or nested alias paths.
@@ -155,10 +158,10 @@ def _direct_record(schema):
     aliases_only = aliases - members.keys()
 
     def spelling(value):
-        if not isinstance(value, dict):
-            return "names"
-        by_name = bool(names_only & value.keys())
-        by_alias = bool(aliases_only & value.keys())
+        if not isinstance(value, Mapping):
+            return "names" if allow_names else "aliases"
+        by_name = allow_names and bool(names_only & value.keys())
+        by_alias = not allow_names or bool(aliases_only & value.keys())
         if by_alias and (by_name or duplicates & value.keys()):
             raise ValueError("Ambiguous field names and aliases")
         if not by_name and not by_alias and overlap & value.keys():
