@@ -274,11 +274,12 @@ await lookup(workers);
       seats: z.array(z.int()).optional(),
       rooms: z.array(z.object({})).optional(),
       note: z.string().optional(),
+      notes: z.array(z.string()).optional(),
     }),
     outputSchema: z.number(),
     preview: assert.fail,
-    execute({ guests, seats, rooms, note }) {
-      writes.push(rooms ?? (seats ? { seats, note } : guests));
+    execute({ guests, seats, rooms, note, notes }) {
+      writes.push(notes ?? rooms ?? (seats ? { seats, note } : guests));
       return 1;
     },
   });
@@ -497,10 +498,41 @@ await lookup(workers);
     (await booking(openai, [...preamble, ...visible, summarized([commentary, answer])], question, {})).output,
     '20000',
   );
+  // A reported output limit leaves correction and the step budget to the shared turn.
+  const limited = { ...body, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } };
+  for (const [maxSteps, partial] of [
+    [1, incomplete],
+    [2, short],
+  ]) {
+    let requests = 0;
+    const model = openai({
+      apiKey: 'offline',
+      async fetch() {
+        return Response.json(++requests === 1 ? { ...limited, output: [partial] } : textBody);
+      },
+    });
+    const agent = createAgent({ model, tools: { book }, version: '1', limits: { maxSteps } });
+    const storage = memoryStorage(),
+      newThreadId = crypto.randomUUID();
+    const result = agent.run(question, { storage, newThreadId, preview: false });
+    if (maxSteps === 1) {
+      await assert.rejects(result, { name: 'AgentError', reason: 'max_steps' });
+      assert.equal(await storage.load(newThreadId), undefined);
+    } else {
+      assert.equal((await result).output, '20000');
+      assert.deepEqual(
+        (await storage.load(newThreadId)).messages.map(m => m.content),
+        [question, '20000'],
+      );
+    }
+    assert.equal(requests, maxSteps);
+    assert.deepEqual(writes, []);
+  }
+  await reject(openai, { ...limited, status: 'completed' });
+  await reject(openai, { ...limited, output: [incomplete, refusal] });
   for (const payload of [
     { ...textBody, status: 'failed' },
     { ...textBody, status: 'incomplete' },
-    { ...textBody, status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } },
     { ...textBody, output: [{ ...answer, status: 'incomplete' }] },
     [created, draft[1], { ...draft[2], delta: '200' }, draft[3], textEnd],
     [created, rotated[0], rotated[1], { ...rotated[2], text: '200' }, draft[3], textEnd],
@@ -539,7 +571,9 @@ await lookup(workers);
     frame({ partialArgs: [{ jsonPath: '$.rooms[0]' + start }, { jsonPath: '$.rooms[' + index + ']' + end }] });
   const note = (stringValue, willContinue) => ({ jsonPath: '$.note', stringValue, willContinue });
   const splitNote = frame({ partialArgs: [note('Near ', true)] }, null);
+  const firstNote = frame({ partialArgs: [{ ...note('Window', true), jsonPath: '$.notes[0]' }] }, null);
   for (const payload of [
+    [first, firstNote, fragment({ jsonPath: '$.notes.1' })],
     [first, rooms(2)],
     [first, rooms(2, '')],
     [first, rooms(2, '{}', '')],
@@ -569,6 +603,8 @@ await lookup(workers);
     await reject(google, payload);
 
   // A split string is one value. An array terminator does not add a value.
+  const dotted = [first, firstNote, fragment({ jsonPath: '$.notes.0' })];
+  assert.equal((await booking(google, dotted, 'Reserve by the window')).status, 'executed');
   const details = [
     first,
     frame({ partialArgs: [...seats(1), { jsonPath: '$.seats[]' }, note('Near ', true)] }, null),
@@ -584,6 +620,7 @@ await lookup(workers);
   ];
   assert.equal((await booking(google, terminated, 'Reserve seats 4 and 2 by the window')).status, 'executed');
   assert.deepEqual(writes, [
+    ['Window'],
     { seats: [4, 2], note: 'Near the window' },
     [{}, {}],
     [{}, {}],

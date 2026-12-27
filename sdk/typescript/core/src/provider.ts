@@ -195,13 +195,24 @@ function matchesText(items: unknown[], text: string | undefined) {
 }
 
 // Responses can repeat a different function call or omit it from the final output.
-function matchesOutput(body: Record<string, unknown>, calls: LanguageModelV4ToolCall[]) {
-  if ((body.status != null && body.status !== 'completed') || body.incomplete_details != null || body.error != null)
+function matchesOutput(
+  body: Record<string, unknown>,
+  calls: LanguageModelV4ToolCall[],
+  reason?: LanguageModelV4FinishReason['unified'],
+) {
+  // Preserve the turn's correction path when both reports agree on the output limit.
+  const limited =
+    reason === 'length' &&
+    body.status === 'incomplete' &&
+    fields(body.incomplete_details).reason === 'max_output_tokens';
+  if (body.error != null) return false;
+  if (!limited && (body.incomplete_details != null || (body.status != null && body.status !== 'completed')))
     return false;
   if (!Array.isArray(body.output)) return true;
   for (const item of body.output) {
-    if (item?.type !== 'message') continue;
-    if ((item.status != null && item.status !== 'completed') || (calls.length && refusal(item))) return false;
+    if (item?.type !== 'message' && item?.type !== 'function_call') continue;
+    if (item.status != null && item.status !== 'completed' && !(limited && item.status === 'incomplete')) return false;
+    if (calls.length && refusal(item)) return false;
   }
   const items = body.output.filter(item => item?.type === 'function_call');
   return (
@@ -210,7 +221,6 @@ function matchesOutput(body: Record<string, unknown>, calls: LanguageModelV4Tool
       const call = calls[i];
       const itemId = call.providerMetadata?.openai?.itemId;
       return (
-        (item.status == null || item.status === 'completed') &&
         item.name === call.toolName &&
         item.call_id === call.toolCallId &&
         (item.id == null || itemId == null || item.id === itemId) &&
@@ -269,7 +279,8 @@ function streamEvidence(
     for (const arg of Array.isArray(call.partialArgs) ? call.partialArgs : []) {
       // A fragment carries one value or just marks a container boundary.
       if (!arg || typeof arg.jsonPath !== 'string') return false;
-      const path = arg.jsonPath;
+      // The adapter accepts both dotted and bracketed array indexes, even across string fragments.
+      const path = arg.jsonPath.replace(/\[(\d+)\]/g, '.$1');
       const values =
         [arg.stringValue, arg.numberValue, arg.boolValue].filter(value => value != null).length +
         Number('nullValue' in arg);
@@ -279,11 +290,9 @@ function streamEvidence(
         if (path !== googleCall.openString || (values && arg.stringValue == null)) return false;
         if (!arg.willContinue) googleCall.openString = undefined;
       } else if (values || !arg.willContinue) {
-        // The adapter accepts both dotted and bracketed array indexes.
-        const key = path.replace(/\[(\d+)\]/g, '.$1');
-        limit -= key.length + 1;
-        if (limit < 0 || (values && argumentPaths.has(key))) return false;
-        if (!argumentPaths.has(key)) argumentPaths.set(key, values ? 'value' : 'marker');
+        limit -= path.length + 1;
+        if (limit < 0 || (values && argumentPaths.has(path))) return false;
+        if (!argumentPaths.has(path)) argumentPaths.set(path, values ? 'value' : 'marker');
         if (arg.stringValue != null && arg.willContinue) googleCall.openString = path;
       }
       more ||= !!arg.willContinue;
@@ -686,7 +695,7 @@ function modelResponse(
   const choice = candidate(body);
   if (
     choice === null ||
-    (Array.isArray(body.output) && !matchesOutput(body, calls)) ||
+    (Array.isArray(body.output) && !matchesOutput(body, calls, reason)) ||
     (calls.length && choice?.message?.refusal) ||
     inconsistentFinish(reason, calls)
   ) {

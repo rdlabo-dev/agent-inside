@@ -258,6 +258,14 @@ async def restore_seats():
     class Reordered(BaseModel):
         seats: Annotated[list[str], AfterValidator(lambda items: items[::-1])]
 
+    class ReorderedAlias(BaseModel):
+        model_config = ConfigDict(serialize_by_alias=True)
+        selected: Annotated[list[str], AfterValidator(lambda items: items[::-1])] = Field(alias="seats")
+        seats: set[str] = Field(default_factory=set, exclude=True)
+
+    class Conditional(ReorderedAlias):
+        seats: set[str] = Field(default_factory=set, exclude_if=bool)
+
     # A different Python worker can enumerate the same set in a different order.
     store = memory_storage()
     model = Item(generate=AsyncMock())
@@ -277,9 +285,10 @@ async def restore_seats():
         assert selected.output.selected == frozenset({"A", "B"})
         reservation = await agent.restore(key, storage=store, output=Reservation)
         assert reservation.output.seats == {"A", "B"}
-        with TestCase().assertRaises(AgentError) as error:
-            await agent.restore(key, storage=store, output=Reordered)
-        assert error.exception.reason == "thread_conflict"
+        for schema in (Reordered, ReorderedAlias, Conditional):
+            with TestCase().assertRaises(AgentError) as error:
+                await agent.restore(key, storage=store, output=schema)
+            assert error.exception.reason == "thread_conflict"
 
 
 asyncio.run(restore_seats())

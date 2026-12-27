@@ -71,13 +71,15 @@ def _unchanged(value, raw, typed=None, *, by_alias=False):
         )
     if type(raw) is dict:
         if isinstance(typed, BaseModel):
-            if by_alias or type(typed).model_config.get("serialize_by_alias"):
-                typed = {
-                    field.serialization_alias or name: vars(typed).get(name)
-                    for name, field in type(typed).model_fields.items()
-                }
-            else:
-                typed = vars(typed)
+            aliases = by_alias or type(typed).model_config.get("serialize_by_alias")
+            record = {}
+            for name, field in type(typed).model_fields.items():
+                if field.exclude:
+                    continue
+                key = (field.serialization_alias or name) if aliases else name
+                # Ambiguous aliases cannot prove an array is an unordered set.
+                record[key] = None if key in record else vars(typed).get(name)
+            typed = record
         elif is_dataclass(typed) and not isinstance(typed, type):
             typed = {f.name: getattr(typed, f.name) for f in fields(typed)}
         record = typed if type(typed) is dict else {}
