@@ -3,7 +3,7 @@
 use serde_json::Deserializer;
 use std::collections::BTreeSet;
 
-pub(super) fn valid(text: &str) -> bool {
+pub(super) fn valid(text: &str, model_input: bool) -> bool {
     if serde_json::from_str::<serde::de::IgnoredAny>(text).is_err() {
         return false;
     }
@@ -30,7 +30,7 @@ pub(super) fn valid(text: &str) -> bool {
                     return false;
                 };
                 let (token, tail) = rest.split_at(numbers.byte_offset());
-                if token.contains(['.', 'e', 'E']) && !round_trips(token, number) {
+                if token.contains(['.', 'e', 'E']) && !round_trips(token, number, model_input) {
                     return false;
                 }
                 rest = tail;
@@ -49,16 +49,15 @@ pub(super) fn valid(text: &str) -> bool {
 
 // Compare decimal values, allowing spelling differences such as 1.990e1
 // and 19.9. Plain integer tokens keep the binding's own integer checks.
-fn round_trips(token: &str, number: f64) -> bool {
+fn round_trips(token: &str, number: f64, model_input: bool) -> bool {
+    fn same(token: &str, rendered: &str) -> bool {
+        token == rendered || decimal(token) == decimal(rendered)
+    }
     // A midpoint such as 70368744177664.125 prints with .12 in JSON
     // but .13 in Rust Display, used by Pydantic for Decimal fields.
-    let json = serde_json::to_string(&number).unwrap();
-    let display = number.to_string();
-    if token == json && token == display {
-        return true;
-    }
-    let original = decimal(token);
-    original == decimal(&json) && original == decimal(&display)
+    // App results and saved replies only need to survive JSON itself.
+    same(token, &serde_json::to_string(&number).unwrap())
+        && (!model_input || same(token, &number.to_string()))
 }
 
 fn decimal(token: &str) -> Option<(String, i64)> {
@@ -80,7 +79,18 @@ fn decimal(token: &str) -> Option<(String, i64)> {
 
 #[cfg(test)]
 mod tests {
-    use super::valid;
+    use crate::Turn;
+
+    fn valid(text: &str) -> bool {
+        Turn::valid_model_json(text)
+    }
+
+    #[test]
+    fn app_output_keeps_json_checks_without_reinterpreting_floats_as_decimals() {
+        assert!(Turn::valid_app_json("1.0000076293945312"));
+        assert!(!Turn::valid_app_json("70368744177664.01"));
+        assert!(!Turn::valid_app_json(r#"{"id":1,"id":2}"#));
+    }
 
     #[test]
     fn reject_ambiguity_only_within_one_object() {

@@ -331,7 +331,7 @@ export function runtime<C extends object>({
             if (!asking && answer) {
               // Validate the saved value without applying a transformation twice.
               try {
-                const raw = parseModelJson(cmd.complete);
+                const raw = parseModelJson(cmd.complete, loadTurn().valid_app_json);
                 // Snapshot the JSON value before validation so both sides serialize -0 as 0.
                 const saved = JSON.parse(JSON.stringify(raw));
                 output = await validate(answer, raw);

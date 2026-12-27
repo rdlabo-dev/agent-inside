@@ -66,8 +66,11 @@ the shared runtime can make it from facts the host already has.
   signal before accepting an answer or dispatching a tool. On a truncated
   stream discard the draft and fail the turn without saving it.
 - Before decoding raw model arguments or structured answers in a binding,
-  use `Turn.valid_model_json` to reject duplicate fields and fractions that
-  would decode as integers. The binding still validates the resulting value
+  use `Turn.valid_model_json` to reject duplicate fields and decimals that
+  change value or round differently across decoders. For serialized app
+  results and stored replies, `Turn.valid_app_json` checks duplicate fields
+  and JSON round trips without converting measurements to decimal inputs.
+  The binding still validates the resulting value
   against the app schema. Check access before each model request, including
   a fallback after a stream fails to open.
 - Validate tool input and check access before dispatch. Rust bounds the

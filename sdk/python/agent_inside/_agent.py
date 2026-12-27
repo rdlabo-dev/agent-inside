@@ -713,7 +713,7 @@ class Agent:
                     if adapter is None:
                         return _RestoredReply(raw, history=history, usage=totals)
                     # Saved JSON already contains the validated output. Reject a second transformation.
-                    if not Turn.valid_model_json(raw):
+                    if not Turn.valid_app_json(raw):
                         return _Stop("thread_conflict")
                     try:
                         restored = validate_output(adapter, raw, by_name=True)

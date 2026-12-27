@@ -382,7 +382,7 @@ def dump_result(adapter, value, *, by_alias=None):
     _check_values(value, output=True)
     # A Python dictionary would already have lost colliding serialized keys.
     text = _serializer(adapter).to_json(value, by_alias=by_alias).decode()
-    if not Turn.valid_model_json(text):
+    if not Turn.valid_app_json(text):
         raise ValueError("Expected unambiguous JSON output")
     # A serializer can also explicitly return None for a required numeric field.
     if "null" in text:
