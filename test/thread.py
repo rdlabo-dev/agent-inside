@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside._limits import Limit
-from agent_inside.providers import chat
+from agent_inside.providers import chat, create_google
 from agent_inside.redis import redis_storage
 from pydantic import AfterValidator, TypeAdapter
 
@@ -177,6 +177,30 @@ async def check_compression():
     saved = await blocked.restore(first.thread_id, storage=storage)
     assert saved.history[0]["content"] == "b" * 9000
     assert saved.output == "Blocked"
+
+
+async def rejected_compression_usage():
+    # Rejected summaries still consume tokens. Keep the provider's usage report.
+    part = SimpleNamespace(thought=False, function_call=None, text="OK")
+    candidate = SimpleNamespace(finish_reason="STOP", content=SimpleNamespace(parts=[part]))
+
+    async def generate_content(*, contents, **options):
+        compressing = contents[-1]["parts"][0]["text"].startswith("{")
+        return SimpleNamespace(
+            prompt_feedback=None,
+            candidates=[candidate, candidate] if compressing else [candidate],
+            usage_metadata=SimpleNamespace(prompt_token_count=8, candidates_token_count=2, total_token_count=10),
+        )
+
+    client = SimpleNamespace(models=SimpleNamespace(generate_content=generate_content))
+    agent = Agent(create_google(client)("offline"))
+    storage = memory_storage()
+    first = await agent.run("a" * 9000, storage=storage)
+    await agent.run("b" * 9000, storage=storage, thread_id=first.thread_id)
+    result = await agent.run("next", storage=storage, thread_id=first.thread_id)
+    assert result.output == "OK" and result.usage.requests == 2
+    assert (await storage.load(first.thread_id)).get("compression") is None
+    assert (result.usage.input_tokens, result.usage.output_tokens, result.usage.total_tokens) == (16, 4, 20)
 
 
 async def compression_outcomes():
@@ -555,6 +579,7 @@ async def main():
     await check_read_history()
     await check_compression()
     await compression_outcomes()
+    await rejected_compression_usage()
     agent = Agent(chat(create, model="offline"))
     await check_redis()
     a, b = memory_storage(), memory_storage()

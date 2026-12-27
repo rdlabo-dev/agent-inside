@@ -13,7 +13,7 @@ from uuid import uuid4
 from pydantic import TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChatAdapter, resolve, tool_description
+from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
 from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
@@ -473,10 +473,12 @@ class Agent:
             except Limit:
                 raise
             except BaseException as error:
+                rejected = isinstance(error, _IncompleteResponse)
+                tokens = error.usage if rejected else None
                 if "compress" not in cmd or not isinstance(error, Exception):
-                    record(totals, None)
+                    record(totals, tokens)
                     raise
-                value, tokens = _UNAVAILABLE, None
+                value = None if rejected else _UNAVAILABLE
             count = record(totals, tokens)
             if self._logger is not None:
                 purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None

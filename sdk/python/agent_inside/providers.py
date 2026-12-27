@@ -7,7 +7,7 @@ from base64 import b64encode
 from collections.abc import Callable
 from typing import Any
 
-from ._callbacks import ChatAdapter, resolve
+from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
 from ._limits import check_request
 from ._types import Usage, _Chat, _Provider
 
@@ -145,13 +145,15 @@ def _invalid_constant(token):
     raise ValueError(token)
 
 
-def _single_choice(choices, *, stream=False):
+def _single_choice(choices, *, stream=False, usage=None):
     # Never complete a tool call with a finish signal from another candidate.
     if len(choices) == 1:
         index = getattr(choices[0], "index", None)
         if index is None or (type(index) is int and index == 0):
             return choices[0]
-    raise RuntimeError("Incomplete model stream" if stream else "Incomplete model response")
+    if stream:
+        raise RuntimeError("Incomplete model stream")
+    raise _IncompleteResponse(usage)
 
 
 def chat(create: Callable[..., Any], *, model: str) -> _Chat:
@@ -203,11 +205,11 @@ def _chat(create, model, *, openai):
         tokens = _chat_usage(getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
-        choice = _single_choice(response.choices)
+        choice = _single_choice(response.choices, usage=tokens)
         reason = getattr(choice, "finish_reason", None)
         message = getattr(choice, "message", None)
         if _inconsistent(reason, getattr(message, "tool_calls", None)):
-            raise RuntimeError("Incomplete model response")
+            raise _IncompleteResponse(tokens)
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
         return (None if getattr(message, "refusal", None) else message), tokens
@@ -435,7 +437,7 @@ class _Gemini(ChatAdapter):
         tokens = _gemini_usage(getattr(result, "usage_metadata", None))
         if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
             return None, tokens
-        candidate = _single_choice(result.candidates)
+        candidate = _single_choice(result.candidates, usage=tokens)
         if candidate.finish_reason != "STOP" or not candidate.content:
             return None, tokens
         output = [p for p in candidate.content.parts or [] if not p.thought]
