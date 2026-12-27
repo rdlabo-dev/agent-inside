@@ -907,10 +907,7 @@ async def main():
             ]
         )
 
-    google_client = SimpleNamespace(
-        models=SimpleNamespace(generate_content_stream=generate_content_stream),
-        decisions=None,
-    )
+    google_client = SimpleNamespace(models=SimpleNamespace(generate_content_stream=generate_content_stream))
     g_agent = Agent(create_google(google_client)("gemini-test"))
     reply = g_agent.stream("Greet me")
     events = []

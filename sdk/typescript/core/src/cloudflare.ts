@@ -5,23 +5,13 @@ function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object';
 }
 
-async function run<M extends string>(
-  ai: Binding<M>,
-  gatewayId: string,
-  model: M,
-  input: Record<string, unknown>,
-  signal?: AbortSignal | null,
-) {
-  signal?.throwIfAborted();
-  const raw = await ai.run(model, input, { gateway: { id: gatewayId, skipCache: true, collectLog: false } });
-  signal?.throwIfAborted();
-  let body = raw;
-  if (record(raw) && typeof raw.json === 'function') {
-    if (!raw.ok) throw new Error('Workers AI request failed');
-    body = await raw.json();
+async function workersResponse(body: unknown) {
+  if (record(body) && typeof body.json === 'function') {
+    if (!body.ok) throw new Error('Workers AI request failed');
+    body = await body.json();
   }
   if (!record(body) || body.success === false) throw new Error('Invalid Workers AI response');
-  return 'result' in body ? body.result : body;
+  return Response.json('result' in body ? body.result : body);
 }
 
 // Reuse the official Responses serializer and parser only when generation is requested.
@@ -37,7 +27,15 @@ export function workersProvider(
       apiKey: 'binding',
       async fetch(_url, init) {
         const { model: _, ...body } = JSON.parse(String(init?.body));
-        return Response.json(await run(ai, gatewayId, `openai/${model}`, { ...body, store: false }, init?.signal));
+        const signal = init?.signal;
+        signal?.throwIfAborted();
+        const raw = await ai.run(
+          `openai/${model}`,
+          { ...body, store: false },
+          { gateway: { id: gatewayId, skipCache: true, collectLog: false } },
+        );
+        signal?.throwIfAborted();
+        return workersResponse(raw);
       },
     });
     return client.responses(model);

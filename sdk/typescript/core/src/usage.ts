@@ -6,15 +6,11 @@ export function usage(left: unknown, right: unknown) {
   return loadTurn().usage(left, right);
 }
 
-export function tokenCounts(inputTokens: unknown, outputTokens: unknown) {
-  return { inputTokens, outputTokens, tokens: usage(inputTokens, outputTokens) };
-}
-
-export function record(totals: Usage, report?: { inputTokens?: unknown; outputTokens?: unknown; tokens?: unknown }) {
+export function record(totals: Usage, report?: Pick<Usage, 'inputTokens' | 'outputTokens'>) {
   totals.requests++;
   totals.inputTokens = usage(totals.inputTokens, report?.inputTokens);
   totals.outputTokens = usage(totals.outputTokens, report?.outputTokens);
-  const tokens = usage(0, report?.tokens);
+  const tokens = usage(report?.inputTokens, report?.outputTokens);
   totals.totalTokens = usage(totals.totalTokens, tokens);
   return tokens;
 }

@@ -455,13 +455,16 @@ class Agent:
             emitted = True
             _observer.on_text(delta)
 
-        async def infer(cmd, *args, **kwargs):
-            internal = "compress" in cmd or "classify" in cmd
-            attachments = () if internal else files
-            if not internal:
+        async def infer(cmd, tools):
+            purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
+            prompt = cmd.get("compress", question)
+            kwargs = dict(tools=tools, system=cmd["generate"], history=cmd["history"])
+            if purpose is None:
+                if "screen" in cmd:
+                    prompt = cmd["screen"] + question
                 kwargs.update(options)
             tier = cmd.get("tier")
-            if "classify" in cmd and self._router is not None:
+            if purpose == "classify" and self._router is not None:
                 model = self._router
                 tier = None
             else:
@@ -472,57 +475,55 @@ class Agent:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
             else:
+                payload = [[prompt], kwargs]
                 try:
-                    check_request([args, kwargs], **limits)
+                    check_request(payload, **limits)
                 except PreflightLimit as error:
                     if not omit_previous(kwargs["history"], error):
                         raise
-                    check_request([args, kwargs], **limits)
-            if "classify" not in cmd:
-                progress("compress" if "compress" in cmd else "generate")
-            if attachments:
-                kwargs["files"] = tuple(file.copy() for file in attachments)
-            use_stream = adapted and _observer is not None and not internal
-            if use_stream:
+                    check_request(payload, **limits)
+            if purpose != "classify":
+                progress(purpose or "generate")
+            if purpose is None and files:
+                kwargs["files"] = tuple(file.copy() for file in files)
+            if adapted and _observer is not None and purpose is None:
                 method = model._generate_stream
+                allow_text = bool(cmd.get("stream") and _observer.on_text)
+                stream_observer = _StreamObserver(
+                    on_tool=lambda name: _tool_progress("tool", name),
+                    on_text=emit_text if allow_text else None,
+                    on_reset=reset,
+                )
+                kwargs.update(allow_text=allow_text, observer=stream_observer)
             else:
                 method = model._generate if adapted else model.generate
             if not has_access():
                 raise PermissionError("Access denied")
             start = time.perf_counter() if self._logger is not None else 0
             try:
-                if use_stream:
-                    allow_text = bool(cmd.get("stream") and _observer.on_text)
-                    stream_observer = _StreamObserver(
-                        on_tool=lambda name: _tool_progress("tool", name),
-                        on_text=emit_text if allow_text else None,
-                        on_reset=reset,
-                    )
-                    kwargs.update(allow_text=allow_text, observer=stream_observer)
                 try:
-                    response = await resolve(method(*args, **kwargs))
+                    response = await resolve(method(prompt, **kwargs))
                 except PreflightLimit as error:
                     if not adapted or not omit_previous(kwargs["history"], error):
                         raise
                     if not has_access():
                         raise PermissionError("Access denied")
-                    response = await resolve(method(*args, **kwargs))
+                    response = await resolve(method(prompt, **kwargs))
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
                 raise
             except _IncompleteResponse as error:
-                if not internal:
+                if purpose is None:
                     record(totals, error.usage)
                     raise
                 value, tokens = None, error.usage
             except BaseException as error:
-                if "compress" not in cmd or not isinstance(error, Exception):
+                if purpose != "compress" or not isinstance(error, Exception):
                     record(totals, None)
                     raise
                 value, tokens = _UNAVAILABLE, None
             count = record(totals, tokens)
             if self._logger is not None:
-                purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
                 emit(self._logger, logging.DEBUG, start, "generate", tokens=count, purpose=purpose, tier=tier)
             return value
 
@@ -547,7 +548,6 @@ class Agent:
         start = time.perf_counter() if self._logger is not None else 0
         try:
             result = await self._loop(
-                question,
                 context,
                 value,
                 save,
@@ -580,7 +580,6 @@ class Agent:
 
     async def _loop(
         self,
-        question,
         context,
         value,
         save,
@@ -716,9 +715,7 @@ class Agent:
                 continue
             if "compress" in cmd or "classify" in cmd:
                 try:
-                    value = await infer(
-                        cmd, cmd.get("compress", question), tools={}, system=cmd["generate"], history=[]
-                    )
+                    value = await infer(cmd, {})
                     if value is _UNAVAILABLE:
                         value = None
                     elif isinstance(value, dict) and "calls" not in value and isinstance(value.get("text"), str):
@@ -736,7 +733,7 @@ class Agent:
             if cmd.get("answerOnly"):
                 visible.clear()
             disclosed_tools.update(visible)
-            value, checked = await self._model_step(cmd, question, visible, infer)
+            value, checked = await self._model_step(cmd, visible, infer)
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:
@@ -750,12 +747,9 @@ class Agent:
                 except (TypeError, ValueError):
                     return _Stop("error")
 
-    async def _model_step(self, cmd, question, visible, infer):
-        if "screen" in cmd:
-            question = cmd["screen"] + question
-        history = cmd["history"]
+    async def _model_step(self, cmd, visible, infer):
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-        value = await infer(cmd, question, tools=specs, system=cmd["generate"], history=history)
+        value = await infer(cmd, specs)
         if isinstance(value, dict) and "calls" in value:
             try:
                 (call,) = value["calls"]

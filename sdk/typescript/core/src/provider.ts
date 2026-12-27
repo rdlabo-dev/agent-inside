@@ -1,5 +1,4 @@
 import { loadTurn } from '#turn';
-import { tokenCounts } from './usage.js';
 import { modelNumber, jsonSchema, unchanged } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
@@ -48,6 +47,10 @@ function prompt(system: string, question: string, history: Entry[]) {
 
 function jsonBytes(value: unknown) {
   return new TextEncoder().encode(JSON.stringify(value)).length;
+}
+
+function tokenCounts(report?: LanguageModelV4Usage) {
+  return { inputTokens: report?.inputTokens?.total, outputTokens: report?.outputTokens?.total };
 }
 
 export function connect(model: ModelOptions['model'], router?: ModelOptions['router']) {
@@ -111,7 +114,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
         }
         signal?.throwIfAborted();
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
-        const counts = tokenCounts(result.usage?.inputTokens?.total, result.usage?.outputTokens?.total);
+        const counts = tokenCounts(result.usage);
         // Feature labels are free text. An unsupported request cannot prove the files were considered.
         const unsupported = files.length && result.warnings?.some(w => w.type === 'unsupported');
         return { counts, response: unsupported ? undefined : modelResponse(cmd, result, visible) };
@@ -528,7 +531,7 @@ async function consumeStream(
     signal?.removeEventListener('abort', onAbort);
     reader.releaseLock();
   }
-  const counts = tokenCounts(usageReport?.inputTokens?.total, usageReport?.outputTokens?.total);
+  const counts = tokenCounts(usageReport);
   if (unsupported) return { counts, response: undefined };
   if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];

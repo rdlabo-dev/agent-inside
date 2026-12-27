@@ -14,10 +14,7 @@ async def resolve(value):
 
 async def _total(request):
     # Only the agent consumes the breakdown. Public provider methods return a total or None.
-    response = await request
-    if response is None:
-        return None
-    value, usage = response
+    value, usage = await request
     return value, usage.total_tokens if usage is not None else None
 
 
