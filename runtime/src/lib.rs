@@ -333,7 +333,16 @@ impl Turn {
                     "You are an independent reviewer. Evaluate the proposal under the business rules in agentBrief. Its role and output instructions apply only to the agent. {task}"
                 ));
                 cmd["agentBrief"] = json!(rule);
-                cmd["verdictRequest"] = json!("Review this proposal. Reply with the verdict only.");
+                let choices = cmd["criteria"]
+                    .as_object()
+                    .unwrap()
+                    .keys()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                cmd["verdictRequest"] = json!(format!(
+                    "Review the proposal. Send a single message containing exactly one word from this list: {choices}. No commentary, JSON or additional messages."
+                ));
             } else {
                 cmd["generate"] =
                     Value::String(format!("{task}\nApplication instructions: {rule}"));
@@ -419,10 +428,18 @@ impl Turn {
     fn record_read(&mut self, call: Value, result: &Value) -> Value {
         self.rejected.clear();
         self.history.push(json!({"call":call,"result":result}));
+        self.after_tool("")
+    }
+
+    fn after_tool(&mut self, correction: &str) -> Value {
         if self.remaining > 0 {
-            return self.generate("");
+            return self.generate(correction);
         }
-        // The last lookup still needs an answer. It cannot open another tool step.
+        // The final reply cannot reopen dispatch, even after a rejection.
+        self.final_reply()
+    }
+
+    fn final_reply(&mut self) -> Value {
         let cmd = self.generation_request(
             "No more tools. Answer from verified evidence or explain what could not be verified.",
         );
@@ -470,19 +487,27 @@ impl Turn {
         };
         let action = self.session.as_ref().is_some_and(|s| s.is_action(name));
         if self.history.iter().any(|entry| entry["call"] == *call) {
-            return self
-                .generate("Already answered. Use the result or request only missing information.");
+            return self.after_tool(
+                "Already answered. Use the result or request only missing information.",
+            );
         }
         // Reads allow one reconsideration. Reopening a rejected change requires
         // different arguments or fresh evidence (record_read clears rejections).
         let limit = if action { 1 } else { 2 };
         if self.rejected.iter().filter(|c| *c == call).count() >= limit {
+            if self.remaining == 0 {
+                return self.final_reply();
+            }
             let cmd = self.generate("That proposal was rejected. Ask for clarification or explain what cannot be verified.");
             return self.answer_only(cmd);
         }
-        self.phase = Phase::Review(call.clone());
         // A validated empty lookup still needs a scope check, but has no values to ground.
-        if !action && call["args"].as_object().is_some_and(|args| args.is_empty()) {
+        let source_only = !action && call["args"].as_object().is_some_and(|args| args.is_empty());
+        self.phase = Phase::Review {
+            call: call.clone(),
+            source_only,
+        };
+        if source_only {
             return json!({"review":SOURCE,"read":call,"history":self.history});
         }
         let purpose = if !action {
@@ -569,12 +594,13 @@ impl Turn {
                 }
                 _ => json!({"stop":"error"}),
             },
-            Phase::Review(call) => match input.as_str() {
+            Phase::Review { call, source_only } => match input.as_str() {
+                Some("arguments") if source_only => json!({"stop":"error"}),
                 Some("accept") => self.dispatch(call),
                 Some(reason @ ("intent" | "arguments")) => {
                     let repeated = self.rejected.contains(&call);
                     self.rejected.push(call);
-                    self.generate(if repeated {
+                    self.after_tool(if repeated {
                         "Repeated rejection. Ask for the missing detail or explain what cannot be verified."
                     } else if reason == "arguments" {
                         "Rejected arguments. Preserve supported details. If user input and verified results do not resolve a required value, ask instead of guessing."

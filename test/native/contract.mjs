@@ -178,9 +178,25 @@ const atLimit = replay(
 );
 assert.equal(atLimit.at(-2).answerOnly, true);
 assert.deepEqual(atLimit.at(-1), { stop: 'max_steps' });
-const readRetry = replay(withLookup, lookup, 'intent', lookup, 'intent', lookup);
+// A rejected final action cannot execute, reopen tools or bypass the completion check.
+const denied = [{ open, maxSteps: 1, guidance: {} }, proposal, 'intent'];
+const blocked = replay(...denied, proposal);
+assert.equal(blocked.at(-2).answerOnly, true);
+assert.deepEqual(blocked.at(-1), { stop: 'max_steps' });
+const claimed = replay(...denied, { text: 'Booked.' }, 'intent');
+assert.deepEqual(claimed.at(-2).proposal, { answer: 'Booked.' });
+assert.deepEqual(claimed.at(-1), { stop: 'error' });
+const readRetry = replay(
+  { open: withLookup, guidance: { instructions: 'Reply in JSON' } },
+  lookup,
+  'intent',
+  lookup,
+  'intent',
+  lookup,
+);
 assert.deepEqual(Object.keys(readRetry[1].criteria).sort(), ['accept', 'intent']);
 assert.equal(readRetry[1].sources, true);
+assert.doesNotMatch(readRetry[1].verdictRequest, /arguments/);
 assert.deepEqual(readRetry[3].proposal, lookup.calls[0]);
 assert.equal(readRetry.at(-1).answerOnly, true);
 for (const call of [

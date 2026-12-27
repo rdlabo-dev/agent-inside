@@ -32,7 +32,7 @@ async def main():
             assert attached[0]["text"] == "How much?"
         else:
             data, instruction = attached[0]["text"].split("\n")
-            assert instruction
+            assert all(choice in instruction for choice in ("accept", "arguments", "intent"))
             review = json.loads(data)
             assert review["agentBrief"] == "Answer in JSON"
             assert review["agentBrief"] not in messages[0]["content"]

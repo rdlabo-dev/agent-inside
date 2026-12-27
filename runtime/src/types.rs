@@ -74,7 +74,10 @@ pub(super) enum Phase {
     Start,
     Generate,
     AnswerOnly,
-    Review(Value),
+    Review {
+        call: Value,
+        source_only: bool,
+    },
     Read(Value),
     Preview(Value),
     Claim {

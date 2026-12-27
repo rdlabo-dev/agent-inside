@@ -67,8 +67,8 @@ the shared runtime can make it from facts the host already has.
   decisions and restores do not consume inference budget.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts steps, including corrections. Routing, compression and
-  review leave the count unchanged. After a successful read on the last
-  step, Rust requests one tool-free answer. The usual request, token,
+  review leave the count unchanged. After a completed or duplicate read or a rejected
+  tool proposal on the last step, Rust requests one tool-free answer. The usual request, token,
   access and answer review checks still apply.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
