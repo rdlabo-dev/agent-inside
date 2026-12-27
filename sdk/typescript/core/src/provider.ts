@@ -195,6 +195,7 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
   const ids = new Map<number, string | undefined>();
   const items = new Map<number, { id?: string; name?: string; args?: string; initial?: string }>();
   let googleCall: { id?: string } | undefined;
+  let hasArgumentValue = false;
   function stable(previous: string | undefined, next: unknown) {
     if (next == null || previous === next) return previous;
     if (previous != null || typeof next !== 'string') throw new Error('Incomplete model stream');
@@ -211,9 +212,23 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
     }
     if (!googleCall) return false;
     googleCall.id = stable(googleCall.id, call.id);
-    if (!call.willContinue && !(Array.isArray(call.partialArgs) && call.partialArgs.some(arg => arg?.willContinue)))
-      googleCall = undefined;
+    let more = !!call.willContinue;
+    for (const arg of Array.isArray(call.partialArgs) ? call.partialArgs : []) {
+      // A fragment carries one value or just marks a container boundary.
+      if (!arg || typeof arg !== 'object') return false;
+      const values =
+        [arg.stringValue, arg.numberValue, arg.boolValue].filter(value => value != null).length +
+        Number('nullValue' in arg);
+      if (values > 1) return false;
+      hasArgumentValue ||= values > 0;
+      more ||= !!arg.willContinue;
+    }
+    if (!more) googleCall = undefined;
     return true;
+  }
+
+  function failed(status: unknown) {
+    return status === 'failed' || status === 'incomplete' || status === 'cancelled';
   }
 
   function checkItem(body: Record<string, unknown>) {
@@ -221,6 +236,9 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
     if (body.item && item.type !== 'function_call') return;
     const index = body.output_index;
     if (typeof index !== 'number' || !Number.isSafeInteger(index) || index < 0)
+      throw new Error('Incomplete model stream');
+    // Starting an item here would discard any earlier fragments for that index.
+    if (body.type === 'response.output_item.added' && (items.has(index) || failed(item.status)))
       throw new Error('Incomplete model stream');
     const pending = items.get(index) ?? {};
     pending.id = stable(pending.id, item.id ?? body.item_id);
@@ -264,10 +282,10 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
         finished = true;
         if (calls.length && (body.type !== 'response.completed' || !matchesOutput(response, calls)))
           throw new Error('Incomplete model stream');
-      } else if (
-        body.type.startsWith('response.output_item.') ||
-        body.type.startsWith('response.function_call_arguments.')
-      ) {
+        return;
+      }
+      if (failed(response.status)) throw new Error('Incomplete model stream');
+      if (body.type.startsWith('response.output_item.') || body.type.startsWith('response.function_call_arguments.')) {
         checkItem(body);
       }
       return;
@@ -296,8 +314,13 @@ function streamEvidence(limit: number, inputs: Map<string, { raw?: string }>) {
     }
     if (refused && ids.size) throw new Error('Incomplete model stream');
   }
-  // Some adapters join fragments at distinct indices into the only unfinished call.
-  return { check, complete: (calls: number) => !googleCall && !items.size && ids.size <= calls };
+
+  function complete(calls: LanguageModelV4ToolCall[]) {
+    // Adapters can combine different indices or discard fragments and emit an empty object.
+    if (googleCall || items.size || ids.size > calls.length) return false;
+    return !hasArgumentValue || calls.length !== 1 || !matchingInput(calls[0].input, '{}');
+  }
+  return { check, complete };
 }
 
 function matchingInput(raw: string, complete: string) {
@@ -448,7 +471,7 @@ async function consumeStream(
             !reason ||
             deferred.size ||
             inputs.size ||
-            !evidence.complete(calls.length) ||
+            !evidence.complete(calls) ||
             reason === 'interrupted' ||
             inconsistentFinish(reason, calls, sawTool)
           ) {

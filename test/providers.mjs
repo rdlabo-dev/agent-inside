@@ -366,6 +366,10 @@ await lookup(workers);
   );
   for (const frames of [
     [created, initial(two), delta, args, done, completed],
+    [created, { ...delta, delta: two }, added, delta, args, done, completed],
+    [created, { ...delta, delta: two }, added, args, done, completed],
+    [{ ...created, response: { ...created.response, status: 'failed' } }, added, delta, args, done, completed],
+    [created, { ...added, item: { ...added.item, status: 'incomplete' } }, delta, args, done, completed],
     [created, added, delta, { ...args, arguments: two }, done, completed],
     [created, added, delta, { ...args, arguments: two }, args, done, completed],
     [created, added, delta, completed, done, completed],
@@ -390,7 +394,11 @@ await lookup(workers);
   });
   const first = frame({ name: 'book', id: 'c', willContinue: true }, null);
   const last = id => frame({ id, partialArgs: partial.functionCall.partialArgs });
+  const fragment = arg => frame({ id: 'c', partialArgs: [arg] });
   for (const payload of [
+    [first, fragment({ jsonPath: '$.guests', numberValue: 4, boolValue: false })],
+    [first, fragment({ jsonPath: '$', numberValue: 4 })],
+    [first, fragment({ jsonPath: '$.guests[1]', numberValue: 4 })],
     [start, last('c')],
     [start, frame({ id: 'c', willContinue: true })],
     [first, last('other')],
