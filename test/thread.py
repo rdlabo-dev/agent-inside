@@ -346,6 +346,7 @@ async def check_read_history():
         def generate(self, question, *, history, **options):
             prompts.append(history)
             if len(prompts) == 1:
+                self.first_files = list(options.get("files", ()))
                 return {"calls": [{"name": "find_booking", "args": args}]}
             return {"text": sample["answer"]}
 
@@ -443,12 +444,14 @@ async def check_read_history():
 
         return find_booking
 
-    attached = Agent(Model(), tools=[with_file()])
+    model = Model()
+    attached = Agent(model, tools=[with_file()])
     await attached.restore(changed.thread_id, storage=storage)
     assert not files, "Restoring dialogue must skip lookup validation"
     prompts.clear()
     await attached.run(sample["question"], storage=storage, thread_id=changed.thread_id, files=files)
-    assert files and all("previousReads" not in m for m in prompts[0])
+    assert files and model.first_files == files
+    assert all("previousReads" not in m for m in prompts[0])
     assert prompts[-1][-1]["result"] == lookup["output"]
     assert all("tools" not in m for m in (await storage.load(changed.thread_id))["messages"])
     prompts.clear()
