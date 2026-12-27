@@ -9,7 +9,25 @@ globalThis.fetch = async (_, init) => {
   assert.equal(messages[1].content, 'Hello!');
   if (!tools && process.env.TEST_REVIEW_ERROR) throw new Error('Review connection dropped');
   let answer = { content: step === 1 ? 'arguments' : 'accept' };
-  if (tools) {
+  if (process.env.TEST_READ_HISTORY) {
+    const last = messages.at(-1);
+    if (!tools) answer = { content: 'accept' };
+    else if (last.role === 'tool') answer = { content: 'Done' };
+    else if (last.content.endsWith('What did you find?')) {
+      const first = last.content.includes('customer-42');
+      const second = last.content.includes('customer-43');
+      answer = { content: first ? 'found' : second ? 'newest' : 'unknown' };
+    } else {
+      const calculate = last.content.endsWith('Calculate');
+      const name = calculate ? 'calculate' : 'find_user_id_by_email';
+      const args = calculate
+        ? { expression: '6*7' }
+        : { email: last.content.endsWith('Look up B') ? 'b@example.org' : 'a@example.org' };
+      answer = {
+        tool_calls: [{ id: 'lookup', type: 'function', function: { name, arguments: JSON.stringify(args) } }],
+      };
+    }
+  } else if (tools) {
     assert.ok(tools.some(t => t.function.name === 'calculate'));
     if (!messages.some(m => m.role === 'tool')) {
       step++;
