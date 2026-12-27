@@ -25,7 +25,7 @@ if os.getenv("INSIDE_TAU_PROFILE") == "development":
 env = get_environment()
 os.environ["TEST_EXPECT_SEED"] = "626729"
 # 'next' must have been registered by the worker bootstrap.
-targets = [("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2)]
+targets = [("next", 5), ("vercel-ai-sdk", 2), ("without-tool", 2), ("agent-only", 2), ("router-agent", 3)]
 if Path("dist/agents/package-lock.json").is_file():
     targets.append(("openai-agents", 2))
 for target, requests in targets:
@@ -43,6 +43,10 @@ for target, requests in targets:
         answer, state = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content=str(value)), state)
         assert answer.content == ("42" if target == "next" else "36")
         assert turn.usage["prompt_tokens"] + answer.usage["prompt_tokens"] == requests * 10
+        if target in ("agent-only", "router-agent"):
+            reply, state = agent.generate_next_message(UserMessage.text("Repeat the result"), state)
+            assert reply.content == "36"
+            assert reply.usage["prompt_tokens"] == (requests - 1) * 10
         print(target_name(target), "received", answer.content)
     finally:
         agent.stop()

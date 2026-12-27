@@ -17,7 +17,8 @@ from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
 from tau2.runner.presets import BenchmarkRequest, ExecutionSettings, execute_plan, resolve_benchmark
 
-TARGETS = ("vercel-ai-sdk", "llm_agent", "next", "without-tool", "main", "openai-agents", "read-history")
+SDK_TARGETS = ("next", "without-tool", "main", "read-history", "agent-only", "router-agent")
+TARGETS = ("vercel-ai-sdk", "llm_agent", *SDK_TARGETS, "openai-agents")
 
 
 def target_name(target):
@@ -70,7 +71,7 @@ def conditions(target, profile, live):
             raise SystemExit("Install the optional OpenAI Agents SDK per benchmark/README.md")
         identity["agents"] = git(".", "ls-tree", "HEAD", "benchmark/openai.mjs")
         identity["agents_lock"] = hashlib.sha256(lockfile.read_bytes()).hexdigest()
-    if target in ("main", "next", "without-tool", "read-history"):
+    if target in SDK_TARGETS:
         path = Path("dist/main" if target == "main" else ".")
         if live and (
             not (path / ".git").exists()

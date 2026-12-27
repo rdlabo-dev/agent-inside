@@ -9,7 +9,10 @@ globalThis.fetch = async (_, init) => {
   assert.equal(messages[1].content, 'Hello!');
   if (!tools && process.env.TEST_REVIEW_ERROR) throw new Error('Review connection dropped');
   let answer = { content: step === 1 ? 'arguments' : 'accept' };
-  if (process.env.TEST_READ_HISTORY) {
+  if (!tools && process.env.INSIDE_TAU_TARGET === 'router-agent') {
+    assert.equal(messages.at(-1).content, step ? 'Repeat the result' : 'Calculate 6*7');
+    answer = { content: JSON.stringify({ tier: 'reasoning', confidence: 0.9 }) };
+  } else if (process.env.TEST_READ_HISTORY) {
     const last = messages.at(-1);
     if (!tools) answer = { content: 'accept' };
     else if (last.role === 'tool') answer = { content: 'Done' };
@@ -29,7 +32,8 @@ globalThis.fetch = async (_, init) => {
     }
   } else if (tools) {
     assert.ok(tools.some(t => t.function.name === 'calculate'));
-    if (!messages.some(m => m.role === 'tool')) {
+    if (messages.at(-1).content === 'Repeat the result') answer = { content: '36' };
+    else if (!messages.some(m => m.role === 'tool')) {
       step++;
       answer = {
         tool_calls: [

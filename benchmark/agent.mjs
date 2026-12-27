@@ -106,12 +106,18 @@ const tools = Object.fromEntries(
   }),
 );
 // Simulator RPCs never run application handlers, so no host action or answer check is present.
+const routed = target === 'router-agent';
 const reviewer = target === 'without-tool' ? async () => ({ choice: 'accept', tokens: 0 }) : model;
 let failure;
 function recordStop(entry) {
   if (entry.event === 'turn' && entry.finishReason) failure = entry.finishReason;
 }
-const thread = sdk?.createAgent({ model, tools, reviewer, logger: { warn: recordStop, error: recordStop } });
+const thread = sdk?.createAgent({
+  model: routed ? { routine: model, reasoning: model, advanced: model } : model,
+  tools,
+  reviewer: routed || target === 'agent-only' ? false : reviewer,
+  logger: { warn: recordStop, error: recordStop },
+});
 let threadId;
 const storage = sdk?.memoryStorage();
 const agents =
