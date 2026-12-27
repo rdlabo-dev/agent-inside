@@ -9,6 +9,10 @@ use std::collections::BTreeMap;
 
 const TURNS: usize = 4;
 
+fn stored_bytes(tools: &Value) -> usize {
+    r#","tools":"#.len() + tools.to_string().len()
+}
+
 impl Reads {
     pub(super) fn open(
         input: &Value,
@@ -64,7 +68,7 @@ impl Reads {
                 if !valid || !portable_numbers(group) {
                     break;
                 }
-                bytes += group.to_string().len() + 9;
+                bytes += stored_bytes(group);
                 if bytes > HISTORY_BYTES {
                     break;
                 }
@@ -123,11 +127,12 @@ impl Reads {
             if toolset.is_empty() {
                 continue;
             }
-            bytes += json!(&toolset).to_string().len() + 9;
+            let group = Value::Array(toolset);
+            bytes += stored_bytes(&group);
             if bytes > HISTORY_BYTES {
                 break;
             }
-            message["tools"] = Value::Array(toolset);
+            message["tools"] = group;
         }
         Some(())
     }
