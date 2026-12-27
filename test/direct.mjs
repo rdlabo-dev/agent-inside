@@ -315,6 +315,7 @@ for (const price of [NaN, Infinity, -Infinity]) {
     },
   });
   assert.equal(await read({}, options), 42);
+  let writes = 0;
   const change = tool({
     id: 'change',
     description: 'Update the price',
@@ -322,15 +323,21 @@ for (const price of [NaN, Infinity, -Infinity]) {
     outputSchema: z.number(),
     preview: () => assert.fail('Unexpected direct preview'),
     execute(_, { signal }) {
+      writes++;
       assert.equal(signal, controller.signal);
       return 43;
     },
   });
   assert.equal(await change({}, { ...options, preview: false }), 43);
   assert.deepEqual(events, ['read', 'execute']);
+  const immediate = { ...options, preview: false };
+  const pending = change({}, immediate);
   controller.abort();
+  immediate.signal = new AbortController().signal;
+  await assert.rejects(pending, { name: 'AbortError' });
   await assert.rejects(change({}, { ...options, preview: false }), { name: 'AbortError' });
   await assert.rejects(read({}, options), { name: 'AbortError' });
+  assert.equal(writes, 1);
 }
 
 {

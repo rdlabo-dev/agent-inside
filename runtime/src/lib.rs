@@ -247,22 +247,17 @@ impl Turn {
     fn attach_dialogue(&self, cmd: &mut Value) {
         let Some(session) = &self.session else { return };
         let row = &session.row;
-        let recent = row.recent();
-        let notes = row.notes();
-        if recent.is_empty() {
+        if row.history.is_empty() {
             return;
         }
+        let notes = row.notes();
         let mut history: Vec<_> = notes
             .iter()
-            .chain(recent)
+            .chain(&row.history)
             .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
             .collect();
         if let Some(reads) = &session.reads {
-            reads.attach(
-                &mut history,
-                &row.replies[row.history.len() - recent.len()..],
-                &self.history,
-            );
+            reads.attach(&mut history, &row.replies, &self.history);
         }
         history.append(cmd["history"].as_array_mut().unwrap());
         cmd["history"] = Value::Array(history);

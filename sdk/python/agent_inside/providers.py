@@ -234,7 +234,7 @@ def _chat(create, model, *, openai):
     def _inconsistent(reason, calls):
         return (reason == "tool_calls" and not calls) or (reason == "stop" and bool(calls))
 
-    def _extract_message(response, options):
+    def _parse_message(response, options):
         tokens = _chat_usage(getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
@@ -245,7 +245,11 @@ def _chat(create, model, *, openai):
             raise _IncompleteResponse(tokens)
         if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
             return None, tokens
-        return (None if getattr(message, "refusal", None) else message), tokens
+        if message is None or getattr(message, "refusal", None):
+            return None, tokens
+        if not message.tool_calls:
+            return {"text": message.content}, tokens
+        return _parse_calls(_message_calls(message)), tokens
 
     def _build_options(tools, output):
         functions = [
@@ -277,13 +281,6 @@ def _chat(create, model, *, openai):
         for _, entry in sorted(parts.items()):
             yield entry["name"], entry["arguments"]
 
-    def _parse_message(reply, tokens):
-        if reply is None:
-            return None, tokens
-        if not reply.tool_calls:
-            return {"text": reply.content}, tokens
-        return _parse_calls(_message_calls(reply)), tokens
-
     try:
         _params = inspect.signature(create).parameters
         _can_stream = "stream" in _params or any(p.kind == inspect.Parameter.VAR_KEYWORD for p in _params.values())
@@ -294,7 +291,7 @@ def _chat(create, model, *, openai):
         async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
             options = _build_options(tools, output)
             payload = _build_payload(system, question, history, files, options, _limits)
-            return _parse_message(*_extract_message(await resolve(create(**payload)), options))
+            return _parse_message(await resolve(create(**payload)), options)
 
         async def _generate_stream(
             self,
@@ -320,7 +317,7 @@ def _chat(create, model, *, openai):
             payload = _build_payload(system, question, history, files, options, _limits)
             response = await resolve(create(**payload))
             if not hasattr(response, "__aiter__"):
-                return _parse_message(*_extract_message(response, options))
+                return _parse_message(response, options)
             tokens = None
             refusal = False
             tool_calls = {}

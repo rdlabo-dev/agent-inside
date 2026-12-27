@@ -191,6 +191,23 @@ for (const facts of [{ guidance: {}, hasFiles: true }, { guidance: { ephemeral: 
   assert.ok(done.save.messages.every(message => !message.tools));
 }
 
+// Compression must keep each lookup with its own reply, never with the notes.
+let thread = { ...remembered, question: 'Q'.repeat(6000) };
+for (const result of [1, 2, 3]) {
+  const { save } = replay(thread, lookup, { result, readOK: true }, { text: 'Found' }).at(-1);
+  thread = { ...thread, fresh: false, saved: save };
+}
+const [, resumed, finished] = replay(thread, { text: '{"summary":"Earlier","goals":[]}' }, { text: 'Done' });
+assert.equal(resumed.compressionOutcome, 'accepted');
+assert.deepEqual(
+  resumed.history.map(pair => pair.previousReads),
+  [undefined, [{ call: lookup.calls[0], result: 3 }]],
+);
+assert.deepEqual(
+  finished.save.messages.map(message => message.messageId),
+  [5, 6, 7, 8],
+);
+
 // Only storage includes the tool ID. Pad it to test both storage checks without
 // also exhausting the model request or dialogue budget.
 const result = '席"\\\n🥢'.repeat(512);

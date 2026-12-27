@@ -167,10 +167,10 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
       }
       if (version !== undefined || approvalTimeoutMs !== undefined)
         throw new TypeError('Unexpected immediate action option');
-      return observe(options.logger, 'execute', action.id, async () => {
-        options.signal?.throwIfAborted();
+      return observe(logger, 'execute', action.id, async () => {
+        signal?.throwIfAborted();
         authorize(context);
-        return run(await validate(inputSchema, input), context, options.signal);
+        return run(await validate(inputSchema, input), context, signal);
       });
     }
 

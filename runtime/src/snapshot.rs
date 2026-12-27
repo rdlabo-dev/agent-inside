@@ -86,10 +86,7 @@ impl Row {
     // Only new IDs can form the suffix. Trimming never discards a new message.
     pub(super) fn snapshot(&self, saved_through: u64) -> Value {
         let mut messages = Vec::new();
-        // Only the uncovered suffix goes into the next committed thread.
-        let recent = self.recent();
-        let ids = &self.replies[self.history.len() - recent.len()..];
-        for (&reply, [user, assistant]) in ids.iter().zip(recent) {
+        for (&reply, [user, assistant]) in self.replies.iter().zip(&self.history) {
             messages.push(json!({"messageId":reply-1,"role":"user","content":user}));
             messages.push(json!({"messageId":reply,"role":"assistant","content":assistant}));
         }
@@ -101,7 +98,7 @@ impl Row {
         }
         let mut saved = json!({"state":self,"messages":messages,"added":self.last - saved_through});
         // The IDs already live on the messages. Keep the count to detect missing pairs.
-        saved["state"]["pairs"] = json!(recent.len());
+        saved["state"]["pairs"] = json!(self.history.len());
         if let Some(c) = &self.compression {
             saved["compressionJson"] = serde_json::to_string(c).unwrap().into();
         }
