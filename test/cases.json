@@ -34,6 +34,26 @@
     "calls": [4]
   },
   {
+    "question": "What is the total price for four?",
+    "reviewer": false,
+    "tiers": ["routine", "advanced", "advanced", "advanced"],
+    "steps": [{ "tier": "advanced", "confidence": 1 }, ["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "$result"],
+    "events": ["generate", "generate", "read", "generate"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Find a table for four",
+    "reviewer": false,
+    "tokenBudget": 2,
+    "tiers": ["routine"],
+    "steps": [{ "tier": "reasoning", "confidence": 1 }],
+    "stop": "limit",
+    "limitReason": "token_budget",
+    "totalTokens": 2,
+    "calls": []
+  },
+  {
     "question": "Tables for four?",
     "tiers": ["routine", "routine", "routine", "reasoning", "routine", "reasoning"],
     "steps": [{ "tier": "routine", "confidence": 1 }, ["tables", { "guests": 4 }], "intent", ["tables", { "guests": 4 }], "accept", "$result"],

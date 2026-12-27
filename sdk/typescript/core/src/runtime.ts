@@ -225,8 +225,14 @@ export function runtime<C extends object>({
       const open = session?.open ?? null;
       let input: unknown = open;
       const guided = instructions !== undefined || ephemeral !== undefined || clock !== undefined;
-      if (asking && (connection?.tiered || maxSteps !== undefined || guided))
-        input = { open, tiered: connection?.tiered, maxSteps, guidance: { instructions, ephemeral, clock } };
+      if (asking && (reviewer === false || connection?.tiered || maxSteps !== undefined || guided))
+        input = {
+          open,
+          tiered: connection?.tiered,
+          reviewEnabled: reviewer !== false,
+          maxSteps,
+          guidance: { instructions, ephemeral, clock },
+        };
       try {
         for (;;) {
           signal?.throwIfAborted();

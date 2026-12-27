@@ -173,7 +173,7 @@ async def check(case, clock=None):
             reply = Item(tool_calls=[Item(function=Item(name=step[0], arguments=json.dumps(step[1])))])
         else:
             reply = Item(content=step, tool_calls=[])
-        return Item(choices=[Item(message=reply)])
+        return Item(choices=[Item(message=reply)], usage=Item(prompt_tokens=1, completion_tokens=1, total_tokens=2))
 
     events = []
     logs = []
@@ -192,7 +192,9 @@ async def check(case, clock=None):
         [expenses[key] for key in case["expenses"]] if "expenses" in case else [tables, booking, page, party, warehouse]
     )
     limits = {"max_steps": case["maxSteps"]} if "maxSteps" in case else None
-    agent = Agent(model, limits=limits, time_zone=case.get("timeZone"), logger=logger, tools=tools)
+    agent = Agent(
+        model, reviewer=case.get("reviewer"), limits=limits, time_zone=case.get("timeZone"), logger=logger, tools=tools
+    )
     try:
         streamed = agent.stream(
             case["question"],
@@ -217,7 +219,7 @@ async def check(case, clock=None):
     if case.get("stop") != "denied":
         assert logs[-1].get("limitReason") == case.get("limitReason")
         if case.get("limitReason"):
-            assert logs[-1]["totalTokens"] == 0
+            assert logs[-1]["totalTokens"] == case.get("totalTokens", 0)
     if "logs" in case:
         assert [e["event"] for e in logs] == case["logs"]
         assert [e["verdict"] for e in logs if "verdict" in e] == ["arguments", "accept"]

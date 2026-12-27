@@ -335,11 +335,12 @@ async def changed_proposal():
         reviews.append(proposal)
         return "accept"
 
-    agent = Agent(Item(generate=generate, review=review), tools=[lookup])
-    for record_id in (2**64, 2**64 + 1):
-        with TestCase().assertRaises(RuntimeError):
-            await agent.run("Check these records")
-        assert not reviews
+    for reviewer in (None, False):
+        agent = Agent(Item(generate=generate, review=review), tools=[lookup], reviewer=reviewer)
+        for record_id in (2**64, 2**64 + 1):
+            with TestCase().assertRaises(RuntimeError):
+                await agent.run("Check these records")
+            assert not reviews
 
 
 asyncio.run(changed_proposal())

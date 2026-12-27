@@ -94,6 +94,7 @@ pub(super) enum Phase {
 pub struct Turn {
     pub(super) phase: Phase,
     pub(super) tier: Option<Tier>,
+    pub(super) review_enabled: bool,
     pub(super) guidance: Guidance,
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,

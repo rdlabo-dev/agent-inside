@@ -190,6 +190,7 @@ for (const scenario of cases) {
     : model;
   const agent = createAgent({
     model: selected,
+    reviewer: scenario.reviewer,
     limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
     logger,
@@ -228,7 +229,7 @@ for (const scenario of cases) {
     const turn = logs.at(-1);
     assert.equal(turn.finishReason, stop ?? 'completed');
     assert.equal(turn.limitReason, scenario.limitReason);
-    if (scenario.limitReason) assert.equal(turn.totalTokens, 0);
+    if (scenario.limitReason) assert.equal(turn.totalTokens, scenario.totalTokens ?? 0);
     else assert.ok(turn.totalTokens > 0);
   }
   if (scenario.logs) {

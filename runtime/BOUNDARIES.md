@@ -49,7 +49,7 @@ the shared runtime can make it from facts the host already has.
   operation before returning a request or a thread conflict. Malformed input
   remains HTTP 400. Use `Turn.chat_status` for JSON results. SSE sends the
   same result on the open stream. Rust marks `generate` commands with
-  `stream: true` only when no answer review applies (never for `classify`,
+  `stream: true` only when there are no authorized actions (never for `classify`,
   `compress`, `review` or turns with authorized actions). Bindings own
   transport, provider streaming, preamble resets and cancellation.
   Use `Turn.text_limit()` to bound live drafts. Require a provider finish
@@ -60,6 +60,9 @@ the shared runtime can make it from facts the host already has.
   `Turn.review_choice` requires a single review choice with valid confidence
   when supplied. Check the original and normalized answers when
   both are available. A reviewer cannot grant human approval.
+- The host can set `reviewEnabled: false` when opening a generated turn to
+  skip proposal and answer review. Keep the evidence limit, tool validation,
+  routing, application access checks and approval flow intact.
 - Measure serialized requests in the host. Combine generation and review
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns

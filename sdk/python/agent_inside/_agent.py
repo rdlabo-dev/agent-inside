@@ -520,8 +520,13 @@ class Agent:
             guidance["clock"] = _local_clock(zone)
         value = opening
         tiered = self._tiers is not None
-        if operation == "run" and (guidance or tiered or self._max_steps is not None):
-            value = {"open": opening, "guidance": guidance, "tiered": tiered}
+        if operation == "run" and (self.reviewer is False or guidance or tiered or self._max_steps is not None):
+            value = {
+                "open": opening,
+                "guidance": guidance,
+                "tiered": tiered,
+                "reviewEnabled": self.reviewer is not False,
+            }
             if self._max_steps is not None:
                 value["maxSteps"] = self._max_steps
         start = time.perf_counter() if self._logger is not None else 0
@@ -585,6 +590,13 @@ class Agent:
             if not has_access():
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
+            if checked is not None and isinstance(value, dict) and "calls" in value:
+                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
+                for key in ("proposal", "read", "preview", "prepare"):
+                    if key in cmd and json.dumps(value["calls"][0], sort_keys=True) != json.dumps(
+                        cmd[key], sort_keys=True
+                    ):
+                        return _Stop("error")
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
                 if "routing" in cmd:
@@ -670,11 +682,6 @@ class Agent:
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
                 continue
-            if "review" in cmd and checked is not None:
-                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
-                submitted = json.dumps(value["calls"][0], sort_keys=True)
-                if submitted != json.dumps(cmd["proposal"], sort_keys=True):
-                    return _Stop("error")
             if "compress" in cmd or "classify" in cmd:
                 try:
                     value = await infer(

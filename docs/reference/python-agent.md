@@ -7,7 +7,7 @@
 | `model` | [Object with `generate`](python-models.md#what-model-accepts) or [three models](../python/agent.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
 | `limits["max_steps"]` | Integer from 1 to 255 | No | 5 | [Steps per question](../python/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. |
-| `reviewer` | [Object with `review`](../python/agent.md#choose-a-reviewer) | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
+| `reviewer` | [Object with `review`](../python/agent.md#choose-a-reviewer) or `False` | No | `model` | With routing, `routine` supplies the default reviewer. Check proposed calls and, when actions are available, check replies for false claims of completed changes. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](logging.md) | No | None | Record diagnostic events. |
 

@@ -440,7 +440,8 @@ type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 
 export type ModelOptions = {
   model: Model | ModelTiers;
-  reviewer?: Reviewer;
+  /** Set false to skip model checks of tool proposals and completion claims. */
+  reviewer?: Reviewer | false;
   limits?: {
     /** Steps per question (1–255, default 5). If the last step ends in a completed lookup, duplicate lookup or rejected tool proposal, the model gets one extra reply without tools. */
     maxSteps?: number;

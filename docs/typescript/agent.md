@@ -363,6 +363,9 @@ const reviewed = createAgent({
 })
 ```
 
+<!-- text=agent-skip-review -->
+Set `reviewer: false` when creating the agent to skip model checks of proposed calls and completion claims. Routing, input validation and required approvals still apply. A valid guest count can still be wrong. Keep previews enabled and verify permissions and business rules when applying a change.
+
 [Providers, routing, and review](../reference/typescript-models.md)
 
 ## Manage agent runs

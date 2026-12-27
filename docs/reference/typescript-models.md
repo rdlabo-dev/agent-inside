@@ -33,6 +33,8 @@ The selected model proposes calls and writes the reply. A successful lookup keep
 
 ## Choose a reviewer
 
+Use `false` to [skip model review](../typescript/agent.md#choose-a-reviewer) when creating the agent. Otherwise the SDK uses the following rules.
+
 ### Reviewer selection order
 
 With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.

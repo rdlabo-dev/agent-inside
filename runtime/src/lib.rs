@@ -74,6 +74,7 @@ impl Turn {
             phase: Phase::Start,
             tier: None,
             guidance: Guidance::default(),
+            review_enabled: true,
             session: None,
             remaining: policy::DEFAULT_MAX_STEPS,
             rejected: vec![],
@@ -245,6 +246,12 @@ impl Turn {
             self.phase = Phase::Done;
             return json!({"stop":"limit"}).to_string();
         }
+        // Keep the same evidence budget before dispatch, even without a model review.
+        if !self.review_enabled
+            && let Phase::Review { ref call, .. } = self.phase
+        {
+            return self.dispatch(call.clone()).to_string();
+        }
         self.attach_dialogue(&mut cmd, stage);
         match self.phase {
             Phase::Answer { .. } => {
@@ -382,7 +389,7 @@ impl Turn {
         self.generate("")
     }
 
-    fn requires_answer_review(&self) -> bool {
+    fn has_actions(&self) -> bool {
         self.session.as_ref().is_some_and(|s| !s.actions.is_empty())
     }
 
@@ -413,7 +420,7 @@ impl Turn {
             system.push_str(instruction);
         }
         let mut cmd = json!({"generate":system, "history":self.history});
-        if !self.requires_answer_review() {
+        if !self.has_actions() {
             cmd["stream"] = json!(true);
         }
         cmd
@@ -460,7 +467,7 @@ impl Turn {
     }
 
     fn answer(&mut self, text: &str, repaired: bool) -> Value {
-        if self.requires_answer_review() {
+        if self.review_enabled && self.has_actions() {
             self.phase = Phase::Answer {
                 text: text.to_owned(),
                 repaired,
@@ -526,6 +533,7 @@ impl Turn {
         if input["tiered"] == true {
             self.tier = Some(Tier::Routine);
         }
+        self.review_enabled = input["reviewEnabled"] != false;
         let Some(raw) = input.get_mut("guidance") else {
             return self.open(input);
         };

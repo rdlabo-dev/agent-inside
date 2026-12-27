@@ -31,11 +31,13 @@ The selected model proposes calls and writes the reply. A successful lookup keep
 
 ## Choose a reviewer
 
+Use `False` to [skip model review](../python/agent.md#choose-a-reviewer) when creating the agent. Otherwise the SDK uses the following rules.
+
 ### Reviewer selection order
 
 With three tiers, `model` in the list below refers to `routine`. It also handles history compression. Changing tiers during a turn leaves the reviewer unchanged.
 
-1. If you pass `reviewer` to `Agent`, the SDK calls its `review` method.
+1. If you pass a reviewer object to `Agent`, the SDK calls its `review` method.
 2. Otherwise the SDK calls `model.review`.
 
 The SDK selects the reviewer when you create the agent. If the reviewer fails to return a valid verdict, the SDK stops the turn without switching reviewers.

@@ -32,7 +32,7 @@ class Account:
 
 def generate(question, **kwargs):
     effects.append("model")
-    if "update" in kwargs["tools"]:
+    if "update" in kwargs["tools"] and question != "Hello":
         return {"calls": [{"name": "update", "args": {"guests": 4}}]}
     return {"text": "echo"}
 
@@ -90,6 +90,20 @@ async def main():
         if call == "run":
             result = await chat.run(test.get("question", "hi"), **options, **access)
             return {"status": result.status, "thread": bool(result.thread_id)}
+        if call == "skipReview":
+            agent = Agent(model, tools=[update], version="1", reviewer=False)
+            answer = await agent.run("Hello", **access)
+            proposal = await agent.run("Change to four", **access)
+            assert "execute" not in effects
+            decision = await agent.run(action_id=proposal.action_id, action="approve", **access)
+            return {
+                "answer": answer.output,
+                "requests": [answer.usage.requests, proposal.usage.requests],
+                "status": proposal.status,
+                "guests": proposal.changes["guests"],
+                "decision": decision.status,
+                "writes": effects.count("execute"),
+            }
         if call == "revoke":
             context = SimpleNamespace(revoked=False)
 

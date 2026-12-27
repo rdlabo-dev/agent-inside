@@ -10,16 +10,7 @@ import type {
   LanguageModelV4ToolCall,
   LanguageModelV4Usage,
 } from '@ai-sdk/provider';
-import type {
-  ModelTool,
-  Attachment,
-  Entry,
-  Inference,
-  Catalog,
-  ModelOptions,
-  Reviewer,
-  StreamObserver,
-} from './types.js';
+import type { ModelTool, Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -82,7 +73,7 @@ function reviewDescription(
   return tool.description + loadTurn().review_context(JSON.stringify(facts));
 }
 
-export function connect(model: ModelOptions['model'], override?: Reviewer) {
+export function connect(model: ModelOptions['model'], override?: ModelOptions['reviewer']) {
   const single = 'doGenerate' in model;
   const tiers = single ? undefined : model;
   const base = single ? model : model.routine;
@@ -91,7 +82,7 @@ export function connect(model: ModelOptions['model'], override?: Reviewer) {
     throw new TypeError('Expected routine, reasoning and advanced models');
   if (tiers && keys.some(key => tiers[key] && 'decide' in tiers[key]))
     throw new TypeError('Use reviewer instead of decide');
-  const reviewer = override ?? base?.reviewer ?? base;
+  const reviewer = override === false ? base : (override ?? base?.reviewer ?? base);
   return { tiered: !!tiers, prepare };
 
   function prepare(

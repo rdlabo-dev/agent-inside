@@ -182,6 +182,9 @@ If the user asks for four and the model proposes six, the reviewer can reject th
 reviewed = Agent(model, reviewer=gemini, tools=[tables])
 ```
 
+<!-- text=agent-skip-review -->
+Set `reviewer=False` when creating the agent to skip model checks of proposed calls and completion claims. Routing, input validation and required approvals still apply. A valid guest count can still be wrong. Keep previews enabled and verify permissions and business rules when applying a change.
+
 <!-- text=agent-logging -->
 Pass a logger to `Agent` through `logger`. Set its level to `DEBUG` to capture a `generate` event for each generation as well as the summary for the entire turn.
 
