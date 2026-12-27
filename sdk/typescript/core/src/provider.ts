@@ -147,7 +147,7 @@ function chatChoice(body: unknown) {
   return choice;
 }
 
-function chatStream() {
+function chatStream(limit: number) {
   let finished = false;
   let refused = false;
   const ids = new Map<number, string | undefined>();
@@ -165,6 +165,9 @@ function chatStream() {
         if (!Number.isSafeInteger(index) || index < 0 || (prior && part?.id && prior !== part.id)) {
           throw new Error('Incomplete model stream');
         }
+        if (!ids.has(index)) limit--;
+        if (!prior && part?.id) limit -= part.id.length;
+        if (limit < 0) throw new Error('Incomplete model stream');
         ids.set(index, prior || part?.id);
       }
     }
@@ -194,9 +197,10 @@ async function consumeStream(
   signal?: AbortSignal,
 ) {
   const { stream } = opened;
-  const chat = chatStream();
   const onText = cmd.stream && observer.onText;
   const textLimit = loadTurn().text_limit();
+  const chat = chatStream(textLimit);
+  let inputBytes = 0;
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
   const encoder = new TextEncoder();
@@ -240,6 +244,16 @@ async function consumeStream(
       }
       if (part.type === 'ping' || part.type === 'response-metadata') continue;
       if (finishReason) throw new Error('Incomplete model stream');
+      // Bound outstanding identifiers and fragments even if the provider never finishes.
+      if (part.type === 'tool-input-start' || part.type === 'tool-input-delta') {
+        const chunk = part.type === 'tool-input-start' ? part.id + part.toolName : part.delta;
+        inputBytes += chunk.length > textLimit ? chunk.length : encoder.encode(chunk).length;
+        if (inputBytes > textLimit) {
+          observer.onReset?.();
+          await cancelReader();
+          return { counts: undefined, response: unsupported ? undefined : overflow };
+        }
+      }
       switch (part.type) {
         case 'stream-start':
           unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');

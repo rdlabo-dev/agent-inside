@@ -19,11 +19,14 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    PlainSerializer,
     WithJsonSchema,
+    computed_field,
     field_validator,
 )
 from tools import calls, tables
 from turn import capture
+from typing_extensions import TypedDict as TypedRecord
 
 
 class Answer(TypedDict):
@@ -492,6 +495,13 @@ async def enum_arguments():
         YES = True
         NO = False
 
+    @dataclass
+    class Party:
+        guests: Annotated[Guests, Field(alias="partySize")]
+
+    class Booking(TypedRecord):
+        guests: Annotated[Guests, Field(alias="partySize")]
+
     class Options(BaseModel):
         model_config = ConfigDict(use_enum_values=True)
         section: Section
@@ -500,6 +510,8 @@ async def enum_arguments():
         reserved: Guests = Field(validation_alias=AliasPath("party", "guests"))
         counts: set[Guests]
         alerts: frozenset[Notify]
+        party_details: Party
+        bookings: list[Booking]
 
     previews, writes = [], []
 
@@ -529,6 +541,8 @@ async def enum_arguments():
         "party": {"guests": 1},
         "counts": [2, 1, 1],
         "alerts": [True, False],
+        "party_details": {"partySize": 1},
+        "bookings": [{"partySize": 1}],
     }
     valid["options"] = options
     for invalid in (
@@ -541,6 +555,8 @@ async def enum_arguments():
         {"options": {**options, "party": {"guests": True}}},
         {"options": {**options, "counts": [1, True]}},
         {"options": {**options, "alerts": [False, 0]}},
+        {"options": {**options, "party_details": {"partySize": True}}},
+        {"options": {**options, "bookings": [{"partySize": True}]}},
     ):
         args = {**valid, **invalid}
         for show in (True, False):
@@ -628,6 +644,12 @@ async def invalid_results():
     class Envelope(BaseModel):
         detail: Count
 
+    class Quote(BaseModel):
+        @computed_field
+        def price(self) -> float:
+            return float("nan")
+
+    price = Annotated[float, PlainSerializer(lambda n: n * 1e308, return_type=float)]
     count = Count(guests=3)
     envelope = Envelope(detail=count)
     count.guests = -4
@@ -638,6 +660,8 @@ async def invalid_results():
         (dict[str, Any], {"price": float("inf")}),
         (Count, count),
         (Envelope, envelope),
+        (price, 2.0),
+        (Quote, Quote()),
     ):
 
         @tool()

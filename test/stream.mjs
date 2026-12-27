@@ -621,6 +621,35 @@ for (const extra of ['', '!']) {
   const stop = { type: 'finish', finishReason: { unified: 'stop' } };
   const finish = { type: 'finish', finishReason: { unified: 'tool-calls' } };
   const start = { type: 'tool-input-start', id: 'c', toolName: 'book' };
+  // Never wait for a final call before bounding an unfinished input.
+  for (const many of [false, true]) {
+    let pulls = 0;
+    let cancelled = false;
+    const model = scriptedStream([
+      () => ({
+        stream: new ReadableStream({
+          pull(controller) {
+            if (++pulls > 5) throw new Error('Kept buffering tool input');
+            if (pulls === 1) controller.enqueue(start);
+            else
+              controller.enqueue(
+                many
+                  ? { ...start, id: 'x'.repeat(9000) + pulls }
+                  : { type: 'tool-input-delta', id: 'c', delta: 'あ'.repeat(3000) },
+              );
+          },
+          cancel() {
+            cancelled = true;
+          },
+        }),
+      }),
+    ]);
+    const agent = createAgent({ model, tools: { book }, version: '1' });
+    const reply = agent.stream('Book', { storage: memoryStorage(), preview: false });
+    await assert.rejects(reply.result, { reason: 'limit' });
+    assert.equal(cancelled, true);
+    assert.equal(writes, 0);
+  }
   for (const parts of [
     [call],
     [call, stop, finish],
