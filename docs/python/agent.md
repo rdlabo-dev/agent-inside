@@ -378,7 +378,7 @@ search = Agent(model, tools=[tables], limits={"max_steps": 10})
 
 The limit resets for every question through `run()`, `stream()` or `handle()`. A correction uses another step. Reviews, tool execution, model routing, history compression and approval decisions use no steps.
 
-If the last step completes a lookup, the model gets one more request to answer without tools. With a limit of 1, an availability lookup, its review and the answer use three model requests. A direct reply or a change proposal needs no extra generation.
+If the last step completes a lookup, repeats a lookup already answered this turn or proposes a tool the reviewer rejects, the model gets one more request to answer without tools. It can explain a gap or ask for clarification. With a limit of 1, an availability lookup, its review and the answer use three model requests. A direct reply or a change proposal needs no extra generation.
 
 If the agent needs another step, the SDK raises `AgentError` with `reason` set to `max_steps`. The token budget still applies to every request, including the final answer.
 

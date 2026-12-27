@@ -16,6 +16,24 @@ assert.throws(() => createAgent(Object.create({ model: {}, storage: {} })), /sto
 await assert.rejects(createAgent({ model: {} }).run('Look', Object.create({ images: [] })), /files/);
 assert.throws(() => createAgent({ model: { async decide() {} } }), /reviewer/);
 
+// A verdict embedded in a multi-message reply cannot authorize the proposal.
+{
+  const model = {
+    async doGenerate({ tools }) {
+      if (tools) return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }] };
+      return {
+        content: [
+          { type: 'text', text: '{}' },
+          { type: 'text', text: 'accept' },
+        ],
+      };
+    },
+  };
+  const agent = createAgent({ model, tools: { tables } });
+  await assert.rejects(agent.run('Seats for four?', { instructions: 'Reply in JSON' }), { reason: 'error' });
+  assert.deepEqual(calls, []);
+}
+
 // JSON.parse accepts 1e999 as Infinity. Neither the validator nor the reviewer should see it.
 {
   const validated = [];
@@ -69,7 +87,7 @@ const model = {
     if (tools) assert.equal(text, 'How much?');
     else {
       const [data, instruction] = text.split('\n');
-      assert.ok(instruction);
+      for (const verdict of ['accept', 'arguments', 'intent']) assert.ok(instruction.includes(verdict));
       const review = JSON.parse(data);
       assert.equal(review.agentBrief, 'Answer in JSON');
       assert.ok(!prompt[0].content.includes(review.agentBrief));

@@ -190,6 +190,20 @@
     "calls": [4]
   },
   {
+    "question": "Can you seat my group?",
+    "maxSteps": 1,
+    "steps": [["tables", { "guests": 4 }], "arguments", "$answerOnly"],
+    "text": "How many guests?",
+    "calls": []
+  },
+  {
+    "question": "Can you seat four tonight?",
+    "maxSteps": 2,
+    "steps": [["tables", { "guests": 4 }], "accept", ["tables", { "guests": 4 }], "$answerOnly"],
+    "text": "I found one option for four.",
+    "calls": [4]
+  },
+  {
     "question": "Can you seat four and six?",
     "maxSteps": 1,
     "steps": [["tables", { "guests": 4 }], "accept", ["tables", { "guests": 6 }]],
