@@ -885,13 +885,20 @@ async function checkApprovalBounds() {
   assert.notEqual(revised.actionId, first.actionId);
   assert.deepEqual((await chat.restore(threadId, { storage })).changes, changes);
   assert.deepEqual(writes, []);
-  const decision = { actionId: revised.actionId, action: 'approve', storage };
-  const result = await chat.run(decision);
-  assert.equal(result.status, 'executed');
-  assert.equal(result.output, receipt);
-  assert.equal((await chat.restore(threadId, { storage })).output, receipt);
-  assert.deepEqual(await chat.run(decision), result);
+  async function checkReceipt({ actionId, threadId }, expected) {
+    const decision = { actionId, action: 'approve', storage };
+    const result = await chat.run(decision);
+    assert.equal(result.status, 'executed');
+    assert.equal(result.output, expected);
+    assert.equal((await storage.load(threadId)).messages.at(-1).content, expected);
+    assert.equal((await chat.restore(threadId, { storage })).output, expected);
+    assert.deepEqual(await chat.run(decision), result);
+  }
+  await checkReceipt(revised, receipt);
   assert.deepEqual(writes, [seats]);
+  receipt += '!';
+  await checkReceipt(await chat.run('Reserve seats', { storage }), 'Action completed.');
+  assert.deepEqual(writes, [seats, seats]);
 
   // A completed answer survives even when its whole pair falls outside the history window.
   const large = await chat.stream('Hello'.padEnd(bounds.oversizedHistoryQuestionBytes), { storage }).result;
@@ -920,12 +927,11 @@ async function checkApprovalBounds() {
   const direct = await change({ seats: nested(bounds.termsDepth) }, { storage });
   assert.deepEqual(await change.restore(direct.threadId, { storage }), direct);
   assert.equal((await change({ actionId: direct.actionId, action: 'reject', storage })).status, 'rejected');
-  assert.deepEqual(writes, [seats]);
+  assert.deepEqual(writes, [seats, seats]);
 
   // A truncated display string must not lose a completed write.
   const complete = 'Reserved 🎉';
   for (const [text, expected] of [
-    [receipt + '!', 'Action completed.'],
     [complete, complete],
     [complete.slice(0, -1), 'Action completed.'],
   ]) {
@@ -938,6 +944,6 @@ async function checkApprovalBounds() {
     assert.equal((await change.restore(offer.threadId, { storage })).output, saved.output);
     assert.deepEqual(await change(approve), saved);
   }
-  assert.deepEqual(writes, [seats, 2, 2, 2]);
+  assert.deepEqual(writes, [seats, seats, 2, 2]);
 }
 await checkApprovalBounds();

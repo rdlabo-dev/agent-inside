@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
@@ -16,10 +17,10 @@ from turn import capture
 
 
 @tool()
-def deposit(amount: float) -> float:
+def deposit(amount: Decimal) -> str:
     """Check a deposit."""
-    calls.append(amount)
-    return amount
+    calls.append(str(amount))
+    return str(amount)
 
 
 class Party(TypedDict):

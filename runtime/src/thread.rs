@@ -244,7 +244,7 @@ impl Session {
         self.question = question;
         let text = match status {
             Status::Completed => public
-                .filter(|s| !s.trim().is_empty() && s.len() <= LIMIT)
+                .filter(|s| !s.trim().is_empty() && s.len() <= 4096)
                 .unwrap_or("Action completed."),
             Status::Declined => "Action declined.",
             Status::NotExecuted => "Action not executed.",

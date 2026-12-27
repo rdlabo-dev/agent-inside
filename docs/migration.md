@@ -68,7 +68,7 @@ Check the keys sent by existing forms and clients. A typo in a nested booking ca
 
 ## Preserve numeric action inputs
 
-Use a decimal string for exact fractional amounts such as `"70368744177664.01"` or an integer count of cents within the safe range. When the SDK receives raw model JSON it rejects decimal tokens that would change value on conversion to a floating-point number. It cannot recover digits a provider already rounded. When rechecking a proposal, the SDK treats `100` and `100.0` as the same amount. Changing the number to a string still requires a new decision.
+Use a decimal string for exact fractional amounts such as `"70368744177664.01"` or an integer count of cents within the safe range. When the SDK receives raw model JSON it rejects decimals that change during conversion or round differently across workers. It cannot recover digits a provider already rounded. When rechecking a proposal, the SDK treats `100` and `100.0` as the same amount. Changing the number to a string still requires a new decision.
 
 Use strings for large identifiers. Managed action arguments and preview `changes` must contain only finite numbers with an absolute value below 2⁵³. Both SDKs can then preserve integers exactly when another worker resumes an action. For example, send `"9007199254740993"` as a string from the original source, before JavaScript can round it.
 

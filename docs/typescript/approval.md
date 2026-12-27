@@ -498,7 +498,9 @@ The first insert returns the proposal ID, so you can proceed with the update. If
 The booking service records which proposal led to a change, which booking it affected and what changed. This record of the outcome is a receipt.
 
 <!-- text=approval-receipt -->
-In the object returned by `execute`, set `text` to the confirmation message and `status` to `completed`. Include both properties in the output schema. Keep private details out of the confirmation. The SDK saves up to 16 KiB of UTF-8 text in the conversation. For blank or longer messages it saves “Action completed.” and the write remains complete.
+In the object returned by `execute`, set `text` to the confirmation message and `status` to `completed`. Include both properties in the output schema. Keep private details out of the confirmation.
+
+For changes tracked in a thread, keep `text` within 4,096 UTF-8 bytes (4 KiB). If it is blank or exceeds that limit, the SDK replaces the entire confirmation with “Action completed.” in both the reply and the saved thread. The write remains complete.
 
 In this example, record the change from two to four guests and the final total of $220 in the row you just inserted. Commit the booking update and receipt together. If anything fails, the transaction can roll back both writes, including the proposal ID.
 

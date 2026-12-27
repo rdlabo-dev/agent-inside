@@ -737,13 +737,21 @@ async def check_approval_bounds():
     assert revised.status == "pending" and revised.action_id != first.action_id
     assert (await chat.restore(thread_id, storage=storage)).changes == changes
     assert not writes
-    decision = dict(action_id=revised.action_id, action="approve", storage=storage)
-    result = await chat.run(**decision)
-    assert result.status == "executed"
-    assert result.output == receipt
-    assert (await chat.restore(thread_id, storage=storage)).output == receipt
-    assert await chat.run(**decision) == result
+
+    async def check_receipt(offer, expected):
+        decision = dict(action_id=offer.action_id, action="approve", storage=storage)
+        result = await chat.run(**decision)
+        assert result.status == "executed"
+        assert result.output == expected
+        assert (await storage.load(offer.thread_id))["messages"][-1]["content"] == expected
+        assert (await chat.restore(offer.thread_id, storage=storage)).output == expected
+        assert await chat.run(**decision) == result
+
+    await check_receipt(revised, receipt)
     assert writes == [seats]
+    receipt += "!"
+    await check_receipt(await chat.run("Reserve seats", storage=storage), "Action completed.")
+    assert writes == [seats, seats]
 
     # A completed answer survives even when its whole pair falls outside the history window.
     large = await chat.stream("Hello".ljust(bounds["oversizedHistoryQuestionBytes"]), storage=storage).result
@@ -765,7 +773,7 @@ async def check_approval_bounds():
     direct = await change(nested(bounds["termsDepth"]), storage=storage)
     assert await change.restore(direct.thread_id, storage=storage) == direct
     assert (await change(action_id=direct.action_id, action="reject", storage=storage)).status == "rejected"
-    assert writes == [seats]
+    assert writes == [seats, seats]
 
 
 async def main():

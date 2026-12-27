@@ -9,10 +9,10 @@ import cases from './cases.json' with { type: 'json' };
 const deposit = tool({
   description: 'Check a deposit',
   inputSchema: z.object({ amount: z.number() }),
-  outputSchema: z.number(),
+  outputSchema: z.string(),
   execute({ amount }) {
-    calls.push(amount);
-    return amount;
+    calls.push(String(amount));
+    return String(amount);
   },
 });
 

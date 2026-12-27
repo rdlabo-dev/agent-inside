@@ -50,8 +50,15 @@ pub(super) fn valid(text: &str) -> bool {
 // Compare decimal values, allowing spelling differences such as 1.990e1
 // and 19.9. Plain integer tokens keep the binding's own integer checks.
 fn round_trips(token: &str, number: f64) -> bool {
-    let rendered = serde_json::to_string(&number).unwrap();
-    token == rendered || decimal(token) == decimal(&rendered)
+    // A midpoint such as 70368744177664.125 prints with .12 in JSON
+    // but .13 in Rust Display, used by Pydantic for Decimal fields.
+    let json = serde_json::to_string(&number).unwrap();
+    let display = number.to_string();
+    if token == json && token == display {
+        return true;
+    }
+    let original = decimal(token);
+    original == decimal(&json) && original == decimal(&display)
 }
 
 fn decimal(token: &str) -> Option<(String, i64)> {
@@ -94,6 +101,8 @@ mod tests {
             "3.9999999999999999",
             "1e999",
             "70368744177664.01",
+            "70368744177664.12",
+            "-70368744177664.62",
             "-9.007199254740991e13",
             "1.234567890123456789",
         ] {

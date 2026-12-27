@@ -758,6 +758,83 @@ def nested_extras():
 nested_extras()
 
 
+async def custom_init():
+    constructed, previews, writes = [], [], []
+
+    class Party(BaseModel):
+        guests: int = 2
+
+    class Booking(Party):
+        other_parties: list[Party] = Field(default_factory=list)
+
+        def __init__(self, **data):
+            super().__init__(**data)
+            constructed.append(self)
+
+    def preview(booking, *, context):
+        previews.append(booking)
+        return {"revision": "1", "summary": "Reserve?", "changes": booking.model_dump()}
+
+    @tool(id="booking.reserve", preview=preview)
+    def reserve(booking: Booking) -> int:
+        """Reserve seats."""
+        writes.append(booking)
+        return booking.guests + sum(p.guests for p in booking.other_parties)
+
+    store = memory_storage()
+    for typo in ({"guestCount": 4}, {"other_parties": [{"guestCount": 4}]}):
+        for options in ({"storage": store}, {"preview": False}):
+            with TestCase().assertRaises(ValueError):
+                await reserve(typo, **options)
+        model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "reserve", "args": {"booking": typo}}]}))
+        with TestCase().assertRaises(AgentError):
+            await Agent(model, tools=[reserve], version="1", limits={"max_steps": 1}).run("Reserve", storage=store)
+    assert not previews and not writes
+
+    constructed.clear()
+    data = {"guests": 4, "other_parties": [{}]}
+    assert await reserve(data, preview=False) == 6
+    assert constructed == writes and len(writes) == 1 and type(writes[0]) is Booking
+    offer = await reserve(data, storage=store)
+    assert offer.changes == {"guests": 4, "other_parties": [{"guests": 2}]}
+    assert len(constructed) == 2 and len(previews) == 1
+    assert Booking(guestCount=4).guests == 2
+
+
+asyncio.run(custom_init())
+
+
+async def decimal_deposit():
+    seen = []
+
+    def quote(amount, *, context):
+        seen.append(amount)
+        return {"revision": "1", "summary": "Deposit?", "changes": {"amount": str(amount)}}
+
+    @tool(id="booking.deposit", preview=quote)
+    def deposit(amount: Decimal) -> str:
+        """Record a deposit."""
+        seen.append(amount)
+        return "Recorded"
+
+    # Preparsed arguments can reach the tool without a raw model JSON string.
+    model = SimpleNamespace(
+        generate=Mock(return_value={"calls": [{"name": "deposit", "args": {"amount": 70368744177664.12}}]})
+    )
+    agent = Agent(model, tools=[deposit], version="1", limits={"max_steps": 1})
+    store = memory_storage()
+    for preview in (True, False):
+        with TestCase().assertRaises(AgentError) as error:
+            await agent.run("Record my deposit", storage=store, preview=preview)
+        assert error.exception.reason == "max_steps"
+    assert not seen
+    offer = await deposit("70368744177664.12", storage=store)
+    assert offer.changes == {"amount": "70368744177664.12"}
+
+
+asyncio.run(decimal_deposit())
+
+
 async def typed_booking():
     storage = memory_storage()
     booking_id = UUID("851ca2aa-1f5b-40ad-8247-a2aed48cafbf")

@@ -33,6 +33,13 @@ def _check_values(value, *, raw=False, output=False):
     # A default or a validator can introduce a non-finite number even for valid JSON.
     if (isinstance(value, float) and not isfinite(value)) or (isinstance(value, Decimal) and not value.is_finite()):
         raise ValueError("Expected a finite number")
+    if raw and isinstance(value, float):
+        # MCP and custom models can supply decoded numbers directly. Pydantic
+        # can round a midpoint differently when it builds a Decimal from JSON.
+        from ._turn import Turn
+
+        if not Turn.valid_model_json(str(value)):
+            raise ValueError("Use a decimal string to preserve the amount")
     if isinstance(value, BaseModel):
         if output and "revalidate_instances" not in type(value).model_config:
             for name, check in _number_checks(type(value)).items():
@@ -104,17 +111,23 @@ def _distinct_members(entries):
 
 
 class _Constructor(type):
-    # On Pyodide, keep Pydantic's native model validator (including union
-    # scoring) but build it from the checked fields, not the cached class.
+    # Keep Pydantic's native model validation and union scoring.
     def __instancecheck__(self, value):
         return isinstance(value, self.model)
 
-    def __call__(self, *args, **kwargs):
-        return self.model(*args, **kwargs)
+    def __call__(self, /, *args, **kwargs):
+        if self.direct is None:
+            return self.model(*args, **kwargs)
+        # BaseModel.__init__ reads self.__pydantic_validator__, then replaces
+        # the instance dict with validated fields. Leave the app's class alone.
+        instance = self.model.__new__(self.model, *args, **kwargs)
+        object.__setattr__(instance, "__pydantic_validator__", _input_validator(self.model, self.direct))
+        self.model.__init__(instance, *args, **kwargs)
+        return instance
 
 
-def _uncached(cls):
-    return _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
+def _uncached(cls, direct=None):
+    return _Constructor(cls.__name__, (), {"model": cls, "direct": direct, "__new__": lambda _: cls.__new__(cls)})
 
 
 def _closed_input(schema):
@@ -250,22 +263,24 @@ def _validator(source, original, *, inputs=None, direct=False):
             schema["schema_ref"] = "value:" + schema["schema_ref"]
         closed = inputs is not None and _closed_input(schema)
         if closed:
-            changes += 1
             schema["config"] = {**(schema.get("config") or {}), "extra_fields_behavior": "forbid"}
+        custom = inputs is not None and kind == "model" and schema.get("custom_init")
         # Direct callers can use either spelling inside records. The bound
         # function arguments already have unique wire names at the root.
-        if direct and kind in ("model", "dataclass", "typed-dict") and node.get("cls") is not inputs:
+        record = direct and kind in ("model", "dataclass", "typed-dict") and (custom or node.get("cls") is not inputs)
+        if closed or custom or record:
             changes += 1
-            if not can_rebuild and kind in ("model", "dataclass"):
-                schema["cls"] = _uncached(node["cls"])
-            return _direct_record(schema, closed)
-        if (
+        if custom:
+            schema["cls"] = _uncached(node["cls"], direct)
+        elif (
             not can_rebuild
             and node is not source
             and kind in ("model", "dataclass")
             and before != (changes, references)
         ):
             schema["cls"] = _uncached(schema["cls"])
+        if record:
+            return _direct_record(schema, closed)
         if kind in ("set", "frozenset"):
             changes += 1
             items = schema.get("items_schema") or core_schema.any_schema()
