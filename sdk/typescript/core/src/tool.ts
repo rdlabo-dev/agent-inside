@@ -248,13 +248,11 @@ function snapshot<T>(input: T): T {
     let result;
     if (Array.isArray(value) && proto === Array.prototype && keys.length === value.length + 1) {
       result = Array.from({ length: value.length }, (_, i) => copy(field(String(i))));
-    } else if ((proto === Object.prototype || proto === null) && keys.length === Object.keys(value).length) {
-      const entries = Object.keys(value)
-        .sort()
-        .flatMap(key => {
-          const item = field(key);
-          return item === undefined ? [] : [[key, copy(item)]];
-        });
+    } else if ((proto === Object.prototype || proto === null) && keys.every(key => typeof key === 'string')) {
+      const entries = keys.sort().flatMap(key => {
+        const item = field(key);
+        return item === undefined ? [] : [[key, copy(item)]];
+      });
       result = Object.fromEntries(entries);
     } else throw new TypeError('Expected JSON input');
     active.delete(value);

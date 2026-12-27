@@ -61,7 +61,8 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
         value => value.is_some(),
     };
     let fields = body.len();
-    if let Some(value) = body.get_mut("question") {
+    // Only valid requests can conflict. Malformed input stays a transport error.
+    let supported = if let Some(value) = body.get_mut("question") {
         if fields != 1 + usize::from(thread) {
             return None;
         }
@@ -74,24 +75,19 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
         if raw.len() != question.len() {
             *value = Value::String(question.to_owned());
         }
+        model && (!thread || storage)
     } else if fields != 2 {
         return None;
     } else if thread {
         if !body.contains_key("threadId") || !body.get("restore")?.as_bool()? {
             return None;
         }
+        model && storage
     } else {
         decision_thread(
             body.get("actionId")?.as_str()?,
             body.get("action")?.as_str()?,
         )?;
-    }
-    // Only valid requests can conflict. Malformed input stays a transport error.
-    let supported = if body.contains_key("question") {
-        model && (!thread || storage)
-    } else if thread {
-        model && storage
-    } else {
         actions && storage
     };
     if !supported {

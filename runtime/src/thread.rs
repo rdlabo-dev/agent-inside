@@ -307,7 +307,7 @@ impl Turn {
                 call,
                 terms,
                 ..
-            }) if *expires > now && call["name"].as_str().is_some_and(|name| s.is_action(name)) => {
+            }) if *expires > now => {
                 if let Some((action_id, approved)) = decision {
                     if action_id != id {
                         return conflict();
