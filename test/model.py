@@ -1,17 +1,32 @@
 import asyncio
 import json
 import logging
+from dataclasses import dataclass
+from datetime import date
+from enum import Enum, IntEnum
 from pathlib import Path
 from types import SimpleNamespace as Item
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
-from pydantic import AfterValidator, BaseModel, Field, WithJsonSchema, field_validator
+from pydantic import (
+    AfterValidator,
+    AliasChoices,
+    AliasPath,
+    BaseModel,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    WithJsonSchema,
+    computed_field,
+    field_validator,
+)
 from tools import calls, tables
 from turn import capture
+from typing_extensions import TypedDict as TypedRecord
 
 
 class Answer(TypedDict):
@@ -126,17 +141,18 @@ async def main():
     class Price(TypedDict):
         price: float
 
-    def nonfinite(**kwargs):
-        return Item(choices=[Item(message=Item(content='{"price":NaN}', tool_calls=[]))])
-
-    bad = Agent(chat(nonfinite, model="local"))
-
     async def unexpected_save(*args):
         raise AssertionError("Invalid output saved")
 
     guard = Item(load=storage.load, save=unexpected_save)
-    with TestCase().assertRaises(RuntimeError):
-        await bad.run("price", output=Price, storage=guard)
+    for raw in ('{"price":NaN}', '{"price":NaN,"price":2}', '{"price":1,"price":2}'):
+
+        def invalid_answer(*, text=raw, **kwargs):
+            return Item(choices=[Item(message=Item(content=text, tool_calls=[]))])
+
+        bad = Agent(chat(invalid_answer, model="local"))
+        with TestCase().assertRaises(RuntimeError):
+            await bad.run("price", output=Price, storage=guard)
 
     class Bulk:
         def generate(self, question, *, files, **kwargs):
@@ -418,6 +434,292 @@ async def checked_input():
 asyncio.run(checked_input())
 
 
+async def managed_arguments():
+    class Party(BaseModel):
+        guests: int
+        price: float
+        deposit: Annotated[str, AfterValidator(float)]
+
+    class Currency(Enum):
+        YEN = "JPY"
+
+    previews, writes = [], []
+
+    def preview(**kwargs):
+        previews.append(kwargs)
+        return {"revision": "r1", "summary": "Reserve?", "changes": {"guests": kwargs["party"].guests}}
+
+    @tool(id="reserve", preview=preview)
+    def reserve(
+        party: Party, day: date | None = None, currency: Currency | None = None, seats: tuple[int, int] | None = None
+    ) -> str:
+        """Reserve two seats."""
+        writes.append((party.guests, party.price, party.deposit, day, currency, seats))
+        return "Reserved"
+
+    party = {"guests": 2, "price": 10, "deposit": "5"}
+    args = {}
+    call = {"calls": [{"name": "reserve", "args": args}]}
+    storage = memory_storage()
+    agent = Agent(Item(generate=AsyncMock(return_value=call)), tools=[reserve], version="1", limits={"max_steps": 1})
+    for invalid in ({"guests": True}, {"price": "NaN"}, {"price": "1e999"}, {"deposit": "Infinity"}):
+        args["party"] = {**party, **invalid}
+        with TestCase().assertRaises(AgentError):
+            await agent.run("Reserve", storage=storage, preview=False)
+    assert not writes and not previews
+    args.update(party=party, day="2026-12-25", currency="JPY", seats=[3, 4])
+    offer = await agent.run("Reserve", storage=storage)
+    assert offer.status == "pending" and not writes
+    approved = await agent.run(action_id=offer.action_id, action="approve", storage=storage)
+    assert approved.status == "executed"
+    assert writes == [(2, 10.0, 5.0, date(2026, 12, 25), Currency.YEN, (3, 4))]
+
+
+asyncio.run(managed_arguments())
+
+
+async def enum_arguments():
+    class Guests(IntEnum):
+        ONE = 1
+        TWO = 2
+
+    class Section(Enum):
+        FRONT = 0
+        BACK = 1
+
+    class Table(BaseModel):
+        section: Section = Field(alias="area")
+        fallback: Annotated[bool, AfterValidator(lambda back: Section.BACK if back else Section.FRONT)]
+
+    class Notify(Enum):
+        YES = True
+        NO = False
+
+    @dataclass
+    class Party:
+        guests: Annotated[Guests, Field(alias="partySize")]
+
+    class Booking(TypedRecord):
+        guests: Annotated[Guests, Field(alias="partySize")]
+
+    class Options(BaseModel):
+        model_config = ConfigDict(use_enum_values=True)
+        section: Section
+        tier: Literal[1, 2]
+        guests: Guests = Field(validation_alias=AliasChoices("partySize", "guests"))
+        reserved: Guests = Field(validation_alias=AliasPath("party", "guests"))
+        counts: set[Guests]
+        alerts: frozenset[Notify]
+        party_details: Party
+        bookings: list[Booking]
+        booking: Booking | None
+        by_id: dict[int, Guests]
+        seating: set[tuple[int, Guests]]
+        metadata: Guests
+
+    previews, writes = [], []
+
+    def preview(guests, **kwargs):
+        previews.append(guests)
+        return {"revision": "1", "summary": "Move?", "changes": {"guests": guests.value}}
+
+    @tool(id="move", preview=preview)
+    def move(guests: Guests, tables: list[Table], notify: Notify, options: Options) -> str:
+        """Move a party to a different section."""
+        assert tables[0].fallback is Section.BACK and options.section == 0 and options.tier == 1
+        assert options.guests == options.reserved == 1 and options.counts == {1, 2} and options.alerts == {True, False}
+        writes.append((guests, tables[0].section, notify))
+        return "Done"
+
+    def create(**kwargs):
+        call = Item(function=Item(name="move", arguments=json.dumps(args)))
+        return Item(choices=[Item(message=Item(tool_calls=[call], content=None))])
+
+    storage = memory_storage()
+    agent = Agent(chat(create, model="local"), tools=[move], version="1", limits={"max_steps": 1})
+    valid = {"guests": 1, "tables": [{"area": 0, "fallback": True}], "notify": True}
+    options = {
+        "section": 0,
+        "tier": 1,
+        "guests": 1,
+        "party": {"guests": 1},
+        "counts": [2, 1, 1],
+        "alerts": [True, False],
+        "party_details": {"partySize": 1},
+        "bookings": [{"partySize": 1}],
+        "booking": {"partySize": 1},
+        "by_id": {"1": 2},
+        "seating": [[3, 1]],
+        "metadata": 1,
+    }
+    valid["options"] = options
+    for invalid in (
+        {"guests": True},
+        {"tables": [{"area": False, "fallback": True}]},
+        {"notify": 1},
+        {"options": {**options, "section": False}},
+        {"options": {**options, "tier": True}},
+        {"options": {**options, "partySize": True}},
+        {"options": {**options, "party": {"guests": True}}},
+        {"options": {**options, "counts": [1, True]}},
+        {"options": {**options, "alerts": [False, 0]}},
+        {"options": {**options, "party_details": {"partySize": True}}},
+        {"options": {**options, "bookings": [{"partySize": True}]}},
+        {"options": {**options, "booking": {"partySize": True}}},
+        {"options": {**options, "by_id": {"1": True}}},
+        {"options": {**options, "by_id": {"1": 2, "01": 1}}},
+        {"options": {**options, "seating": [[3, True]]}},
+        {"options": {**options, "metadata": True}},
+    ):
+        args = {**valid, **invalid}
+        for show in (True, False):
+            with TestCase().assertRaises(AgentError):
+                await agent.run("Move", storage=storage, preview=show)
+    assert not previews and not writes
+    args = valid
+    offer = await agent.run("Move", storage=storage)
+    assert offer.status == "pending" and not writes
+    result = await agent.run(action_id=offer.action_id, action="approve", storage=storage)
+    assert result.status == "executed" and writes == [(Guests.ONE, Section.FRONT, Notify.YES)]
+
+
+asyncio.run(enum_arguments())
+
+
+async def dataclass_numbers():
+    @dataclass(slots=True)
+    class Amount:
+        price: float
+
+    @tool()
+    def lookup() -> Amount:
+        """Get the quoted price."""
+        return Amount(float("inf"))
+
+    guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
+    call = {"calls": [{"name": "lookup", "args": {}}]}
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    with TestCase().assertRaises(ValueError):
+        await Agent(model, tools=[lookup]).run("Check price", storage=guard)
+    model.generate.assert_awaited_once()
+
+    writes = []
+
+    @tool(id="quote", preview=lambda **kwargs: {})
+    def quote(price: Annotated[str, AfterValidator(lambda s: Amount(float(s)))]) -> str:
+        """Check a supplied price."""
+        writes.append(price)
+        return "Saved"
+
+    call = {"calls": [{"name": "quote", "args": {"price": "Infinity"}}]}
+    model = Item(generate=AsyncMock(return_value=call))
+    agent = Agent(model, tools=[quote], version="1", limits={"max_steps": 1})
+    with TestCase().assertRaises(AgentError):
+        await agent.run("Save price", storage=guard, preview=False)
+    assert not writes
+    call["calls"][0]["args"]["price"] = "10"
+    result = await agent.run("Save price", storage=memory_storage(), preview=False)
+    assert result.status == "executed" and writes == [Amount(10)]
+
+
+asyncio.run(dataclass_numbers())
+
+
+async def converted_result():
+    class Price(BaseModel):
+        amount: int = Field(gt=0)
+
+        @field_validator("amount", mode="before")
+        @classmethod
+        def parse_amount(cls, value):
+            if not isinstance(value, str):
+                raise ValueError("Expected JPY amount")
+            return int(value.removeprefix("JPY "))
+
+    @tool()
+    def lookup() -> Price:
+        """Look up the total."""
+        return Price(amount="JPY 500")
+
+    call = {"calls": [{"name": "lookup", "args": {}}]}
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    await Agent(model, tools=[lookup]).run("Check price", storage=memory_storage())
+    assert model.generate.await_args.kwargs["history"][-1]["result"] == {"amount": 500}
+
+
+asyncio.run(converted_result())
+
+
+async def invalid_results():
+    class Count(BaseModel):
+        guests: int = Field(gt=0)
+
+    class Envelope(BaseModel):
+        detail: Count
+
+    class Quote(BaseModel):
+        @computed_field
+        def price(self) -> float:
+            return float("nan")
+
+    price_type = Annotated[float, PlainSerializer(lambda n: n * 1e308, return_type=float)]
+    count = Count(guests=3)
+    envelope = Envelope(detail=count)
+    count.guests = -4
+    guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
+    call = {"calls": [{"name": "lookup", "args": {}}]}
+    for kind, value in (
+        (dict[int | str, str], {1: "a", "1": "b"}),
+        (dict[str, Any], {"price": float("inf")}),
+        (Count, count),
+        (Envelope, envelope),
+        (price_type, 2.0),
+        (Quote, Quote()),
+    ):
+
+        @tool()
+        def lookup() -> kind:
+            """Look up a booking."""
+            return value
+
+        model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+        with TestCase().assertRaises(ValueError):
+            await Agent(model, tools=[lookup]).run("Check booking", storage=guard)
+        model.generate.assert_awaited_once()
+
+    @tool()
+    def lookup() -> dict[int, str]:
+        """Look up bookings by ID."""
+        return {1: "a", 2: "b"}
+
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    await Agent(model, tools=[lookup]).run("Check bookings")
+    assert model.generate.await_args.kwargs["history"][-1]["result"] == {"1": "a", "2": "b"}
+
+    class Converted(BaseModel):
+        price: price_type = Field(serialization_alias="cost")
+
+    class Aliased(Converted):
+        model_config = ConfigDict(serialize_by_alias=True)
+
+    for output in (Converted, Aliased):
+        model = Item(generate=AsyncMock(return_value={"text": '{"price":2}'}))
+        with TestCase().assertRaises(AgentError):
+            await Agent(model).run("What price?", output=output, storage=guard)
+        model.generate.assert_awaited_once()
+
+    class Total(BaseModel):
+        price: Annotated[float, AfterValidator(lambda _: float("nan"))]
+
+    model = Item(generate=AsyncMock(return_value={"text": '{"price":10}'}))
+    with TestCase().assertRaises(AgentError):
+        await Agent(model).run("What price?", output=Total, storage=guard)
+    model.generate.assert_awaited_once()
+
+
+asyncio.run(invalid_results())
+
+
 async def broken_validator():
     def validate(value):
         raise TypeError("validator failed")
@@ -451,6 +753,15 @@ async def changed_proposal():
         with TestCase().assertRaises(RuntimeError):
             await agent.run("Check these records")
 
+    @tool()
+    def labels(names: dict[str, str]) -> int:
+        """Look up records by name."""
+        raise AssertionError("A non-string key must not become a name")
+
+    model = Item(generate=AsyncMock(return_value={"calls": [{"name": "labels", "args": {"names": {1: "Alex"}}}]}))
+    with TestCase().assertRaises(AgentError):
+        await Agent(model, tools=[labels], limits={"max_steps": 1}).run("Look up these names")
+
 
 asyncio.run(changed_proposal())
 
@@ -461,7 +772,7 @@ async def argument_boundaries():
         """Check the amount."""
         raise AssertionError("Non-finite value reached the tool")
 
-    for literal in ("NaN", "Infinity", "-Infinity", "1e999"):
+    for literal in ("NaN", "Infinity", "-Infinity", "1e999", "-1e-999", '"\ud800"'):
         attempts = []
 
         def create(*, raw=literal, **kwargs):
@@ -654,3 +965,31 @@ async def rejected_routing():
 
 
 asyncio.run(rejected_routing())
+
+
+async def private_receipt():
+    class Receipt(BaseModel):
+        status: str = "completed"
+        text: str = "Done"
+        private: float = Field(default=float("nan"), exclude=True)
+
+    def preview(*, context):
+        return {"summary": "Reserve", "changes": {"guests": 2}, "revision": "v1"}
+
+    writes = []
+
+    @tool(id="reserve", preview=preview)
+    def reserve() -> Receipt:
+        """Reserve a table."""
+        writes.append(2)
+        return Receipt()
+
+    storage = memory_storage()
+    offer = await reserve(storage=storage)
+    receipt = await reserve(action_id=offer.action_id, action="approve", storage=storage)
+    assert receipt.status == "executed" and receipt.output == "Done"
+    assert (await reserve.restore(offer.thread_id, storage=storage)).output == "Done"
+    assert writes == [2]
+
+
+asyncio.run(private_receipt())

@@ -100,10 +100,9 @@ async def check(case, clock=None):
         if step == "$result":
             result = json.loads(messages[-1]["content"])
             step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
-        if step == "$invalidJson":
-            reply = Item(tool_calls=[Item(function=Item(name="tables", arguments="{"))])
-        elif isinstance(step, list):
-            reply = Item(tool_calls=[Item(function=Item(name=step[0], arguments=json.dumps(step[1])))])
+        if isinstance(step, list):
+            args = step[1] if isinstance(step[1], str) else json.dumps(step[1])
+            reply = Item(tool_calls=[Item(function=Item(name=step[0], arguments=args))])
         else:
             reply = Item(content=step, tool_calls=[])
         return Item(choices=[Item(message=reply)], usage=Item(prompt_tokens=1, completion_tokens=1, total_tokens=2))
@@ -179,6 +178,39 @@ for case in cases:
     else:
         asyncio.run(check(case))
 print("Python", len(cases), "shared cases passed")
+
+
+async def revoke_after_routing():
+    context = Item(allowed=True)
+    storage = memory_storage()
+    requests = []
+
+    def generate(question, *, history, **kwargs):
+        requests.append(history)
+        if len(requests) == 1:
+            return {"calls": [{"name": "booking", "args": {}}]}
+        return {"text": "Found it."}
+
+    class Revoke(logging.Handler):
+        def emit(self, record):
+            if record.agent_inside["event"] == "routing":
+                context.allowed = False
+
+    logger, _ = capture()
+    router = Item(generate=lambda *args, **kwargs: {"text": '{"tier":"routine","confidence":1}'})
+    models = dict.fromkeys(("routine", "reasoning", "advanced"), Item(generate=generate))
+    agent = Agent(models, tools=[booking], router=router, logger=logger)
+    first = await agent.run("Find my booking", context=context, storage=storage)
+    saved = await storage.load(first.thread_id)
+    assert saved["messages"][1]["tools"][0]["output"] == ["19:00"]
+    logger.addHandler(Revoke())
+    with TestCase().assertRaises(PermissionError):
+        await agent.run("What time?", context=context, storage=storage, thread_id=first.thread_id)
+    assert len(requests) == 2
+    assert await storage.load(first.thread_id) == saved
+
+
+asyncio.run(revoke_after_routing())
 
 
 async def generation_limits():

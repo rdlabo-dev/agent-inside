@@ -1,9 +1,12 @@
+import json
 import logging
 import math
 from collections.abc import Callable
 from copy import deepcopy
+from dataclasses import is_dataclass
 from datetime import date, datetime
 from decimal import Decimal
+from enum import Enum
 from functools import wraps
 from inspect import Parameter, isawaitable, signature
 from typing import Any, get_type_hints, overload
@@ -14,13 +17,18 @@ from ._agent import _standalone
 from ._callbacks import resolve
 from ._log import direct_call, observe
 from ._types import _ActionDecorator, _Enabled, _ReadDecorator
+from ._validation import dump_result, validate_arguments
 
 
 def _canonical(value, *, raw=False):
     """Snapshot managed inputs for preview and execution."""
     if not raw and (type(value) in (date, datetime) or (type(value) is Decimal and value.is_finite())):
         return value
-    if not raw and isinstance(value, BaseModel):
+    if not raw and isinstance(value, Enum):
+        return value
+    if not raw and type(value) is tuple:
+        return tuple(_canonical(item) for item in value)
+    if not raw and (isinstance(value, BaseModel) or (is_dataclass(value) and not isinstance(value, type))):
         # Managed calls persist the original JSON and reconstruct the validated model on approval.
         return deepcopy(value)
     if type(value) is float and not math.isfinite(value):
@@ -32,6 +40,43 @@ def _canonical(value, *, raw=False):
     if value is None or type(value) in (str, int, float, bool):
         return value
     raise TypeError("Expected JSON input with string keys")
+
+
+def _receipt_fields(schema, public):
+    # Pydantic filters by source name, then applies serialization aliases.
+    if schema["type"] in ("model", "dataclass"):
+        schema = schema["schema"]
+    if schema["type"] == "dict":
+        return public
+    if schema["type"] not in ("model-fields", "dataclass-args", "typed-dict"):
+        # Let the serializer expose all names for other forms (e.g. unions).
+        return None
+    fields = schema["fields"]
+    items = fields.items() if isinstance(fields, dict) else ((field["name"], field) for field in fields)
+    include = public.copy()
+    include.update(name for name, field in items if field.get("serialization_alias") in public)
+    include.update(
+        field["property_name"] for field in schema.get("computed_fields", ()) if field.get("alias") in public
+    )
+    return include
+
+
+def _receipt(adapter, output):
+    from ._turn import Turn
+
+    # Select public fields before serialization. An unused field can be deep
+    # or binary even when the app has already completed the write.
+    public = {"status", "text"}
+    include = _receipt_fields(adapter.core_schema, public)
+    try:
+        text = adapter.dump_json(output, include=include, by_alias=True).decode()
+        # Ambiguous aliases cannot supply a public message. The write still succeeded.
+        data = json.loads(text) if Turn.valid_model_json(text) else None
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: data[key] for key in public if isinstance(data.get(key), str)}
 
 
 class VersionConflictError(Exception):
@@ -100,7 +145,15 @@ def tool(*, id=None, enabled=None, preview=None):
             if not isinstance(key, str) or not key.strip() or key in input_keys.values():
                 raise TypeError(f"{fn.__name__} needs a unique string input alias for {name}")
             input_keys[name] = key
-        outputs = TypeAdapter(hints["return"])
+        result_type = hints["return"]
+        outputs = TypeAdapter(result_type)
+        output_names = {}
+        if isinstance(result_type, type) and issubclass(result_type, BaseModel):
+            for name, field in result_type.model_fields.items():
+                saved = name if field.serialization_alias is None else field.serialization_alias
+                accepted = name if field.validation_alias is None else field.validation_alias
+                if isinstance(accepted, str) and accepted != saved:
+                    output_names[saved] = accepted
 
         def allowed(context):
             return enabled is None or (enabled(context) if callable(enabled) else enabled) is True
@@ -110,7 +163,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 raise PermissionError("Access denied")
 
         def wire(output, context):
-            data = outputs.dump_python(output, mode="json", by_alias=True)
+            data = json.loads(dump_result(outputs, output, by_alias=True))
             authorize(context)
             return data
 
@@ -130,7 +183,10 @@ def tool(*, id=None, enabled=None, preview=None):
             return kwargs.pop("context", default)
 
         def arguments(args, *, by_name=False):
-            data = inputs.model_validate(args, by_name=True, by_alias=False) if by_name else inputs.model_validate(args)
+            if by_name:
+                data = inputs.model_validate(args, by_name=True, by_alias=False)
+            else:
+                data = args if isinstance(args, inputs) else validate_arguments(inputs, args)
             return {name: getattr(data, name) for name in fields}
 
         def execute(values, context):
@@ -146,6 +202,7 @@ def tool(*, id=None, enabled=None, preview=None):
             handler._allowed = allowed
             handler.inputs = inputs
             handler._input_keys = input_keys
+            handler._output_names = output_names
             handler.outputs = outputs
             return handler
 
@@ -172,7 +229,9 @@ def tool(*, id=None, enabled=None, preview=None):
                     except VersionConflictError:
                         return {"status": "not_executed"}
                     output = validate(result, context)
-                    return {"status": "completed", "result": wire(output, context)}
+                    receipt = _receipt(outputs, output)
+                    authorize(context)
+                    return {"status": "completed", "result": receipt}
 
                 return terms, commit
 
@@ -186,7 +245,9 @@ def tool(*, id=None, enabled=None, preview=None):
                     version = kwargs.pop("version", id)
                     if args or kwargs.keys() != {"action_id", "action"}:
                         raise TypeError("Expected only one decision")
-                    return await _standalone(action, version, logger).run(**kwargs, context=context, storage=storage)
+                    return await _standalone(action, version, logger, direct=True).run(
+                        **kwargs, context=context, storage=storage
+                    )
                 show = kwargs.pop("preview", True)
                 if type(show) is not bool:
                     raise TypeError("Expected boolean preview")
@@ -201,7 +262,7 @@ def tool(*, id=None, enabled=None, preview=None):
                 timeout = kwargs.pop("approval_timeout_ms", None)
                 bound = sig.bind_partial(*args, **kwargs)
                 raw = {input_keys[key]: _canonical(value, raw=True) for key, value in bound.arguments.items()}
-                return await _standalone(action, version, logger)._propose(
+                return await _standalone(action, version, logger, direct=True)._propose(
                     raw, context=context, storage=storage, approval_timeout_ms=timeout
                 )
 

@@ -99,7 +99,18 @@
   },
   {
     "question": "A table for four?",
-    "steps": ["$invalidJson", ["tables", { "guests": 4 }], "$result"],
+    "steps": [["tables", "{"], ["tables", { "guests": 4 }], "$result"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "Find tables for four. Do not check another party size.",
+    "steps": [
+      ["tables", "{\"guests\":4,\"gue\\u0073ts\":2}"],
+      ["tables", "{\"guests\":2.9999999999999999}"],
+      ["tables", { "guests": 4 }],
+      "$result"
+    ],
     "text": "20000",
     "calls": [4]
   },

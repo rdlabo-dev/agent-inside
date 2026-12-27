@@ -1,6 +1,7 @@
 mod catalog;
 mod compression;
 mod http;
+mod model_json;
 mod policy;
 mod reads;
 mod snapshot;
@@ -82,6 +83,10 @@ impl Turn {
 
     pub fn catalog(input: &str) -> Option<String> {
         catalog::catalog(input)
+    }
+
+    pub fn valid_model_json(text: &str) -> bool {
+        model_json::valid(text)
     }
 
     pub fn describe(description: &str, output: &str) -> String {

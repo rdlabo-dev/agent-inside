@@ -141,10 +141,6 @@ def _stream_usage(previous, current):
     return current
 
 
-def _invalid_constant(token):
-    raise ValueError(token)
-
-
 def _single_choice(choices, *, stream=False, usage=None):
     # Never complete a tool call with a finish signal from another candidate.
     if len(choices) == 1:
@@ -157,12 +153,17 @@ def _single_choice(choices, *, stream=False, usage=None):
 
 
 def _parse_calls(calls):
+    from ._turn import Turn
+
+    parsed = []
     try:
-        return {
-            "calls": [{"name": name, "args": json.loads(raw, parse_constant=_invalid_constant)} for name, raw in calls]
-        }
-    except (ValueError, TypeError):
+        for name, raw in calls:
+            if not isinstance(raw, str) or not Turn.valid_model_json(raw):
+                return None
+            parsed.append({"name": name, "args": json.loads(raw)})
+    except (ValueError, RecursionError):
         return None
+    return {"calls": parsed}
 
 
 def chat(create: Callable[..., Any], *, model: str) -> _Chat:
@@ -325,7 +326,13 @@ def _chat(create, model, *, openai):
                         for tc in delta_calls:
                             raw_idx = getattr(tc, "index", None)
                             idx = 0 if raw_idx is None else raw_idx
+                            if type(idx) is not int or idx < 0:
+                                raise RuntimeError("Incomplete model stream")
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
+                            # Later deltas can omit the ID but cannot switch to another call.
+                            call_id = getattr(tc, "id", None)
+                            if call_id is not None and entry.setdefault("id", call_id) != call_id:
+                                raise RuntimeError("Incomplete model stream")
                             fn = getattr(tc, "function", None)
                             if fn is not None:
                                 if getattr(fn, "name", None):

@@ -36,6 +36,13 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
   const row = await storage.load(threadId);
   if (row !== undefined && (typeof row?.state !== 'string' || !Number.isSafeInteger(row.version) || row.version < 1))
     throw new TypeError('Invalid thread snapshot');
+  // Decode the saved action independently of the nesting added by the opening request.
+  const state = row && JSON.parse(row.state);
+  let actionJson;
+  if (state && Object.hasOwn(state, 'action')) {
+    actionJson = JSON.stringify(state.action);
+    delete state.action;
+  }
   let version = row?.version ?? 0;
   return {
     id: threadId,
@@ -43,7 +50,7 @@ export async function conversation(id: string | undefined, storage?: ThreadStora
     saved:
       row === undefined
         ? null
-        : { state: JSON.parse(row.state), messages: row.messages, compressionJson: encodeNotes(row.compression) },
+        : { state, actionJson, messages: row.messages, compressionJson: encodeNotes(row.compression) },
     async save(value: NonNullable<Command['save']>) {
       if (version === Number.MAX_SAFE_INTEGER) throw new RangeError('Thread version exhausted');
       const { added, state, messages, compressionJson } = value;

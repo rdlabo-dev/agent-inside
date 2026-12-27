@@ -1,7 +1,7 @@
 // Only the strategy below knows the model's output format. The thread owns
 // retention and the bindings see a single tool-free text request.
 use super::policy;
-use super::types::Compression;
+use super::types::{Action, Compression};
 use super::{Phase, Turn, types::Row};
 use serde_json::{Value, json};
 
@@ -80,8 +80,23 @@ impl Row {
     // Trim for restore or model input only. Never trim newly produced messages
     // before a storage adapter has had the chance to archive them.
     pub(super) fn trim(&mut self) {
-        let mut count = retained_start(&self.history, policy::HISTORY_BYTES);
-        if count > 0 && count == self.history.len() && self.action.is_some() {
+        let mut budget = policy::HISTORY_BYTES;
+        if let Some(Action::Pending { question, .. } | Action::Claimed { question, .. }) =
+            &mut self.action
+            && !question.is_empty()
+        {
+            // Reserve the newest question first. If it alone cannot fit, omit it from restore only.
+            budget =
+                budget.saturating_sub(super::thread::user_message(question).to_string().len() + 1);
+            if budget == 0 {
+                question.clear();
+            }
+        }
+        let mut count = retained_start(&self.history, budget);
+        if count > 0
+            && count == self.history.len()
+            && matches!(self.action, Some(Action::Receipt { .. }))
+        {
             count -= 1;
             self.history[count][0].clear();
         }

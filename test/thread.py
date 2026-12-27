@@ -5,7 +5,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated, Any
 from unittest import TestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside._limits import Limit
@@ -471,7 +471,7 @@ async def check_read_history():
     assert all("tools" not in m for m in (await storage.load(changed.thread_id))["messages"])
     prompts.clear()
     prior = await agent.run(sample["question"], storage=storage)
-    # A file can be added while a saved lookup is being revalidated.
+    # A file added while revalidating a saved lookup belongs to the next question.
     files = []
 
     def attach(value):
@@ -492,8 +492,15 @@ async def check_read_history():
     await attached.restore(prior.thread_id, storage=storage)
     assert not files, "Restoring dialogue must skip lookup validation"
     prompts.clear()
-    await attached.run(sample["question"], storage=storage, thread_id=prior.thread_id, files=files)
-    assert files and model.first_files == files
+    await attached.run(sample["followup"], storage=storage, thread_id=prior.thread_id, files=files)
+    assert files and not model.first_files
+    assert prompts[0][0]["previousReads"][0]["result"] == lookup["output"]
+    prompts.clear()
+    pending = attached.stream(sample["question"], storage=storage, thread_id=prior.thread_id, files=files)
+    files[0]["data"] = b"2"
+    files.clear()
+    await pending.result
+    assert model.first_files == [{"media_type": "image/png", "data": b"1"}]
     assert all("previousReads" not in m for m in prompts[0])
     assert prompts[-1][-1]["result"] == lookup["output"]
     assert all("tools" not in m for m in (await storage.load(prior.thread_id))["messages"])
@@ -574,7 +581,72 @@ async def check_read_bounds():
         assert (await storage.load(turn.thread_id))["messages"][0]["content"] == sample["question"]
 
 
+async def check_approval_bounds():
+    bounds = json.loads(Path(__file__).with_name("approval-bounds.json").read_text())
+    storage = memory_storage()
+    writes = []
+
+    def nested(depth):
+        value = 1
+        for _ in range(depth):
+            value = [value]
+        return value
+
+    seats = nested(bounds["inputDepth"])
+    changes = {"seats": 1}
+
+    @tool(
+        id="booking.update",
+        preview=lambda **kwargs: {"revision": "1", "summary": "Seats?", "changes": changes},
+    )
+    def change(seats: Any) -> dict[str, Any]:
+        """Reserve seats."""
+        writes.append(seats)
+        return {"status": "completed", "text": bounds["receipt"], "extra": nested(bounds["resultDepth"])}
+
+    class Model:
+        def generate(self, question, **kwargs):
+            if question.startswith("Reserve"):
+                return {"calls": [{"name": "change", "args": {"seats": seats}}]}
+            return {"text": "Hi"}
+
+    chat = Agent(Model(), tools=[change], version="1")
+    thread_id = (await chat.run("Hello".ljust(bounds["questionBytes"]), storage=storage)).thread_id
+    question = "Reserve seats".ljust(bounds["questionBytes"])
+    first = await chat.run(question, thread_id=thread_id, storage=storage)
+    saved = await chat.restore(thread_id, storage=storage)
+    assert saved.action_id == first.action_id
+    assert saved.history == [{"role": "user", "content": question}]
+    changes = {"seats": nested(bounds["termsDepth"])}
+    revised = await chat.run(action_id=first.action_id, action="approve", storage=storage)
+    assert revised.status == "pending" and revised.action_id != first.action_id
+    assert (await chat.restore(thread_id, storage=storage)).changes == changes
+    assert not writes
+    decision = dict(action_id=revised.action_id, action="approve", storage=storage)
+    result = await chat.run(**decision)
+    assert result.status == "executed"
+    assert (await chat.restore(thread_id, storage=storage)).output == bounds["receipt"]
+    assert await chat.run(**decision) == result
+    assert writes == [seats]
+
+    # The question fits on input but exceeds the history budget by one byte.
+    long = "Reserve".ljust(bounds["oversizedHistoryQuestionBytes"])
+    expiring = await chat.run(long, storage=storage)
+    with patch("time.time_ns", return_value=expiring.expires_at * 1_000_000):
+        expired = await chat.restore(expiring.thread_id, storage=storage)
+        assert expired.status is None and expired.history == []
+        assert (await storage.load(expiring.thread_id))["messages"][0]["content"] == long
+        reply = await chat.run("Hi", thread_id=expiring.thread_id, instructions="brief", storage=storage)
+        assert reply.output == "Hi"
+
+    direct = await change(nested(bounds["termsDepth"]), storage=storage)
+    assert await change.restore(direct.thread_id, storage=storage) == direct
+    assert (await change(action_id=direct.action_id, action="reject", storage=storage)).status == "rejected"
+    assert writes == [seats]
+
+
 async def main():
+    await check_approval_bounds()
     await check_read_bounds()
     await check_read_history()
     await check_compression()

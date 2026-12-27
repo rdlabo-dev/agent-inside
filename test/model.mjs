@@ -170,6 +170,54 @@ const repair = createAgent({
   },
 });
 assert.deepEqual((await repair.run('price', { output })).output, { total: 20000 });
+// An application failure is not a malformed tool argument.
+for (const fail of [
+  () => {
+    throw new TypeError('offline');
+  },
+  async () => {
+    throw new TypeError('offline');
+  },
+]) {
+  const lookup = tool({
+    description: 'Find a table',
+    inputSchema: z.object({}).refine(fail),
+    outputSchema: z.number(),
+    execute: assert.fail,
+  });
+  const steps = [
+    { type: 'tool-call', toolName: 'lookup', input: '{}' },
+    { type: 'text', text: 'Done' },
+  ];
+  const model = {
+    async doGenerate() {
+      return { content: [steps.shift()] };
+    },
+  };
+  await assert.rejects(createAgent({ model, tools: { lookup } }).run('Find a table'), /offline/);
+  assert.equal(steps.length, 1);
+}
+
+// Structured answers cannot round an ID, hide duplicate fields or save a transformed non-finite value.
+for (const [text, field] of [
+  ['{"id":9007199254740993}', z.number()],
+  ['{"id":1,"id":2}', z.number()],
+  ['{"id":"NaN"}', z.string().transform(Number)],
+  ['{"id":"9007199254740993"}', z.string().transform(Number)],
+]) {
+  const model = {
+    async doGenerate() {
+      return { content: [{ type: 'text', text }] };
+    },
+  };
+  const storage = memoryStorage();
+  const newThreadId = crypto.randomUUID();
+  await assert.rejects(
+    createAgent({ model }).run('Which ID?', { output: z.object({ id: field }), storage, newThreadId }),
+  );
+  assert.equal(await storage.load(newThreadId), undefined);
+}
+
 // A host validator failure cannot be repaired by another model call.
 let attempts = 0;
 const valid = createAgent({

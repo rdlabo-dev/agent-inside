@@ -1,8 +1,8 @@
-import { CheckedInput, unchanged, validate, check, finiteNumber, jsonSchema } from './schema.js';
+import { modelNumber, CheckedInput, unchanged, validate, check, finiteNumber, jsonSchema } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
-import { connect } from './provider.js';
+import { connect, parseModelJson } from './provider.js';
 
 import { accessKeys, checkOptions, decisionInput, previewOption, stepLimit } from './options.js';
 import { handlers } from './handlers.js';
@@ -19,6 +19,7 @@ import type {
   Usage,
   Stop,
   Attachment,
+  Catalog,
   Operation,
   HttpControls,
   Cancellation,
@@ -30,6 +31,27 @@ import type {
   StreamObserver,
 } from './types.js';
 
+// Only receipt fields can affect the outcome. Project after JSON serialization hooks.
+function receiptFields(key: string, value: unknown) {
+  if (key !== 'result') return value;
+  const fields: Record<string, string> = {};
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    for (const name of ['status', 'text']) {
+      if (!Object.prototype.propertyIsEnumerable.call(value, name)) continue;
+      const field = Reflect.get(value, name);
+      if (typeof field === 'string') fields[name] = field;
+    }
+  }
+  return fields;
+}
+
+// Blobs are immutable. Bind caller-owned bytes and metadata before storage can yield.
+function snapshotFile(file: Attachment | Blob) {
+  if (!file || typeof file !== 'object' || !('data' in file)) return file;
+  const { data, mediaType, filename } = file;
+  return { mediaType, data: data instanceof Uint8Array ? new Uint8Array(data) : data, filename };
+}
+
 async function attachment(file: Attachment | Blob): Promise<Attachment> {
   const Turn = loadTurn();
   const filename = 'data' in file ? file.filename : 'name' in file ? file.name : undefined;
@@ -40,7 +62,7 @@ async function attachment(file: Attachment | Blob): Promise<Attachment> {
   if (!mediaType) throw new TypeError('Expected a file media type');
   if ('data' in file) {
     if (!(file.data instanceof Uint8Array)) throw new TypeError('Expected file bytes');
-    return { mediaType, data: new Uint8Array(file.data), filename };
+    return { mediaType, data: file.data, filename };
   }
   return { mediaType, data: new Uint8Array(await file.arrayBuffer()), filename };
 }
@@ -204,17 +226,17 @@ export function runtime<C extends object>({
     const questionBytes = new TextEncoder().encode(question).length;
     // Saved turns require the opening tool set. Stateless turns require only disclosed tools.
     const requiredTools = new Set(session?.open.tools);
-    function hasAccess() {
+    function hasAccess(visible?: Catalog) {
       for (const [name, entry] of catalog) {
-        const allowed = entry.tool[handlers].allowed(context);
+        const allowed = visible ? visible.has(name) : entry.tool[handlers].allowed(context);
         const required = requiredTools.has(name);
         if (session ? allowed !== required : required && !allowed) return false;
       }
       return true;
     }
 
-    function checkAccess() {
-      if (!hasAccess()) throw new Error('Access denied');
+    function checkAccess(visible?: Catalog) {
+      if (!hasAccess(visible)) throw new Error('Access denied');
     }
 
     async function loop(): Promise<TurnResult> {
@@ -240,7 +262,10 @@ export function runtime<C extends object>({
           checkAccess();
           const toolData =
             input && typeof input === 'object' && ('terms' in input || 'proposal' in input || 'readOK' in input);
-          let cmd: Command = JSON.parse(turn.step(JSON.stringify(input, toolData ? finiteNumber : undefined)));
+          const outcome = input && typeof input === 'object' && 'status' in input;
+          let cmd: Command = JSON.parse(
+            turn.step(JSON.stringify(input, toolData ? finiteNumber : outcome ? receiptFields : undefined)),
+          );
           if (logger && (cmd.routing || cmd.compressionOutcome)) {
             const now = performance.now();
             if (cmd.routing) emit(logger, 'debug', now, { event: 'routing', ...cmd.routing });
@@ -319,7 +344,7 @@ export function runtime<C extends object>({
           if (!connection) throw new Error('Unexpected inference');
           const { compress, classify, tier } = cmd;
           const visible = new Map(compress || classify ? [] : visibleTools(context));
-          if (cmd.history.some(row => 'call' in row && !visible.has(row.call.name))) throw new Error('Access denied');
+          if (!compress && !classify) checkAccess(visible);
           if (cmd.answerOnly) visible.clear();
           else if (!session) for (const name of visible.keys()) requiredTools.add(name);
           let request =
@@ -344,11 +369,12 @@ export function runtime<C extends object>({
           }
           if (limitReason) return { stop: 'limit', limitReason };
           if (!classify) progress(compress ? 'compress' : 'generate');
+          checkAccess();
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
           let reply, tokens;
           try {
-            reply = await request.send(signal, streamObserver);
+            reply = await request.send(checkAccess, signal, streamObserver);
           } catch (error) {
             if (!compress) throw error;
             signal?.throwIfAborted();
@@ -373,17 +399,15 @@ export function runtime<C extends object>({
           const call = response?.calls?.[0];
           if (call) {
             const schema = visible.get(call.name)!.inputSchema;
-            try {
-              checked = new CheckedInput(schema, await validate(schema, structuredClone(call.args)));
-            } catch {
-              response = null;
-            }
+            const parsed = await check(schema, structuredClone(call.args));
+            if (parsed.issues) response = null;
+            else checked = new CheckedInput(schema, parsed.value);
           }
           if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {
             let raw: unknown;
             try {
-              raw = JSON.parse(response.text, finiteNumber);
+              raw = parseModelJson(response.text);
             } catch {
               input = { invalidOutput: true };
               continue;
@@ -395,7 +419,7 @@ export function runtime<C extends object>({
                 continue;
               }
               output = parsed.value;
-              response.text = JSON.stringify(output);
+              response.text = JSON.stringify(output, modelNumber);
             } catch {
               return { stop: 'error' };
             }
@@ -518,9 +542,10 @@ export function runtime<C extends object>({
         throw new TypeError('Expected a new thread UUID');
     }
     if (threadId !== undefined && typeof threadId !== 'string') throw new TypeError('Expected a thread ID');
+    const files = options?.files;
     const controls = {
       ...questionControls(options),
-      files: options?.files,
+      files: Array.isArray(files) ? Array.from(files, snapshotFile) : files,
       output: options?.output,
       signal: signal ?? options?.signal,
     };

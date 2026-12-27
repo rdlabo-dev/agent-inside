@@ -2,12 +2,13 @@ import asyncio
 import logging
 import time
 from contextlib import redirect_stderr
+from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 from inspect import Parameter, Signature
 from io import StringIO
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Any
 from unittest import TestCase
 from unittest.mock import Mock
 
@@ -15,6 +16,7 @@ from agent_inside import Agent, AgentError, VersionConflictError, memory_storage
 from booking import booking_tools, update
 from pydantic import AfterValidator, AliasChoices, BaseModel, Field
 from tools import booking, calls, tables
+from typing_extensions import TypedDict
 
 assert tables(4) == {"times": ["19:00", "20:00"], "totalJPY": 20000}
 try:
@@ -310,6 +312,61 @@ async def edit_draft():
 asyncio.run(edit_draft())
 
 
+async def receipt_fields():
+    class Receipt(BaseModel):
+        status: str = "completed"
+        message: str = Field(default="Saved", serialization_alias="text")
+        extra: bytes = b"\xff"
+
+    class Ambiguous(Receipt):
+        extra: str = Field(default="STAFF ONLY", serialization_alias="text")
+
+    @dataclass
+    class DataclassReceipt:
+        status: str = "completed"
+        message: Annotated[str, Field(serialization_alias="text")] = "Saved"
+        extra: bytes = b"\xff"
+
+    @dataclass
+    class ConflictingReceipt(DataclassReceipt):
+        text: str = "STAFF ONLY"
+
+    class TypedReceipt(TypedDict):
+        status: str
+        message: Annotated[str, Field(serialization_alias="text")]
+        extra: bytes
+
+    class ConflictingDict(TypedReceipt):
+        text: str
+
+    for kind, result, expected in (
+        (Ambiguous, Ambiguous(), "Action completed."),
+        (ConflictingReceipt, ConflictingReceipt(), "Action completed."),
+        (ConflictingDict, vars(ConflictingReceipt()), "Action completed."),
+        (DataclassReceipt, DataclassReceipt(), "Saved"),
+        (TypedReceipt, vars(DataclassReceipt()), "Saved"),
+        (Receipt, Receipt(), "Saved"),
+        (dict[str, Any], {"status": "completed", "text": "Saved", "extra": b"\xff"}, "Saved"),
+    ):
+        writes = []
+
+        @tool(id="booking.update", preview=lambda **kw: {"summary": "Save?", "changes": {"guests": 4}, "revision": "1"})
+        def update() -> kind:
+            writes.append(4)
+            return result
+
+        storage = memory_storage()
+        offer = await update(storage=storage)
+        receipt = await update(action_id=offer.action_id, action="approve", storage=storage)
+        assert receipt.status == "executed" and receipt.output == expected
+        assert (await update.restore(offer.thread_id, storage=storage)).output == expected
+        assert "STAFF ONLY" not in repr(await storage.load(offer.thread_id))
+        assert writes == [4]
+
+
+asyncio.run(receipt_fields())
+
+
 async def direct_change():
     previews, writes = [], []
 
@@ -512,6 +569,28 @@ async def managed_input():
     await charge(action_id=price.action_id, action="approve", context=ctx, storage=store)
     assert ctx.total == 200
 
+    conversions = []
+
+    def convert(value):
+        conversions.append(value)
+        return value * 100
+
+    @tool(id="payment", preview=quote)
+    def pay_units(value: Annotated[int, Field(strict=False), AfterValidator(convert)]) -> int:
+        """Charge the price."""
+        assert value == 200
+        return value
+
+    assert await pay_units("2", preview=False) == 200
+    pending = await pay_units("2", storage=store)
+    assert pending.changes == {"price": 200}
+    receipt = await pay_units(action_id=pending.action_id, action="approve", storage=store)
+    assert receipt.status == "executed" and conversions == [2, 2, 2]
+    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "pay_units", "args": {"value": "2"}}]}))
+    with TestCase().assertRaises(AgentError):
+        await Agent(model, tools=[pay_units], version="1", limits={"max_steps": 1}).run("Pay", storage=store)
+    assert conversions == [2, 2, 2]
+
     def unexpected_preview(**kwargs):
         raise AssertionError("Unexpected preview")
 
@@ -539,11 +618,20 @@ class PriceModel:
     def generate(self, question, *, history, **kwargs):
         if not history:
             return {"calls": [{"name": "price", "args": {"partySize": 2}}]}
-        assert history[-1]["result"] == {"totalJPY": "10000"}
+        entry = history[-1] if "call" in history[-1] else history[0]["previousReads"][0]
+        assert entry["result"] == {"totalJPY": "10000"}
         return {"text": "10000"}
 
 
-assert asyncio.run(Agent(PriceModel(), tools=[price]).run("Price for two?")).output == "10000"
+async def price_history():
+    storage = memory_storage()
+    agent = Agent(PriceModel(), tools=[price])
+    result = await agent.run("Price for two?", storage=storage)
+    assert result.output == "10000"
+    assert (await agent.run("What was the total?", storage=storage, thread_id=result.thread_id)).output == "10000"
+
+
+asyncio.run(price_history())
 
 
 logger = logging.getLogger("agent_inside.tools")
