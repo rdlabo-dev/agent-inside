@@ -47,7 +47,7 @@ Use τ-bench separately for model latency, task quality and cost.
 
 ## Scripted regressions
 
-After setup, install Promptfoo separately. These checks assert the exact answer and actual lookup sequence. Missing color must cause no lookup. A mistaken blue proposal must be corrected before fetching red. Synthetic token counts check accounting only.
+After setup, install Promptfoo separately. These checks assert the exact answer and actual lookup sequence. A missing color must cause no lookup. An unsupported color must fail validation before the model retries with red. A schema that permits both red and blue cannot catch a valid but unintended choice. Synthetic token counts check accounting only.
 
 ```sh
 npm install --prefix dist/promptfoo --ignore-scripts --no-audit --no-fund promptfoo@0.128.0

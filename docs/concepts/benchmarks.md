@@ -1,6 +1,6 @@
 # Benchmarks
 
-A user corrects “blue” to “red” and the assistant gives the correct stock count for red. Did it also look up blue along the way?
+The assistant gives the correct stock count for red. How many times did it query the inventory service?
 
 ## Scripted scenarios
 
@@ -10,9 +10,9 @@ The [Promptfoo regression tests](../../CONTRIBUTING.md#scripted-regressions) che
 | --- | --- |
 | The user specifies red | Look up red once |
 | The user omits the color | Wait for the user to specify a color before looking up stock |
-| The model proposes blue after the user corrects it to red | Reject blue and look up red |
+| The model proposes an unsupported color, then red | Reject the invalid input and look up red once |
 
-The scripts supply fixed responses and token counts. They show how the harness handles known errors. They cannot tell you how often a model makes those errors.
+The scripts supply fixed responses and token counts. They test schema validation and retries. Both red and blue are valid inputs, so validation alone cannot detect a request for blue when the user asked for red. These scripts cannot tell you how often a model makes that mistake.
 
 ## τ-bench text-v1
 

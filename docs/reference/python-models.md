@@ -29,7 +29,7 @@ Classification adds one request per question, including follow-ups in a saved th
 
 ## Migrate from model review
 
-Remove the `reviewer` argument and any calls to `decision()` or `decision_model()`. Custom models only need [`generate`](python-model-providers.md#implement-generate). Use `router` only to select a tier before generation. The SDK no longer asks a second model to check proposed calls or completion claims.
+Remove the `reviewer` argument and any calls to `decision()` or `decision_model()`. Custom models only need [`generate`](python-model-providers.md#implement-generate). The SDK no longer calls a custom model's `review()` method, even when it previously checked proposals and completion claims by default. Use `router` only to select a tier before generation.
 
 Remove handlers for the `review` progress stage, `tool.review`, `answer.review` and `verdict`.
 

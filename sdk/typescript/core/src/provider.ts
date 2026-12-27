@@ -133,7 +133,9 @@ async function consumeStream(
   const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
-  const commentary = new Set<string>();
+  // OpenAI Responses may first label a message at text-end. Discard known
+  // commentary (null) and hold unclassified items until their phase is known.
+  const deferred = new Map<string, string | null>();
   let text = '';
   let textBytes = 0;
   let emitted = false;
@@ -172,17 +174,28 @@ async function consumeStream(
         case 'stream-start':
           unsupported = hasFiles && !!part.warnings?.some(w => w.type === 'unsupported');
           break;
-        case 'text-start':
-          if (part.providerMetadata?.openai?.phase === 'commentary') commentary.add(part.id);
+        case 'text-start': {
+          const metadata = part.providerMetadata?.openai;
+          if (metadata?.phase === 'commentary') deferred.set(part.id, null);
+          else if (metadata?.itemId && metadata.phase == null) deferred.set(part.id, '');
           break;
+        }
         case 'text-end':
-          commentary.delete(part.id);
-          break;
-        case 'text-delta':
-          if (commentary.has(part.id) || !part.delta || sawTool || textBytes > textLimit) break;
-          text += part.delta;
+        case 'text-delta': {
+          const pending = deferred.get(part.id);
+          if (part.type === 'text-end') {
+            deferred.delete(part.id);
+            if (part.providerMetadata?.openai?.phase === 'commentary') break;
+          } else if (pending !== undefined) {
+            if (pending !== null && (structured || pending.length <= textLimit))
+              deferred.set(part.id, pending + part.delta);
+            break;
+          }
+          const delta = part.type === 'text-end' ? pending : part.delta;
+          if (!delta || sawTool || textBytes > textLimit) break;
+          text += delta;
           if (structured) break;
-          textBytes += encoder.encode(part.delta).length;
+          textBytes += encoder.encode(delta).length;
           // A surrogate pair split across deltas costs four bytes together, six separately.
           if (textBytes > textLimit && text.length <= textLimit) textBytes = encoder.encode(text).length;
           if (textBytes > textLimit) {
@@ -194,10 +207,11 @@ async function consumeStream(
             return { counts: undefined, response: unsupported ? undefined : overflow };
           }
           if (allowText) {
-            observer.onText?.(part.delta);
+            observer.onText?.(delta);
             emitted = true;
           }
           break;
+        }
         case 'tool-input-start':
           markTool(part.toolName);
           break;
@@ -218,6 +232,7 @@ async function consumeStream(
     const reason = finishReason?.unified;
     if (
       !reason ||
+      deferred.size ||
       reason === 'interrupted' ||
       (reason === 'tool-calls' && !calls.length) ||
       (reason === 'stop' && sawTool)

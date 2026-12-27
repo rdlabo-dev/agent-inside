@@ -12,17 +12,17 @@ export const cases = [
     missing: true,
   },
 ];
-cases.push({ ...cases[0], id: 'correction', wrong: true });
+cases.push({ ...cases[0], id: 'unsupported-color', invalid: true });
 
-function fixture({ missing, wrong }) {
+function fixture({ missing, invalid }) {
   let step = 0;
   return new MockLanguageModelV4({
     modelId: 'fixture',
     async doGenerate({ tools, prompt }) {
       assert.ok(tools.some(tool => tool.name === 'stock'));
       let part;
-      if (step++ < (wrong ? 2 : 1)) {
-        const sku = missing ? undefined : wrong && step === 1 ? 'invalid' : 'red';
+      if (step++ < (invalid ? 2 : 1)) {
+        const sku = missing ? undefined : invalid && step === 1 ? 'green' : 'red';
         part = {
           type: 'tool-call',
           toolCallId: String(step),

@@ -180,6 +180,7 @@ test('Python live bridge uses SDK-selected tools and evidence', async t => {
       if (done) assert.match(JSON.stringify(prompt), /count.*12/);
       return {
         content: [
+          { type: 'text', text: 'Checking stock.', providerMetadata: { openai: { phase: 'commentary' } } },
           done
             ? { type: 'text', text: 'Twelve.' }
             : { type: 'tool-call', toolCallId: '1', toolName: 'stock', input: '{"sku":"red"}' },

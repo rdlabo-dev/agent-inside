@@ -169,6 +169,31 @@ const phased = createOpenAI({
 }).responses('gpt-4.1');
 assert.equal((await createAgent({ model: phased }).run('Find a table.')).output, 'How many?');
 
+// Responses can identify commentary only when the output item closes.
+const delayedPhase = createOpenAI({
+  apiKey: 'local',
+  async fetch() {
+    const frames = [];
+    for (const [output_index, { id, phase, content }] of [draft, answer].entries()) {
+      const item = { type: 'message', id };
+      frames.push(
+        { type: 'response.output_item.added', output_index, item },
+        { type: 'response.output_text.delta', output_index, item_id: id, delta: content[0].text },
+        { type: 'response.output_item.done', output_index, item: { ...item, phase } },
+      );
+    }
+    frames.push({ type: 'response.completed', response: { usage } });
+    return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  },
+}).responses('gpt-4.1');
+const streamed = createAgent({ model: delayedPhase }).stream('A table for four?');
+let displayed = '';
+for await (const event of streamed.stream) if (event.type === 'text') displayed += event.text;
+assert.equal(displayed, '20000');
+assert.equal((await streamed.result).output, '20000');
+
 const workers = workersProvider(
   {
     async run(id, body, { gateway }) {
