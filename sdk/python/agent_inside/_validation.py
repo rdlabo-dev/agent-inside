@@ -199,9 +199,7 @@ def _direct_record(schema, closed):
 
         if alternates:
             record["extra_behavior"] = "allow"
-            record["extras_keys_schema"] = core_schema.no_info_after_validator_function(
-                extra_alias, core_schema.str_schema()
-            )
+            record["extras_keys_schema"] = core_schema.no_info_plain_validator_function(extra_alias)
             parent["schema"] = core_schema.no_info_after_validator_function(check_extras, record)
 
     if config.get("validate_by_alias") is False:

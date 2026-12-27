@@ -714,7 +714,12 @@ async def nested_alias():
     for by_alias in (False, True):
 
         class Guests(BaseModel):
-            model_config = ConfigDict(validate_by_alias=by_alias, validate_by_name=not by_alias)
+            model_config = ConfigDict(
+                validate_by_alias=by_alias,
+                validate_by_name=not by_alias,
+                str_strip_whitespace=True,
+                str_to_upper=by_alias,
+            )
             guest_count: int = Field(alias="guestCount", default=2)
             room_count: int = Field(alias="roomCount", default=1)
 
@@ -732,7 +737,12 @@ async def nested_alias():
         assert await change(data, preview=False) == 3
         ignored_room = "room_count" if by_alias else "roomCount"
         for options in ({"storage": storage}, {"preview": False}):
-            for invalid in ({ignored: 1}, {**data, ignored_room: 2}, {**data, "unknown": 2}):
+            for invalid in (
+                {ignored: 1},
+                {**data, ignored_room: 2},
+                {**data, "unknown": 2},
+                {allowed: 3, f" {ignored} ": 1},
+            ):
                 with TestCase().assertRaises(ValueError):
                     await change(invalid, **options)
         assert writes == [3, 3]
