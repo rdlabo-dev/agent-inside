@@ -83,6 +83,9 @@ impl Turn {
     }
 
     pub fn describe(description: &str, output: &str) -> String {
+        if catalog::unconstrained(output) {
+            return description.to_owned();
+        }
         format!("{description}\nOutput: {output}")
     }
 
@@ -246,6 +249,7 @@ impl Turn {
             reads.attach(
                 &mut history,
                 &row.replies[row.history.len() - recent.len()..],
+                &self.history,
             );
         }
         history.append(cmd["history"].as_array_mut().unwrap());

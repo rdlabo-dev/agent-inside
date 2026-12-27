@@ -498,11 +498,15 @@ async function checkReadHistory() {
     assert(added.every(m => !('tools' in m)));
     return save(id, row, added);
   };
+  let lookups = 0;
   const lookup = tool({
     description: 'Find a reservation',
     inputSchema: z.object({ venue: z.string().default('West') }),
     outputSchema: z.object({ booking: z.string() }),
-    execute: () => ({ ...sample.tools[0].output, secret: 'hidden' }),
+    execute() {
+      lookups++;
+      return { ...sample.tools[0].output, secret: 'hidden' };
+    },
   });
   let args = sample.tools[0].input;
   let first = true;
@@ -537,11 +541,17 @@ async function checkReadHistory() {
   first = true;
   await agent.run(sample.question, { storage, threadId });
   const defaulted = await storage.load(threadId);
+  assert.equal(requests.at(-1).filter(m => m.role === 'tool').length, 2);
   assert.deepEqual(defaulted.messages[1].tools, sample.tools);
   assert(!('tools' in defaulted.messages.at(-1)));
   args = sample.tools[0].input;
   first = true;
+  const before = lookups;
   await agent.run(sample.question, { storage, threadId });
+  assert.equal(lookups, before + 1);
+  assert.equal(requests.at(-2).filter(m => m.role === 'tool').length, 1);
+  assert.equal(requests.at(-1).filter(m => m.role === 'tool').length, 1);
+  assert.equal(requests.at(-1).at(-1).role, 'tool');
   const repeated = await storage.load(threadId);
   assert.deepEqual(
     repeated.messages.flatMap(m => m.tools ?? []),
@@ -565,6 +575,20 @@ async function checkReadHistory() {
   first = true;
   const privateTurn = await agent.run(sample.question, { storage, ephemeral: { screen: 'private' } });
   assert(!JSON.stringify(await storage.load(privateTurn.threadId)).includes('B42'));
+  first = true;
+  const changed = await agent.run(sample.question, { storage });
+  const previous = await storage.load(changed.threadId);
+  previous.messages[1].tools[0].output.booking = 'B41';
+  assert(await storage.save(changed.threadId, previous, []));
+  first = true;
+  await agent.run(sample.question, { storage, threadId: changed.threadId });
+  assert.deepEqual(
+    requests
+      .at(-1)
+      .filter(m => m.role === 'tool')
+      .map(m => m.content[0].output.value.booking),
+    ['B41', sample.tools[0].output.booking],
+  );
   first = true;
   const stale = await agent.run(sample.question, { storage });
   const row = await storage.load(stale.threadId);

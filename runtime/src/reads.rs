@@ -134,7 +134,7 @@ impl Reads {
         }
         Some(())
     }
-    pub(super) fn attach(&self, dialogue: &mut [Value], ids: &[u64]) {
+    pub(super) fn attach(&self, dialogue: &mut [Value], ids: &[u64], current: &[Value]) {
         if self.previous.is_empty() {
             return;
         }
@@ -146,7 +146,11 @@ impl Reads {
             let pairs: Vec<_> = tools
                 .iter()
                 .map(|t| json!({"call":{"name":t["name"],"args":t["input"]},"result":t["output"]}))
+                .filter(|pair| !current.contains(pair))
                 .collect();
+            if pairs.is_empty() {
+                continue;
+            }
             // The field joins an existing object with a comma in place of the two braces.
             let extra = json!({"previousReads":pairs}).to_string().len() - 1;
             if extra > budget {

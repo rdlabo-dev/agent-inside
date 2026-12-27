@@ -21,3 +21,24 @@ pub(super) fn catalog(input: &str) -> Option<String> {
     }
     Some(Value::Array(entries).to_string())
 }
+
+pub(super) fn unconstrained(output: &str) -> bool {
+    let Ok(mut schema) = serde_json::from_str::<Value>(output) else {
+        return false;
+    };
+    let Some(fields) = schema.as_object_mut() else {
+        return schema == true;
+    };
+    fields.remove("$schema");
+    if fields.is_empty() {
+        return true;
+    }
+    // The recursive union accepts every JSON value. Preserve any extra constraints or annotations.
+    fields.len() == 1 && fields.get("anyOf").is_some_and(|union| {
+        *union == json!([
+            {"type":"string"}, {"type":"number"}, {"type":"boolean"}, {"type":"null"},
+            {"type":"array","items":{"$ref":"#"}},
+            {"type":"object","propertyNames":{"type":"string"},"additionalProperties":{"$ref":"#"}}
+        ])
+    })
+}
