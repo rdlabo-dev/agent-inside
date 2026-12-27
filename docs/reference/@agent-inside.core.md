@@ -218,6 +218,66 @@ readonly id: string;
 
 ***
 
+### Compression
+
+```ts
+type Compression = object;
+```
+
+Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present.
+
+#### Properties
+
+##### goals
+
+```ts
+goals: CompressionGoal[];
+```
+
+##### messageId
+
+```ts
+messageId: number;
+```
+
+##### summary
+
+```ts
+summary: string;
+```
+
+##### version?
+
+```ts
+version?: number;
+```
+
+***
+
+### CompressionGoal
+
+```ts
+type CompressionGoal = object;
+```
+
+An open goal and its constraints.
+
+#### Properties
+
+##### constraints
+
+```ts
+constraints: string[];
+```
+
+##### goal
+
+```ts
+goal: string;
+```
+
+***
+
 ### LogEntry
 
 ```ts
@@ -667,10 +727,8 @@ The active window and execution state. On save, version identifies the previous 
 ##### compression?
 
 ```ts
-compression?: Record<string, JSONValue>;
+compression?: Compression;
 ```
-
-Opaque conversation notes. Preserve the JSON object unchanged when present.
 
 ##### messages
 

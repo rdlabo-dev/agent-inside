@@ -5,6 +5,8 @@ from typing import Any, Literal, assert_type
 from agent_inside import (
     Agent,
     AgentError,
+    Compression,
+    CompressionGoal,
     Message,
     ProgressStage,
     Restored,
@@ -58,10 +60,15 @@ local: ThreadStorage = LocalStorage()
 current_thread: Thread = {
     "state": "{}",
     "messages": [],
-    "compression": {"message_id": 2, "version": 2, "format": "future"},
+    "compression": Compression(
+        message_id=2, version=1, summary="Earlier", goals=[CompressionGoal(goal="Dinner", constraints=["Four guests"])]
+    ),
     "version": 0,
 }
-assert_type(current_thread["compression"].get("summary"), object | None)
+assert_type(current_thread["compression"]["summary"], str)
+for entry in current_thread["compression"]["goals"]:
+    assert_type(entry["goal"], str)
+    assert_type(entry["constraints"], list[str])
 for message in current_thread["messages"]:
     for saved in message.get("tools", []):
         assert_type(saved["name"], str)

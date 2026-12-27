@@ -48,13 +48,6 @@ for (const storage of [memoryStorage(), durableStorage(store, { prefix: 'guest' 
   assert.deepEqual(await storage.load('one'), snapshot('second', 2));
 }
 assert.equal(await durableStorage(store, { prefix: 'other' }).load('one'), undefined);
-const retained = { ...snapshot('saved', 1), messages: [{ messageId: 1, role: 'user', content: 'Hello' }] };
-const durable = durableStorage(store, { prefix: 'guest' });
-for (const compression of [null, false, 1, 'notes', []]) {
-  rows.set('guest:damaged', { ...retained, compression });
-  assert.deepEqual(await durable.load('damaged'), retained);
-  assert.equal(rows.get('guest:damaged').compression, compression);
-}
 const redis = redisStorage(
   {
     async eval(script, { keys, arguments: args }) {
@@ -74,14 +67,12 @@ const notes = { messageId: 2, version: 2, format: 'future' };
 let written;
 const writer = redisStorage({
   async eval(script, { arguments: args }) {
-    if (!args.length) return [JSON.stringify(written), String(written.version)];
     written = JSON.parse(args[1]);
     return 1;
   },
 });
 assert.equal(await writer.save('one', { ...snapshot('second', 1), compression: notes }, []), true);
 assert.deepEqual(written.compression, notes);
-assert.deepEqual(await writer.load('one'), written);
 // An unexpected client response is a storage failure, not a version conflict.
 await assert.rejects(redisStorage({ eval: async () => null }).save('one', snapshot('second', 1), []), TypeError);
 

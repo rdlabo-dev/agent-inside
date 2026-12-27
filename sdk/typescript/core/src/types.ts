@@ -230,12 +230,17 @@ export type Message = {
   tools?: { name: string; input: Record<string, JSONValue>; output: JSONValue; toolId?: string }[];
 };
 
+/** An open goal and its constraints. */
+export type CompressionGoal = { goal: string; constraints: string[] };
+
+/** Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present. */
+export type Compression = { messageId: number; version?: number; summary: string; goals: CompressionGoal[] };
+
 /** The active window and execution state. On save, version identifies the previous commit. */
 export type Thread = {
   state: string;
   messages: Message[];
-  /** Opaque conversation notes. Preserve the JSON object unchanged when present. */
-  compression?: Record<string, JSONValue>;
+  compression?: Compression;
   version: number;
 };
 

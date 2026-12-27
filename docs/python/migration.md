@@ -14,8 +14,6 @@ For [HTTP event streams](../reference/http.md#streaming), read `stage` and optio
 
 Configure tools, model and version when constructing `Agent`. Use `enabled` to change availability per call. Custom models only need [`generate`](../reference/python-model-providers.md#implement-generate), including for buffered replies to `stream()`.
 
-In [custom stores](../reference/python-storage.md#thread-fields), preserve `Thread.compression` as a JSON object. Remove imports of `Compression` and `CompressionGoal`. Only the runtime interprets the notes.
-
 ## Migrate from 0.6.x
 
 ### Continue conversations with a thread ID

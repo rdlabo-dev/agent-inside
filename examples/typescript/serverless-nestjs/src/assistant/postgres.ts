@@ -10,7 +10,6 @@ export function postgres(pool: Pool, userId: string): ThreadStorage {
       );
       const row = rows[0];
       if (!row) return;
-      const { compression } = row;
       const { rows: messages } = await pool.query(
         'SELECT message_id AS "messageId",role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=$1 AND thread_id=$2 AND added_version<=$3 AND (removed_version IS NULL OR removed_version>$3) ORDER BY message_id',
         [userId, id, row.version],
@@ -19,7 +18,7 @@ export function postgres(pool: Pool, userId: string): ThreadStorage {
         state: row.state,
         version: row.version,
         messages: messages.map(m => ({ ...m, messageId: Number(m.messageId) })),
-        ...(compression !== null && typeof compression === 'object' && !Array.isArray(compression) && { compression }),
+        ...(row.compression && { compression: row.compression }),
       };
     },
     async save(id, thread, added) {

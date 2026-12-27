@@ -11,7 +11,6 @@ export function mysqlStorage(pool: Pool, userId: string): ThreadStorage {
       );
       const row = rows[0];
       if (!row) return;
-      const { compression } = row;
       const [messages] = await pool.execute<RowDataPacket[]>(
         'SELECT message_id AS messageId,role,content FROM agent_inside_messages JOIN agent_inside_threads USING(thread_id) WHERE user_id=? AND thread_id=? AND added_version<=? AND (removed_version IS NULL OR removed_version>?) ORDER BY message_id',
         [userId, id, row.version, row.version],
@@ -20,7 +19,7 @@ export function mysqlStorage(pool: Pool, userId: string): ThreadStorage {
         state: row.state,
         version: row.version,
         messages: messages.map(m => ({ messageId: Number(m.messageId), role: m.role, content: m.content })),
-        ...(compression !== null && typeof compression === 'object' && !Array.isArray(compression) && { compression }),
+        ...(row.compression && { compression: row.compression }),
       };
     },
     async save(id, thread, added) {

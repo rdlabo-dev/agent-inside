@@ -82,7 +82,7 @@ When `agent.restore()` retrieves the conversation, the SQLite adapter's `load()`
 First, look up the thread by authenticated user ID and requested thread ID. If no row matches, return `undefined`. Otherwise, keep the result as `row`.
 
 ```sql
-SELECT state, version, CASE WHEN json_valid(compression) THEN compression END AS compression
+SELECT state, version, compression
 FROM agent_inside_threads
 WHERE user_id = ? AND thread_id = ?;
 ```
@@ -101,10 +101,9 @@ ORDER BY message_id;
 
 The query uses `json_quote` so Node.js can read the entire message even when it contains a NUL character. Decode the quoted text with `JSON.parse`.
 
-Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example uses the column names above. The implementation in [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId`. Keep the compression notes only when the saved JSON is an object.
+Finally, combine `row` with the ordered messages from the second query (`rows`) to reconstruct the thread. This example uses the column names above. The implementation in [sqlite.ts](../../examples/storage/sqlite.ts) uses a SQL alias for `messageId` and omits invalid summaries.
 
 ```ts
-const compression = row.compression == null ? null : JSON.parse(row.compression)
 const thread = {
   state: row.state,
   version: row.version,
@@ -113,7 +112,7 @@ const thread = {
     role: m.role,
     content: JSON.parse(m.content),
   })),
-  ...(compression !== null && typeof compression === 'object' && !Array.isArray(compression) && { compression }),
+  ...(row.compression == null ? {} : { compression: JSON.parse(row.compression) }),
 }
 ```
 

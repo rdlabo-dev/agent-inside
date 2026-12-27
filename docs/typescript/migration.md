@@ -33,8 +33,6 @@ For [HTTP event streams](../reference/http.md#streaming), read `stage` and optio
 
 Models without streaming support should [omit `doStream`](../reference/typescript-models.md#what-model-accepts). Throwing from `doStream` fails the request.
 
-In [custom stores](../reference/typescript-storage.md#thread-fields), preserve `Thread.compression` as a JSON object. Remove imports of `Compression` and `CompressionGoal`. Only the runtime interprets the notes.
-
 ## Migrate from 0.6.x
 
 ### Continue conversations with a thread ID

@@ -10,14 +10,7 @@ export function keyValueStorage(
   if (typeof prefix !== 'string') throw new TypeError('Expected a string storage prefix');
   const key = (id: string) => (prefix ? prefix + ':' + id : id);
   return {
-    async load(id) {
-      const row = await backend.load(key(id));
-      if (!row || row.compression === undefined) return row;
-      const notes = row.compression;
-      if (notes !== null && typeof notes === 'object' && !Array.isArray(notes)) return row;
-      const { compression: _, ...rest } = row;
-      return rest;
-    },
+    load: id => backend.load(key(id)),
     save(id, thread) {
       return backend.save(key(id), { ...thread, version: thread.version + 1 }, thread.version);
     },

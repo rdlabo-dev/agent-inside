@@ -52,6 +52,8 @@ server.handle(request);
 import { bookingTools } from './booking.ts';
 import type {
   AgentError,
+  Compression,
+  CompressionGoal,
   LogEntry,
   ProgressStage,
   Read,
@@ -75,10 +77,14 @@ type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' 
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
 
 const storage: ThreadStorage = memoryStorage();
-const compressionNotes = { messageId: 2, version: 2, format: 'future' };
+const goal: CompressionGoal = { goal: 'Dinner', constraints: ['Four guests'] };
+const compressionNotes: Compression = { messageId: 2, version: 1, summary: 'Earlier', goals: [goal] };
 const row = await storage.load('thread');
-// @ts-expect-error stored notes can have an unfamiliar format
 const _summary: string | undefined = row?.compression?.summary;
+for (const entry of row?.compression?.goals ?? []) {
+  entry.goal satisfies string;
+  entry.constraints satisfies string[];
+}
 for (const lookup of row?.messages[0]?.tools ?? []) {
   lookup.name satisfies string;
   lookup.toolId satisfies string | undefined;

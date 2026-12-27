@@ -203,15 +203,28 @@ class Message(TypedDict):
     tools: NotRequired[list[_SavedTool]]
 
 
-class Thread(TypedDict):
-    """Active messages and execution state. On save, version identifies the previous commit.
+class CompressionGoal(TypedDict):
+    """An open goal and its constraints."""
 
-    Preserve the opaque compression notes as a JSON object when present.
-    """
+    goal: str
+    constraints: list[str]
+
+
+class Compression(TypedDict):
+    """Unverified background and open goals through the indicated assistant message. Preserve version unchanged when present."""
+
+    message_id: int
+    version: NotRequired[int]
+    summary: str
+    goals: list[CompressionGoal]
+
+
+class Thread(TypedDict):
+    """Active messages and execution state. On save, version identifies the previous commit."""
 
     state: str
     messages: list[Message]
-    compression: NotRequired[dict[str, object]]
+    compression: NotRequired[Compression]
     version: int
 
 
