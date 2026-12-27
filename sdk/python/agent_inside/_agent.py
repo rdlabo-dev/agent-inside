@@ -6,11 +6,11 @@ import logging
 import time
 from collections.abc import Sequence
 from copy import deepcopy
-from dataclasses import replace
+from dataclasses import fields, is_dataclass, replace
 from typing import Any, Unpack, overload
 from uuid import uuid4
 
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
@@ -51,17 +51,40 @@ from ._validation import dump_result, validate_arguments, validate_output
 T = TypeVar("T", default=str)
 
 
-def _unchanged(value, raw):
+def _unchanged(value, raw, typed=None, *, by_alias=False):
     # Never invoke equality on a validator's arbitrary Python objects.
     if type(value) is not type(raw):
         return False
     if type(raw) is list:
-        return len(value) == len(raw) and all(_unchanged(v, r) for v, r in zip(value, raw, strict=True))
+        if len(value) != len(raw):
+            return False
+        if isinstance(typed, (set, frozenset)):
+            # A different worker can serialize the same set in a different order.
+            def members(items):
+                return sorted(json.dumps(item, sort_keys=True) for item in items)
+
+            return members(raw) == members(value)
+        items = typed if type(typed) in (list, tuple) and len(typed) == len(raw) else None
+        return all(
+            _unchanged(v, raw[i], items[i] if items is not None else None, by_alias=by_alias)
+            for i, v in enumerate(value)
+        )
     if type(raw) is dict:
+        if isinstance(typed, BaseModel):
+            if by_alias or type(typed).model_config.get("serialize_by_alias"):
+                typed = {
+                    field.serialization_alias or name: vars(typed).get(name)
+                    for name, field in type(typed).model_fields.items()
+                }
+            else:
+                typed = vars(typed)
+        elif is_dataclass(typed) and not isinstance(typed, type):
+            typed = {f.name: getattr(typed, f.name) for f in fields(typed)}
+        record = typed if type(typed) is dict else {}
         return (
             len(value) == len(raw)
             and all(type(k) is str for k in value)
-            and all(k in value and _unchanged(value[k], r) for k, r in raw.items())
+            and all(k in value and _unchanged(value[k], r, record.get(k), by_alias=by_alias) for k, r in raw.items())
         )
     return raw is None or (type(raw) in (bool, int, float, str) and value == raw)
 
@@ -625,7 +648,7 @@ class Agent:
                     )
             while "save" in cmd:
                 claiming = "claim" in cmd
-                committed, cancelled = await save(cmd["save"], claiming=claiming)
+                committed, approval = await save(cmd["save"], claiming=claiming)
                 if not committed:
                     reset()
                     return _Stop("thread_conflict")
@@ -633,8 +656,9 @@ class Agent:
                     if not has_access():
                         raise PermissionError("Access denied")
                     break
-                # Settle the committed claim before disclosing any result.
-                cancelled = cancelled or not has_access()
+                # The access check can cancel the caller or the shielded task itself.
+                allowed = not approval.cancelled() and has_access()
+                cancelled = not allowed or approval.cancelled()
                 cmd = json.loads(turn.step(json.dumps({"saved": True, "now": now(), "cancelled": cancelled})))
             history = cmd.get("dialogue")
             if "empty" in cmd:
@@ -672,7 +696,9 @@ class Agent:
                 write = {"action_id": cmd["actionId"]}
                 if cmd["revision"] is not None:
                     write["revision"] = cmd["revision"]
-                value = await observe(self._logger, "execute", cmd["execute"]["name"], commit(write))
+                value = await observe(
+                    self._logger, "execute", cmd["execute"]["name"], commit(write, approval.cancelled)
+                )
                 continue
             if "complete" in cmd:
                 if "status" in cmd:
@@ -686,10 +712,10 @@ class Agent:
                     if not Turn.valid_model_json(raw):
                         return _Stop("thread_conflict")
                     try:
-                        restored = adapter.validate_json(raw, strict=True, by_name=True)
+                        restored = validate_output(adapter, raw, by_name=True)
                         saved = json.loads(raw, parse_float=_json_number)
                         actual = json.loads(dump_result(adapter, restored), parse_float=_json_number)
-                        if not _unchanged(actual, saved):
+                        if not _unchanged(actual, saved, restored):
                             return _Stop("thread_conflict")
                     except (TypeError, ValueError, RecursionError):
                         return _Stop("thread_conflict")
@@ -785,8 +811,14 @@ class Agent:
                 if approval.cancelled():
                     raise asyncio.CancelledError
                 approval.claiming = True
-            committed = await conversation.save(value)
-            return committed, claiming and approval.cancelled()
+            elif approval and approval.claiming and asyncio.current_task().cancelling():
+                # Drain a synchronous cancellation before receipt storage can suspend.
+                try:
+                    await asyncio.sleep(0)
+                except asyncio.CancelledError:
+                    await conversation.save(value)
+                    raise
+            return await conversation.save(value), approval
 
         names = self._names(context)
         bindings = {}
@@ -826,9 +858,9 @@ class Agent:
             if fn._output_names and isinstance(saved, dict):
                 # Model fields were saved with their serialization aliases.
                 saved = {fn._output_names.get(key, key): value for key, value in saved.items()}
-            output = fn.outputs.validate_json(json.dumps(saved, allow_nan=False), strict=True)
+            output = validate_output(fn.outputs, json.dumps(saved, allow_nan=False))
             data = json.loads(dump_result(fn.outputs, output, by_alias=True))
-            return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"])
+            return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"], output, by_alias=True)
         except Exception:
             return False  # A changed schema must not prevent reopening the conversation.
 
@@ -838,7 +870,7 @@ class Agent:
         # Shield the claim and saves through the final receipt.
         caller = asyncio.current_task()
         baseline = caller.cancelling()
-        approval = _Approval(lambda: caller.cancelling() > baseline)
+        approval = _Approval(lambda: caller.cancelling() > baseline or asyncio.current_task().cancelling() > 0)
         task = asyncio.create_task(
             self._request(thread_id, operation, context, storage=storage, approval=approval, **controls)
         )

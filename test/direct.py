@@ -605,6 +605,47 @@ async def managed_input():
 asyncio.run(managed_input())
 
 
+async def nested_alias():
+    class Reservation(BaseModel):
+        guest_count: int = Field(alias="guestCount", default=2)
+
+    writes = []
+    storage = memory_storage()
+
+    def preview(booking, *, context):
+        return {"revision": "1", "summary": "Update?", "changes": {"guests": booking.guest_count}}
+
+    @tool(id="booking.update", preview=preview)
+    def update(booking: Annotated[Reservation, Field(alias="request")]) -> int:
+        writes.append(booking.guest_count)
+        return booking.guest_count
+
+    @tool()
+    def count(
+        booking: Annotated[Reservation, Field(alias="request")], request: Annotated[int, Field(alias="requestId")] = 0
+    ) -> int:
+        # The wire name of booking must not bind a second function parameter.
+        assert request == 0
+        return booking.guest_count
+
+    for data, expected in (
+        ({"guestCount": 4}, 4),
+        ({"guest_count": 5}, 5),
+        ({"guest_count": 5, "guestCount": 4}, 4),  # Pydantic gives the alias precedence.
+        ({}, 2),
+    ):
+        writes.clear()
+        assert count(data) == expected
+        offer = await update(booking=data, storage=storage)
+        assert offer.changes == {"guests": expected} and not writes
+        await update(action="approve", action_id=offer.action_id, storage=storage)
+        assert await update(booking=data, preview=False) == expected
+        assert writes == [expected, expected]
+
+
+asyncio.run(nested_alias())
+
+
 async def typed_booking():
     storage = memory_storage()
     booking_id = UUID("851ca2aa-1f5b-40ad-8247-a2aed48cafbf")

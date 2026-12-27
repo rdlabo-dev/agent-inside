@@ -731,6 +731,42 @@ async function checkReadBounds() {
 }
 await checkReadBounds();
 
+// Access checks can cancel the request synchronously after the claim is saved.
+for (const stage of ['save', 'enabled', 'commit']) {
+  const rows = memoryStorage();
+  const controller = new AbortController();
+  let claimed = false;
+  let checks = 0;
+  const storage = {
+    load: rows.load,
+    async save(id, thread, added) {
+      const saved = await rows.save(id, thread, added);
+      claimed = JSON.parse(thread.state).action.state === 'claimed';
+      if (claimed && stage === 'save') controller.abort();
+      return saved;
+    },
+  };
+  const change = tool({
+    id: 'booking.update',
+    description: 'Reserve seats',
+    enabled() {
+      if (claimed && stage === 'save') assert.fail('Cancelled request has no active scope');
+      if (claimed && ++checks === (stage === 'commit' ? 2 : 1)) controller.abort();
+      return true;
+    },
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    preview: () => ({ revision: '1', summary: 'Reserve?', changes: { seats: 2 } }),
+    execute: () => assert.fail('Cancelled write'),
+  });
+  const { threadId, actionId } = await change({}, { storage });
+  const decision = { actionId, action: 'approve', storage };
+  const stopped = await change({ ...decision, signal: controller.signal });
+  assert.equal(stopped.status, 'not_executed');
+  assert.deepEqual(await change.restore(threadId, { storage }), stopped);
+  assert.deepEqual(await change(decision), stopped);
+}
+
 async function checkApprovalBounds() {
   const storage = memoryStorage();
   const writes = [];

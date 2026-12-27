@@ -283,8 +283,9 @@ export function runtime<C extends object>({
               checkAccess();
               break;
             }
-            // A committed claim must settle even if access changed while saving.
-            const cancelled = signal?.aborted || !hasAccess();
+            // Skip host callbacks on cancellation. The access check can itself abort the request.
+            const allowed = !signal?.aborted && hasAccess();
+            const cancelled = !allowed || !!signal?.aborted;
             signal = undefined;
             cmd = JSON.parse(turn.step(JSON.stringify({ saved: true, now: Date.now(), cancelled })));
           }

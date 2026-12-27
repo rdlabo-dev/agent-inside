@@ -105,6 +105,7 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
             terms,
             async commit(write) {
               authorize(write.context);
+              if (signal?.aborted) return { status: 'not_executed' };
               // Reject an unknown host field before a JS handler can commit with a missing revision.
               const options = new Proxy(write, {
                 get(target, key) {

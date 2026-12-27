@@ -620,8 +620,13 @@ async def main():
     first.id = "a"
     last = _openai_tc(0, arguments="4}")
     last.id = "b"
+    legacy = SimpleNamespace(name="reserve", arguments='{"guests":2}')
+    old_call = _openai_chunk(content="")
+    old_call.choices[0].delta.function_call = legacy
     for chunks in (
         [call],
+        [call, old_call, finish],
+        [old_call, call, finish],
         [call, stop, finish],
         [finish, call],
         [call, finish, call],
@@ -644,7 +649,24 @@ async def main():
 
     complete = _openai_reply(tool_calls=call.choices[0].delta.tool_calls, finish_reason="tool_calls")
     complete.choices[0].index = 1
-    for choices in [complete.choices, _openai_reply(text="Partial").choices + complete.choices]:
+    mixed = _openai_reply(tool_calls=call.choices[0].delta.tool_calls, finish_reason="tool_calls")
+    mixed.choices[0].message.function_call = legacy
+
+    class Choice(BaseModel):
+        message: object
+        finish_reason: str | None = None
+
+    omitted = SimpleNamespace(choices=[Choice(message=complete.choices[0].message)])
+    agent = Agent(_scripted_openai([omitted]), tools=[reserve], version="1")
+    offer = await agent.run("Book a table for 4", storage=memory_storage())
+    assert offer.status == "pending" and offer.changes == {"guests": 4} and writes == 0
+
+    for choices in [
+        complete.choices,
+        _openai_reply(text="Partial").choices + complete.choices,
+        mixed.choices,
+        [Choice(message=complete.choices[0].message, finish_reason=None)],
+    ]:
         store = TrackingStorage()
         agent = Agent(_scripted_openai([SimpleNamespace(choices=choices)]), tools=[reserve], version="1")
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
@@ -652,7 +674,8 @@ async def main():
         assert store.saves == writes == 0
 
     # A contradictory completion must not become a saved answer or an immediate write.
-    for reason, calls in (("tool_calls", None), ("stop", [_openai_tc(0, name="reserve", arguments='{"guests":4}')])):
+    modern = call.choices[0].delta.tool_calls
+    for reason, calls in (("tool_calls", None), ("stop", modern), ("function_call", modern)):
         complete = _openai_reply(text="Partial", tool_calls=calls, finish_reason=reason)
         chunk = _openai_chunk(content="Partial", tool_calls=calls, finish_reason=reason)
         for streaming, step in [(False, complete), (True, complete), (True, _aiter([chunk]))]:

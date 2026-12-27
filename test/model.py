@@ -2,7 +2,7 @@ import asyncio
 import json
 import logging
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, time, timedelta
 from enum import Enum, IntEnum
 from pathlib import Path
 from types import SimpleNamespace as Item
@@ -238,6 +238,51 @@ async def restore_output():
 
 
 asyncio.run(restore_output())
+
+
+async def restore_seats():
+    class Ordered(BaseModel):
+        seats: list[str]
+
+    class Group(BaseModel):
+        seats: set[str]
+
+    class Aliased(BaseModel):
+        model_config = ConfigDict(serialize_by_alias=True)
+        selected: frozenset[str] = Field(alias="seats")
+
+    @dataclass
+    class Reservation:
+        seats: set[str]
+
+    class Reordered(BaseModel):
+        seats: Annotated[list[str], AfterValidator(lambda items: items[::-1])]
+
+    # A different Python worker can enumerate the same set in a different order.
+    store = memory_storage()
+    model = Item(generate=AsyncMock())
+    agent = Agent(model)
+    for seats in (["B", "A"], ["A", "B"], ["A", "A"]):
+        model.generate.return_value = {"text": json.dumps({"seats": seats})}
+        row = await agent.run("Which seats?", storage=store, output=Ordered)
+        key = row.thread_id
+        if seats[0] == seats[1]:
+            with TestCase().assertRaises(AgentError) as error:
+                await agent.restore(key, storage=store, output=Group)
+            assert error.exception.reason == "thread_conflict"
+            continue
+        restored = await agent.restore(key, storage=store, output=Group)
+        assert restored.output.seats == {"A", "B"}
+        selected = await agent.restore(key, storage=store, output=Aliased)
+        assert selected.output.selected == frozenset({"A", "B"})
+        reservation = await agent.restore(key, storage=store, output=Reservation)
+        assert reservation.output.seats == {"A", "B"}
+        with TestCase().assertRaises(AgentError) as error:
+            await agent.restore(key, storage=store, output=Reordered)
+        assert error.exception.reason == "thread_conflict"
+
+
+asyncio.run(restore_seats())
 
 
 async def lookup_text(value, next_value):
@@ -502,14 +547,19 @@ async def managed_arguments():
 
     @tool(id="reserve", preview=preview)
     def reserve(
-        party: Party, day: date | None = None, currency: Currency | None = None, seats: tuple[int, int] | None = None
+        party: Party,
+        day: date | None = None,
+        start: time | None = None,
+        duration: timedelta | None = None,
+        currency: Currency | None = None,
+        seats: tuple[int, int] | None = None,
     ) -> str:
         """Reserve two seats."""
-        writes.append((party.guests, party.price, party.deposit, day, currency, seats))
+        writes.append((party.guests, party.price, party.deposit, day, start, duration, currency, seats))
         return "Reserved"
 
     party = {"guests": 2, "price": 10, "deposit": "5"}
-    args = {}
+    args = dict(day="2026-12-25", start="19:30:00", duration="PT90M", currency="JPY", seats=[3, 4])
     call = {"calls": [{"name": "reserve", "args": args}]}
     storage = memory_storage()
     agent = Agent(Item(generate=AsyncMock(return_value=call)), tools=[reserve], version="1", limits={"max_steps": 1})
@@ -518,12 +568,15 @@ async def managed_arguments():
         with TestCase().assertRaises(AgentError):
             await agent.run("Reserve", storage=storage, preview=False)
     assert not writes and not previews
-    args.update(party=party, day="2026-12-25", currency="JPY", seats=[3, 4])
+    args["party"] = party
     offer = await agent.run("Reserve", storage=storage)
     assert offer.status == "pending" and not writes
     approved = await agent.run(action_id=offer.action_id, action="approve", storage=storage)
     assert approved.status == "executed"
-    assert writes == [(2, 10.0, 5.0, date(2026, 12, 25), Currency.YEN, (3, 4))]
+    expected = (2, 10.0, 5.0, date(2026, 12, 25), time(19, 30), timedelta(minutes=90), Currency.YEN, (3, 4))
+    assert writes == [expected]
+    await agent.run("Reserve", storage=storage, preview=False)
+    assert writes == [expected, expected]
 
 
 asyncio.run(managed_arguments())
@@ -769,6 +822,36 @@ async def converted_result():
 asyncio.run(converted_result())
 
 
+async def literal_results():
+    class Counts(TypedRecord):
+        guests: Literal[False] | int
+        seats: Literal[1, 2] | bool
+
+    @tool(id="booking.lookup")
+    def lookup() -> Counts:
+        """Find the current counts."""
+        return {"guests": 0, "seats": True}
+
+    def check(counts):
+        assert type(counts["guests"]) is int and counts["guests"] == 0 and counts["seats"] is True
+
+    check(lookup())
+    call = {"calls": [{"name": "lookup", "args": {}}]}
+    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    storage = memory_storage()
+    agent = Agent(model, tools=[lookup])
+    result = await agent.run("Check counts", storage=storage)
+    check(model.generate.await_args.kwargs["history"][-1]["result"])
+    check((await storage.load(result.thread_id))["messages"][-1]["tools"][-1]["output"])
+    model.generate.side_effect = [{"text": '{"guests":0,"seats":true}'}]
+    answer = await agent.run("Repeat counts", storage=storage, thread_id=result.thread_id, output=Counts)
+    check(model.generate.await_args.kwargs["history"][-1]["previousReads"][0]["result"])
+    check((await agent.restore(answer.thread_id, storage=storage, output=Counts)).output)
+
+
+asyncio.run(literal_results())
+
+
 async def invalid_results():
     class Count(BaseModel):
         guests: int = Field(gt=0)
@@ -781,7 +864,23 @@ async def invalid_results():
         def price(self) -> float:
             return float("nan")
 
+    class MissingPrice(BaseModel):
+        @computed_field
+        def price(self) -> float:
+            return None
+
     price_type = Annotated[float, PlainSerializer(lambda n: n * 1e308, return_type=float)]
+
+    class Converted(BaseModel):
+        price: price_type = Field(serialization_alias="cost")
+
+    class Bill(BaseModel):
+        charge: Converted
+        prices: list[price_type | None]
+
+    class Wrapped(BaseModel):
+        quote: Quote
+
     count = Count(guests=3)
     envelope = Envelope(detail=count)
     count.guests = -4
@@ -794,6 +893,10 @@ async def invalid_results():
         (Envelope, envelope),
         (price_type, 2.0),
         (Quote, Quote()),
+        (MissingPrice, MissingPrice()),
+        (Wrapped, Wrapped(quote=Quote())),
+        (Bill, Bill(charge=Converted(price=2), prices=[None])),
+        (Bill, Bill(charge=Converted(price=1), prices=[None, 2])),
     ):
 
         @tool()
@@ -815,17 +918,23 @@ async def invalid_results():
     await Agent(model, tools=[lookup]).run("Check bookings")
     assert model.generate.await_args.kwargs["history"][-1]["result"] == {"1": "a", "2": "b"}
 
-    class Converted(BaseModel):
-        price: price_type = Field(serialization_alias="cost")
-
     class Aliased(Converted):
         model_config = ConfigDict(serialize_by_alias=True)
 
-    for output in (Converted, Aliased):
-        model = Item(generate=AsyncMock(return_value={"text": '{"price":2}'}))
+    for output, data in (
+        (Converted, {"price": 2}),
+        (Aliased, {"price": 2}),
+        (Bill, {"charge": {"price": 2}, "prices": [None]}),
+        (Bill, {"charge": {"price": 1}, "prices": [None, 2]}),
+    ):
+        model = Item(generate=AsyncMock(return_value={"text": json.dumps(data)}))
         with TestCase().assertRaises(AgentError):
             await Agent(model).run("What price?", output=output, storage=guard)
         model.generate.assert_awaited_once()
+
+    model = Item(generate=AsyncMock(return_value={"text": '{"charge":{"price":1},"prices":[null,1]}'}))
+    result = await Agent(model).run("What price?", output=Bill)
+    assert result.output.prices == [None, 1]
 
     class Guests(IntEnum):
         ONE = 1
