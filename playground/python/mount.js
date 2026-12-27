@@ -5,6 +5,7 @@ export const modules = [
   '_storage',
   '_types',
   '_tool',
+  '_validation',
   '_callbacks',
   '_limits',
   '_log',

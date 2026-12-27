@@ -7,7 +7,7 @@ from decimal import Decimal
 from inspect import Parameter, Signature
 from io import StringIO
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Any
 from unittest import TestCase
 from unittest.mock import Mock
 
@@ -308,6 +308,39 @@ async def edit_draft():
 
 
 asyncio.run(edit_draft())
+
+
+async def receipt_fields():
+    class Receipt(BaseModel):
+        status: str = "completed"
+        message: str = Field(default="Saved", serialization_alias="text")
+        extra: bytes = b"\xff"
+
+    class Ambiguous(Receipt):
+        extra: str = Field(default="STAFF ONLY", serialization_alias="text")
+
+    for kind, result, expected in (
+        (Ambiguous, Ambiguous(), "Action completed."),
+        (Receipt, Receipt(), "Saved"),
+        (dict[str, Any], {"status": "completed", "text": "Saved", "extra": b"\xff"}, "Saved"),
+    ):
+        writes = []
+
+        @tool(id="booking.update", preview=lambda **kw: {"summary": "Save?", "changes": {"guests": 4}, "revision": "1"})
+        def update() -> kind:
+            writes.append(4)
+            return result
+
+        storage = memory_storage()
+        offer = await update(storage=storage)
+        receipt = await update(action_id=offer.action_id, action="approve", storage=storage)
+        assert receipt.status == "executed" and receipt.output == expected
+        assert (await update.restore(offer.thread_id, storage=storage)).output == expected
+        assert "STAFF ONLY" not in repr(await storage.load(offer.thread_id))
+        assert writes == [4]
+
+
+asyncio.run(receipt_fields())
 
 
 async def direct_change():

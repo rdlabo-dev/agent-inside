@@ -42,6 +42,28 @@ def _canonical(value, *, raw=False):
     raise TypeError("Expected JSON input with string keys")
 
 
+def _receipt(adapter, output):
+    from ._turn import Turn
+
+    # Select public fields before serialization. An unused field can be deep
+    # or binary even when the app has already completed the write.
+    public = {"status", "text"}
+    include = public.copy()
+    if isinstance(output, BaseModel):
+        model = type(output)
+        include.update(name for name, field in model.model_fields.items() if field.serialization_alias in public)
+        include.update(name for name, field in model.model_computed_fields.items() if field.alias in public)
+    try:
+        text = adapter.dump_json(output, include=include, by_alias=True).decode()
+        # Ambiguous aliases cannot supply a public message. The write still succeeded.
+        data = json.loads(text) if Turn.valid_model_json(text) else None
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {key: data[key] for key in public if isinstance(data.get(key), str)}
+
+
 class VersionConflictError(Exception):
     """Raise before writing when the approved revision is stale. Managed actions report not_executed."""
 
@@ -192,13 +214,8 @@ def tool(*, id=None, enabled=None, preview=None):
                     except VersionConflictError:
                         return {"status": "not_executed"}
                     output = validate(result, context)
-                    # Only public receipt strings cross this boundary. Excluded
-                    # fields must not obscure an already completed write.
-                    data = outputs.dump_python(output, mode="json", by_alias=True)
+                    receipt = _receipt(outputs, output)
                     authorize(context)
-                    receipt = {}
-                    if isinstance(data, dict):
-                        receipt = {key: data[key] for key in ("status", "text") if isinstance(data.get(key), str)}
                     return {"status": "completed", "result": receipt}
 
                 return terms, commit

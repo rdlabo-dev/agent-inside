@@ -150,26 +150,28 @@ function chatChoice(body: unknown) {
 function chatStream() {
   let finished = false;
   let refused = false;
-  let sawCall = false;
-  const ids = new Map<number, string>();
-  return (raw: unknown) => {
+  const ids = new Map<number, string | undefined>();
+  function check(raw: unknown) {
     const choice = chatChoice(raw);
     if (choice === undefined) return; // Other formats and usage-only chunks.
     if (choice === null || finished) throw new Error('Incomplete model stream');
     finished = choice.finish_reason != null;
     if (choice.delta?.refusal) refused = true;
     const parts = choice.delta?.tool_calls;
-    if (Array.isArray(parts) && parts.length) {
-      sawCall = true;
+    if (Array.isArray(parts)) {
       for (const part of parts) {
-        if (!part?.id) continue;
-        const index = part.index ?? 0;
-        if (ids.has(index) && ids.get(index) !== part.id) throw new Error('Incomplete model stream');
-        ids.set(index, part.id);
+        const index = part?.index ?? 0;
+        const prior = ids.get(index);
+        if (!Number.isSafeInteger(index) || index < 0 || (prior && part?.id && prior !== part.id)) {
+          throw new Error('Incomplete model stream');
+        }
+        ids.set(index, prior || part?.id);
       }
     }
-    if (refused && sawCall) throw new Error('Incomplete model stream');
-  };
+    if (refused && ids.size) throw new Error('Incomplete model stream');
+  }
+  // Some adapters join fragments at distinct indices into the only unfinished call.
+  return { check, indices: ids };
 }
 
 function matchingInput(raw: string, complete: string) {
@@ -192,7 +194,7 @@ async function consumeStream(
   signal?: AbortSignal,
 ) {
   const { stream } = opened;
-  const checkChunk = chatStream();
+  const chat = chatStream();
   const onText = cmd.stream && observer.onText;
   const textLimit = loadTurn().text_limit();
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
@@ -233,7 +235,7 @@ async function consumeStream(
       const { done, value: part } = await reader.read();
       if (done) break;
       if (part.type === 'raw') {
-        checkChunk(part.rawValue);
+        chat.check(part.rawValue);
         continue;
       }
       if (part.type === 'ping' || part.type === 'response-metadata') continue;
@@ -309,6 +311,7 @@ async function consumeStream(
             !reason ||
             deferred.size ||
             inputs.size ||
+            chat.indices.size > calls.length ||
             reason === 'interrupted' ||
             inconsistentFinish(reason, calls, sawTool)
           ) {

@@ -281,7 +281,7 @@ await lookup(workers);
   const choice = { index: 0, delta: { tool_calls: [call] } };
   const finish = { index: 0, delta: {}, finish_reason: 'tool_calls' };
   const begin = { index: 0, delta: { tool_calls: [{ ...call, function: { name: 'book', arguments: '{"guests":' } }] } };
-  const end = { index: 0, delta: { tool_calls: [{ index: 0, id: 'b', function: { arguments: '4}' } }] } };
+  const end = (index, id) => ({ index: 0, delta: { tool_calls: [{ index, id, function: { arguments: '4}' } }] } });
   const usage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
   async function attempt(steps) {
     const chat = createOpenAI({
@@ -301,7 +301,11 @@ await lookup(workers);
     [choice, { ...finish, finish_reason: 'stop' }, finish],
     [finish, choice],
     [choice, { ...finish, index: 1 }],
-    [begin, end, finish],
+    [begin, end(0, 'b'), finish],
+    [begin, end(1), finish],
+    [begin, end(1, 'a'), finish],
+    [begin, end(-1), finish],
+    [begin, end(0.5), finish],
     [{ index: 0, delta: { refusal: 'Cannot book' } }, choice, finish],
     [choice, { index: 0, delta: { refusal: 'Cannot book' } }, { ...finish, finish_reason: 'function_call' }],
   ]) {
@@ -309,5 +313,6 @@ await lookup(workers);
     assert.deepEqual(writes, []);
   }
   assert.equal((await attempt([choice, finish])).status, 'executed');
-  assert.deepEqual(writes, [4]);
+  assert.equal((await attempt([begin, end(0), finish])).status, 'executed');
+  assert.deepEqual(writes, [4, 4]);
 }

@@ -3,16 +3,16 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import date
-from enum import Enum
+from enum import Enum, IntEnum
 from pathlib import Path
 from types import SimpleNamespace as Item
-from typing import Annotated, Any, TypedDict
+from typing import Annotated, Any, Literal, TypedDict
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
-from pydantic import AfterValidator, BaseModel, Field, WithJsonSchema, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, WithJsonSchema, field_validator
 from tools import calls, tables
 from turn import capture
 
@@ -464,6 +464,71 @@ async def managed_arguments():
 
 
 asyncio.run(managed_arguments())
+
+
+async def enum_arguments():
+    class Guests(IntEnum):
+        ONE = 1
+        TWO = 2
+
+    class Section(Enum):
+        FRONT = 0
+        BACK = 1
+
+    class Table(BaseModel):
+        section: Section = Field(alias="area")
+        fallback: Annotated[bool, AfterValidator(lambda back: Section.BACK if back else Section.FRONT)]
+
+    class Options(BaseModel):
+        model_config = ConfigDict(use_enum_values=True)
+        section: Section
+        tier: Literal[1, 2]
+
+    class Notify(Enum):
+        YES = True
+        NO = False
+
+    previews, writes = [], []
+
+    def preview(guests, **kwargs):
+        previews.append(guests)
+        return {"revision": "1", "summary": "Move?", "changes": {"guests": guests.value}}
+
+    @tool(id="move", preview=preview)
+    def move(guests: Guests, tables: list[Table], notify: Notify, options: Options) -> str:
+        """Move a party to a different section."""
+        assert tables[0].fallback is Section.BACK and options.section == 0 and options.tier == 1
+        writes.append((guests, tables[0].section, notify))
+        return "Done"
+
+    def create(**kwargs):
+        call = Item(function=Item(name="move", arguments=json.dumps(args)))
+        return Item(choices=[Item(message=Item(tool_calls=[call], content=None))])
+
+    storage = memory_storage()
+    agent = Agent(chat(create, model="local"), tools=[move], version="1", limits={"max_steps": 1})
+    valid = {"guests": 1, "tables": [{"area": 0, "fallback": True}], "notify": True}
+    valid["options"] = {"section": 0, "tier": 1}
+    for invalid in (
+        {"guests": True},
+        {"tables": [{"area": False, "fallback": True}]},
+        {"notify": 1},
+        {"options": {"section": False, "tier": 1}},
+        {"options": {"section": 0, "tier": True}},
+    ):
+        args = {**valid, **invalid}
+        for show in (True, False):
+            with TestCase().assertRaises(AgentError):
+                await agent.run("Move", storage=storage, preview=show)
+    assert not previews and not writes
+    args = valid
+    offer = await agent.run("Move", storage=storage)
+    assert offer.status == "pending" and not writes
+    result = await agent.run(action_id=offer.action_id, action="approve", storage=storage)
+    assert result.status == "executed" and writes == [(Guests.ONE, Section.FRONT, Notify.YES)]
+
+
+asyncio.run(enum_arguments())
 
 
 async def dataclass_numbers():
