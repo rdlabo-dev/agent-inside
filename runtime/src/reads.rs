@@ -16,9 +16,6 @@ impl Reads {
         tools: &[String],
         actions: &BTreeMap<String, ActionSpec>,
     ) -> Option<Self> {
-        if input["op"] != "run" {
-            return None;
-        }
         let allowed = input["readBindings"]
             .as_object()?
             .iter()

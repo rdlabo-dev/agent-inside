@@ -456,7 +456,7 @@ class Agent:
             start = time.perf_counter() if self._logger is not None else 0
             try:
                 if use_stream:
-                    allow_text = bool(cmd.get("stream") and _observer.on_text and adapter is None and not attachments)
+                    allow_text = bool(cmd.get("stream") and _observer.on_text)
                     stream_observer = _StreamObserver(
                         on_tool=lambda name: _tool_progress("tool", name),
                         on_text=emit_text if allow_text else None,
@@ -492,8 +492,14 @@ class Agent:
             guidance["clock"] = _local_clock(zone)
         value = opening
         tiered = self._tiers is not None
-        if operation == "run" and (guidance or tiered or self._max_steps is not None):
-            value = {"open": opening, "guidance": guidance, "tiered": tiered}
+        if operation == "run" and (guidance or tiered or self._max_steps is not None or files or adapter):
+            value = {
+                "open": opening,
+                "guidance": guidance,
+                "tiered": tiered,
+                "hasFiles": bool(files),
+                "structured": adapter is not None,
+            }
             if self._max_steps is not None:
                 value["maxSteps"] = self._max_steps
         start = time.perf_counter() if self._logger is not None else 0
@@ -663,23 +669,20 @@ class Agent:
                     value = {"skipped": error.args[0]}
                 continue
             value, checked = await self._model_step(cmd, question, context, infer, disclosed_tools)
-            if adapter:
-                if value is None:
+            if adapter and value is not None and "text" in value:
+                try:
+                    # Pydantic accepts non-finite literals and can serialize them as null.
+                    raw = json.dumps(json.loads(value["text"]), allow_nan=False)
+                except (TypeError, ValueError):
+                    value = {"invalidOutput": True}
+                    continue
+                try:
+                    output = adapter.validate_json(raw, strict=True)
+                    value = {"text": adapter.dump_json(output).decode()}
+                except ValidationError:
+                    value = {"invalidOutput": True}
+                except (TypeError, ValueError):
                     return _Stop("error")
-                if "text" in value:
-                    try:
-                        # Pydantic accepts non-finite literals and can serialize them as null.
-                        raw = json.dumps(json.loads(value["text"]), allow_nan=False)
-                    except (TypeError, ValueError):
-                        value = {"invalidOutput": True}
-                        continue
-                    try:
-                        output = adapter.validate_json(raw, strict=True)
-                        value = {"text": adapter.dump_json(output).decode()}
-                    except ValidationError:
-                        value = {"invalidOutput": True}
-                    except (TypeError, ValueError):
-                        return _Stop("error")
 
     async def _model_step(self, cmd, question, context, infer, disclosed_tools):
         if "screen" in cmd:
@@ -706,6 +709,8 @@ class Agent:
         return value, None
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
+        from ._turn import Turn
+
         if storage is None:
             raise ValueError("A saved thread needs storage")
         if approval is None and (operation["op"] == "approve" or (controls.get("preview") is False and self.actions)):
@@ -729,7 +734,7 @@ class Agent:
 
         names = self._names(context)
         bindings = {}
-        if operation["op"] == "run" and not controls.get("files") and controls.get("ephemeral") is None:
+        if Turn.use_read_history(operation["op"], bool(controls.get("files")), controls.get("ephemeral") is not None):
             bindings = {n: self.tools[n].id for n in names if n not in self.actions}
         if saved:
             for message in saved["messages"]:

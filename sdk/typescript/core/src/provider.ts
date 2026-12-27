@@ -131,7 +131,7 @@ async function consumeStream(
   signal?: AbortSignal,
 ) {
   const { stream } = opened;
-  const allowText = cmd.stream && observer.onText && !hasFiles && !structured;
+  const onText = cmd.stream && observer.onText;
   const textLimit = loadTurn().text_limit();
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
@@ -206,13 +206,13 @@ async function consumeStream(
           if (textBytes > textLimit) {
             text = '';
             // Hidden text can still turn out to be a discarded tool preamble.
-            if (!allowText && visible.size) break;
+            if (!onText && visible.size) break;
             reset();
             await cancelReader();
             return { counts: undefined, response: unsupported ? undefined : overflow };
           }
-          if (allowText) {
-            observer.onText?.(delta);
+          if (onText) {
+            onText(delta);
             emitted = true;
           }
           break;

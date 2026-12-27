@@ -3,6 +3,7 @@ import json
 import logging
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Annotated
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
@@ -10,6 +11,7 @@ from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside._limits import Limit
 from agent_inside.providers import chat
 from agent_inside.redis import redis_storage
+from pydantic import AfterValidator
 
 
 async def create(*, model, messages):
@@ -344,6 +346,7 @@ async def check_read_history():
         def generate(self, question, *, history, **options):
             prompts.append(history)
             if len(prompts) == 1:
+                self.first_files = list(options.get("files", ()))
                 return {"calls": [{"name": "find_booking", "args": args}]}
             return {"text": sample["answer"]}
 
@@ -424,6 +427,33 @@ async def check_read_history():
     await agent.run(sample["question"], thread_id=changed.thread_id, storage=storage)
     assert [t["result"]["booking"] for m in prompts[-1] for t in m.get("previousReads", [])] == ["B41"]
     assert prompts[-1][-1]["result"] == lookup["output"]
+
+    # A file can be added while a saved lookup is being revalidated.
+    files = []
+
+    def attach(value):
+        if not files:
+            files.append({"media_type": "image/png", "data": b"1"})
+        return value
+
+    def with_file():
+        @tool()
+        def find_booking(venue: Annotated[str, AfterValidator(attach)]) -> dict[str, str]:
+            """Find a reservation."""
+            return lookup["output"]
+
+        return find_booking
+
+    model = Model()
+    attached = Agent(model, tools=[with_file()])
+    await attached.restore(changed.thread_id, storage=storage)
+    assert not files, "Restoring dialogue must skip lookup validation"
+    prompts.clear()
+    await attached.run(sample["question"], storage=storage, thread_id=changed.thread_id, files=files)
+    assert files and model.first_files == files
+    assert all("previousReads" not in m for m in prompts[0])
+    assert prompts[-1][-1]["result"] == lookup["output"]
+    assert all("tools" not in m for m in (await storage.load(changed.thread_id))["messages"])
     prompts.clear()
     stale = await agent.run(sample["question"], storage=storage)
     row = await storage.load(stale.thread_id)

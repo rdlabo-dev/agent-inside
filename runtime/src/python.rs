@@ -50,6 +50,12 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "use_read_history")]
+    fn py_use_read_history(op: &str, has_files: bool, has_screen: bool) -> bool {
+        Self::use_read_history(op, has_files, has_screen)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "action_thread")]
     fn py_action_thread(id: &str, action: &str) -> Option<String> {
         Self::action_thread(id, action)

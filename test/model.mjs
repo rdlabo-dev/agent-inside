@@ -289,6 +289,7 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
 
 // Invalid arguments cannot satisfy a structured response contract.
 {
+  calls.length = 0;
   let attempts = 0;
   const model = {
     async doGenerate() {
@@ -296,8 +297,11 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
       return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":"four"}' }] };
     },
   };
-  await assert.rejects(createAgent({ model, tools: { tables } }).run('Draft a booking', { output }), Error);
+  await assert.rejects(createAgent({ model, tools: { tables } }).run('Draft a booking', { output }), {
+    reason: 'error',
+  });
   assert.equal(attempts, 1);
+  assert.deepEqual(calls, []);
 }
 
 {

@@ -225,11 +225,13 @@ export function runtime<C extends object>({
       const open = session?.open ?? null;
       let input: unknown = open;
       const guided = instructions !== undefined || ephemeral !== undefined || clock !== undefined;
-      if (asking && (connection?.tiered || maxSteps !== undefined || guided))
+      if (asking && (connection?.tiered || maxSteps !== undefined || guided || files.length || answer))
         input = {
           open,
           tiered: connection?.tiered,
           maxSteps,
+          hasFiles: files.length > 0,
+          structured: !!answer,
           guidance: { instructions, ephemeral, clock },
         };
       try {
@@ -376,7 +378,7 @@ export function runtime<C extends object>({
               response = null;
             }
           }
-          if (response === undefined || (answer && !response)) return { stop: 'error' };
+          if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {
             let raw: unknown;
             try {
@@ -428,10 +430,9 @@ export function runtime<C extends object>({
     const row = await conversation(id, controls.storage, newThreadId);
     const { saved, fresh, save } = row;
     const tools = names(context);
-    const readBindings =
-      operation.op === 'run' && !controls.files?.length && !controls.ephemeral
-        ? Object.fromEntries(tools.filter(n => !actions.has(n)).map(n => [n, catalog.get(n)!.tool.id ?? null]))
-        : undefined;
+    const readBindings = loadTurn().use_read_history(operation.op, !!controls.files?.length, !!controls.ephemeral)
+      ? Object.fromEntries(tools.filter(n => !actions.has(n)).map(n => [n, catalog.get(n)!.tool.id ?? null]))
+      : undefined;
     if (saved) {
       saved.messages = await Promise.all(
         saved.messages.map(async message => {

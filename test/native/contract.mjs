@@ -151,6 +151,15 @@ const atLimit = replay(
 );
 assert.equal(atLimit.at(-2).answerOnly, true);
 assert.deepEqual(atLimit.at(-1), { stop: 'max_steps' });
+
+// Attachment and structured turns must not disclose an unverified draft, including after the last read.
+for (const flags of [{ hasFiles: true }, { structured: true }]) {
+  const [first, , last] = replay({ open: null, guidance: {}, maxSteps: 1, ...flags }, lookup, { result: 1 });
+  assert.equal(first.stream, undefined);
+  assert.equal(last.answerOnly, true);
+  assert.equal(last.stream, undefined);
+}
+assert.deepEqual(replay({ open: null, guidance: {}, structured: true }, null).at(-1), { stop: 'error' });
 const correction = replay(
   { open, guidance: { instructions: 'Reply in JSON', ephemeral: { selected: 'A' } } },
   null,
@@ -169,8 +178,20 @@ assert.ok(!route.generate.includes('private'));
 assert.equal(chosen.tier, 'advanced');
 assert.deepEqual(read, { read: lookup.calls[0] });
 
-// The dialogue budget includes the UTF-8 bytes of the lookup as a JSON field.
+// Rechecking the actual request matters if attachments changed during host validation.
 const remembered = { ...withLookup, readBindings: { availability: null } };
+const seats = { result: { available: true }, readOK: true };
+const saved = replay(remembered, lookup, seats, { text: 'Found' }).at(-1).save;
+assert.ok(saved.messages[1].tools);
+for (const facts of [{ guidance: {}, hasFiles: true }, { guidance: { ephemeral: {} } }]) {
+  const next = { open: { ...remembered, fresh: false, saved }, ...facts };
+  const [start, , answer, done] = replay(next, lookup, seats, { text: 'Checked' });
+  assert.equal(start.history[0].previousReads, undefined);
+  assert.deepEqual(answer.history.at(-1), { call: lookup.calls[0], result: seats.result });
+  assert.ok(done.save.messages.every(message => !message.tools));
+}
+
+// The dialogue budget includes the UTF-8 bytes of the lookup as a JSON field.
 const observation = { result: { seats: '席"'.repeat(2400) }, readOK: true };
 const previousReads = [{ call: lookup.calls[0], result: observation.result }];
 const pair = { user: '', assistant: 'Found', previousReads };
