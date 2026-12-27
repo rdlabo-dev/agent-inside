@@ -123,25 +123,37 @@ def _direct_record(schema):
     members = record.get("fields", {})
     if isinstance(members, list):
         members = {field["name"]: field for field in members}
-    aliases = {
-        name: alias
-        for name, field in members.items()
-        if isinstance(alias := field.get("validation_alias"), str) and alias != name
-    }
-    names, keys = set(aliases), set(aliases.values())
-    overlap = names & keys
-    schema["config"] = {**(schema.get("config") or {}), "validate_by_name": not overlap, "validate_by_alias": True}
+    aliases = {}
+    for name, field in members.items():
+        alias = field.get("validation_alias")
+        choices = alias if isinstance(alias, list) and alias and isinstance(alias[0], list) else [[alias]]
+        for path in choices:
+            key = path[0] if len(path) == 1 else None
+            if isinstance(key, str) and key != name:
+                if key in aliases and aliases[key] != name:
+                    raise ValueError("Duplicate input alias")
+                aliases[key] = name
+    overlap = aliases.keys() & members.keys()
+    schema["config"] = {**(schema.get("config") or {}), "validate_by_name": True, "validate_by_alias": not overlap}
     if not overlap:
         return schema
+
+    names_only = set(aliases.values()) - aliases.keys()
+    aliases_only = aliases.keys() - members.keys()
 
     def bind(value):
         if not isinstance(value, dict):
             return value
-        by_name = bool((names - keys) & value.keys())
-        by_alias = bool((keys - names) & value.keys())
+        by_name = bool(names_only & value.keys())
+        by_alias = bool(aliases_only & value.keys())
         if (by_name and by_alias) or (not by_name and not by_alias and overlap & value.keys()):
             raise ValueError("Ambiguous field names and aliases")
-        return {aliases.get(k, k): v for k, v in value.items()} if by_name else value
+        if not by_alias:
+            return value
+        bound = {aliases.get(k, k): v for k, v in value.items()}
+        if len(bound) != len(value):
+            raise ValueError("Duplicate input alias")
+        return bound
 
     return core_schema.no_info_before_validator_function(bind, schema, ref=schema.pop("ref", None))
 

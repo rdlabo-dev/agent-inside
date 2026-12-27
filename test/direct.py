@@ -646,26 +646,37 @@ async def nested_alias():
         adults: int = Field(alias="guests", default=1)
         guests: int = Field(alias="guestCount", default=2)
 
+    class Unaliased(Party):
+        guests: int = 2
+
+    class Alternate(Party):
+        adults: int = Field(validation_alias=AliasChoices("guests", "adultsCount"), default=1)
+
     def changes(party, *, context):
         return {"revision": "1", "summary": "Change party", "changes": party.model_dump()}
 
-    @tool(id="booking.resize", preview=changes)
-    def resize(party: Party) -> int:
-        writes.append((party.adults, party.guests))
-        return party.guests
+    for kind in (Party, Unaliased, Alternate):
 
-    for data in ({"adults": 3, "guests": 5}, {"guests": 3, "guestCount": 5}):
+        @tool(id="booking.resize", preview=changes)
+        def resize(party: kind) -> int:
+            writes.append((party.adults, party.guests))
+            return party.guests
+
+        examples = [{"adults": 3, "guests": 5}]
+        if kind is not Unaliased:
+            examples.append({"guests": 3, "guestCount": 5})
+        for data in examples:
+            writes.clear()
+            offer = await resize(data, storage=storage)
+            assert offer.changes == {"adults": 3, "guests": 5} and not writes
+            await resize(action="approve", action_id=offer.action_id, storage=storage)
+            await resize(data, preview=False)
+            assert writes == [(3, 5), (3, 5)]
         writes.clear()
-        offer = await resize(data, storage=storage)
-        assert offer.changes == {"adults": 3, "guests": 5} and not writes
-        await resize(action="approve", action_id=offer.action_id, storage=storage)
-        await resize(data, preview=False)
-        assert writes == [(3, 5), (3, 5)]
-    writes.clear()
-    for options in ({"storage": storage}, {"preview": False}):
-        with TestCase().assertRaises(ValueError):
-            await resize({"guests": 3}, **options)
-    assert not writes
+        for options in ({"storage": storage}, {"preview": False}):
+            with TestCase().assertRaises(ValueError):
+                await resize({"guests": 3}, **options)
+        assert not writes
 
 
 asyncio.run(nested_alias())
