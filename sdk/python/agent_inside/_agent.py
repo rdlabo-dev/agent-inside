@@ -659,22 +659,25 @@ class Agent:
 
         turn = Turn()
         output = None
-        checked = None
+        proposed = []
+        unverified = []
 
         while True:
             if not has_access():
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
-            if checked is not None and isinstance(value, dict) and "calls" in value:
-                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
-                for key in ("read", "preview", "prepare"):
-                    if key in cmd and json.dumps(value["calls"][0], sort_keys=True) != json.dumps(
-                        cmd[key], sort_keys=True
-                    ):
-                        return _Stop("error")
-            if isinstance(value, dict) and "readOK" in value and "history" in cmd:
-                if not _unchanged(value["result"], cmd["history"][-1]["result"]):
+            checked = None
+            call = cmd.get("read") or cmd.get("preview") or cmd.get("prepare")
+            if proposed and call:
+                original, checked = proposed[cmd.get("callIndex", 0)]
+                # JSON transport can round large integers. Check the same proposal by position.
+                if json.dumps(original, sort_keys=True) != json.dumps(call, sort_keys=True):
                     return _Stop("error")
+            if unverified and "history" in cmd:
+                for result, entry in zip(unverified, cmd["history"][-len(unverified) :], strict=True):
+                    if not _unchanged(result, entry["result"]):
+                        return _Stop("error")
+                unverified.clear()
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
                 if "routing" in cmd:
@@ -779,6 +782,7 @@ class Agent:
                 )
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
+                unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
                 try:
@@ -800,7 +804,7 @@ class Agent:
             if cmd.get("answerOnly"):
                 visible.clear()
             disclosed_tools.update(visible)
-            value, checked = await self._model_step(cmd, visible, infer)
+            value, proposed = await self._model_step(cmd, visible, infer)
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:
@@ -818,18 +822,20 @@ class Agent:
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, specs)
         if isinstance(value, dict) and "calls" in value:
+            calls, proposed = [], []
             try:
-                (call,) = value["calls"]
-                name, args = call["name"], call["args"]
-                fn = visible[name]
-            except (ValueError, TypeError, KeyError):
-                return None, None
-            try:
-                parsed = validate_arguments(fn.inputs, args)
-            except ValueError:
-                return None, None
-            return {"calls": [{"name": name, "args": args}]}, parsed
-        return value, None
+                requested = [(call["name"], call["args"], visible[call["name"]]) for call in value["calls"]]
+            except (TypeError, KeyError):
+                return None, []
+            for name, args, fn in requested:
+                try:
+                    parsed = validate_arguments(fn.inputs, args)
+                except ValueError:
+                    return None, []
+                calls.append({"name": name, "args": args})
+                proposed.append((calls[-1], parsed))
+            return {"calls": calls}, proposed
+        return value, []
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
         from ._turn import Turn

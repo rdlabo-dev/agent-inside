@@ -362,13 +362,13 @@ The `tokens` field counts tokens for one model call. The `totalTokens` field cov
 
 ### Limit steps per question
 
-By default, the agent can take up to five steps per question. At each step the model can answer or choose one tool. If your agent often needs to [read several pages](../reference/context.md#pagination), set `limits["max_steps"]` to an integer from 1 to 255 when you create it.
+By default, the agent can take up to five steps per question. The model can request independent lookups together. The SDK runs them in order and sends the results back together. Each lookup uses one step. Lookups beyond the limit do not run. If your agent often needs to [read several pages](../reference/context.md#pagination), set `limits["max_steps"]` to an integer from 1 to 255 when you create it.
 
 ```python id=agent-step-limit
 search = Agent(model, tools=[tables], limits={"max_steps": 10})
 ```
 
-The limit resets for every question through `run()`, `stream()` or `handle()`. A correction uses another step. Tool execution, model routing, history compression and approval decisions use no steps.
+The limit resets for every question through `run()`, `stream()` or `handle()`. A correction uses another step. Model routing, history compression and approval decisions use no steps.
 
 If the last step completes a lookup or repeats a lookup already answered this turn, the model gets one more request to answer without tools. It can explain a gap or ask for clarification. With a limit of 1, a single model uses two requests for an availability lookup and the answer. A direct reply or a change proposal needs no extra generation.
 

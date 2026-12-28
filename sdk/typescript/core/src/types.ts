@@ -365,7 +365,7 @@ export type Command = {
   | { pending: Offer; actionId: string }
   | { empty: true }
   | Inference
-  | { read: Call }
+  | { read: Call; callIndex?: number }
   | { complete: string; status?: never }
   | { complete: string; status: ActionStatus; actionId: string }
   | Stop
