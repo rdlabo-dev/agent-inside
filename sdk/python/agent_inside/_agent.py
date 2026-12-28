@@ -51,7 +51,20 @@ from ._validation import dump_result, input_schema, validate_arguments, validate
 T = TypeVar("T", default=str)
 
 
-def _unchanged(value, raw, typed=None, *, by_alias=False):
+def _unwrap(schema):
+    schema = schema or {}
+    while schema.get("schema") and schema.get("type") != "model" and not schema.get("serialization"):
+        schema = schema["schema"]
+    # A serializer can replace a set with an ordered array.
+    return {} if schema.get("serialization") else schema
+
+
+def _plain_set(schema):
+    return _unwrap(schema).get("type") in ("set", "frozenset")
+
+
+def _unchanged(value, raw, typed=None, *, by_alias=False, schema=None):
+    schema = _unwrap(schema)
     # Never invoke equality on a validator's arbitrary Python objects.
     if type(value) is not type(raw):
         return False
@@ -65,28 +78,52 @@ def _unchanged(value, raw, typed=None, *, by_alias=False):
 
             return members(raw) == members(value)
         items = typed if type(typed) in (list, tuple) and len(typed) == len(raw) else None
+        children = schema.get("items_schema")
+        if not isinstance(children, list):
+            children = [children] * len(value)
+        elif len(children) != len(value):
+            children = children * len(value) if len(children) == 1 else [None] * len(value)
         return all(
-            _unchanged(v, raw[i], items[i] if items is not None else None, by_alias=by_alias)
+            _unchanged(v, raw[i], items[i] if items is not None else None, by_alias=by_alias, schema=children[i])
             for i, v in enumerate(value)
         )
     if type(raw) is dict:
+        children = {}
         if isinstance(typed, BaseModel):
-            aliases = by_alias or type(typed).model_config.get("serialize_by_alias")
+            model = type(typed)
+            inner = _unwrap(schema.get("schema"))
+            fields_by_name = inner["fields"] if inner.get("type") == "model-fields" else {}
+            aliases = by_alias or model.model_config.get("serialize_by_alias")
             record = {}
-            for name, field in type(typed).model_fields.items():
+            computed = {
+                field.alias if aliases and field.alias is not None else name
+                for name, field in model.model_computed_fields.items()
+            }
+            for name, field in model.model_fields.items():
                 if field.exclude:
                     continue
-                key = (field.serialization_alias or name) if aliases else name
+                key = field.serialization_alias if aliases and field.serialization_alias is not None else name
                 # Ambiguous aliases cannot prove an array is an unordered set.
-                record[key] = None if key in record else vars(typed).get(name)
+                children[key] = None if key in computed else fields_by_name.get(name)
+                ambiguous = key in record or (key == "" and not _plain_set(children[key]))
+                record[key] = None if ambiguous else vars(typed).get(name)
             typed = record
         elif is_dataclass(typed) and not isinstance(typed, type):
             typed = {f.name: getattr(typed, f.name) for f in fields(typed)}
+        elif type(typed) is dict and _plain_set(schema.get("values_schema")) and all(type(k) is int for k in typed):
+            # JSON stores integer keys as strings. Only align the type hints for comparison.
+            typed = {str(k): item for k, item in typed.items()}
         record = typed if type(typed) is dict else {}
         return (
             len(value) == len(raw)
             and all(type(k) is str for k in value)
-            and all(k in value and _unchanged(value[k], r, record.get(k), by_alias=by_alias) for k, r in raw.items())
+            and all(
+                k in value
+                and _unchanged(
+                    value[k], r, record.get(k), by_alias=by_alias, schema=children.get(k, schema.get("values_schema"))
+                )
+                for k, r in raw.items()
+            )
         )
     return raw is None or (type(raw) in (bool, int, float, str) and value == raw)
 
@@ -719,7 +756,7 @@ class Agent:
                         restored = validate_output(adapter, raw, by_name=True)
                         saved = json.loads(raw, parse_float=_json_number)
                         actual = json.loads(dump_result(adapter, restored), parse_float=_json_number)
-                        if not _unchanged(actual, saved, restored):
+                        if not _unchanged(actual, saved, restored, schema=adapter.core_schema):
                             return _Stop("thread_conflict")
                     except (TypeError, ValueError, RecursionError):
                         return _Stop("thread_conflict")
@@ -858,13 +895,15 @@ class Agent:
             fn = self._tools[name]
             parsed = validate_arguments(fn.inputs, entry["input"])
             args = {key: getattr(parsed, k) for k, key in fn._input_keys.items()}
+            if not _unchanged(args, entry["input"]):
+                return False
             saved = entry["output"]
             if fn._output_names and isinstance(saved, dict):
                 # Model fields were saved with their serialization aliases.
                 saved = {fn._output_names.get(key, key): value for key, value in saved.items()}
             output = fn._output_validator.validate_json(json.dumps(saved, allow_nan=False), strict=True)
             data = json.loads(dump_result(fn.outputs, output, by_alias=True))
-            return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"], output, by_alias=True)
+            return _unchanged(data, entry["output"], output, by_alias=True, schema=fn.outputs.core_schema)
         except Exception:
             return False  # A changed schema must not prevent reopening the conversation.
 

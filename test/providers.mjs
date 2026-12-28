@@ -325,8 +325,13 @@ await lookup(workers);
     choices: [{ index: 0, message: { role: 'assistant', ...choice.delta }, finish_reason }],
     usage: chatUsage.usage,
   });
-  function attempt(steps) {
-    return booking(chat, [...steps.map(item => ({ choices: [item] })), chatUsage]);
+  async function reject(connect, payload, question, tools) {
+    const error = Array.isArray(payload) ? /Incomplete model stream/ : /Incomplete model response/;
+    await assert.rejects(booking(connect, payload, question, tools), error);
+    assert.deepEqual(writes, []);
+  }
+  function chatStream(steps) {
+    return [...steps.map(item => ({ choices: [item] })), chatUsage];
   }
   for (const steps of [
     [choice, { ...finish, finish_reason: 'stop' }, finish],
@@ -342,18 +347,13 @@ await lookup(workers);
     [{ index: 0, delta: { refusal: 'Cannot book' } }, choice, finish],
     [choice, { index: 0, delta: { refusal: 'Cannot book' } }, { ...finish, finish_reason: 'function_call' }],
   ]) {
-    await assert.rejects(attempt(steps), /Incomplete model stream/);
-    assert.deepEqual(writes, []);
+    await reject(chat, chatStream(steps));
   }
-  assert.equal((await attempt([choice, finish])).status, 'executed');
-  assert.equal((await attempt([begin, end(0), finish])).status, 'executed');
+  assert.equal((await booking(chat, chatStream([choice, finish]))).status, 'executed');
+  assert.equal((await booking(chat, chatStream([begin, end(0), finish]))).status, 'executed');
   assert.equal((await booking(chat, chatCall('tool_calls'))).status, 'executed');
   assert.deepEqual(writes, [4, 4, 4]);
   writes.length = 0;
-  async function reject(connect, payload, question, tools) {
-    await assert.rejects(booking(connect, payload, question, tools), /Incomplete model (stream|response)/);
-    assert.deepEqual(writes, []);
-  }
   await reject(chat, [
     { id: 'a', choices: [choice] },
     { id: 'b', choices: [finish] },
@@ -366,12 +366,9 @@ await lookup(workers);
     usage: chatUsage.usage,
   });
   assert.equal((await booking(chat, buffered(answerOnly))).output, 'Reserved');
-  assert.equal((await attempt([{ index: 0, delta: answerOnly }, stopped])).output, 'Reserved');
+  assert.equal((await booking(chat, chatStream([{ index: 0, delta: answerOnly }, stopped]))).output, 'Reserved');
   await reject(chat, buffered({ ...answerOnly, ...legacy }));
-  await assert.rejects(
-    attempt([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]),
-    /Incomplete model stream/,
-  );
+  await reject(chat, chatStream([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]));
   await reject(chat, {
     choices: [{ index: 0, message: { role: 'assistant', ...choice.delta, ...legacy }, finish_reason: 'tool_calls' }],
     usage: chatUsage.usage,
