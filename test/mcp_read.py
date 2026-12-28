@@ -229,8 +229,40 @@ async def existing():
         assert [t.name for t in (await client.list_tools()).tools] == ["tables"]
 
 
+async def compact_results(mode):
+    @tool(enabled=True)
+    def menu(empty: bool) -> list[str]:
+        """Read the menu."""
+        return [] if empty else ["親子丼", '「寿司」\n"特上" 🍣']
+
+    @tool(enabled=True)
+    def temperature() -> float:
+        """Read the temperature."""
+        return float("nan")
+
+    server = Server("menu", version="1")
+    register_tools(server, tools=[menu, temperature])
+    async with Client(server, mode=mode) as client:
+        for empty, items, text in (
+            (False, ["親子丼", '「寿司」\n"特上" 🍣'], r'["親子丼","「寿司」\n\"特上\" 🍣"]'),
+            (True, [], "[]"),
+        ):
+            reply = await client.call_tool("menu", {"empty": empty})
+            if mode == "legacy":
+                items = {"result": items}
+                text = '{"result":' + text + "}"
+            assert not reply.is_error
+            assert reply.structured_content == items
+            assert reply.content[0].text == text, reply.content[0].text
+
+        failed = await client.call_tool("temperature", {})
+        assert failed.is_error and failed.structured_content is None
+        assert failed.content[0].text == "Tool failed"
+
+
 asyncio.run(existing())
 for mode in ("legacy", "2026-07-28"):
     asyncio.run(main(mode))
     asyncio.run(main(mode, empty=True))
+    asyncio.run(compact_results(mode))
 print("Python MCP passed")

@@ -432,7 +432,7 @@ def _install_tools(
                     return reply
                 except Exception:  # noqa: BLE001 - preserve the confirmed result if presentation fails
                     pass
-            text = json.dumps(wire, allow_nan=False)
+            text = json.dumps(wire, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
             return types.CallToolResult(structured_content=wire, content=[types.TextContent(type="text", text=text)])
         except Exception:  # noqa: BLE001 - never disclose host exceptions to MCP clients
             message = "Check the original change in the app. Do not retry." if params.name in actions else "Tool failed"
