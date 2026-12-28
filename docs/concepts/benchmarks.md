@@ -24,7 +24,9 @@ For live measurements, a custom runner gives the same tasks to the Vercel AI SDK
 
 ### Read the results
 
-The [full text-v1 report](../../benchmark/results.md) compares two Agent Inside revisions with the built-in τ-bench agent, Mastra, Vercel AI SDK and OpenAI Agents SDK on the same 900 tasks.
+The [December 2026 report](../../benchmark/results.md) compares two Agent Inside revisions with the built-in τ-bench agent, Mastra, Vercel AI SDK and OpenAI Agents SDK on the same 900 tasks.
+
+At the time, our Vercel AI SDK adapter carried only the final step into the next turn. It now keeps all steps, including earlier tool results. The effect on the score is unknown.
 
 Compare successes and regressions on the same tasks in `comparison.json`. Consider token usage, elapsed time, and estimated agent cost alongside task completion. Treat missing measurements as unknown. Simulator and judge model costs are calculated separately.
 
