@@ -77,7 +77,7 @@ def _receipt(adapter, output):
     try:
         text = adapter.dump_json(output, include=include, by_alias=True).decode()
         # Ambiguous aliases cannot supply a public message. The write still succeeded.
-        data = json.loads(text) if Turn.valid_model_json(text) else None
+        data = json.loads(text) if Turn.valid_app_json(text) else None
     except (ValueError, RecursionError):
         return {}
     if not isinstance(data, dict):

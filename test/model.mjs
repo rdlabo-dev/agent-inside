@@ -200,6 +200,11 @@ assert.equal((await thread.run('Next', { threadId, storage })).output, 'next');
   await chat.run('Show the JSON as text', { storage, threadId: id });
   assert.equal((await chat.restore(id, { storage })).output, '{"total":12}');
   await assert.rejects(chat.restore(id, { storage, output }), { reason: 'thread_conflict' });
+  // A default supplied by the app can be exactly halfway between two decimal strings.
+  const measured = z.object({ total: z.number(), measurement: z.number().default(1 + 2 ** -17) });
+  const saved = await chat.run('Price?', { storage, output: measured });
+  assert.equal(saved.output.measurement, 1 + 2 ** -17);
+  assert.deepEqual((await chat.restore(saved.threadId, { storage, output: measured })).output, saved.output);
   const latest = await chat.run('Price?', { storage, output });
   const revoked = output.refine(async () => {
     allowed = false;

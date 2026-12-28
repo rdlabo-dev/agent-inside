@@ -83,6 +83,17 @@
     "calls": [2]
   },
   {
+    "question": "Check my deposit of 19.99 without rounding it.",
+    "steps": [
+      ["deposit", "{\"amount\":70368744177664.01}"],
+      ["deposit", "{\"amount\":70368744177664.12}"],
+      ["deposit", "{\"amount\":19.9900}"],
+      "Checked the corrected amount."
+    ],
+    "text": "Checked the corrected amount.",
+    "calls": ["19.99"]
+  },
+  {
     "question": "What day is it here?",
     "timeZone": "Asia/Tokyo",
     "instant": "2028-02-28T15:01:02Z",

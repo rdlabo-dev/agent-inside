@@ -3,14 +3,15 @@ from collections.abc import Mapping
 from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
-from functools import lru_cache
+from functools import lru_cache, partial
 from inspect import signature
 from math import isfinite
 from typing import Annotated
 
 import annotated_types as at
 from pydantic import BaseModel, TypeAdapter
-from pydantic_core import SchemaSerializer, SchemaValidator, core_schema
+from pydantic.json_schema import GenerateJsonSchema
+from pydantic_core import PydanticKnownError, SchemaSerializer, SchemaValidator, core_schema
 
 
 @lru_cache
@@ -32,6 +33,13 @@ def _check_values(value, *, raw=False, output=False):
     # A default or a validator can introduce a non-finite number even for valid JSON.
     if (isinstance(value, float) and not isfinite(value)) or (isinstance(value, Decimal) and not value.is_finite()):
         raise ValueError("Expected a finite number")
+    if raw and isinstance(value, float):
+        # MCP and custom models can supply decoded numbers directly. Pydantic
+        # can round a midpoint differently when it builds a Decimal from JSON.
+        from ._turn import Turn
+
+        if not Turn.valid_model_json(str(value)):
+            raise ValueError("Use a decimal string to preserve the amount")
     if isinstance(value, BaseModel):
         if output and "revalidate_instances" not in type(value).model_config:
             for name, check in _number_checks(type(value)).items():
@@ -103,28 +111,54 @@ def _distinct_members(entries):
 
 
 class _Constructor(type):
-    # On Pyodide, keep Pydantic's native model validator (including union
-    # scoring) but build it from the checked fields, not the cached class.
+    # Keep Pydantic's native model validation and union scoring.
     def __instancecheck__(self, value):
         return isinstance(value, self.model)
 
-    def __call__(self, *args, **kwargs):
-        return self.model(*args, **kwargs)
+    def __call__(self, /, *args, **kwargs):
+        if self.validator is None:
+            return self.model(*args, **kwargs)
+        # BaseModel.__init__ reads self.__pydantic_validator__, then replaces
+        # the instance dict with validated fields. Leave the app's class alone.
+        instance = self.model.__new__(self.model, *args, **kwargs)
+        object.__setattr__(instance, "__pydantic_validator__", self.validator())
+        self.model.__init__(instance, *args, **kwargs)
+        return instance
 
 
-def _uncached(cls):
-    return _Constructor(cls.__name__, (), {"model": cls, "__new__": lambda _: cls.__new__(cls)})
+def _uncached(cls, validator=None):
+    return _Constructor(cls.__name__, (), {"model": cls, "validator": validator, "__new__": lambda _: cls.__new__(cls)})
 
 
-def _direct_record(schema):
+def _closed_input(schema):
+    # Respect an app's explicit extra policy, including "ignore".
+    return (
+        schema["type"] == "model"
+        and not schema.get("root_model")
+        and "extra_fields_behavior" not in (schema.get("config") or {})
+    )
+
+
+class _InputSchema(GenerateJsonSchema):
+    def model_schema(self, schema):
+        result = super().model_schema(schema)
+        if _closed_input(schema) and result.get("type") == "object":
+            result.setdefault("additionalProperties", False)
+        return result
+
+
+def input_schema(inputs):
+    return inputs.model_json_schema(schema_generator=_InputSchema)
+
+
+def _direct_record(schema, closed):
     config = schema.get("config") or {}
-    if config.get("validate_by_alias") is False:
-        return schema
 
     # Pydantic can bind the same key twice if a name is another field's alias.
+    parent = schema
     record = schema if schema["type"] == "typed-dict" else schema["schema"]
     while "schema" in record and "fields" not in record:
-        record = record["schema"]
+        parent, record = record, record["schema"]
     members = record.get("fields", {})
     if isinstance(members, list):
         members = {field["name"]: field for field in members}
@@ -142,6 +176,34 @@ def _direct_record(schema):
                 aliases.add(key)
             if owners.setdefault(tuple(path), name) != name:
                 duplicates.add(key)
+
+    if closed and aliases:
+        # Let Pydantic select the winning spelling in the original input mode.
+        # Track the other one by alias so it cannot mark a field as supplied.
+        alternates = {}
+        for name in renamed - aliases:
+            alias = members[name]["validation_alias"]
+            if isinstance(alias, str) and alias not in members and alias not in duplicates:
+                alternates[alias if config.get("validate_by_alias") is False else name] = alias
+
+        def extra_alias(key):
+            if key not in alternates:
+                raise PydanticKnownError("extra_forbidden")
+            return alternates[key]
+
+        def check_extras(result):
+            values, extras, supplied = result
+            if any(owners[(alias,)] not in supplied for alias in extras):
+                raise PydanticKnownError("extra_forbidden")
+            return values, None, supplied - extras.keys()
+
+        if alternates:
+            record["extra_behavior"] = "allow"
+            record["extras_keys_schema"] = core_schema.no_info_plain_validator_function(extra_alias)
+            parent["schema"] = core_schema.no_info_after_validator_function(check_extras, record)
+
+    if config.get("validate_by_alias") is False:
+        return schema
 
     def configured(names, keys):
         return {**schema, "config": {**config, "validate_by_name": names, "validate_by_alias": keys}}
@@ -174,27 +236,31 @@ def _direct_record(schema):
     )
 
 
-def _validator(source, original, *, direct_inputs=None):
+def _validator(source, original, *, inputs=None, direct=False, fallback=False):
     # Check values at the conversion itself. After a set or dictionary is
     # built, Python may already have combined True with 1 or "01" with "1".
     changes = references = 0
+    fallback_refs = False
     can_rebuild = "_use_prebuilt" in signature(SchemaValidator).parameters
 
-    def protect(node):
-        nonlocal changes, references
+    def protect(node, fallback):
+        nonlocal changes, references, fallback_refs
         if isinstance(node, list):
-            return [protect(item) for item in node]
+            return [protect(item, fallback) for item in node]
         if isinstance(node, tuple):
-            return tuple(protect(item) for item in node)
+            return tuple(protect(item, fallback) for item in node)
         if not isinstance(node, dict):
             return node
         kind = node.get("type")
         # Field names can themselves be "default", "metadata" or "type".
         if not isinstance(kind, str):
-            return {name: protect(field) for name, field in node.items()}
+            return {name: protect(field, fallback) for name, field in node.items()}
         before = changes, references
+        # An extra error here could silently remove a booking or replace its value.
+        if inputs is not None and kind == "default" and node.get("on_error") in ("omit", "default"):
+            fallback = True
         schema = {
-            k: v if k in ("metadata", "serialization", "default", "config", "keys_schema") else protect(v)
+            k: v if k in ("metadata", "serialization", "default", "config", "keys_schema") else protect(v, fallback)
             for k, v in node.items()
         }
         if kind == "definitions":
@@ -202,28 +268,36 @@ def _validator(source, original, *, direct_inputs=None):
             # the original definitions for keys, which Pydantic reads as strings.
             for item in schema["definitions"]:
                 item["ref"] = "value:" + item["ref"]
+            if fallback_refs:
+                # The same model can also be used outside an explicit fallback.
+                for item in protect(node["definitions"], True):
+                    item["ref"] = "fallback:" + item["ref"]
+                    schema["definitions"].append(item)
             schema["definitions"].extend(node["definitions"])
         elif kind == "definition-ref":
             references += 1
-            schema["schema_ref"] = "value:" + schema["schema_ref"]
+            fallback_refs |= fallback
+            schema["schema_ref"] = ("fallback:" if fallback else "value:") + schema["schema_ref"]
+        closed = inputs is not None and not fallback and _closed_input(schema)
+        if closed:
+            schema["config"] = {**(schema.get("config") or {}), "extra_fields_behavior": "forbid"}
+        custom = inputs is not None and kind == "model" and schema.get("custom_init")
         # Direct callers can use either spelling inside records. The bound
         # function arguments already have unique wire names at the root.
-        if (
-            direct_inputs is not None
-            and kind in ("model", "dataclass", "typed-dict")
-            and node.get("cls") is not direct_inputs
-        ):
+        record = direct and kind in ("model", "dataclass", "typed-dict") and (custom or node.get("cls") is not inputs)
+        if closed or custom or record:
             changes += 1
-            if not can_rebuild and kind in ("model", "dataclass"):
-                schema["cls"] = _uncached(node["cls"])
-            return _direct_record(schema)
-        if (
+        if custom:
+            schema["cls"] = _uncached(node["cls"], partial(_input_validator, node["cls"], direct, fallback))
+        elif (
             not can_rebuild
             and node is not source
             and kind in ("model", "dataclass")
             and before != (changes, references)
         ):
             schema["cls"] = _uncached(schema["cls"])
+        if record:
+            return _direct_record(schema, closed)
         if kind in ("set", "frozenset"):
             changes += 1
             items = schema.get("items_schema") or core_schema.any_schema()
@@ -235,7 +309,7 @@ def _validator(source, original, *, direct_inputs=None):
             changes += 1
             keys = schema["keys_schema"]
             # Direct Python calls can supply booleans even as keys.
-            key = core_schema.json_or_python_schema(keys, protect(keys))
+            key = core_schema.json_or_python_schema(keys, protect(keys, fallback))
             schema["keys_schema"] = core_schema.no_info_after_validator_function(_tag_key, key)
             return core_schema.no_info_after_validator_function(_distinct_keys, schema, ref=schema.pop("ref", None))
         if kind == "enum":
@@ -249,7 +323,7 @@ def _validator(source, original, *, direct_inputs=None):
         changes += 1
         return core_schema.no_info_wrap_validator_function(_distinct_value, schema, ref=schema.pop("ref", None))
 
-    schema = protect(source)
+    schema = protect(source, fallback)
     if not changes:
         return original
     # Existing nested model validators do not contain the checks above.
@@ -260,9 +334,9 @@ def _validator(source, original, *, direct_inputs=None):
 
 
 @lru_cache
-def _input_validator(inputs, direct):
+def _input_validator(inputs, direct, fallback=False):
     return _validator(
-        inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, direct_inputs=inputs if direct else None
+        inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, inputs=inputs, direct=direct, fallback=fallback
     )
 
 
@@ -327,7 +401,7 @@ def dump_result(adapter, value, *, by_alias=None):
     _check_values(value, output=True)
     # A Python dictionary would already have lost colliding serialized keys.
     text = _serializer(adapter).to_json(value, by_alias=by_alias).decode()
-    if not Turn.valid_model_json(text):
+    if not Turn.valid_app_json(text):
         raise ValueError("Expected unambiguous JSON output")
     # A serializer can also explicitly return None for a required numeric field.
     if "null" in text:

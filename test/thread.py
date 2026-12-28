@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import re
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Annotated, Any
@@ -581,6 +582,74 @@ async def check_read_bounds():
         assert (await storage.load(turn.thread_id))["messages"][0]["content"] == sample["question"]
 
 
+async def check_selection(method, mode):
+    # The booking selected at submission stays fixed while the app can still revoke access.
+    ephemeral = {"selected": {"booking": "B42"}}
+    context = SimpleNamespace(allowed=True)
+
+    def switch_booking():
+        ephemeral["selected"]["booking"] = "B43"
+        context.allowed = mode != "revoked"
+
+    seen = []
+    writes = []
+
+    @tool(
+        id="booking.update",
+        enabled=lambda context: context.allowed,
+        preview=lambda booking, context: {
+            "revision": "1",
+            "summary": "Move to 19:00?",
+            "changes": {"booking": booking},
+        },
+    )
+    def change(booking: str, *, context) -> str:
+        """Move the booking to 19:00."""
+        writes.append(booking)
+        return "Saved"
+
+    def generate(prompt, *, tools, **kwargs):
+        bookings = re.findall("B4[23]", prompt)
+        seen.extend(bookings)
+        if not tools:
+            return {"text": "Unavailable"}
+        return {"calls": [{"name": "change", "args": {"booking": bookings[0]}}]}
+
+    agent = Agent(SimpleNamespace(generate=generate), tools=[change], version="1")
+    question = "Move this booking to 19:00"
+    storage = memory_storage()
+    options = dict(storage=storage, ephemeral=ephemeral, context=context, preview=mode == "preview")
+    if method == "run":
+
+        async def load(key):
+            switch_booking()
+            return await storage.load(key)
+
+        options["storage"] = SimpleNamespace(load=load, save=storage.save)
+        result = await agent.run(question, **options)
+    elif method == "stream":
+        pending = agent.stream(question, **options)
+        switch_booking()
+        result = await pending.result
+    else:
+        scope = {"method": "POST", "headers": [(b"content-type", b"application/json")]}
+        packets = asyncio.Queue()
+        packets.put_nowait({"type": "http.request", "body": json.dumps({"question": question}).encode()})
+
+        async def receive():
+            switch_booking()
+            return await packets.get()
+
+        send = AsyncMock()
+        await agent.handle(scope, receive, send, **options)
+        result = SimpleNamespace(**json.loads(send.await_args.args[0]["body"]))
+    assert seen == ["B42"], seen
+    assert writes == (["B42"] if mode == "execute" else [])
+    assert result.status == {"preview": "pending", "execute": "executed", "revoked": "completed"}[mode]
+    if mode == "preview":
+        assert result.changes == {"booking": "B42"}
+
+
 async def check_cancelled_claim(stage):
     rows = memory_storage()
     claimed = False
@@ -628,6 +697,7 @@ async def check_cancelled_claim(stage):
 
 async def check_approval_bounds():
     bounds = json.loads(Path(__file__).with_name("approval-bounds.json").read_text())
+    receipt = "席" * (bounds["receiptBytes"] // 3) + "!"
     storage = memory_storage()
     writes = []
 
@@ -647,7 +717,7 @@ async def check_approval_bounds():
     def change(seats: Any) -> dict[str, Any]:
         """Reserve seats."""
         writes.append(seats)
-        return {"status": "completed", "text": bounds["receipt"], "extra": nested(bounds["resultDepth"])}
+        return {"status": "completed", "text": receipt, "extra": nested(bounds["resultDepth"])}
 
     class Model:
         def generate(self, question, **kwargs):
@@ -667,12 +737,21 @@ async def check_approval_bounds():
     assert revised.status == "pending" and revised.action_id != first.action_id
     assert (await chat.restore(thread_id, storage=storage)).changes == changes
     assert not writes
-    decision = dict(action_id=revised.action_id, action="approve", storage=storage)
-    result = await chat.run(**decision)
-    assert result.status == "executed"
-    assert (await chat.restore(thread_id, storage=storage)).output == bounds["receipt"]
-    assert await chat.run(**decision) == result
+
+    async def check_receipt(offer, expected):
+        decision = dict(action_id=offer.action_id, action="approve", storage=storage)
+        result = await chat.run(**decision)
+        assert result.status == "executed"
+        assert result.output == expected
+        assert (await storage.load(offer.thread_id))["messages"][-1]["content"] == expected
+        assert (await chat.restore(offer.thread_id, storage=storage)).output == expected
+        assert await chat.run(**decision) == result
+
+    await check_receipt(revised, receipt)
     assert writes == [seats]
+    receipt += "!"
+    await check_receipt(await chat.run("Reserve seats", storage=storage), "Action completed.")
+    assert writes == [seats, seats]
 
     # A completed answer survives even when its whole pair falls outside the history window.
     large = await chat.stream("Hello".ljust(bounds["oversizedHistoryQuestionBytes"]), storage=storage).result
@@ -694,10 +773,13 @@ async def check_approval_bounds():
     direct = await change(nested(bounds["termsDepth"]), storage=storage)
     assert await change.restore(direct.thread_id, storage=storage) == direct
     assert (await change(action_id=direct.action_id, action="reject", storage=storage)).status == "rejected"
-    assert writes == [seats]
+    assert writes == [seats, seats]
 
 
 async def main():
+    for method in ("run", "stream", "handle"):
+        for mode in ("preview", "execute", "revoked"):
+            await check_selection(method, mode)
     for stage in ("save", "enabled", "commit", "commit-task"):
         await check_cancelled_claim(stage)
     await check_approval_bounds()

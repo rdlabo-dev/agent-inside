@@ -240,6 +240,28 @@ async def restore_output():
 asyncio.run(restore_output())
 
 
+async def measured_value():
+    value = 1 + 2**-17
+
+    @tool(enabled=True)
+    def measure() -> float:
+        """Read the measurement."""
+        return value
+
+    class Reading(BaseModel):
+        measurement: float = value
+
+    steps = [{"calls": [{"name": "measure", "args": {}}]}, {"text": "{}"}]
+    agent = Agent(Item(generate=AsyncMock(side_effect=steps)), tools=[measure])
+    storage = memory_storage()
+    result = await agent.run("Check the measurement", storage=storage, output=Reading)
+    saved = await agent.restore(result.thread_id, storage=storage, output=Reading)
+    assert saved.output.measurement == result.output.measurement == value
+
+
+asyncio.run(measured_value())
+
+
 async def restore_seats():
     class Ordered(BaseModel):
         seats: list[str]

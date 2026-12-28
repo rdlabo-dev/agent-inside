@@ -98,7 +98,7 @@ pub struct Turn {
     pub(super) pending_compression: Option<CompressionOutcome>,
 }
 
-#[derive(Serialize, Deserialize, PartialEq)]
+#[derive(Serialize, Deserialize)]
 pub(super) struct Terms {
     pub(super) revision: String,
     pub(super) summary: String,

@@ -2,6 +2,7 @@ import asyncio
 import json
 import logging
 from datetime import datetime
+from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
@@ -13,6 +14,13 @@ from agent_inside.providers import chat
 from pydantic import Field
 from tools import booking, calls, tables
 from turn import capture
+
+
+@tool()
+def deposit(amount: Decimal) -> str:
+    """Check a deposit."""
+    calls.append(str(amount))
+    return str(amount)
 
 
 class Party(TypedDict):
@@ -139,7 +147,7 @@ async def check(case, clock=None):
         limits=limits,
         time_zone=case.get("timeZone"),
         logger=logger,
-        tools=[tables, booking, page, party],
+        tools=[tables, booking, page, party, deposit],
     )
     try:
         streamed = agent.stream(

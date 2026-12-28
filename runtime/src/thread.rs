@@ -1,6 +1,6 @@
 use super::types::{Action, ActionSpec, Row, Session, Status, Terms};
 use super::{LIMIT, Phase, Turn, call_name};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
@@ -15,7 +15,39 @@ pub(super) fn portable_numbers(value: &Value) -> bool {
     }
 }
 
+// Both offers passed portable_numbers, so integers compare exactly as f64.
+// A Python worker may return 200.0 after a JavaScript worker saved 200.
+fn same_changes(old: &Map<String, Value>, new: &Map<String, Value>) -> bool {
+    fn same(a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+            (Value::Object(x), Value::Object(y)) => same_changes(x, y),
+            (Value::Array(x), Value::Array(y)) => {
+                x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
+            }
+            _ => a == b,
+        }
+    }
+    old.len() == new.len()
+        && old
+            .iter()
+            .all(|(k, v)| new.get(k).is_some_and(|w| same(v, w)))
+}
+
 impl Terms {
+    fn matches(&self, other: &Self) -> bool {
+        let Self {
+            revision,
+            summary,
+            changes,
+            warnings,
+        } = self;
+        revision == &other.revision
+            && summary == &other.summary
+            && warnings == &other.warnings
+            && same_changes(changes, &other.changes)
+    }
+
     fn valid(&self) -> bool {
         !self.revision.trim().is_empty()
             && !self.summary.trim().is_empty()
@@ -414,7 +446,7 @@ impl Turn {
             // A changed offer gets a fresh window of the original duration.
             s.approval_timeout_ms = *approval_timeout_ms;
             s.question = question.clone();
-            if old == &terms {
+            if old.matches(&terms) {
                 // Write the non-executable claim durably before issuing a dispatch.
                 let (id, expires) = (id.clone(), *expires);
                 return self.claim(call, id, Some(terms.revision), expires);
@@ -1037,6 +1069,27 @@ mod tests {
         let mut invalid = terms();
         invalid["summary"] = json!("   ");
         assert_eq!(turn.advance(json!({"terms":invalid,"now":11})), conflict());
+    }
+
+    #[test]
+    fn recheck_approved_values_across_number_formats() {
+        for (before, after, matches) in [
+            (json!(200), json!(200.0), true),
+            (json!(0.0), json!(0), true),
+            (json!(200.0), json!(200.01), false),
+            (json!(200), json!("200"), false),
+            (json!(1), json!(true), false),
+        ] {
+            let mut open = pending();
+            open["saved"]["state"]["action"]["terms"]["changes"]["totalUSD"] = json!([before]);
+            let mut turn = Turn::new();
+            assert!(turn.advance(open).get("preview").is_some());
+            let mut updated = terms();
+            updated["changes"]["totalUSD"] = json!([after]);
+            let result = turn.advance(json!({"terms":updated,"now":11}));
+            assert_eq!(result.get("claim").is_some(), matches);
+            assert_eq!(result.get("pending").is_some(), !matches);
+        }
     }
 
     #[test]

@@ -83,12 +83,13 @@ const handleKeys = [...httpKeys, 'files', 'output'];
 const runKeys = [...handleKeys, 'signal', 'threadId', 'newThreadId'];
 
 // Bind request controls before any asynchronous work. Context permissions remain live.
-function questionControls(options?: HttpControls) {
+function questionControls(options?: HttpControls): HttpControls {
   const { storage, instructions, ephemeral, timeZone, tokenBudget, approvalTimeoutMs } = options ?? {};
   return {
     storage,
     instructions,
-    ephemeral,
+    // Keep the original key for toJSON filters. Even a redacted screen excludes lookup history.
+    ephemeral: ephemeral && (JSON.parse(JSON.stringify({ ephemeral })).ephemeral ?? {}),
     timeZone,
     tokenBudget,
     approvalTimeoutMs,
@@ -331,7 +332,7 @@ export function runtime<C extends object>({
             if (!asking && answer) {
               // Validate the saved value without applying a transformation twice.
               try {
-                const raw = parseModelJson(cmd.complete);
+                const raw = parseModelJson(cmd.complete, loadTurn().valid_app_json);
                 // Snapshot the JSON value before validation so both sides serialize -0 as 0.
                 const saved = JSON.parse(JSON.stringify(raw));
                 output = await validate(answer, raw);
