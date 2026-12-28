@@ -511,6 +511,7 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::policy::HISTORY_BYTES;
     fn request() -> Value {
         json!({"id":"00000000-0000-4000-8000-000000000001","fresh":true,"version":"1","nextId":"00000000-0000-4000-8000-000000000002","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update"}},"op":"run","now":10})
     }
@@ -529,194 +530,106 @@ mod tests {
         }
     }
 
-    #[test]
-    fn screen_and_previous_dialogue_share_the_context_limit() {
-        let mut open = request();
-        open["fresh"] = json!(false);
-        history(&mut open["saved"], vec![[&"h".repeat(9000), "OK"]]);
-        let mut input = json!({"open":open,"guidance":{"ephemeral":{"value":""}}});
-        let first: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-        let fixed_bytes =
-            first["screen"].as_str().unwrap().len() + first["history"].to_string().len();
-        input["guidance"]["ephemeral"]["value"] =
-            json!("s".repeat(crate::policy::HISTORY_BYTES - fixed_bytes));
-        let at_limit: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-        assert!(at_limit.get("generate").is_some());
-        input["guidance"]["ephemeral"]["value"] = json!("s".repeat(18_123 - fixed_bytes));
-        let over_limit: Value =
-            serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-        assert_eq!(over_limit["stop"], "limit");
+    fn open_turn(input: &Value) -> Value {
+        serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap()
+    }
+
+    fn clock() -> Value {
+        json!({"local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"})
+    }
+
+    fn context_bytes(command: &Value) -> usize {
+        command["screen"].as_str().unwrap().len() + command["history"].to_string().len()
     }
 
     #[test]
-    fn clock_prefix_takes_priority_over_optional_lookup_history() {
-        let mut open = request();
-        open["actions"] = json!({});
-        open["tools"] = json!(["query"]);
-        open["readBindings"] = json!({"query":null});
-        open["question"] = json!("Check status");
-        let mut turn = Turn::new();
-        let first: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
-        assert!(first.get("generate").is_some());
-        let call = json!({"name":"query","args":{}});
-        assert_eq!(turn.advance(json!({"calls":[call]})), json!({"read":call}));
-        let result = "x".repeat(14_000);
-        let read = json!({"result":result,"readOK":true});
-        let after_read: Value = serde_json::from_str(&turn.step(&read.to_string())).unwrap();
-        assert_eq!(
-            after_read["history"],
-            json!([{"call":call,"result":result}])
-        );
-        let answer = "y".repeat(2_220);
-        open["saved"] = turn.advance(json!({"text":answer}))["save"].take();
-        open["fresh"] = json!(false);
-        open["question"] = json!("What is next?");
+    fn screen_clock_and_dialogue_share_the_context_limit() {
+        let mut resumed = request();
+        resumed["fresh"] = json!(false);
+        history(&mut resumed["saved"], vec![[&"h".repeat(9000), "OK"]]);
+        for open in [request(), resumed] {
+            for time in [Value::Null, clock()] {
+                let mut input =
+                    json!({"open":open,"guidance":{"clock":time,"ephemeral":{"seat":"窓"}}});
+                let base = open_turn(&input);
+                let padding = "s".repeat(HISTORY_BYTES - context_bytes(&base));
+                input["guidance"]["ephemeral"]["seat"] = json!(format!("窓{padding}"));
+                let full = open_turn(&input);
+                assert!(full.get("generate").is_some());
+                assert_eq!(context_bytes(&full), HISTORY_BYTES);
+                assert_eq!(full["history"], base["history"]);
 
-        let without_clock: Value =
-            serde_json::from_str(&Turn::new().step(&open.to_string())).unwrap();
-        assert_eq!(without_clock["history"].to_string().len(), 16_326);
-        assert_eq!(
-            without_clock["history"][0]["previousReads"],
-            json!([{"call":call,"result":result}])
-        );
-
-        let mut input = json!({"open":open,"guidance":{"clock":{
-            "local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"
-        }}});
-        let without_reads = input["open"]["readBindings"].take();
-        let required: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-        assert!(required.get("generate").is_some());
-        assert_eq!(required["screen"].as_str().unwrap().len(), 72);
-        assert_eq!(required["history"].to_string().len(), 2_260);
-        assert_eq!(
-            required["history"],
-            json!([{"user":"Check status","assistant":answer}])
-        );
-
-        input["open"]["readBindings"] = without_reads;
-        let with_clock: Value =
-            serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-        assert!(
-            with_clock.get("generate").is_some(),
-            "{}",
-            with_clock["stop"]
-        );
-        assert_eq!(with_clock["history"].to_string().len(), 2_260);
-        assert_eq!(with_clock, required);
-    }
-
-    #[test]
-    fn screen_and_clock_prefixes_fit_with_empty_or_nonempty_dialogue() {
-        for has_history in [false, true] {
-            let mut open = request();
-            if has_history {
-                open["fresh"] = json!(false);
-                history(&mut open["saved"], vec![["Before?", "Yes"]]);
-            }
-            for has_clock in [false, true] {
-                let mut input = json!({"open":open,"guidance":{"ephemeral":{"selection":"選"}}});
-                if has_clock {
-                    input["guidance"]["clock"] = json!({
-                        "local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"
-                    });
-                }
-                let base: Value =
-                    serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-                let dialogue_bytes = base["history"].to_string().len();
-                let base_bytes = base["screen"].as_str().unwrap().len() + dialogue_bytes;
-                let padding = "s".repeat(crate::policy::HISTORY_BYTES - base_bytes);
-                input["guidance"]["ephemeral"]["selection"] = json!(format!("選{padding}"));
-                let at_limit: Value =
-                    serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-                assert!(at_limit.get("generate").is_some());
-                assert_eq!(at_limit["history"], base["history"]);
-                assert_eq!(
-                    at_limit["screen"].as_str().unwrap().len() + dialogue_bytes,
-                    crate::policy::HISTORY_BYTES
-                );
-                input["guidance"]["ephemeral"]["selection"] = json!(format!("選{padding}s"));
-                let over_limit: Value =
-                    serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-                assert_eq!(over_limit["stop"], "limit");
+                input["guidance"]["ephemeral"]["seat"] = json!(format!("窓{padding}s"));
+                assert_eq!(open_turn(&input)["stop"], "limit");
             }
         }
     }
 
     #[test]
-    fn clock_budget_keeps_complete_newest_lookup_groups_and_excludes_current_evidence() {
+    fn clock_reserves_space_before_saved_lookups_but_not_current_evidence() {
         let mut open = request();
-        open["fresh"] = json!(false);
         open["actions"] = json!({});
         open["tools"] = json!(["query"]);
         open["readBindings"] = json!({"query":null});
-        history(
-            &mut open["saved"],
-            vec![["Oldest?", "Yes"], ["Middle?", "Yes"], ["Newest?", "Yes"]],
-        );
-        open["saved"]["state"]["tools"] = json!(["query"]);
-        open["saved"]["messages"][1]["tools"] =
-            json!([{"name":"query","input":{"id":1},"output":"a"}]);
-        open["saved"]["messages"][3]["tools"] =
-            json!([{"name":"query","input":{"id":2},"output":"b"}]);
-        open["saved"]["messages"][5]["tools"] = json!([
-            {"name":"query","input":{"id":3},"output":"c"},
-            {"name":"query","input":{"id":4},"output":"d"},
-        ]);
-        let mut input = json!({"open":open,"guidance":{"clock":{
-            "local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"
-        }}});
-        let base: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-        let prefix_bytes = base["screen"].as_str().unwrap().len();
-        let padding =
-            crate::policy::HISTORY_BYTES - prefix_bytes - base["history"].to_string().len();
-        let oldest_bytes = json!({"previousReads":base["history"][0]["previousReads"]})
-            .to_string()
-            .len()
-            - 1;
-        let newest = &mut input["open"]["saved"]["messages"][5]["tools"][1]["output"];
-        *newest = json!("d".repeat(1 + padding));
-        let mut turn = Turn::new();
-        let at_limit: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
-        assert_eq!(
-            at_limit["history"].to_string().len() + prefix_bytes,
-            crate::policy::HISTORY_BYTES
-        );
-        for (i, count) in [1, 1, 2].into_iter().enumerate() {
-            assert_eq!(
-                at_limit["history"][i]["previousReads"]
-                    .as_array()
-                    .unwrap()
-                    .len(),
-                count
-            );
+        let mut groups = Vec::new();
+        for ids in [&[1][..], &[2], &[3, 4]] {
+            let mut group = Vec::new();
+            let mut turn = Turn::new();
+            assert!(turn.advance(open.clone()).get("generate").is_some());
+            for id in ids {
+                let call = json!({"name":"query","args":{"id":id}});
+                assert_eq!(turn.advance(json!({"calls":[call]})), json!({"read":call}));
+                let result = if *id == 4 {
+                    json!("x".repeat(14_000))
+                } else {
+                    json!(id)
+                };
+                turn.advance(json!({"result":result,"readOK":true}));
+                group.push(json!({"call":call,"result":result}));
+            }
+            groups.push(group);
+            open["saved"] = turn.advance(json!({"text":"OK"}))["save"].take();
+            open["fresh"] = json!(false);
         }
+        let mut input = json!({"open":open,"guidance":{"clock":clock()}});
+        let base = open_turn(&input);
+        let mut answer = format!("OK{}", "a".repeat(HISTORY_BYTES - context_bytes(&base)));
+        let mut turn = Turn::new();
+        input["open"]["saved"]["messages"][5]["content"] = json!(answer);
+        let full: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
+        assert_eq!(context_bytes(&full), HISTORY_BYTES);
+        for (i, group) in groups.iter().enumerate() {
+            assert_eq!(full["history"][i]["previousReads"], json!(group));
+        }
+
+        // Current evidence has its own budget, even with no room left in prior context.
         let call = json!({"name":"query","args":{"id":5}});
         assert_eq!(turn.advance(json!({"calls":[call]})), json!({"read":call}));
         let result = "e".repeat(14_000);
         let read = json!({"result":result,"readOK":true});
-        let after_read: Value = serde_json::from_str(&turn.step(&read.to_string())).unwrap();
-        assert!(after_read.get("generate").is_some());
+        let command: Value = serde_json::from_str(&turn.step(&read.to_string())).unwrap();
+        assert!(command.get("generate").is_some());
         assert_eq!(
-            &after_read["history"].as_array().unwrap()[..3],
-            at_limit["history"].as_array().unwrap()
+            &command["history"].as_array().unwrap()[..3],
+            full["history"].as_array().unwrap()
         );
-        assert_eq!(
-            after_read["history"][3],
-            json!({"call":call,"result":result})
-        );
+        assert_eq!(command["history"][3], json!({"call":call,"result":result}));
 
-        for (extra, middle_fits) in [(1, true), (oldest_bytes + 1, false)] {
-            input["open"]["saved"]["messages"][3]["tools"][0]["output"] =
-                json!("b".repeat(1 + extra));
-            let command: Value =
-                serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
-            assert!(command.get("generate").is_some());
-            assert!(command["history"][0].get("previousReads").is_none());
-            assert_eq!(
-                command["history"][1].get("previousReads").is_some(),
-                middle_fits
-            );
-            assert_eq!(command["history"][2], at_limit["history"][2]);
+        // Grow the answer one byte past each boundary. Only whole, newest groups survive.
+        let mut expected = full;
+        for i in 0..3 {
+            answer.push_str(&"a".repeat(HISTORY_BYTES + 1 - context_bytes(&expected)));
+            input["open"]["saved"]["messages"][5]["content"] = json!(answer);
+            if i == 0 {
+                let without_clock = open_turn(&input["open"]);
+                assert!(without_clock["history"][0].get("previousReads").is_some());
+            }
+            expected["history"][2]["assistant"] = json!(answer);
+            expected["history"][i]
+                .as_object_mut()
+                .unwrap()
+                .remove("previousReads");
+            assert_eq!(open_turn(&input), expected);
         }
     }
 
