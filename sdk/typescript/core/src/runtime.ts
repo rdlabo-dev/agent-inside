@@ -244,7 +244,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let checked: CheckedInput | undefined;
+      let checked: CheckedInput[] = [];
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
@@ -305,11 +305,11 @@ export function runtime<C extends object>({
             if ('preview' in cmd) {
               toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
-                handler.prepare(checked ?? call.args, context, signal),
+                handler.prepare(checked[0] ?? call.args, context, signal),
               );
               input = { terms: prepared.terms, now: Date.now() };
             } else {
-              prepared = await handler.prepare(checked ?? call.args, context, signal, false);
+              prepared = await handler.prepare(checked[0] ?? call.args, context, signal, false);
               input = { prepared: true };
             }
             continue;
@@ -354,8 +354,10 @@ export function runtime<C extends object>({
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
-            const readOK = checked !== undefined && unchanged(cmd.read.args, checked.value);
-            const result = await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal);
+            const { name, args } = cmd.read;
+            const proposed = checked[cmd.callIndex ?? 0];
+            const readOK = unchanged(args, proposed.value);
+            const result = await handler.invoke(proposed, context, name, logger, signal);
             input = { result, readOK };
             continue;
           }
@@ -376,9 +378,14 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
+          // Keep output hints whenever omitting prior lookups alone is enough.
           if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
             for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
             request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
+            limitReason = checkSize(request.bytes);
+          }
+          if (limitReason === 'request_size' && [...visible.values()].some(tool => tool.read)) {
+            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact: true });
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {
@@ -390,9 +397,11 @@ export function runtime<C extends object>({
           checkAccess();
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
-          let reply, tokens;
+          let reply, response, tokens;
           try {
             reply = await request.send(signal, streamObserver);
+            if (reply.response instanceof Error) throw reply.response;
+            response = reply.response;
           } catch (error) {
             signal?.throwIfAborted();
             if (streamObserver && !compress && !classify) checkAccess();
@@ -411,17 +420,18 @@ export function runtime<C extends object>({
           }
           signal?.throwIfAborted();
           if (compress || classify) {
-            input = reply ? (reply.response ?? { invalid: true }) : null;
+            input = reply ? (response ?? { invalid: true }) : null;
             continue;
           }
-          let response = reply?.response;
-          checked = undefined;
-          const call = response?.calls?.[0];
-          if (call) {
+          checked = [];
+          for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
             const parsed = await check(schema, structuredClone(call.args));
-            if (parsed.issues) response = null;
-            else checked = new CheckedInput(schema, parsed.value);
+            if (parsed.issues) {
+              response = null;
+              break;
+            }
+            checked.push(new CheckedInput(schema, parsed.value));
           }
           if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {

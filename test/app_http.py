@@ -128,8 +128,12 @@ async def main():
     await post({"question": "x" * 17000}, 422)
     await post({"question": "x" * 66000}, 413)
     # The app rechecks availability before preview and on later approval.
+    with TestCase().assertRaisesRegex(ValueError, "Not enough seats"):
+        await reserve(4, context=None, storage=store)
+    with TestCase().assertRaisesRegex(ValueError, "Not enough seats"):
+        await agent.run("Reserve four", storage=store)
     assert await post({"question": "Reserve four"}, 500) == {"error": "error"}
-    assert not rows
+    assert not rows and not writes
 
     class Reply:
         def generate(self, *args, **kwargs):

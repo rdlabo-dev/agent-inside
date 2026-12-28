@@ -62,6 +62,10 @@ PATH="$PWD/dist/promptfoo/node_modules/.bin:$PATH" npm run eval:promptfoo
 
 Run `node test/app-journeys.mjs` after building. These in-memory fixtures cover a booking quote followed by a changed decision, an order on a selected item, and an editable draft with and without screen data. They exercise the SDK without touching a production app or database. The stores only support sequential tests. Use the [host guarantees](docs/typescript/approval.md#save-changes-in-a-booking-service) in a real application.
 
+The conditional order checks two vintages of the same wine. An unmet stock threshold or an ambiguous vintage must produce no proposal or write. When the condition holds, only the requested vintage and quantity may be proposed. The test approves that proposal and checks the saved order.
+
+When no order is placed, the journey checks the structured reply used to choose an app message. It must explain sufficient stock with the requested vintage and actual count or ask which vintage the user means. Reporting an order in either case fails the test. This checks the message choice and facts. It does not grade free-form wording.
+
 For an optional paid pass, run `node test/app-journeys.mjs --live ./model.mjs` with a trusted module exporting a default model and a spending limit enforced by your provider or adapter. This sends synthetic Japanese requests to the model. The same assertions check the approved quantity, saved record, stale decisions and cross-store isolation. The offline suite uses scripted responses and measures no model accuracy.
 
 For external evaluation, follow the [τ-bench setup](benchmark/README.md).

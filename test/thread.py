@@ -180,6 +180,61 @@ async def check_compression():
     assert saved.output == "Blocked"
 
 
+async def check_screen_history():
+    sent = []
+    answer = "a" * 900
+
+    async def reply(*, model, messages):
+        compressing = messages[0]["content"].startswith("Summarize prior")
+        if not compressing:
+            sent[:] = messages
+        text = json.dumps({"summary": "Earlier topics", "goals": []}) if compressing else answer
+        usage = SimpleNamespace(prompt_tokens=1, completion_tokens=1)
+        message = SimpleNamespace(content=text, tool_calls=[])
+        return SimpleNamespace(choices=[SimpleNamespace(message=message)], usage=usage)
+
+    def asked():
+        return [message["content"] for message in sent if message["role"] == "user"]
+
+    model = chat(reply, model="offline")
+    agent = Agent(model)
+    storage = memory_storage()
+    ephemeral = {"rows": "r" * 4000}
+
+    async def saved():
+        return [message["content"] for message in (await agent.restore(thread_id, storage=storage)).history]
+
+    thread_id = (await agent.run("topic 1", storage=storage, ephemeral=ephemeral)).thread_id
+    omitted = False
+    for i in range(2, 41):
+        oldest = (await saved())[0]
+        await agent.run(f"topic {i}", thread_id=thread_id, storage=storage, ephemeral=ephemeral)
+        assert asked()[-2] == f"topic {i - 1}" and asked()[-1].endswith(f"topic {i}")
+        dialogue = [{m["role"]: m["content"]} for m in sent[1:-1]]
+        assert len(json.dumps(dialogue, separators=(",", ":"))) + 4000 <= 16 * 1024
+        # Omission applies to one request. The saved thread keeps the exchange.
+        omitted |= oldest not in asked() and oldest in await saved()
+    assert omitted and "Earlier topics" in str(sent)
+
+    await agent.run("topic 41", thread_id=thread_id, storage=storage, token_budget=100, ephemeral=ephemeral)
+    with_screen = len(asked())
+    await agent.run("topic 42", thread_id=thread_id, storage=storage, token_budget=100)
+    assert len(asked()) > with_screen
+    with TestCase().assertRaises(AgentError) as limit:
+        await agent.run("topic 43", thread_id=thread_id, storage=storage, ephemeral={"rows": "r" * 16 * 1024})
+    assert limit.exception.reason == "limit"
+
+    # One saved answer can leave no room beside even a clock.
+    for time_zone, screen in (("Asia/Tokyo", None), (None, ephemeral)):
+        answer = "b" * 16300
+        long = (await agent.run("long", storage=storage)).thread_id
+        answer = "OK"
+        screen_agent = Agent(model, time_zone=time_zone)
+        result = await screen_agent.run("follow up", thread_id=long, storage=storage, ephemeral=screen)
+        assert result.output == "OK" and len(asked()) == 1
+        assert "dialogue" not in sent[0]["content"] and "Earlier notes" not in sent[0]["content"]
+
+
 async def rejected_compression_usage():
     # Rejected summaries still consume tokens. Keep the provider's usage report.
     part = SimpleNamespace(thought=False, function_call=None, text="OK")
@@ -289,6 +344,21 @@ async def compression_outcomes():
 
 def snapshot(state, version):
     return dict(state=state, version=version, messages=[])
+
+
+async def check_malformed_messages(agent, storage, thread_id):
+    row = await storage.load(thread_id)
+    user, assistant = row["messages"][:2]
+    for messages in (None, [None, assistant], [{"role": "user"}, assistant], [{**user, "content": 1}, assistant]):
+        broken = SimpleNamespace(load=AsyncMock(return_value={**row, "messages": messages}), save=AsyncMock())
+        for request in (
+            agent.restore(thread_id, storage=broken),
+            agent.run("Next", thread_id=thread_id, storage=broken),
+        ):
+            with TestCase().assertRaises(AgentError) as conflict:
+                await request
+            assert conflict.exception.reason == "thread_conflict"
+        broken.save.assert_not_awaited()
 
 
 async def check_redis():
@@ -781,6 +851,7 @@ async def main():
     await check_read_bounds()
     await check_read_history()
     await check_compression()
+    await check_screen_history()
     await compression_outcomes()
     await rejected_compression_usage()
     agent = Agent(chat(create, model="offline"))
@@ -824,6 +895,7 @@ async def main():
         "How many did I ask for first?",
         recall.output,
     ]
+    await check_malformed_messages(agent, a, first.thread_id)
     assert await a.save(first.thread_id, snapshot("", 2), [])
     with TestCase().assertRaises(ValueError):
         await agent.run("Again", thread_id=first.thread_id, storage=a)

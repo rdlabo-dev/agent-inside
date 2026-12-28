@@ -239,5 +239,27 @@
     "steps": [["page", { "cursor": "p1" }], "$next", "$next", "$next", "$next", "$next", "$items"],
     "text": "1,2,3,4,5,6",
     "calls": ["p1", "p2", "p3", "p4", "p5", "p6"]
+  },
+  {
+    "question": "Compare tables for four and six.",
+    "steps": [[["tables", {"guests": 4}], ["tables", {"guests": 6}], ["tables", {"guests": 4}]], "$results"],
+    "events": ["generate", "read", "read", "generate"],
+    "text": "20000,30000",
+    "calls": [4, 6]
+  },
+  {
+    "question": "Compare four party sizes.",
+    "maxSteps": 2,
+    "steps": [[["tables", {"guests": 4}], ["tables", {"guests": 5}], ["tables", {"guests": 6}], ["tables", {"guests": 7}]], "$answerOnly"],
+    "events": ["generate", "read", "read", "generate"],
+    "text": "Two sizes checked.",
+    "calls": [4, 5]
+  },
+  {
+    "question": "Compare tables for two and four.",
+    "steps": [[["tables", {"guests": 2}], ["tables", {"guests": "4"}]], [["tables", {"guests": 2}], ["tables", {"guests": 4}]], "$results"],
+    "events": ["generate", "generate", "read", "read", "generate"],
+    "text": "10000,20000",
+    "calls": [2, 4]
   }
 ]

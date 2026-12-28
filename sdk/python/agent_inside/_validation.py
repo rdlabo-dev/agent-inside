@@ -147,6 +147,19 @@ class _InputSchema(GenerateJsonSchema):
         return result
 
 
+class _ModelSchema(GenerateJsonSchema):
+    def generate(self, schema, mode="validation"):
+        result = super().generate(schema, mode)
+        for name, definition in result.get("$defs", {}).items():
+            if isinstance(definition, dict) and definition.get("title") == name:
+                del definition["title"]
+        return result
+
+
+class _ModelInputSchema(_InputSchema, _ModelSchema):
+    """Close undeclared input fields only for arguments, never for results."""
+
+
 def input_schema(inputs):
     return inputs.model_json_schema(schema_generator=_InputSchema)
 

@@ -120,7 +120,7 @@ For outcome_unknown, check the action_id with the service before retrying.
 
 ### `Usage`
 
-Model requests in this call. A token count is None if any request omitted it or reported an invalid count.
+Model requests in this call. Missing totals use input plus output tokens. Unknown counts are None.
 
 ```text
 Usage(requests: int, input_tokens: int | None, output_tokens: int | None, total_tokens: int | None)

@@ -47,7 +47,7 @@ const responses = [
     opts => createGoogleGenerativeAI(opts)('gemini-2.5-flash'),
     {
       candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
-      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: 7 },
+      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: null },
     },
   ],
 ];
@@ -128,7 +128,7 @@ const answer = {
   content: [{ type: 'output_text', text: '20000', annotations: [] }],
 };
 function generate(body) {
-  assert.equal(body.parallel_tool_calls, false);
+  assert.equal(body.parallel_tool_calls, undefined);
   assert.ok(body.tools.some(t => t.name === 'tables'));
   const complete = body.input.some(x => x.type === 'function_call_output');
   return { output: [complete ? answer : request], usage };
@@ -154,6 +154,30 @@ const model = createOpenAI({
   },
 })('gpt-4.1');
 await lookup(model);
+
+// Large output hints may be omitted before sending. The callable still validates the full result.
+{
+  const find = tool({
+    description: 'Find a booking',
+    inputSchema: z.strictObject({ id: z.string() }),
+    outputSchema: z.strictObject({ guests: z.int().describe('x'.repeat(65536)) }),
+    execute: () => ({ guests: 'invalid' }),
+  });
+  let requests = 0;
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      requests++;
+      const [entry] = JSON.parse(init.body).tools;
+      assert.equal(entry.description, 'Find a booking');
+      assert.deepEqual(entry.parameters.required, ['id']);
+      return Response.json({ output: [answer], usage });
+    },
+  })('gpt-4.1');
+  await createAgent({ model: local, tools: { find } }).run('Find a booking');
+  assert.equal(requests, 1);
+  await assert.rejects(find({ id: '1' }));
+}
 
 // Text-only transports must distinguish a literal string from the value it resembles.
 for (const [value, next] of [
@@ -195,6 +219,35 @@ for (const [value, next] of [
   assert.equal(sent[0].tools.find(t => t.name === 'seat').description, 'Read seat');
   assert.match(sent[0].tools.find(t => t.name === 'details').description, /Seat label and row/);
   assert.match(sent[0].tools.find(t => t.name === 'tables').description, /totalJPY/);
+}
+
+// Removing the default dialect marker must leave every constraint of an exclusive union in place.
+{
+  let sent;
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      sent = JSON.parse(init.body);
+      return Response.json({ output: [answer], usage });
+    },
+  })('gpt-4.1');
+  const output = z.xor([
+    z.strictObject({ status: z.string() }),
+    z.strictObject({ status: z.string(), receipt: z.string() }),
+  ]);
+  const find = tool({
+    description: 'Find',
+    inputSchema: z.object({ day: z.iso.date(), seats: z.int() }),
+    outputSchema: output,
+    execute: () => ({ status: 'paid' }),
+  });
+  await createAgent({ model: local, tools: { find } }).run('Find a payment');
+  const { $schema, ...constraints } = z.toJSONSchema(output);
+  assert.equal($schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(sent.tools[0].description, `Find\nOutput: ${JSON.stringify(constraints)}`);
+  // Zod describes inputs as draft-07, which is not the default dialect.
+  const input = z.toJSONSchema(z.object({ day: z.iso.date(), seats: z.int() }), { target: 'draft-07', io: 'input' });
+  assert.deepEqual(sent.tools[0].parameters, { ...input, additionalProperties: false });
 }
 
 // A draft is private even when the provider returns it alongside the final answer.
@@ -268,6 +321,111 @@ try {
 }
 await lookup(workers);
 
+// Each provider's parallel calls must all run, buffered or streamed, and return every result.
+{
+  const frames = list =>
+    new Response(list.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
+      headers: { 'Content-Type': 'text/event-stream' },
+    });
+  const guests = [4, 6];
+  const args = n => JSON.stringify({ guests: n });
+  const fnCall = n => ({ type: 'function_call', id: 'fc' + n, call_id: 'c' + n, name: 'tables', arguments: args(n) });
+  const chatCall = (n, index) => ({
+    index,
+    id: 'c' + n,
+    type: 'function',
+    function: { name: 'tables', arguments: args(n) },
+  });
+  const geminiBody = parts => ({
+    candidates: [{ index: 0, content: { role: 'model', parts }, finishReason: 'STOP' }],
+  });
+  const geminiCalls = guests.map(n => ({ functionCall: { name: 'tables', args: { guests: n } } }));
+  const toolUse = n => ({ type: 'tool_use', id: 'c' + n, name: 'tables', input: { guests: n } });
+  const claude = (content, stop_reason) => ({
+    type: 'message',
+    id: 'msg',
+    model: 'claude-sonnet-4-6',
+    role: 'assistant',
+    content,
+    stop_reason,
+    usage: { input_tokens: 1, output_tokens: 1 },
+  });
+  const transports = {
+    responses: {
+      connect: fetch => createOpenAI({ apiKey: 'local', fetch }).responses('gpt-4.1'),
+      call(stream) {
+        const output = guests.map(fnCall);
+        const response = { status: 'completed', output, usage };
+        if (!stream) return Response.json(response);
+        return frames([
+          ...output.flatMap((item, output_index) => [
+            { type: 'response.output_item.added', output_index, item: { ...item, arguments: '' } },
+            { type: 'response.function_call_arguments.delta', output_index, item_id: item.id, delta: item.arguments },
+            { type: 'response.output_item.done', output_index, item: { ...item, status: 'completed' } },
+          ]),
+          { type: 'response.completed', response },
+        ]);
+      },
+      results: body => body.input.filter(i => i.type === 'function_call_output').length,
+    },
+    chat: {
+      connect: fetch => createOpenAI({ apiKey: 'local', fetch }).chat('gpt-4.1'),
+      call(stream) {
+        const tool_calls = guests.map(chatCall);
+        const report = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
+        const message = { role: 'assistant', content: null, tool_calls };
+        if (!stream)
+          return Response.json({ choices: [{ index: 0, message, finish_reason: 'tool_calls' }], usage: report });
+        return frames([
+          ...tool_calls.map(call => ({ choices: [{ index: 0, delta: { tool_calls: [call] } }] })),
+          { choices: [{ index: 0, delta: {}, finish_reason: 'tool_calls' }] },
+          { choices: [], usage: report },
+        ]);
+      },
+      results: body => body.messages.filter(m => m.role === 'tool').length,
+    },
+    anthropic: {
+      connect: fetch => createAnthropic({ apiKey: 'local', fetch })('claude-sonnet-4-6'),
+      call(stream) {
+        if (!stream) return Response.json(claude(guests.map(toolUse), 'tool_use'));
+        return frames([
+          { type: 'message_start', message: claude([], null) },
+          ...guests.flatMap((n, index) => [
+            { type: 'content_block_start', index, content_block: { ...toolUse(n), input: {} } },
+            { type: 'content_block_delta', index, delta: { type: 'input_json_delta', partial_json: args(n) } },
+            { type: 'content_block_stop', index },
+          ]),
+          { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: { output_tokens: 1 } },
+          { type: 'message_stop' },
+        ]);
+      },
+      results: body => body.messages.flatMap(m => m.content).filter(c => c.type === 'tool_result').length,
+    },
+    google: {
+      connect: fetch => createGoogleGenerativeAI({ apiKey: 'local', fetch })('gemini-2.5-flash'),
+      call: stream => (stream ? frames([geminiBody(geminiCalls)]) : Response.json(geminiBody(geminiCalls))),
+      results: body => body.contents.flatMap(c => c.parts).filter(p => p.functionResponse).length,
+    },
+  };
+  for (const [name, { connect, call, results }] of Object.entries(transports))
+    for (const stream of [false, true]) {
+      calls.length = 0;
+      let requests = 0;
+      const model = connect(async (_, init) => {
+        const body = JSON.parse(init.body);
+        if (++requests === 1) return call(stream);
+        assert.equal(results(body), 2, name);
+        assert.equal(requests, 2, name);
+        // Ending the turn here keeps each provider's answer format out of this check.
+        throw new Error('answered');
+      });
+      const agent = createAgent({ model, tools: { tables } });
+      const run = stream ? agent.stream('Tables for four and six?').result : agent.run('Tables for four and six?');
+      await assert.rejects(run, /answered/, name + ' ' + stream);
+      assert.deepEqual(calls, guests, name + ' ' + stream);
+    }
+}
+
 // Verify conflicting evidence even when an adapter returns a single, well-formed V4 call.
 {
   const writes = [];
@@ -294,6 +452,7 @@ await lookup(workers);
   const begin = { index: 0, delta: { tool_calls: [{ ...call, function: { name: 'book', arguments: '{"guests":' } }] } };
   const end = (index, id) => ({ index: 0, delta: { tool_calls: [{ index, id, function: { arguments: '4}' } }] } });
   const chatUsage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
+  const diagnostics = capture();
   async function booking(connect, payload, question = 'Book for 4', tools = { book }) {
     const stream = Array.isArray(payload);
     let requests = 0;
@@ -309,7 +468,7 @@ await lookup(workers);
         );
       },
     });
-    const agent = createAgent({ model, tools, version: '1' });
+    const agent = createAgent({ model, tools, version: '1', logger: diagnostics.logger });
     const options = { storage: memoryStorage(), newThreadId: crypto.randomUUID(), preview: false };
     try {
       return await (stream ? agent.stream(question, options).result : agent.run(question, options));
@@ -367,6 +526,10 @@ await lookup(workers);
   });
   assert.equal((await booking(chat, buffered(answerOnly))).output, 'Reserved');
   assert.equal((await booking(chat, chatStream([{ index: 0, delta: answerOnly }, stopped]))).output, 'Reserved');
+  const unfinished = buffered(answerOnly);
+  unfinished.choices[0].finish_reason = null;
+  await reject(chat, unfinished);
+  assert.equal(diagnostics.turn.totalTokens, 3);
   await reject(chat, buffered({ ...answerOnly, ...legacy }));
   await reject(chat, chatStream([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]));
   await reject(chat, {
@@ -594,6 +757,7 @@ await lookup(workers);
     [first, frame({ partialArgs: [...partial.functionCall.partialArgs, { jsonPath: '$.guests[]' }] })],
     [first, frame({ partialArgs: seats(2) })],
     [start, last('c')],
+    [first, last('c'), frame({ ...part.functionCall, id: 'd' })],
     [start, frame({ id: 'c', willContinue: true })],
     [first, last('other')],
     [frame({ ...part.functionCall, partialArgs: partial.functionCall.partialArgs })],
