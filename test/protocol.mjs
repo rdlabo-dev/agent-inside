@@ -443,3 +443,70 @@ for (const { body, status, encoding, size, question, repeat } of cases.bodies) {
   assert.deepEqual(questions.slice(before), question === undefined ? [] : [question]);
   assert.deepEqual(effects, []);
 }
+
+// An aborted partial upload must reject immediately without waiting for the host to close the body stream.
+for (const abortBefore of [true, false]) {
+  const controller = new AbortController();
+  let canceled = false;
+  let started;
+  const reading = new Promise(resolve => {
+    started = resolve;
+  });
+  const body = new ReadableStream({
+    start(stream) {
+      stream.enqueue(new TextEncoder().encode('{"question":'));
+    },
+    pull() {
+      started();
+    },
+    cancel() {
+      canceled = true;
+      return new Promise(() => {});
+    },
+  });
+  if (abortBefore) controller.abort();
+  const pending = guarded.handle(
+    new Request('https://demo.test/chat', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      signal: controller.signal,
+      duplex: 'half',
+      body,
+    }),
+    { storage: { load: unexpected, save: unexpected } },
+  );
+  if (!abortBefore) {
+    await reading;
+    controller.abort();
+  }
+  let timer;
+  await assert.rejects(
+    Promise.race([
+      pending,
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('Aborted upload stayed pending')), 500);
+      }),
+    ]).finally(() => clearTimeout(timer)),
+    { name: 'AbortError' },
+  );
+  if (!abortBefore) assert.equal(canceled, true);
+  assert.deepEqual(effects, []);
+}
+
+// Rejection of an oversized body must not wait for host cleanup either.
+{
+  const body = new ReadableStream({
+    start(stream) {
+      stream.enqueue(new Uint8Array(65537));
+    },
+    cancel: () => new Promise(() => {}),
+  });
+  const request = new Request('https://demo.test/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    duplex: 'half',
+    body,
+  });
+  assert.equal((await guarded.handle(request)).status, 413);
+  assert.deepEqual(effects, []);
+}
