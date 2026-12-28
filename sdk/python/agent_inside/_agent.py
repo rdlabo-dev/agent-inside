@@ -587,9 +587,11 @@ class Agent:
                     record(totals, None)
                     raise
                 value, tokens = _UNAVAILABLE, None
-            count = record(totals, tokens, budget=token_budget)
+            count, invalid = record(totals, tokens)
             if self._logger is not None:
                 emit(self._logger, logging.DEBUG, start, "generate", tokens=count, purpose=purpose, tier=tier)
+            if token_budget is not None and invalid:
+                raise Limit("token_budget")
             return value
 
         fields = dict(instructions=instructions, ephemeral=ephemeral)
