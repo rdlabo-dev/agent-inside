@@ -23,7 +23,11 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
             {
                 continue;
             }
-            if stage >= 15 && (left.ends_with(['$', '€', '¥', '£']) || coordinated(left)) {
+            if stage >= 15
+                && (left.ends_with(['€', '¥', '£'])
+                    || (stage < 19 && left.ends_with('$'))
+                    || coordinated(left))
+            {
                 continue;
             }
             if stage >= 12 && fragment(left) {
@@ -43,7 +47,7 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
                 None
             };
             if stage >= 17 {
-                binding::bind(s, a, i, stage == 18, out)
+                binding::bind(s, a, i, stage, out)
             }
             if let Some(u) = unit {
                 let j = b + u.len();

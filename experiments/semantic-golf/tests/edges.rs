@@ -39,8 +39,12 @@ fn no_invented_links() {
 }
 
 fn quantities(s: &str) -> Vec<(&str, &str)> {
+    links(s, 18)
+}
+
+fn links(s: &str, stage: u8) -> Vec<(&str, &str)> {
     let mut pairs = vec![];
-    semantic_golf::parse(s, 18, &mut |k, a, b, c, d| {
+    semantic_golf::parse(s, stage, &mut |k, a, b, c, d| {
         if k == "quantity" {
             pairs.push((&s[a..b], &s[c..d]))
         }
@@ -70,6 +74,7 @@ fn mixed_scripts_and_reverse_attachment() {
         ("매출 10% 증가", "10", "%"),
     ] {
         assert_eq!(quantities(s), [(n, target)], "{s}");
+        assert_eq!(links(s, 19), [(n, target)], "{s}");
     }
     assert_eq!(
         quantities("2019年2月1日に 3 guests"),
@@ -92,5 +97,53 @@ fn suppress_partial_and_ambiguous_values() {
         "2025年度",
     ] {
         assert!(quantities(s).is_empty(), "{s}");
+        assert!(links(s, 19).is_empty(), "{s}");
+    }
+}
+
+#[test]
+fn joined_calendar_heads() {
+    assert_eq!(
+        links("他在2023年12月31日出發", 19),
+        [("2023", "日"), ("12", "日"), ("31", "日")]
+    );
+    assert_eq!(links("2023年12月31日に出発", 19), [("31", "日")]);
+    assert_eq!(links("於1998年2月，", 19), [("1998", "月"), ("2", "月")]);
+    assert!(!links("於1998年13月，", 19)
+        .iter()
+        .any(|(n, _)| *n == "1998"));
+}
+
+#[test]
+fn extended_heads_and_non_quantities() {
+    for (s, n, w) in [
+        ("💵 US$ 40", "40", "US$"),
+        ("pay $35", "35", "$"),
+        ("ลดครั้งที่ 3", "3", "ที่"),
+        ("yhteensä 8 kilometriä", "8", "kilometriä"),
+        ("costs down 25%", "25", "%"),
+        ("१२ दिन", "१२", "दिन"),
+        ("يوم 23/4", "23", "يوم"),
+        ("12 месяцев", "12", "месяцев"),
+        ("99 tokens", "99", "tokens"),
+        ("2 kg", "2", "kg"),
+        ("6つの箱", "6", "つ"),
+    ] {
+        assert_eq!(links(s, 19), [(n, w)], "{s}")
+    }
+    for s in [
+        "$7 million",
+        "$1.25",
+        "$3,500",
+        "10 mil pessoas",
+        "10–15 km",
+        "15 %:n",
+        "3 kg/m",
+        "第3回",
+        "2,3 km",
+        "1.2%",
+        "15–20%",
+    ] {
+        assert!(links(s, 19).is_empty(), "{s}");
     }
 }

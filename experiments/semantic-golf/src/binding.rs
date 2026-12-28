@@ -179,7 +179,8 @@ fn range(left: &str) -> bool {
         )
     ) && w.next().is_some_and(|x| x.ends_with(char::is_numeric))
 }
-pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
+pub fn bind(s: &str, a: usize, b: usize, stage: u8, out: &mut Emit<'_>) {
+    let strict = stage != 17;
     let left = &s[..a];
     let right = &s[b..];
     let r = right.trim_start();
@@ -217,6 +218,43 @@ pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
     }
 
     let quantity = |p: usize, q: usize, out: &mut Emit<'_>| out("quantity", a, b, p, q);
+    if stage >= 19 {
+        if let Some(prefix) = left.strip_suffix('$') {
+            let after = r.split(|c| !word(c)).next().unwrap_or("");
+            if !prefix.ends_with(word)
+                && !right.starts_with(word)
+                && !right.starts_with(['-', '–', '/'])
+                && !right
+                    .strip_prefix([',', '.'])
+                    .is_some_and(|x| x.trim_start().starts_with(char::is_numeric))
+                && !listed(
+                    "million billion trillion thousand millions billions млн млрд тыс juta miliar triliun mil milhoes milhões",
+                    after,
+                )
+            {
+                quantity(a - 1, a, out)
+            }
+            return;
+        }
+        let prior = prev.split_whitespace().next_back().unwrap_or("");
+        if (prior == "von"
+            && prev
+                .split_whitespace()
+                .rev()
+                .nth(1)
+                .is_some_and(|w| w.ends_with(char::is_numeric)))
+            || listed("Casi oder hingga kali Nomor No. 약 लगभग करीब", prior)
+            || right
+                .strip_prefix(['،', '٫', ',', '.'])
+                .is_some_and(|x| x.starts_with(char::is_numeric))
+        {
+            return;
+        }
+        if let Some((p, q)) = extended(left, right, digits, b) {
+            quantity(p, q, out);
+            return;
+        }
+    }
     if i == b {
         for label in [
             "年代",
@@ -336,4 +374,466 @@ pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
     {
         quantity(i, i + end, out)
     }
+}
+
+// Bounded script context distinguishes joined calendar formats without a locale.
+fn calendar(left: &str, r: &str) -> Option<usize> {
+    let first = r.chars().next()?;
+    if !"年月日".contains(first) {
+        return None;
+    }
+    let kana = |c| matches!(c, 'ぁ'..='ヿ');
+    let tail = &r[3..];
+    if tail.starts_with("から") || tail.starts_with("まで") {
+        return Some(3);
+    }
+    if left
+        .chars()
+        .rev()
+        .take(48)
+        .chain(r.chars().take(48))
+        .any(kana)
+    {
+        return None;
+    }
+    let mut end = 3;
+    let mut last = first;
+    for (mark, next, limit) in [('年', '月', 12), ('月', '日', 31)] {
+        if last != mark {
+            continue;
+        }
+        let rest = &r[end..];
+        let n = rest.bytes().take(2).take_while(u8::is_ascii_digit).count();
+        if n == 0 {
+            break;
+        }
+        if !rest[n..].starts_with(next) || !(1..=limit).contains(&rest[..n].parse::<u8>().ok()?) {
+            return None;
+        }
+        last = next;
+        end += n + 3;
+    }
+    let rest = &r[end..];
+    if rest.starts_with([
+        '夜', '晚', '上', '中', '下', '初', '末', '間', '度', '級', '份', '代', '人', '總', '美',
+        '第',
+    ]) || rest.starts_with(char::is_numeric)
+    {
+        return None;
+    }
+    // Year followed by an arbitrary noun is often part of a longer compound.
+    if rest.starts_with(['-', '–', '—', '至', '~', '～']) {
+        return None;
+    }
+    let year_boundary = "，。）、：；在於由被是為有開始成立後時和及起至將才已他該她就因與到又出版進加入改建設發遷獲新當的";
+    if last == '年' && !rest.starts_with(|c| year_boundary.contains(c)) {
+        return None;
+    }
+    // Require context for bare Han titles that also occur in Japanese.
+    if !left
+        .chars()
+        .rev()
+        .take(48)
+        .chain(rest.chars().take(48))
+        .any(|c| "的了在與於是後為其被有和至從將該及由當個也並這到他以她".contains(c))
+        && !rest.starts_with(['，', '。', '、', '）'])
+        && !rest.is_empty()
+    {
+        return None;
+    }
+    Some(end)
+}
+
+fn extended(left: &str, right: &str, digits: usize, b: usize) -> Option<(usize, usize)> {
+    let r = right.trim_start();
+    let i = b + right.len() - r.len();
+    let prev = left.trim_end();
+    let before = prev.rsplit(|c| !word(c)).next().unwrap_or("");
+    let head = |w: &str| Some((prev.len() - w.len(), prev.len()));
+    let next = |n| Some((i, i + n));
+    let spaced = r.len() != right.len();
+    if !spaced {
+        if let Some(end) = calendar(left, r) {
+            return Some((i + end - 3, i + end));
+        }
+        for w in [
+            "年間", "世紀", "世", "回", "名", "円", "次", "天", "米", "號", "階", "分", "位", "つ",
+        ] {
+            if let Some(tail) = r.strip_prefix(w) {
+                if tail.is_empty()
+                    || tail.starts_with(|c: char| "はをにとのがで、。，）」".contains(c))
+                {
+                    return next(w.len());
+                }
+            }
+        }
+    }
+    if left.len() != prev.len() {
+        if before == "يوم"
+            && digits <= 2
+            && right
+                .strip_prefix('/')
+                .is_some_and(|x| x.starts_with(char::is_numeric))
+        {
+            return head(before);
+        }
+        if digits <= 2
+            && [
+                "ครั้งที่",
+                "บทที่",
+                "ตอนที่",
+                "อันดับที่",
+                "ลำดับที่",
+                "หน้าที่",
+                "ฤดูกาลที่",
+                "ข้อที่",
+                "รุ่นที่",
+            ]
+            .iter()
+            .any(|m| prev.ends_with(m))
+            && !right.starts_with(['-', '–', '/'])
+        {
+            return head("ที่");
+        }
+        if digits == 4
+            && prev.ends_with("ปี")
+            && !prev.ends_with(" ปี")
+            && !right.starts_with(['-', '–', '/'])
+        {
+            return head("ปี");
+        }
+        if !right.starts_with(['-', '–', '/'])
+            && !right
+                .strip_prefix([',', '.'])
+                .is_some_and(|x| x.starts_with(char::is_numeric))
+        {
+            if (digits <= 2 && listed("dia anos", before))
+                || (digits == 4 && listed("vuodesta vuodelta vuoteen", before))
+                || listed("نسبة قيمة يومي", before)
+            {
+                return head(before);
+            }
+            for currency in ["US$", "CR$", "R$"] {
+                if prev
+                    .strip_suffix(currency)
+                    .is_some_and(|s| !s.ends_with(word))
+                {
+                    return head(currency);
+                }
+            }
+        }
+    }
+    if let Some(rest) = r.strip_prefix('%') {
+        // Inflected percent signs and multi-token ranges have unstable heads.
+        let ambiguous = |c| {
+            matches!(c,
+            '가'..='힣'|'\u{600}'..='\u{6ff}'|'\u{1ea0}'..='\u{1ef9}'|'一'..='鿿'|'ก'..='๛')
+        };
+        if !rest.starts_with(word)
+            && !rest.starts_with([':', '-', '–', '/'])
+            && !left
+                .chars()
+                .rev()
+                .take(40)
+                .chain(rest.chars().take(30))
+                .any(ambiguous)
+            && !listed("более менее около до почти свыше bis und под", before)
+        {
+            return next(1);
+        }
+    }
+    if !spaced || left.ends_with(word) {
+        return None;
+    }
+    let end = r.find(|c| !word(c)).unwrap_or(r.len());
+    let w = &r[..end];
+    let rest = &r[end..];
+    if rest.starts_with(['-', '/', ':']) || rest.starts_with(char::is_numeric) {
+        return None;
+    }
+    if rest.trim_start().starts_with(char::is_numeric) || rest.starts_with(" -") {
+        return None;
+    }
+    if digits > 3 {
+        if digits <= 6 && basic(w) && !listed("year day unit år kr", w) {
+            return next(end);
+        }
+        return None;
+    }
+    if digits <= 2
+        && listed(
+            "Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık",
+            w,
+        )
+        && !rest.starts_with(['’', '\''])
+    {
+        return next(end);
+    }
+    if rest.starts_with('.') && listed("किमी मिमी kg cm mm", w) {
+        return None;
+    }
+    if listed("миллионов миллион миллиона миллиард миллиардов", before)
+    {
+        return None;
+    }
+    extra_head(w).then_some((i, i + end))
+}
+
+// Exact matches compile to length dispatch, keeping misses independent of list order.
+fn extra_head(w: &str) -> bool {
+    matches!(
+        w,
+        "Betriebe"
+            | "Byte"
+            | "Einwohnern"
+            | "Fahrer"
+            | "Jahren"
+            | "Länder"
+            | "Minuten"
+            | "Mitglieder"
+            | "Monaten"
+            | "PS"
+            | "Plätze"
+            | "Punkte"
+            | "Punkten"
+            | "Quadratkilometer"
+            | "Quadratkilometern"
+            | "Schüler"
+            | "Sekunden"
+            | "Spiele"
+            | "Stimmen"
+            | "Stunden"
+            | "Tagen"
+            | "Tore"
+            | "Toren"
+            | "Uhr"
+            | "Wochen"
+            | "adults"
+            | "alumnos"
+            | "anggota"
+            | "annosta"
+            | "années"
+            | "apples"
+            | "arbetsplatser"
+            | "articles"
+            | "artiklan"
+            | "artiklassa"
+            | "asteessa"
+            | "bagian"
+            | "blocks"
+            | "bottles"
+            | "bytes"
+            | "casos"
+            | "centímetros"
+            | "chansons"
+            | "children"
+            | "circonscriptions"
+            | "ciudades"
+            | "cm"
+            | "communes"
+            | "companies"
+            | "countries"
+            | "customers"
+            | "dagars"
+            | "decibel"
+            | "degrees"
+            | "demet"
+            | "desa"
+            | "diputados"
+            | "dl"
+            | "dollars"
+            | "défaites"
+            | "dólares"
+            | "employees"
+            | "escaños"
+            | "espèces"
+            | "euros"
+            | "expositores"
+            | "famílias"
+            | "feridos"
+            | "files"
+            | "fois"
+            | "francos"
+            | "frogs"
+            | "gallon"
+            | "gallons"
+            | "gol"
+            | "golle"
+            | "golos"
+            | "gram"
+            | "gulden"
+            | "gånger"
+            | "h"
+            | "habitantes"
+            | "hectáreas"
+            | "hour"
+            | "ilde"
+            | "inches"
+            | "invandrare"
+            | "jiwa"
+            | "jugadores"
+            | "kasus"
+            | "kg"
+            | "kilometrin"
+            | "kilometriä"
+            | "kişilik"
+            | "km"
+            | "kohdan"
+            | "kohdassa"
+            | "kohta"
+            | "kpl"
+            | "kutu"
+            | "lasta"
+            | "ledamöter"
+            | "liter"
+            | "litre"
+            | "livres"
+            | "lägenheter"
+            | "maassa"
+            | "matkustajaa"
+            | "megavatios"
+            | "megawatts"
+            | "meses"
+            | "messages"
+            | "meter"
+            | "metrillä"
+            | "metrin"
+            | "metriä"
+            | "metros"
+            | "mg"
+            | "miembros"
+            | "miles"
+            | "millones"
+            | "milímetros"
+            | "min"
+            | "minutos"
+            | "minuuttia"
+            | "ml"
+            | "mm"
+            | "month"
+            | "mortes"
+            | "mortos"
+            | "músicos"
+            | "nanosegundos"
+            | "navires"
+            | "negara"
+            | "nights"
+            | "niños"
+            | "orders"
+            | "pages"
+            | "paroisses"
+            | "passengers"
+            | "pays"
+            | "países"
+            | "pelajar"
+            | "peniques"
+            | "percent"
+            | "personas"
+            | "personer"
+            | "pesawat"
+            | "pesetas"
+            | "pieds"
+            | "pintu"
+            | "pisos"
+            | "places"
+            | "plazas"
+            | "poin"
+            | "pounds"
+            | "presos"
+            | "prosentin"
+            | "prosenttiin"
+            | "puan"
+            | "pés"
+            | "rebonds"
+            | "records"
+            | "requests"
+            | "results"
+            | "ribu"
+            | "régions"
+            | "secondes"
+            | "seconds"
+            | "segundos"
+            | "sekolah"
+            | "senesinde"
+            | "sièges"
+            | "states"
+            | "students"
+            | "tahun"
+            | "tentara"
+            | "tickets"
+            | "timmar"
+            | "tingkat"
+            | "tipos"
+            | "tokens"
+            | "toneladas"
+            | "tonnes"
+            | "trabajadores"
+            | "tripulantes"
+            | "triunfos"
+            | "tätorter"
+            | "users"
+            | "veckor"
+            | "victoires"
+            | "victorias"
+            | "villes"
+            | "visitors"
+            | "votes"
+            | "votos"
+            | "week"
+            | "yıldır"
+            | "équipes"
+            | "étoiles"
+            | "étudiants"
+            | "öre"
+            | "дней"
+            | "жителей"
+            | "км"
+            | "компаний"
+            | "машин"
+            | "мест"
+            | "месяцев"
+            | "миллиарда"
+            | "миллионов"
+            | "мкг"
+            | "процента"
+            | "раз"
+            | "раза"
+            | "руб"
+            | "сантиметров"
+            | "сек"
+            | "сотрудников"
+            | "стран"
+            | "тысяч"
+            | "тысячи"
+            | "участников"
+            | "часа"
+            | "अंक"
+            | "एकड़"
+            | "एमएम"
+            | "किमी"
+            | "किलो"
+            | "किलोग्राम"
+            | "गेंदों"
+            | "घंटे"
+            | "जिलों"
+            | "टन"
+            | "डॉलर"
+            | "दिन"
+            | "दिनों"
+            | "पैकेट"
+            | "प्रतिशत"
+            | "फ़ीसदी"
+            | "बच्चे"
+            | "बार"
+            | "महीनों"
+            | "मामले"
+            | "मिमी"
+            | "मेगावाट"
+            | "रन"
+            | "रनों"
+            | "वर्षो"
+            | "विधायकों"
+            | "सालों"
+            | "सीटें"
+    )
 }

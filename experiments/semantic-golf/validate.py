@@ -3,17 +3,28 @@
 import csv
 import sys
 from score import suite, ud
-from splits import paths, subset
+from splits import paths, subset, parallel
 
 split = sys.argv[1]
-assert split in ("calibration", "blind", "test", "dev")
-if split in ("blind", "calibration"):
+assert split in ("calibration", "blind", "test", "dev", "parallel")
+if split == "parallel":
+    data = dict(parallel())
+elif split in ("blind", "calibration"):
     data = dict(subset(split))
 else:
     data = {p.name: list(ud(p)) for p in paths(split)}
-assert len(data) == (14 if split == "dev" else 17)
+assert len(data) == {"dev": 14, "parallel": 15}.get(split, 17)
+stages = (
+    [18, 19] if sys.argv[2:] == ["--followup"] or split == "parallel" else [15, 17, 18]
+)
 results = suite(
-    data, [tuple(sys.argv[2:])] if len(sys.argv) > 2 else [15, 17, 18], True
+    data,
+    (
+        [tuple(sys.argv[2:])]
+        if len(sys.argv) > 2 and sys.argv[2] != "--followup"
+        else stages
+    ),
+    True,
 )
 writer = csv.writer(sys.stdout, lineterminator="\n")
 writer.writerow(

@@ -6,11 +6,13 @@ from score import ud
 
 
 def paths(split):
-    manifest = "train.sha" if split == "train" else "inputs.sha"
+    manifest = {"train": "train.sha", "parallel": "parallel.sha"}.get(
+        split, "inputs.sha"
+    )
     files = []
     for row in Path(manifest).read_text().splitlines():
         lang, digest, url = row.split()
-        if f"-ud-{split}" in url:
+        if split == "parallel" or f"-ud-{split}" in url:
             path = Path("target", split, lang)
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise ValueError(path)
@@ -35,3 +37,18 @@ def subset(split):
                 rows.append((text, gold))
         groups.setdefault(path.name.split("-")[0], []).extend(rows)
     yield from groups.items()
+
+
+def parallel():
+    """Exclude exact text seen in any earlier split, including calibration."""
+    seen = set()
+    for split in ("dev", "test", "train"):
+        for path in paths(split):
+            seen.update(s for s, _ in ud(path))
+    for path in paths("parallel"):
+        rows = []
+        for s, gold in ud(path):
+            if s not in seen:
+                rows.append((s, gold))
+                seen.add(s)
+        yield path.name, rows
