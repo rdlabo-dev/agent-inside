@@ -542,6 +542,8 @@ class Agent:
                 model = self._tiers[tier] if tier else self._model
             adapted = isinstance(model, ChatAdapter)
             limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
+            if _observer is not None and purpose != "classify":
+                limits["on_ready"] = lambda: progress(purpose or "generate")
             if adapted:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
@@ -553,8 +555,6 @@ class Agent:
                     if not omit_optional(kwargs["history"], error, question_bytes):
                         raise
                     check_request(payload, **limits)
-            if purpose != "classify":
-                progress(purpose or "generate")
             if purpose is None and files:
                 kwargs["files"] = tuple(file.copy() for file in files)
             if adapted and _observer is not None and purpose is None:
