@@ -659,7 +659,7 @@ class Agent:
 
         turn = Turn()
         output = None
-        proposed = {}
+        proposed = []
         unverified = []
 
         while True:
@@ -667,14 +667,12 @@ class Agent:
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
             checked = None
-            if proposed:
-                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
-                for key in ("read", "preview", "prepare"):
-                    if key in cmd:
-                        call = json.dumps(cmd[key], sort_keys=True)
-                        if call not in proposed:
-                            return _Stop("error")
-                        checked = proposed[call]
+            call = cmd.get("read") or cmd.get("preview") or cmd.get("prepare")
+            if proposed and call:
+                original, checked = proposed[cmd.get("callIndex", 0)]
+                # JSON transport can round large integers. Check the same proposal by position.
+                if json.dumps(original, sort_keys=True) != json.dumps(call, sort_keys=True):
+                    return _Stop("error")
             if unverified and "history" in cmd:
                 for result, entry in zip(unverified, cmd["history"][-len(unverified) :], strict=True):
                     if not _unchanged(result, entry["result"]):
@@ -824,21 +822,20 @@ class Agent:
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, specs)
         if isinstance(value, dict) and "calls" in value:
-            calls, proposed = [], {}
+            calls, proposed = [], []
             try:
-                requested = [(call["name"], call["args"]) for call in value["calls"]]
-                requested = [(name, args, visible[name]) for name, args in requested]
+                requested = [(call["name"], call["args"], visible[call["name"]]) for call in value["calls"]]
             except (TypeError, KeyError):
-                return None, {}
+                return None, []
             for name, args, fn in requested:
                 try:
                     parsed = validate_arguments(fn.inputs, args)
                 except ValueError:
-                    return None, {}
+                    return None, []
                 calls.append({"name": name, "args": args})
-                proposed[json.dumps(calls[-1], sort_keys=True)] = parsed
+                proposed.append((calls[-1], parsed))
             return {"calls": calls}, proposed
-        return value, {}
+        return value, []
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
         from ._turn import Turn

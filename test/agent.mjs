@@ -69,6 +69,15 @@ const page = tool({
   },
 });
 
+function toolCall([toolName, input], i) {
+  return {
+    type: 'tool-call',
+    toolCallId: 't' + i,
+    toolName,
+    input: typeof input === 'string' ? input : JSON.stringify(input),
+  };
+}
+
 for (const scenario of cases) {
   const clock = scenario.instant && mock.method(Date, 'now', () => Date.parse(scenario.instant));
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
@@ -110,14 +119,10 @@ for (const scenario of cases) {
         context.allowed = false;
         step = ['booking', {}];
       }
-      if (step === '$results')
-        step = prompt
-          .filter(m => m.role === 'tool')
-          .map(m => m.content[0].output.value.totalJPY)
-          .join(',');
-      if (step === '$next' || step === '$items') {
-        const pages = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
-        step = step === '$next' ? ['page', { cursor: pages.at(-1).nextCursor }] : pages.flatMap(p => p.items).join(',');
+      if (step === '$results' || step === '$next' || step === '$items') {
+        const results = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
+        if (step === '$next') step = ['page', { cursor: results.at(-1).nextCursor }];
+        else step = results.flatMap(r => (step === '$items' ? r.items : r.totalJPY)).join(',');
       }
       if (step === '$party') step = ['tables', { guests: prompt.at(-1).content[0].output.value[0].guests }];
       if (step === '$result') {
@@ -125,12 +130,7 @@ for (const scenario of cases) {
         step = String(result.totalJPY ?? result[0]);
       }
       const content = Array.isArray(step)
-        ? (Array.isArray(step[0]) ? step : [step]).map(([toolName, input], i) => ({
-            type: 'tool-call',
-            toolCallId: 't' + i,
-            toolName,
-            input: typeof input === 'string' ? input : JSON.stringify(input),
-          }))
+        ? (Array.isArray(step[0]) ? step : [step]).map(toolCall)
         : [{ type: 'text', text: step }];
       return {
         content,
@@ -429,14 +429,14 @@ for (const preview of [true, false]) {
       return 'Reserved';
     },
   });
-  const call = (toolName, guests) => ({
-    type: 'tool-call',
-    toolCallId: toolName + guests,
-    toolName,
-    input: JSON.stringify({ guests }),
-  });
-  const replies = [[call('reserve', 9), call('tables', 4)], [call('reserve', 4)]];
-  const model = { doGenerate: () => ({ content: replies.shift() }) };
+  const replies = [
+    [
+      ['reserve', { guests: 9 }],
+      ['tables', { guests: 4 }],
+    ],
+    [['reserve', { guests: 4 }]],
+  ];
+  const model = { doGenerate: () => ({ content: replies.shift().map(toolCall) }) };
   calls.length = 0;
   const agent = createAgent({ model, tools: { tables, reserve }, version: '1' });
   const result = await agent.run('Reserve for four if possible', {
@@ -471,12 +471,10 @@ for (const preview of [true, false]) {
   });
   const model = {
     doGenerate: () => ({
-      content: ['revoke', 'secret'].map(toolName => ({
-        type: 'tool-call',
-        toolCallId: toolName,
-        toolName,
-        input: '{}',
-      })),
+      content: [
+        ['revoke', {}],
+        ['secret', {}],
+      ].map(toolCall),
     }),
   };
   await assert.rejects(createAgent({ model, tools: { revoke, secret } }).run('Go', { context }), /Access denied/);

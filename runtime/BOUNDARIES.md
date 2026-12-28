@@ -90,7 +90,9 @@ the shared runtime can make it from facts the host already has.
 - A `calls` reply may hold several independent lookups. Rust queues them,
   issues one `read` at a time and generates once after the last result, so
   earlier evidence is not replayed per lookup. Each lookup beyond the first
-  also counts as a step. Changes are proposed alone and dropped from a mixed reply.
+  also counts as a step. A read's `callIndex` (default 0) identifies its original
+  validated arguments even when earlier calls were skipped. Changes must be
+  proposed alone and are dropped from mixed replies.
 - Each authorized action in the opening request maps its registered name to
   `{id}`. Pending and claimed actions require the same name and
   tool ID at recovery. The host owns consent.

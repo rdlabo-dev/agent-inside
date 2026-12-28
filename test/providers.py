@@ -121,19 +121,16 @@ async def main():
 async def parallel():
     """Each provider's parallel calls must all run, buffered or streamed, and return every result."""
 
-    def sse(chunks):
-        content = "".join(f"data: {json.dumps(chunk)}\n\n" for chunk in chunks)
-        return httpx2.Response(200, content=content, headers={"Content-Type": "text/event-stream"})
-
     def respond(request):
         body = json.loads(request.content)
         stream = "stream" in request.url.path.lower() or bool(body.get("stream"))
-        requests.append(body)
         if "contents" in body:
             results = [p for row in body["contents"] for p in row["parts"] if p.get("text", "").startswith('{"call"')]
-            parts = [dict(functionCall=dict(name="tables", args={"guests": n})) for n in (4, 6)]
-            if len(requests) > 1:
-                parts = [dict(text="Both checked.")]
+            parts = (
+                [dict(text="Both checked.")]
+                if results
+                else [dict(functionCall=dict(name="tables", args={"guests": n})) for n in (4, 6)]
+            )
             reply = dict(candidates=[dict(content=dict(role="model", parts=parts), finishReason="STOP")])
         else:
             results = [m for m in body["messages"] if m["role"] == "tool"]
@@ -141,35 +138,36 @@ async def parallel():
                 dict(index=i, id=f"c{n}", type="function", function=dict(name="tables", arguments=f'{{"guests":{n}}}'))
                 for i, n in enumerate((4, 6))
             ]
-            message = dict(role="assistant", tool_calls=tool_calls)
-            reason = "tool_calls"
-            if len(requests) > 1:
-                message, reason = dict(role="assistant", content="Both checked."), "stop"
+            message = (
+                dict(role="assistant", content="Both checked.")
+                if results
+                else dict(role="assistant", tool_calls=tool_calls)
+            )
             key = "delta" if stream else "message"
-            reply = dict(id="r", object="chat.completion", created=0, model="gpt-4.1")
-            reply["choices"] = [{"index": 0, key: message, "finish_reason": reason}]
-            if stream:
-                reply["object"] = "chat.completion.chunk"
-        if len(requests) > 1:
+            reply = dict(
+                id="r", object="chat.completion.chunk" if stream else "chat.completion", created=0, model="gpt-4.1"
+            )
+            reply["choices"] = [{"index": 0, key: message, "finish_reason": "stop" if results else "tool_calls"}]
+        if results:
             assert len(results) == 2
-        return sse([reply]) if stream else httpx2.Response(200, json=reply)
+        if stream:
+            return httpx2.Response(
+                200, content=f"data: {json.dumps(reply)}\n\n", headers={"Content-Type": "text/event-stream"}
+            )
+        return httpx2.Response(200, json=reply)
 
     http = httpx2.AsyncClient(transport=httpx2.MockTransport(respond))
-    async with AsyncOpenAI(api_key="local", http_client=http) as openai_client:
-        google = genai.Client(api_key="local", http_options=dict(httpx_async_client=http))
-        for model in (create_openai(openai_client)("gpt-4.1"), create_google(google.aio)("gemini-2.5-flash")):
+    async with (
+        AsyncOpenAI(api_key="local", http_client=http) as openai,
+        genai.Client(api_key="local", http_options=dict(httpx_async_client=http)).aio as google,
+    ):
+        for model in (create_openai(openai)("gpt-4.1"), create_google(google)("gemini-2.5-flash")):
+            agent = Agent(model, tools=[tables])
             for stream in (False, True):
-                requests = []
                 calls.clear()
-                agent = Agent(model, tools=[tables])
-                if stream:
-                    streamed = agent.stream("Tables for four and six?")
-                    async for _ in streamed.stream:
-                        pass
-                    result = await streamed.result
-                else:
-                    result = await agent.run("Tables for four and six?")
-                assert result.output == "Both checked." and calls == [4, 6] and len(requests) == 2
+                question = "Tables for four and six?"
+                result = await (agent.stream(question).result if stream else agent.run(question))
+                assert result.output == "Both checked." and calls == [4, 6] and result.usage.requests == 2
 
 
 asyncio.run(main())

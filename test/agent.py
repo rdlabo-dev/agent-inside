@@ -8,7 +8,6 @@ from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
 from unittest.mock import patch
-from uuid import uuid4
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat
@@ -97,15 +96,14 @@ async def check(case, clock=None):
         if step == "$revokeBooking":
             context.allowed = False
             step = ["booking", {}]
-        if step == "$results":
-            step = ",".join(str(json.loads(m["content"])["totalJPY"]) for m in messages if m["role"] == "tool")
-        if step in ("$next", "$items"):
+        if step in ("$next", "$items", "$results"):
             pages = [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
-            step = (
-                ["page", {"cursor": pages[-1]["nextCursor"]}]
-                if step == "$next"
-                else ",".join(str(i) for p in pages for i in p["items"])
-            )
+            if step == "$next":
+                step = ["page", {"cursor": pages[-1]["nextCursor"]}]
+            elif step == "$items":
+                step = ",".join(str(i) for p in pages for i in p["items"])
+            else:
+                step = ",".join(str(p["totalJPY"]) for p in pages)
         if step == "$party":
             step = ["tables", {"guests": json.loads(messages[-1]["content"])[0]["guests"]}]
         if step == "$result":
@@ -365,7 +363,6 @@ async def batched_change():
         result = await agent.run(
             "Reserve for four if possible",
             storage=memory_storage(),
-            new_thread_id=str(uuid4()),
             preview=preview,
         )
         assert result.status == ("pending" if preview else "executed"), result

@@ -244,7 +244,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let checked: { name: string; args: unknown; input: CheckedInput }[] = [];
+      let checked: CheckedInput[] = [];
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
@@ -305,11 +305,11 @@ export function runtime<C extends object>({
             if ('preview' in cmd) {
               toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
-                handler.prepare(checked[0]?.input ?? call.args, context, signal),
+                handler.prepare(checked[0] ?? call.args, context, signal),
               );
               input = { terms: prepared.terms, now: Date.now() };
             } else {
-              prepared = await handler.prepare(checked[0]?.input ?? call.args, context, signal, false);
+              prepared = await handler.prepare(checked[0] ?? call.args, context, signal, false);
               input = { prepared: true };
             }
             continue;
@@ -355,11 +355,9 @@ export function runtime<C extends object>({
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
             const { name, args } = cmd.read;
-            const proposed = checked.find(
-              call => call.name === name && unchanged(JSON.parse(JSON.stringify(call.args)), args),
-            )?.input;
-            const readOK = proposed !== undefined && unchanged(args, proposed.value);
-            const result = await handler.invoke(proposed ?? args, context, name, logger, signal);
+            const proposed = checked[cmd.callIndex ?? 0];
+            const readOK = unchanged(args, proposed.value);
+            const result = await handler.invoke(proposed, context, name, logger, signal);
             input = { result, readOK };
             continue;
           }
@@ -427,7 +425,7 @@ export function runtime<C extends object>({
               response = null;
               break;
             }
-            checked.push({ ...call, input: new CheckedInput(schema, parsed.value) });
+            checked.push(new CheckedInput(schema, parsed.value));
           }
           if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {
