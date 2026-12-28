@@ -558,8 +558,13 @@ def _serialized_key_shape(schema):
                 for choice in schema["choices"]
             ],
         }
-    if kind != "literal":
+    if kind == "definition-ref":
         return schema
+    if kind != "literal":
+        # Compound keys serialize into strings their input validators do not
+        # accept, such as tuple keys becoming "1,2". Keys only gate union
+        # branch selection, never numeric output, so stay permissive.
+        return {"type": "str"}
     expected = []
     for value in schema.get("expected", []):
         if type(value) is str:
@@ -678,13 +683,16 @@ def _primitive_value_schema(values):
     types = []
     others = []
     for value in values:
-        if type(value) is int:
+        if type(value) is int and value in (0, 1):
+            # Exact matching is impossible here: pydantic literals accept True
+            # as 1 even in strict mode, so only the strict type distinction
+            # keeps boolean input from matching.
             types.append({"type": "int"})
-        elif type(value) is float:
+        elif type(value) is float and value in (0.0, 1.0):
             types.append({"type": "float"})
         elif type(value) is Decimal:
             types.append({"type": "decimal"})
-        elif type(value) in (str, bool) or value is None:
+        elif type(value) in (int, float, str, bool) or value is None:
             others.append(value)
         else:
             return _any_schema()
@@ -712,11 +720,25 @@ def _tag_ref(result, schema):
     return tagged
 
 
-def _transform_output_schema(schema, definitions, by_alias, cache):
-
+def _transform_output_schema(schema, definitions, by_alias, cache, numeric_temporal=frozenset()):
+    # Temporal serialization formats are configuration-dependent. Track which
+    # temporal kinds serialize numerically under the nearest enclosing config
+    # so validation accepts exactly the representations serialization can emit.
     if type(schema) is not dict:
         return _any_schema()
-    key = id(schema)
+    config = schema.get("config")
+    if type(config) is dict:
+        temporal = config.get("ser_json_temporal")
+        if type(temporal) is str:
+            inherited = numeric_temporal - {"date", "time", "datetime", "timedelta"}
+            numeric = {"date", "time", "datetime", "timedelta"} if temporal in ("milliseconds", "seconds") else set()
+            numeric_temporal = frozenset(inherited | numeric)
+        delta = config.get("ser_json_timedelta")
+        if delta == "float":
+            numeric_temporal = frozenset(numeric_temporal | {"timedelta"})
+        elif type(delta) is str:
+            numeric_temporal = frozenset(numeric_temporal - {"timedelta"})
+    key = (id(schema), numeric_temporal)
     if key in cache:
         return cache[key]
     serialization = schema.get("serialization")
@@ -730,7 +752,7 @@ def _transform_output_schema(schema, definitions, by_alias, cache):
         if type(return_schema) is not dict:
             result = _any_schema()
         else:
-            result = _transform_output_schema(return_schema, definitions, by_alias, cache)
+            result = _transform_output_schema(return_schema, definitions, by_alias, cache, numeric_temporal)
             if serialization.get("when_used") in ("unless-none", "json-unless-none") and _input_allows_none(
                 schema, definitions
             ):
@@ -740,7 +762,7 @@ def _transform_output_schema(schema, definitions, by_alias, cache):
         return result
 
     def transform(item):
-        return _transform_output_schema(item, definitions, by_alias, cache)
+        return _transform_output_schema(item, definitions, by_alias, cache, numeric_temporal)
 
     kind = schema.get("type")
     if kind == "definition-ref":
@@ -876,6 +898,9 @@ def _transform_output_schema(schema, definitions, by_alias, cache):
         result = _primitive_value_schema([member.value for member in schema.get("members", [])])
         if schema.get("ref"):
             result["ref"] = schema["ref"]
+    elif kind in ("date", "time", "datetime", "timedelta") and kind in numeric_temporal:
+        # Numeric temporal output does not round-trip through input validation.
+        result = {"type": "union", "choices": [{"type": kind}, {"type": "int"}, {"type": "float"}]}
     elif kind in (
         "any",
         "none",

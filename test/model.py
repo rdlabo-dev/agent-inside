@@ -1462,6 +1462,39 @@ async def invalid_results():
         dump_result(TypeAdapter(missing_decimal_enum), DecimalTag.x)
     assert dump_result(TypeAdapter(DecimalTag), DecimalTag.x) == '"1.2"'
 
+    assert (
+        dump_result(TypeAdapter(dict[tuple[int, int], float | None] | dict[str, float]), {(1, 2): None})
+        == '{"1,2":null}'
+    )
+
+    class MillisecondTemporal(BaseModel):
+        model_config = ConfigDict(ser_json_temporal="milliseconds")
+        moment: time
+        price: float | None
+
+    assert (
+        dump_result(TypeAdapter(MillisecondTemporal), MillisecondTemporal(moment=time(12, 0), price=None))
+        == '{"moment":43200000.0,"price":null}'
+    )
+
+    exact_literal_union = tuple[Literal[1], missing_number] | tuple[Literal[2, "x"], None]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(exact_literal_union), (1, 1.0))
+    assert dump_result(TypeAdapter(exact_literal_union), (2, None)) == "[2,null]"
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[int, missing_number] | tuple[date, None]), (1, 1.0))
+
+    class SecondsTemporal(BaseModel):
+        model_config = ConfigDict(ser_json_temporal="seconds")
+        moment: time
+        price: float | None
+
+    assert (
+        dump_result(TypeAdapter(SecondsTemporal), SecondsTemporal(moment=time(12, 0), price=None))
+        == '{"moment":43200.0,"price":null}'
+    )
+
     missing_decimal_literal = Annotated[
         Literal[Decimal("1.2")], PlainSerializer(lambda _: None, return_type=Literal[Decimal("1.2")])
     ]
