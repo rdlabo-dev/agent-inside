@@ -123,6 +123,10 @@ def _chat_file(index, *, media_type, data, filename=None):
 
 def _usage(reported, report, inputs, outputs, total):
     # Each report is cumulative. Keep earlier components, including the largest total.
+    # Only an omitted total can be inferred from the component counts.
+    current = getattr(report, total, None)
+    if current is not None:
+        reported["invalid_total"] = usage(0, current) is None
     for key in (*inputs, *outputs, total):
         value = getattr(report, key, None)
         if type(value) is not int or value < reported.get(key, 0):
@@ -139,7 +143,9 @@ def _usage(reported, report, inputs, outputs, total):
     incoming, outgoing = count(*inputs), count(*outputs)
     summed = usage(incoming, outgoing)
     known = usage(0, reported.get(total))
-    if total not in reported:
+    if reported.get("invalid_total"):
+        known = None
+    elif total not in reported:
         known = summed
     elif known is not None:
         if summed is not None:
