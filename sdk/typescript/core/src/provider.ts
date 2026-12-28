@@ -1,5 +1,5 @@
 import { loadTurn } from '#turn';
-import { modelNumber, unchanged } from './schema.js';
+import { modelNumber, jsonSchema, unchanged } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -11,8 +11,6 @@ import type {
   SharedV4ProviderMetadata,
 } from '@ai-sdk/provider';
 import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
-
-const encoder = new TextEncoder();
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -49,11 +47,16 @@ function prompt(system: string, question: string, history: Entry[]) {
 }
 
 function jsonBytes(value: unknown) {
-  return encoder.encode(JSON.stringify(value)).length;
+  return new TextEncoder().encode(JSON.stringify(value)).length;
 }
 
 function tokenCounts(report?: LanguageModelV4Usage) {
-  return { inputTokens: report?.inputTokens?.total, outputTokens: report?.outputTokens?.total };
+  const inputTokens = report?.inputTokens?.total;
+  const outputTokens = report?.outputTokens?.total;
+  const total = report?.raw?.total_tokens ?? report?.raw?.totalTokenCount ?? undefined;
+  const count = (value: unknown) => (value === undefined || typeof value === 'number' ? value : NaN);
+  const totalTokens = loadTurn().reported_tokens(count(inputTokens), count(outputTokens), count(total));
+  return { inputTokens, outputTokens, totalTokens };
 }
 
 export function connect(model: ModelOptions['model'], router?: ModelOptions['router']) {
@@ -75,17 +78,20 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { files, output }: { files: readonly Attachment[]; output?: JSONSchema7 },
+    { files, output, compact }: { files: readonly Attachment[]; output?: JSONSchema7; compact?: boolean },
   ) {
     if (cmd.screen) question = cmd.screen + question;
     const { messages, user } = prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
-    // Dispatch one call at a time.
-    if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
-    options.tools = Array.from(visible.values(), ({ model }) => ({
-      ...model,
-      inputSchema: structuredClone(model.inputSchema),
+    options.tools = [...visible].map(([name, tool]) => ({
+      type: 'function',
+      name,
+      description:
+        tool.read && !compact
+          ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
+          : tool.description,
+      inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
     }));
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
@@ -488,7 +494,9 @@ function streamEvidence(
     if (conflictsWithCall && calls.length) return false;
     // Some adapters join fragments at distinct indices into the only unfinished call.
     if (googleCall || items.size || blocks.size || ids.size > calls.length) return false;
-    if (!argumentPaths.size || calls.length !== 1) return true;
+    if (!argumentPaths.size) return true;
+    // Argument paths do not identify their call, so parallel fragments cannot be checked.
+    if (calls.length !== 1) return false;
     try {
       return assembled(JSON.parse(calls[0].input), '$') && !argumentPaths.size;
     } catch {
@@ -523,6 +531,7 @@ async function consumeStream(
   let inputBytes = 0;
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
+  const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
   const inputs = new Map<string, { name: string; text: boolean; raw?: string; ended: boolean }>();
@@ -678,7 +687,7 @@ async function consumeStream(
   if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
   const response = modelResponse(cmd, { content, finishReason }, visible);
-  if (onText && !calls.length && !response?.text?.trim()) observer.onReset?.();
+  if (onText && !calls.length && !(response instanceof Error) && !response?.text?.trim()) observer.onReset?.();
   return { counts, response };
 }
 
@@ -695,12 +704,13 @@ function modelResponse(
   const choice = candidate(body);
   if (
     choice === null ||
+    choice?.finish_reason === null ||
     (Array.isArray(body.output) && !matchesOutput(body, calls, reason)) ||
     (calls.length && choice?.message?.refusal) ||
     inconsistentFinish(reason, calls)
   ) {
     if (cmd.compress || cmd.classify) return null;
-    throw new Error('Incomplete model response');
+    return new Error('Incomplete model response');
   }
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   if (!calls.length)
@@ -711,13 +721,10 @@ function modelResponse(
         .map(part => part.text)
         .join(''),
     };
-  if (cmd.answerOnly || calls.length !== 1 || calls[0].providerExecuted) return null;
-  const { toolName: name, input: raw } = calls[0];
-  let args: unknown;
+  if (cmd.answerOnly || calls.some(call => call.providerExecuted || !visible.has(call.toolName))) return null;
   try {
-    args = parseModelJson(raw);
+    return { calls: calls.map(({ toolName: name, input }) => ({ name, args: parseModelJson(input) })) };
   } catch {
     return null;
   }
-  return visible.has(name) ? { calls: [{ name, args }] } : null;
 }

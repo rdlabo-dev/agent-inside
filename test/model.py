@@ -8,10 +8,9 @@ from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, Any, Literal, TypedDict
 from unittest import TestCase
-from unittest.mock import AsyncMock, patch
+from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
-from agent_inside._callbacks import describe_spec
 from agent_inside.providers import chat, create_google, create_openai
 from pydantic import (
     AfterValidator,
@@ -390,7 +389,7 @@ async def lookup_text(value, next_value):
     assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [
         [label],
         [label],
-        [label, json.dumps(next_value, ensure_ascii=False)],
+        [label, json.dumps(next_value, ensure_ascii=False, separators=(",", ":"))],
     ]
     descriptions = {t["function"]["name"]: t["function"]["description"] for t in sent[0]["tools"]}
     assert descriptions["seat"] == "Read seat"
@@ -402,6 +401,50 @@ for next_value in (12, False, {"seat": "窓側"}):
 asyncio.run(lookup_text("'12'", 12))
 asyncio.run(lookup_text("", None))
 asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
+
+
+async def compact_history():
+    reply = Item(tool_calls=[], content="OK")
+    create = AsyncMock(return_value=Item(choices=[Item(index=0, message=reply)]))
+    part = Item(thought=False, function_call=None, text="OK")
+    candidate = Item(index=0, content=Item(parts=[part]), finish_reason="STOP")
+    google = AsyncMock(return_value=Item(candidates=[candidate], prompt_feedback=None, usage_metadata=None))
+    read = {"call": {"name": "seat", "args": {"area": "窓側, A: 1", "guests": 2}}, "result": {"seats": [1, 2]}}
+    history = [{"user": "Which seat?", "assistant": "A1", "previousReads": [read]}, read]
+    gemini = create_google(Item(models=Item(generate_content=google)))
+    for model in [chat(create, model="local"), gemini("local")]:
+        await model.generate("Check again", tools={}, system="", history=history)
+
+    args = '{"area":"窓側, A: 1","guests":2}'
+    result = '{"seats":[1,2]}'
+    messages = create.call_args.kwargs["messages"]
+    assert [m["tool_calls"][0]["function"]["arguments"] for m in messages if "tool_calls" in m] == [args, args]
+    assert [m["content"] for m in messages if m["role"] == "tool"] == [result, result]
+    row = f'"call":{{"name":"seat","args":{args}}},"result":{result}'
+    contents = google.call_args.kwargs["contents"]
+    assert contents[0]["parts"][1]["text"] == f'{{"previousRead":{{{row}}}}}'
+    assert contents[-1]["parts"][1]["text"] == f"{{{row}}}"
+
+    # Only the space between tokens goes. Separators, escapes and Unicode inside strings stay.
+    text = 'a: 1, b\n\t"q" \\ 窓側 é e\u0301 \U0001f600 \u2028 \x00  '
+    data = {text: text, "empty": [{}, [], ""], "atoms": [None, False, 0, -0.0, 1.0, 2**70], "nested": [[{"a": [1]}]]}
+    for value in [data, {}, [], None, False, 0, "", text, '{"a": 1}']:
+        read = {"call": {"name": "seat", "args": data}, "result": value}
+        for model in [chat(create, model="local"), gemini("local")]:
+            await model.generate("Check again", tools={}, system="", history=[read])
+        messages = create.call_args.kwargs["messages"]
+        (args,) = [m["tool_calls"][0]["function"]["arguments"] for m in messages if "tool_calls" in m]
+        (result,) = [m["content"] for m in messages if m["role"] == "tool"]
+        row = google.call_args.kwargs["contents"][-1]["parts"][1]["text"]
+        assert args == json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        assert repr(json.loads(row)) == repr(read)
+        if isinstance(value, str):
+            assert result == f"'{value}'"
+        else:
+            assert repr(json.loads(result)) == repr(value)
+
+
+asyncio.run(compact_history())
 
 
 async def adapter_totals():
@@ -424,64 +467,6 @@ async def adapter_totals():
 asyncio.run(adapter_totals())
 
 
-async def lazy_tool_specs():
-    conversions = []
-    broken = True
-
-    class ObserveSchema:
-        def __get_pydantic_json_schema__(self, schema, handler):
-            conversions.append(handler.mode)
-            if handler.mode == "validation" and broken:
-                raise ValueError("Cannot describe input")
-            return handler(schema)
-
-    @tool(enabled=lambda context: context)
-    def lookup(value: Annotated[str, ObserveSchema()]) -> Annotated[str, ObserveSchema()]:
-        """Look up a value."""
-        raise AssertionError("Unexpected lookup")
-
-    def create(**request):
-        if "tools" in request:
-            (entry,) = request["tools"]
-            spec = entry["function"]
-            assert spec["name"] == "lookup"
-            assert "Look up a value." in spec["description"]
-            assert spec["parameters"]["properties"]["value"]["type"] == "string"
-            spec["parameters"]["properties"]["value"]["type"] = "boolean"
-        return Item(choices=[Item(message=Item(content="OK", tool_calls=[]))])
-
-    agent = Agent(chat(create, model="local"), tools=[lookup])
-    assert not conversions
-    await agent.run("Look", context=False)
-    assert not conversions
-    with TestCase().assertRaisesRegex(ValueError, "Cannot describe input"):
-        await agent.run("Look", context=True)
-    broken = False
-    with patch("agent_inside._callbacks.describe_spec", wraps=describe_spec) as describe:
-        await agent.run("Look", context=True)
-        await agent.run("Again", context=True)
-        assert describe.call_count == 1
-    assert conversions == ["validation", "validation", "serialization"]
-
-    def generate(question, *, tools, **kwargs):
-        spec = tools["lookup"]
-        assert type(spec) is dict
-        assert set(spec) == {"description", "inputSchema", "outputSchema"}
-        assert spec["description"] == "Look up a value."
-        assert spec["inputSchema"]["properties"]["value"]["type"] == "string"
-        assert spec["outputSchema"]["type"] == "string"
-        spec["outputSchema"]["type"] = "boolean"
-        return {"text": "OK"}
-
-    custom = Agent(Item(generate=generate), tools=[lookup])
-    await custom.run("Look", context=True)
-    await custom.run("Again", context=True)
-    assert conversions == ["validation", "validation", "serialization", "validation", "serialization"]
-
-
-asyncio.run(lazy_tool_specs())
-
-
 async def adapter_limits():
     # Providers omit the unconstrained output schema. A custom model receives it in full.
     def lookup() -> Annotated[Any, WithJsonSchema({"$schema": "https://json-schema.org/draft/2020-12/schema"})]:
@@ -496,6 +481,12 @@ async def adapter_limits():
     def generate(question, *, history, **kwargs):
         return {"text": "Found"} if history else {"calls": [{"name": "lookup0", "args": {}}]}
 
+    @tool()
+    def guests() -> int:
+        """Count guests."""
+        return 2
+
+    tools.append(guests)
     seed = Agent(Item(generate=generate), tools=tools)
     requests = []
 
@@ -512,13 +503,22 @@ async def adapter_limits():
         await agent.run("Which booking?", storage=storage, thread_id=first.thread_id, instructions=rules)
         return requests.pop()
 
+    @tool()
+    def large(booking: str) -> Annotated[int, Field(description="x" * 65536)]:
+        """Find a booking."""
+        return 2
+
     for model in [chat(answer, model="local"), create_google(Item(models=Item(generate_content=answer)))("local")]:
+        await Agent(model, tools=[large]).run("Find it")
+        request = requests.pop()
+        assert b"Find a booking." in request and b"booking" in request and b"Output:" not in request
         agent = Agent(model, tools=tools)
         small = await follow_up(agent, "x")
         rules = "x" * (65536 - len(small) + 1)
         exact = await follow_up(agent, rules)
         assert len(exact) == 65536 and b"B42" in exact
-        assert b"B42" not in await follow_up(agent, rules + "x")
+        reduced = await follow_up(agent, rules + "x")
+        assert b"B42" not in reduced and b"Output:" in reduced
         await agent.run("Which booking?", instructions=rules)
         assert len(requests.pop()) < 65536
         with TestCase().assertRaises(AgentError) as stopped:
@@ -575,6 +575,135 @@ async def partial_usage():
 
 
 asyncio.run(partial_usage())
+
+
+async def usage_without_total():
+    call = Item(function=Item(name="lookup", arguments="{}"))
+    report = Item(prompt_tokens=2, completion_tokens=3)
+
+    async def create(**kwargs):
+        message = Item(content=None, tool_calls=[call]) if len(kwargs["messages"]) < 3 else Item(content="OK")
+        return Item(choices=[Item(message=message)], usage=report)
+
+    @tool()
+    def lookup() -> str:
+        """Look up a booking."""
+        return "B42"
+
+    agent = Agent(chat(create, model="local"), tools=[lookup])
+    result = await agent.run("Find it", token_budget=100)
+    assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 6, "total_tokens": 10}
+    report = Item(prompt_tokens=2)
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.run("Find it", token_budget=100)
+    assert stopped.exception.limit_reason == "token_budget"
+
+
+asyncio.run(usage_without_total())
+
+
+async def streamed_usage():
+    requests = []
+
+    @tool()
+    def lookup() -> str:
+        """Look up a booking."""
+        return "B42"
+
+    async def gemini_stream(**kwargs):
+        requests.append(kwargs)
+        for report in reports[:-1]:
+            yield Item(candidates=[], usage_metadata=report)
+        call = Item(name="lookup", args={}) if len(requests) == 1 else None
+        part = Item(function_call=call, text=None if call else "OK")
+        candidate = Item(content=Item(parts=[part]), finish_reason="STOP")
+        yield Item(candidates=[candidate], usage_metadata=reports[-1])
+
+    async def chat_stream(**kwargs):
+        requests.append(kwargs)
+        first = len(requests) == 1
+        call = Item(index=0, id="call", function=Item(name="lookup", arguments="{}"))
+        delta = Item(content=None if first else "OK", tool_calls=[call] if first else None)
+        yield Item(choices=[Item(delta=delta, finish_reason="tool_calls" if first else "stop")])
+        for report in reports:
+            yield Item(choices=[], usage=report)
+
+    def google(prompt=None, answer=None, total=None, **extras):
+        return Item(prompt_token_count=prompt, candidates_token_count=answer, total_token_count=total, **extras)
+
+    def completion(prompt=None, answer=None, total=None):
+        return Item(prompt_tokens=prompt, completion_tokens=answer, total_tokens=total)
+
+    gemini = create_google(Item(models=Item(generate_content_stream=gemini_stream)))("local")
+    for model, report in [(chat(chat_stream, model="local"), completion), (gemini, google)]:
+        agent = Agent(model, tools=[lookup])
+        full, total, partial = report(90, 15), report(total=110), report(90, 5)
+        cases = [
+            ((report(90, 10),), (90, 10, 100)),
+            ((full, report(0, 0, 0)), (90, 15, 105)),
+            ((report(90, 1, 91), report(answer=15)), (90, 15, 105)),
+            ((report(90, 10, 100), Item()), (90, 10, 100)),
+            ((report(90, 15, 7),), (90, 15, 105)),
+            ((report(90), report(total=7)), (90, None, None)),
+            ((total, report(total=1.5), report(total=5)), (None, None, 110)),
+            ((report(90, 5, -1),), (90, 5, None)),
+            ((report(90, 5, 95), report(total="120")), (90, 5, None)),
+            ((total, report(90, total=110)), (90, None, 110)),
+            ((total, partial), (90, 5, 110)),
+            ((partial, total), (90, 5, 110)),
+            ((total, report(0, 0)), (0, 0, 110)),
+            ((report(10, total=15), report(12)), (12, None, None)),
+        ]
+        if model is gemini:
+            extra = google(tool_use_prompt_token_count=3, thoughts_token_count=4)
+            cases.extend(
+                [
+                    ((full, extra), (93, 19, 112)),
+                    ((extra, full), (93, 19, 112)),
+                    ((google(90, total=90, thoughts_token_count=20),), (90, None, None)),
+                    ((extra,), (None, None, None)),
+                    ((full, google(total=7, tool_use_prompt_token_count=3, thoughts_token_count=4)), (93, 19, 112)),
+                ]
+            )
+        for reports, expected in cases:
+            requests.clear()
+            with TestCase().assertRaises(AgentError) as stopped:
+                await agent.stream("Find it", token_budget=100).result
+            assert stopped.exception.limit_reason == "token_budget" and len(requests) == 1, reports
+
+            requests.clear()
+            result = await agent.stream("Find it").result
+            usage = result.usage
+            assert len(requests) == 2
+            assert (usage.input_tokens, usage.output_tokens, usage.total_tokens) == tuple(
+                None if count is None else count * 2 for count in expected
+            ), reports
+        reports = (full,)
+        requests.clear()
+        result = await agent.stream("Find it", token_budget=106).result
+        assert len(requests) == 2 and result.usage.total_tokens == 210
+
+
+asyncio.run(streamed_usage())
+
+
+async def gemini_usage_parts():
+    report = Item(
+        prompt_token_count=5,
+        tool_use_prompt_token_count=3,
+        candidates_token_count=2,
+        thoughts_token_count=4,
+    )
+    candidate = Item(content=Item(parts=[Item(thought=False, function_call=None, text="OK")]), finish_reason="STOP")
+    response = Item(candidates=[candidate], prompt_feedback=None, usage_metadata=report)
+    model = create_google(Item(models=Item(generate_content=AsyncMock(return_value=response))))("local")
+    _, total = await model.generate("Hello", tools={}, system="", history=[])
+    assert total == 14
+    result = await Agent(model).run("Hello")
+    assert vars(result.usage) == {"requests": 1, "input_tokens": 8, "output_tokens": 6, "total_tokens": 14}
+
+
+asyncio.run(gemini_usage_parts())
 
 
 async def guidance():
@@ -1145,15 +1274,16 @@ asyncio.run(broken_validator())
 
 async def changed_proposal():
     @tool()
-    def lookup(ids: list[int]) -> int:
+    def lookup(ids: list[int | float]) -> int:
         """Look up the selected records."""
         raise AssertionError("A different proposal must not run")
 
     def generate(*args, **kwargs):
-        return {"calls": [{"name": "lookup", "args": {"ids": [record_id]}}]}
+        return {"calls": [{"name": "lookup", "args": {"ids": [item]}} for item in ids]}
 
     agent = Agent(Item(generate=generate), tools=[lookup])
-    for record_id in (2**64, 2**64 + 1):
+    # A rounded integer must not match a different call in the same batch.
+    for ids in ([2**64], [2**64 + 1], [2**64 + 1, float(2**64)]):
         with TestCase().assertRaises(RuntimeError):
             await agent.run("Check these records")
 

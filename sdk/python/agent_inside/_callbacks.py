@@ -1,5 +1,3 @@
-import json
-from functools import cached_property
 from inspect import isawaitable
 
 
@@ -8,21 +6,6 @@ def tool_description(fn):
     if not description:
         raise ValueError(f"{fn.__name__} needs a nonblank docstring for chat or MCP")
     return description
-
-
-def describe_spec(spec):
-    from ._turn import Turn
-
-    description = spec["description"] or ""
-    if "outputSchema" not in spec:
-        return description
-    return Turn.describe(description, json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":")))
-
-
-class _ToolSpec(dict):
-    @cached_property
-    def model_description(self):
-        return describe_spec(self)
 
 
 async def resolve(value):

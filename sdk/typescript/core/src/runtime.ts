@@ -32,9 +32,6 @@ import type {
   StreamObserver,
 } from './types.js';
 
-const encoder = new TextEncoder();
-const clockFormats = new Map<string, Intl.DateTimeFormat>();
-
 // Only receipt fields can affect the outcome. Project after JSON serialization hooks.
 function receiptFields(key: string, value: unknown) {
   if (key !== 'result') return value;
@@ -121,25 +118,20 @@ function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
 
 function localClock(timeZone: string) {
   if (typeof timeZone !== 'string') throw new RangeError('Invalid timeZone');
-  let format = clockFormats.get(timeZone);
-  if (!format) {
-    format = new Intl.DateTimeFormat('en-US', {
-      timeZone,
-      hourCycle: 'h23',
-      timeZoneName: 'longOffset',
-      weekday: 'long',
-      year: 'numeric',
-      month: '2-digit',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-    });
-    // Intl normalizes numeric offsets, including a Unicode minus sign.
-    if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
-    if (clockFormats.size === 64) clockFormats.clear();
-    clockFormats.set(timeZone, format);
-  }
+  const format = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    hourCycle: 'h23',
+    timeZoneName: 'longOffset',
+    weekday: 'long',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
+  // Intl normalizes numeric offsets, including a Unicode minus sign.
+  if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
   const parts = Object.fromEntries(format.formatToParts(Date.now()).map(({ type, value }) => [type, value]));
   const { year, month, day, hour, minute, second, weekday, timeZoneName } = parts;
   const offset = timeZoneName.slice(3) || '+00:00';
@@ -234,7 +226,7 @@ export function runtime<C extends object>({
     signal?.throwIfAborted();
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
-    const questionBytes = encoder.encode(question).length;
+    const questionBytes = new TextEncoder().encode(question).length;
     // Saved turns require the opening tool set. Stateless turns require only disclosed tools.
     const requiredTools = new Set(session?.open.tools);
     function hasAccess(visible?: Catalog) {
@@ -252,7 +244,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let checked: CheckedInput | undefined;
+      let checked: CheckedInput[] = [];
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
@@ -313,11 +305,11 @@ export function runtime<C extends object>({
             if ('preview' in cmd) {
               toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
-                handler.prepare(checked ?? call.args, context, signal),
+                handler.prepare(checked[0] ?? call.args, context, signal),
               );
               input = { terms: prepared.terms, now: Date.now() };
             } else {
-              prepared = await handler.prepare(checked ?? call.args, context, signal, false);
+              prepared = await handler.prepare(checked[0] ?? call.args, context, signal, false);
               input = { prepared: true };
             }
             continue;
@@ -362,8 +354,10 @@ export function runtime<C extends object>({
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
-            const readOK = checked !== undefined && unchanged(cmd.read.args, checked.value);
-            const result = await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal);
+            const { name, args } = cmd.read;
+            const proposed = checked[cmd.callIndex ?? 0];
+            const readOK = unchanged(args, proposed.value);
+            const result = await handler.invoke(proposed, context, name, logger, signal);
             input = { result, readOK };
             continue;
           }
@@ -384,9 +378,14 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
+          // Keep output hints whenever omitting prior lookups alone is enough.
           if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
             for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
             request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
+            limitReason = checkSize(request.bytes);
+          }
+          if (limitReason === 'request_size' && [...visible.values()].some(tool => tool.read)) {
+            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact: true });
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {
@@ -398,9 +397,11 @@ export function runtime<C extends object>({
           checkAccess();
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
-          let reply, tokens;
+          let reply, response, tokens;
           try {
             reply = await request.send(signal, streamObserver);
+            if (reply.response instanceof Error) throw reply.response;
+            response = reply.response;
           } catch (error) {
             signal?.throwIfAborted();
             if (streamObserver && !compress && !classify) checkAccess();
@@ -419,17 +420,18 @@ export function runtime<C extends object>({
           }
           signal?.throwIfAborted();
           if (compress || classify) {
-            input = reply ? (reply.response ?? { invalid: true }) : null;
+            input = reply ? (response ?? { invalid: true }) : null;
             continue;
           }
-          let response = reply?.response;
-          checked = undefined;
-          const call = response?.calls?.[0];
-          if (call) {
+          checked = [];
+          for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
             const parsed = await check(schema, structuredClone(call.args));
-            if (parsed.issues) response = null;
-            else checked = new CheckedInput(schema, parsed.value);
+            if (parsed.issues) {
+              response = null;
+              break;
+            }
+            checked.push(new CheckedInput(schema, parsed.value));
           }
           if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {

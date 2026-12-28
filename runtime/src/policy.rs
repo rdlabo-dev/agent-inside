@@ -17,6 +17,15 @@ pub(super) fn compression_instructions() -> String {
     )
 }
 
+pub(super) fn strip_json_fence(text: &str) -> &str {
+    text.trim()
+        .strip_prefix("```")
+        .and_then(|rest| rest.split_once('\n'))
+        .filter(|(tag, _)| tag.trim().is_empty() || tag.trim().eq_ignore_ascii_case("json"))
+        .and_then(|(_, body)| body.strip_suffix("\n```"))
+        .map_or(text, str::trim)
+}
+
 pub(super) const COMPRESSION_FORMAT_VERSION: u8 = 1;
 
 // The original unversioned format has the same fields as v1.

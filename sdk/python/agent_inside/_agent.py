@@ -13,8 +13,8 @@ from uuid import uuid4
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChatAdapter, _IncompleteResponse, _ToolSpec, resolve, tool_description
-from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
+from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
+from ._limits import Limit, PreflightLimit, check_request, omit_optional, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
 from ._stream import stream_turn
@@ -263,20 +263,17 @@ class Agent:
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
-        self._specs = {}
         if self._actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
 
     def _spec(self, name, fn):
-        spec = self._specs.get(name)
-        if spec is None:
-            inputs = fn.inputs.model_json_schema(schema_generator=_ModelInputSchema)
-            if inputs.get("title") == name:
-                del inputs["title"]
-            spec = _ToolSpec(description=self._catalog[name]["description"], inputSchema=inputs)
-            if name not in self._actions:
-                spec["outputSchema"] = fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
-            self._specs[name] = spec
+        entry = self._catalog[name]
+        inputs = fn.inputs.model_json_schema(schema_generator=_ModelInputSchema)
+        if inputs.get("title") == name:
+            del inputs["title"]
+        spec = {"description": entry["description"], "inputSchema": inputs}
+        if name not in self._actions:
+            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
         return spec
 
     @overload
@@ -542,12 +539,11 @@ class Agent:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
             else:
-                kwargs["tools"] = {name: deepcopy(dict(spec)) for name, spec in tools.items()}
                 payload = [[prompt], kwargs]
                 try:
                     check_request(payload, **limits)
                 except PreflightLimit as error:
-                    if not omit_previous(kwargs["history"], error):
+                    if not omit_optional(kwargs["history"], error):
                         raise
                     check_request(payload, **limits)
             if purpose != "classify":
@@ -569,14 +565,15 @@ class Agent:
                 raise PermissionError("Access denied")
             start = time.perf_counter() if self._logger is not None else 0
             try:
-                try:
-                    response = await resolve(method(prompt, **kwargs))
-                except PreflightLimit as error:
-                    if not adapted or not omit_previous(kwargs["history"], error):
-                        raise
-                    if not has_access():
-                        raise PermissionError("Access denied")
-                    response = await resolve(method(prompt, **kwargs))
+                while True:
+                    try:
+                        response = await resolve(method(prompt, **kwargs))
+                        break
+                    except PreflightLimit as error:
+                        if not adapted or not omit_optional(kwargs["history"], error, tools):
+                            raise
+                        if not has_access():
+                            raise PermissionError("Access denied")
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
                 raise
@@ -663,22 +660,25 @@ class Agent:
 
         turn = Turn()
         output = None
-        checked = None
+        proposed = []
+        unverified = []
 
         while True:
             if not has_access():
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
-            if checked is not None and isinstance(value, dict) and "calls" in value:
-                # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
-                for key in ("read", "preview", "prepare"):
-                    if key in cmd and json.dumps(value["calls"][0], sort_keys=True) != json.dumps(
-                        cmd[key], sort_keys=True
-                    ):
-                        return _Stop("error")
-            if isinstance(value, dict) and "readOK" in value and "history" in cmd:
-                if not _unchanged(value["result"], cmd["history"][-1]["result"]):
+            checked = None
+            call = cmd.get("read") or cmd.get("preview") or cmd.get("prepare")
+            if proposed and call:
+                original, checked = proposed[cmd.get("callIndex", 0)]
+                # JSON transport can round large integers. Check the same proposal by position.
+                if json.dumps(original, sort_keys=True) != json.dumps(call, sort_keys=True):
                     return _Stop("error")
+            if unverified and "history" in cmd:
+                for result, entry in zip(unverified, cmd["history"][-len(unverified) :], strict=True):
+                    if not _unchanged(result, entry["result"]):
+                        return _Stop("error")
+                unverified.clear()
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
                 if "routing" in cmd:
@@ -783,6 +783,7 @@ class Agent:
                 )
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
+                unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
                 try:
@@ -804,7 +805,7 @@ class Agent:
             if cmd.get("answerOnly"):
                 visible.clear()
             disclosed_tools.update(visible)
-            value, checked = await self._model_step(cmd, visible, infer)
+            value, proposed = await self._model_step(cmd, visible, infer)
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:
@@ -822,18 +823,20 @@ class Agent:
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, specs)
         if isinstance(value, dict) and "calls" in value:
+            calls, proposed = [], []
             try:
-                (call,) = value["calls"]
-                name, args = call["name"], call["args"]
-                fn = visible[name]
-            except (ValueError, TypeError, KeyError):
-                return None, None
-            try:
-                parsed = validate_arguments(fn.inputs, args)
-            except ValueError:
-                return None, None
-            return {"calls": [{"name": name, "args": args}]}, parsed
-        return value, None
+                requested = [(call["name"], call["args"], visible[call["name"]]) for call in value["calls"]]
+            except (TypeError, KeyError):
+                return None, []
+            for name, args, fn in requested:
+                try:
+                    parsed = validate_arguments(fn.inputs, args)
+                except ValueError:
+                    return None, []
+                calls.append({"name": name, "args": args})
+                proposed.append((calls[-1], parsed))
+            return {"calls": calls}, proposed
+        return value, []
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
         from ._turn import Turn
@@ -869,7 +872,7 @@ class Agent:
         bindings = {}
         if Turn.use_read_history(operation["op"], bool(controls.get("files")), controls.get("ephemeral") is not None):
             bindings = {n: self._tools[n].id for n in names if n not in self._actions}
-        if saved:
+        if saved and isinstance(saved["messages"], list):
             for message in saved["messages"]:
                 entries = message.pop("tools", None)
                 if entries is not None and all(self._compatible_read(t, bindings) for t in entries):
