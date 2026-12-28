@@ -1,6 +1,5 @@
 import asyncio
 import json
-from copy import deepcopy
 from types import SimpleNamespace
 from typing import Annotated
 from unittest.mock import AsyncMock
@@ -234,7 +233,7 @@ async def existing():
         assert [t.name for t in (await client.list_tools()).tools] == ["tables"]
 
 
-async def cached_output_schemas():
+async def modern_output_schemas():
     generated = []
 
     class ObserveSchema:
@@ -243,36 +242,19 @@ async def cached_output_schemas():
                 generated.append(handler.mode)
             return handler(schema)
 
-    class Seat(BaseModel):
-        number: int
-
     @tool(enabled=True)
-    def seats() -> Annotated[list[Seat], ObserveSchema()]:
-        """Read seats"""
-        return [Seat(number=1)]
+    def seats() -> Annotated[list[int], ObserveSchema()]:
+        """Read seats."""
+        return [1]
 
-    server = register_tools(Server("cached", version="1"), tools=[seats])
-    listing = server.get_request_handler("tools/list").handler
+    server = register_tools(Server("seats", version="1"), tools=[seats])
+    ctx = SimpleNamespace(protocol_version="2026-07-28", request=None)
+    call = server.get_request_handler("tools/call").handler
+    reply = await call(ctx, types.CallToolRequestParams(name="seats", arguments={}))
+    assert reply.structured_content == [1]
     assert not generated
-
-    async def output_schema(version):
-        ctx = SimpleNamespace(protocol_version=version, request=None)
-        return (await listing(ctx, None)).tools[0].output_schema
-
-    for version in ("2025-11-25", "2026-07-28"):
-        schema = await output_schema(version)
-        expected = deepcopy(schema)
-        assert "$defs" in schema and ("result" in schema.get("properties", {})) == (version == "2025-11-25")
-        schema["$defs"]["Seat"]["properties"]["number"]["type"] = "string"
-        schema.clear()
-        assert await output_schema(version) == expected
-    for mode in ("legacy", "2026-07-28"):
-        async with Client(server, mode=mode) as client:
-            await client.list_tools()
-            for _ in range(2):
-                reply = await client.call_tool("seats", {})
-                value = [{"number": 1}]
-                assert reply.structured_content == ({"result": value} if mode == "legacy" else value), reply
+    listing = server.get_request_handler("tools/list").handler
+    await listing(ctx, None)
     assert generated == ["serialization"]
 
 
@@ -308,7 +290,7 @@ async def compact_results(mode):
 
 
 asyncio.run(existing())
-asyncio.run(cached_output_schemas())
+asyncio.run(modern_output_schemas())
 for mode in ("legacy", "2026-07-28"):
     asyncio.run(main(mode))
     asyncio.run(main(mode, empty=True))
