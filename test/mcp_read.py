@@ -32,8 +32,12 @@ async def compact_schemas():
     class Details(BaseModel):
         reference: str
 
+    def label_receipt(schema):
+        receipt = schema["properties"]["receipt"]
+        receipt["title"] = "Payment " + receipt["title"]
+
     class Paid(Open):
-        model_config = ConfigDict(json_schema_mode_override="validation")
+        model_config = ConfigDict(json_schema_mode_override="validation", json_schema_extra=label_receipt)
         receipt: str
         details: Details | None = None
 
@@ -54,7 +58,7 @@ async def compact_schemas():
     assert sent["parameters"]["properties"]["note"]["title"] == "Visible note"
     assert "title" not in sent["parameters"] and "title" not in sent["parameters"]["$defs"]["Paid"]
     for schema in (described, sent["parameters"]):
-        assert "title" not in schema["$defs"]["Paid"]["properties"]["receipt"]
+        assert schema["$defs"]["Paid"]["properties"]["receipt"]["title"] == "Payment Receipt"
         assert schema["$defs"]["Paid"]["additionalProperties"] is False
     assert "additionalProperties" not in described["$defs"]["Details"]
     assert sent["parameters"]["$defs"]["Details"]["additionalProperties"] is False
