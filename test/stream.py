@@ -2,9 +2,11 @@ import asyncio
 import json
 from types import SimpleNamespace
 from unittest import TestCase
+from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
+from google.genai import types
 from pydantic import BaseModel, Field
 
 
@@ -127,7 +129,194 @@ async def check_concurrent_reads():
     assert result.output == "Hi" and result.usage.total_tokens == 7
 
 
+def _gemini(parts=(), reason=None, **fields):
+    candidates = [types.Candidate(content=types.Content(role="model", parts=list(parts)), finish_reason=reason)]
+    return types.GenerateContentResponse(candidates=candidates, **fields)
+
+
+def _gemini_model(chunks):
+    async def generate_content(**_payload):
+        return chunks
+
+    async def generate_content_stream(**_payload):
+        return _aiter(chunks)
+
+    models = SimpleNamespace(generate_content=generate_content, generate_content_stream=generate_content_stream)
+    return create_google(SimpleNamespace(models=models))("gemini-test")
+
+
+async def check_oversized_tool_input():
+    consumed, closed = [], []
+
+    async def openai():
+        try:
+            yield _openai_chunk(tool_calls=[_openai_tc(0, name="tables", arguments='{"note":"')])
+            for _ in range(256):
+                consumed.append(1)
+                yield _openai_chunk(tool_calls=[_openai_tc(0, arguments="x" * 1024)])
+            yield _openai_chunk(finish_reason="length")
+        finally:
+            closed.append(1)
+
+    async def gemini():
+        try:
+            yield _gemini([types.Part(function_call=types.FunctionCall(name="tables", will_continue=True))])
+            for _ in range(256):
+                consumed.append(1)
+                fragment = types.PartialArg(json_path="$.note", string_value="x" * 1024, will_continue=True)
+                call = types.FunctionCall(partial_args=[fragment], will_continue=True)
+                yield _gemini([types.Part(function_call=call)])
+        finally:
+            closed.append(1)
+
+    async def stream_gemini(**_payload):
+        return gemini()
+
+    google = create_google(SimpleNamespace(models=SimpleNamespace(generate_content_stream=stream_gemini)))
+    for model in (_scripted_openai([openai() for _ in range(8)]), google("gemini-test")):
+        consumed.clear()
+        closed.clear()
+        with TestCase().assertRaises(AgentError) as stopped:
+            await Agent(model, tools=[tables]).stream("Tables?").result
+        assert stopped.exception.reason == "limit" and len(consumed) == 16 and closed == [1]
+
+    whole = types.FunctionCall(name="tables", args={"note": "x" * 17000})
+    with TestCase().assertRaises(AgentError) as stopped:
+        await (
+            Agent(_gemini_model([_gemini([types.Part(function_call=whole)], "STOP")]), tools=[tables])
+            .stream("Tables?")
+            .result
+        )
+    assert stopped.exception.reason == "limit"
+
+
+async def check_usage_without_total():
+    call = _openai_reply(tool_calls=[_openai_tc(None, name="tables", arguments='{"guests":4}')])
+    call.choices[0].message.tool_calls[0] = SimpleNamespace(
+        function=SimpleNamespace(name="tables", arguments='{"guests":4}')
+    )
+    call.choices[0].finish_reason = "tool_calls"
+    call.usage = SimpleNamespace(prompt_tokens=2, completion_tokens=3, total_tokens=None)
+    answer = _openai_reply(text="OK")
+    answer.usage = call.usage
+    result = await Agent(_scripted_openai([call, answer]), tools=[tables]).run("Tables?", token_budget=100)
+    assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 6, "total_tokens": 10}
+    call.usage = SimpleNamespace(prompt_tokens=2, completion_tokens=None, total_tokens=None)
+    with TestCase().assertRaises(AgentError) as stopped:
+        await Agent(_scripted_openai([call, answer]), tools=[tables]).run("Tables?", token_budget=100)
+    assert stopped.exception.limit_reason == "token_budget"
+
+
+async def check_gemini_continuations():
+    writes = []
+
+    @tool()
+    def reserve(request: dict, *, context=None) -> str:
+        """Reserve tables."""
+        writes.append(request)
+        return "Reserved"
+
+    def frame(reason=None, **call):
+        return _gemini([types.Part(function_call=types.FunctionCall(**call))], reason)
+
+    def arg(path, **value):
+        return types.PartialArg(json_path="$.request" + path, **value)
+
+    def note(value, more, path=".note"):
+        return arg(path, string_value=value, will_continue=more)
+
+    first = frame(name="reserve", id="c", will_continue=True)
+    seats = [arg(".seats[0]", number_value=4), arg(".seats[1]", number_value=2)]
+    head = frame(partial_args=[*seats, arg(".seats[]"), note("Near ", True)], will_continue=True)
+    answer = _gemini([types.Part(text="Done")], "STOP")
+
+    async def run(chunks):
+        replies = iter([chunks, [answer]])
+
+        async def stream(**_payload):
+            return _aiter(next(replies))
+
+        model = create_google(SimpleNamespace(models=SimpleNamespace(generate_content_stream=stream)))("gemini-test")
+        return await Agent(model, tools=[reserve]).stream("Reserve").result
+
+    for chunks, expected in (
+        (
+            [first, head, frame("STOP", partial_args=[note("the window", False)])],
+            {"seats": [4, 2], "note": "Near the window"},
+        ),
+        ([first, head, frame("STOP", partial_args=[arg(".note")])], {"seats": [4, 2], "note": "Near "}),
+        (
+            [first, frame(partial_args=[arg(".rooms[0]{}"), arg(".rooms[1]{}")]), _gemini(reason="STOP")],
+            {"rooms": [{}, {}]},
+        ),
+        (
+            [frame("STOP", name="reserve", partial_args=[arg(".late", null_value="NULL_VALUE")])],
+            {"late": None},
+        ),
+        (
+            [first, frame(partial_args=[arg(".guests", number_value=4)], will_continue=True), frame("STOP")],
+            {"guests": 4},
+        ),
+    ):
+        writes.clear()
+        assert (await run(chunks)).output == "Done"
+        assert json.dumps(writes, sort_keys=True) == json.dumps([expected], sort_keys=True)
+
+    writes.clear()
+    split = frame(partial_args=[note("Near ", True)], will_continue=True)
+    guests = frame("STOP", partial_args=[arg(".guests", number_value=4)])
+    for chunks in (
+        [first, frame("STOP", partial_args=[arg(".guests", number_value=4)], will_continue=True)],
+        [first, _gemini(reason="STOP")],
+        [guests],
+        [first, split, frame("STOP")],
+        [first, split, frame("STOP", id="c", partial_args=[arg(".guests", number_value=4)])],
+        [first, frame("STOP", id="other", partial_args=[arg(".guests", number_value=4)])],
+        [first, frame("STOP", partial_args=[arg(".guests", number_value=4, bool_value=False)])],
+        [first, frame("STOP", partial_args=[arg(".seats[1]", number_value=4)])],
+        [first, frame("STOP", partial_args=[arg(".seats[-1]", number_value=4)])],
+        [first, frame("STOP", partial_args=[arg(".guests", number_value=4), arg(".guests", number_value=4)])],
+        [first, frame("STOP", partial_args=[arg(".guests", number_value=4), arg(".guests[]")])],
+        [first, frame("STOP", partial_args=[arg(".guests", number_value=4), arg(".guests.more", number_value=4)])],
+        [first, frame("STOP", partial_args=[arg(".rooms[0]{}"), arg(".rooms[2]{}")])],
+        [frame("STOP", name="reserve", args={"request": {}}, partial_args=[arg(".guests", number_value=4)])],
+    ):
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await run(chunks)
+    assert not writes
+
+
+async def check_gemini_unspecified_block_reason():
+    feedback = types.GenerateContentResponsePromptFeedback(block_reason="BLOCKED_REASON_UNSPECIFIED")
+    response = _gemini([types.Part(text="Hi")], "STOP", prompt_feedback=feedback)
+    assert (await Agent(_gemini_model([response])).stream("Hello").result).output == "Hi"
+    models = SimpleNamespace(generate_content=AsyncMock(return_value=response))
+    assert (await Agent(create_google(SimpleNamespace(models=models))("gemini-test")).run("Hello")).output == "Hi"
+
+
+async def check_gemini_usage():
+    report = types.GenerateContentResponseUsageMetadata(
+        prompt_token_count=5,
+        tool_use_prompt_token_count=3,
+        candidates_token_count=2,
+        thoughts_token_count=4,
+        total_token_count=14,
+    )
+    response = _gemini([types.Part(text="Hi")], "STOP", usage_metadata=report)
+    expected = {"requests": 1, "input_tokens": 8, "output_tokens": 6, "total_tokens": 14}
+    result = await Agent(_gemini_model([response])).stream("Hello").result
+    assert vars(result.usage) == expected
+    models = SimpleNamespace(generate_content=AsyncMock(return_value=response))
+    result = await Agent(create_google(SimpleNamespace(models=models))("gemini-test")).run("Hello")
+    assert vars(result.usage) == expected
+
+
 async def main():
+    await check_oversized_tool_input()
+    await check_usage_without_total()
+    await check_gemini_continuations()
+    await check_gemini_unspecified_block_reason()
+    await check_gemini_usage()
     await check_concurrent_reads()
 
     # Include streaming options in the request limit, before attaching files.
