@@ -1,4 +1,5 @@
 import { loadTurn } from '#turn';
+import { usage } from './usage.js';
 import { modelNumber, jsonSchema, unchanged } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
@@ -51,16 +52,17 @@ function jsonBytes(value: unknown) {
 }
 
 function tokenCounts(report?: LanguageModelV4Usage) {
-  const inputTokens = report?.inputTokens?.total;
-  const outputTokens = report?.outputTokens?.total;
-  const total = report?.raw?.total_tokens ?? report?.raw?.totalTokenCount ?? undefined;
-  const count = (value: unknown) => (value === undefined || typeof value === 'number' ? value : NaN);
-  const totalTokens = loadTurn().reported_tokens(count(inputTokens), count(outputTokens), count(total));
-  const invalid =
-    totalTokens === undefined &&
-    [inputTokens, outputTokens, total].some(
-      value => value !== undefined && loadTurn().usage(0, count(value)) === undefined,
-    );
+  let invalid = false;
+  function count(value: unknown) {
+    if (value == null) return undefined;
+    const tokens = usage(0, value);
+    if (tokens === undefined) invalid = true;
+    return tokens;
+  }
+  const inputTokens = count(report?.inputTokens?.total);
+  const outputTokens = count(report?.outputTokens?.total);
+  const total = count(report?.raw?.total_tokens ?? report?.raw?.totalTokenCount);
+  const totalTokens = invalid ? undefined : loadTurn().reported_tokens(inputTokens, outputTokens, total);
   return { inputTokens, outputTokens, totalTokens, invalid };
 }
 
