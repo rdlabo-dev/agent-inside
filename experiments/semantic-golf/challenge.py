@@ -1,6 +1,6 @@
 """Diagnostic cases, visible to developers. Offsets computed from unique fragments."""
 
-import json
+import json, sys
 from score import suite
 
 examples = [
@@ -55,7 +55,11 @@ def case(s, *labels):
 
 print(
     json.dumps(
-        suite({"diagnostic": [case(*row) for row in examples]}, [1, 14, 15, 16], False),
+        suite(
+            {"diagnostic": [case(*row) for row in examples]},
+            list(map(int, sys.argv[1:])) or [1, 14, 15, 16],
+            False,
+        ),
         indent=1,
     )
 )

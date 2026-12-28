@@ -1,9 +1,9 @@
 """Linux, process peak RSS (includes driver), timings in ns."""
 
-import subprocess, time
+import subprocess, time, sys
 
 print("stage,p50,p95,p99,per_second,callbacks,peak_kib")
-for stage in [255, *range(17)]:
+for stage in list(map(int, sys.argv[1:])) or [255, *range(17)]:
     p = subprocess.Popen(
         ["target/release/semantic-golf", str(stage), "perf"],
         stdout=subprocess.PIPE,

@@ -8,7 +8,7 @@ import hashlib, subprocess, sys
 def fetch(entry):
     lang, digest, url = entry.split()
     split = sys.argv[1]
-    if f"-ud-{split}." not in url:
+    if f"-ud-{split}" not in url:
         return
     path = Path("target", split, lang)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -22,4 +22,11 @@ def fetch(entry):
 
 if __name__ == "__main__":
     with ThreadPoolExecutor(5) as pool:
-        list(pool.map(fetch, Path("inputs.sha").read_text().splitlines()))
+        list(
+            pool.map(
+                fetch,
+                Path("train.sha" if sys.argv[1] == "train" else "inputs.sha")
+                .read_text()
+                .splitlines(),
+            )
+        )

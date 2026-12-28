@@ -1,4 +1,5 @@
 #![no_std]
+mod binding;
 pub mod golf;
 mod types;
 pub use types::*;
@@ -41,6 +42,9 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
             } else {
                 None
             };
+            if stage >= 17 {
+                binding::bind(s, a, i, stage == 18, out)
+            }
             if let Some(u) = unit {
                 let j = b + u.len();
                 out("unit", b, j, a, i);
@@ -61,7 +65,10 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
                     )
                 {
                     let k = if s[j..].starts_with('の') { j + 3 } else { j };
-                    if (stage < 15 || u != "位") && (k > j || matches!(u, "只" | "个" | "位")) {
+                    if (stage < 17 || matches!(u, "匹" | "羽" | "只" | "个" | "頭"))
+                        && (stage < 15 || u != "位")
+                        && (k > j || matches!(u, "只" | "个" | "位"))
+                    {
                         let tail = s[k..]
                             .split(|x: char| !x.is_alphabetic() || "をはがのにとで、".contains(x))
                             .next()
@@ -71,7 +78,7 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
                         }
                     }
                 }
-            } else if b > i && w > 0 {
+            } else if stage < 17 && b > i && w > 0 {
                 let plural = word.ends_with('s')
                     && w >= 4
                     && !matches!(word, "plus" | "this" | "then" | "versus" | "was" | "has");

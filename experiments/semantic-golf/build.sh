@@ -14,8 +14,9 @@ node check.mjs
 for file in target/{empty,golf,full}.{wasm,so} src/golf.rs; do
   echo "$file $(wc -c < "$file") $(gzip -9nc "$file" | wc -c)"
 done
-cat src/{lib,types,golf}.rs > target/source
+cat src/{lib,types,golf,binding}.rs > target/source
 echo "full source $(wc -c < target/source) $(gzip -9nc target/source|wc -c)"
 for file in src/golf.rs target/source; do
   echo "$file + ABI $(cat "$file" probe.rs|wc -c) $(cat "$file" probe.rs|gzip -9nc|wc -c)"
 done
+test "$(wc -c < target/full.wasm)" -le 100000
