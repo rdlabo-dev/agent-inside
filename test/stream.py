@@ -360,6 +360,10 @@ async def main():
     tracked_reply = Agent(_scripted_openai([tracked])).stream("Hello")
     assert (await tracked_reply.result).output == "Done"
     assert tracked.closed
+    # Explicit close discards unread events, even after the turn finished.
+    await tracked_reply.close()
+    assert await anext(tracked_reply.stream, None) is None
+    assert (await tracked_reply.result).output == "Done"
 
     # 4d. Cancelling while a successful provider stream closes still cancels the turn
     class SlowCloseStream(TrackedStream):
@@ -521,6 +525,7 @@ async def main():
         nonlocal cancelled
         try:
             yield _openai_chunk(content="Partial")
+            yield _openai_chunk(content="Unread")
             await asyncio.sleep(10)
         except asyncio.CancelledError:
             cancelled = True
@@ -587,6 +592,7 @@ async def main():
         pass
     assert cancelled is True
     assert abort_storage.saves == 0
+    assert await anext(reply.stream, None) is None
     assert received == [
         {"type": "progress", "stage": "generate"},
         {"type": "text", "text": "Partial"},
@@ -961,7 +967,11 @@ async def main():
     )
     agent = Agent(model, tools=[tables])
     reply = agent.stream("Table for 2?", context={"guest": "Ada"}, token_budget=1000)
-    _ = [event async for event in reply.stream]
+    assert [event["stage"] async for event in reply.stream if event["type"] == "progress"] == [
+        "generate",
+        "tool",
+        "read",
+    ]
     try:
         await reply.result
         raise AssertionError("Expected AgentError")

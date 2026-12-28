@@ -52,7 +52,7 @@ for message in messages:
 ```
 
 <!-- text=agent-stream-close -->
-Call `await streamed.close()` if you stop consuming events before the stream finishes. It cancels the turn and waits for cleanup. Unlike TypeScript, breaking out of `async for` does not close a retained Python stream iterator, so use `close()` for early exit.
+If you break out of `async for`, call `await streamed.close()`. It discards unread events, cancels any unfinished turn and waits for cleanup. You can still await `streamed.result` if the turn already finished.
 
 ```python id=agent-restore
 if thread_id:

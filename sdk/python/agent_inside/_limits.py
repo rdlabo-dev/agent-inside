@@ -54,9 +54,11 @@ def omit_optional(history, error, question_bytes, tools=None):
     return True
 
 
-def check_request(payload, *, question_bytes=0, total=None, budget=None):
+def check_request(payload, *, question_bytes=0, total=None, budget=None, on_ready=None):
     from ._turn import Turn
 
     size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
     if reason := Turn.limit_reason(question_bytes, size, total, budget):
         raise PreflightLimit(reason)
+    if on_ready is not None:
+        on_ready()

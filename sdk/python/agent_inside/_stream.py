@@ -9,10 +9,9 @@ from ._types import Result, StreamEvent, StreamResult, _StreamObserver
 
 def stream_turn[T](run: Callable[[_StreamObserver], Coroutine[Any, Any, Result[T]]]) -> StreamResult[T]:
     queue: asyncio.Queue[StreamEvent | None] = asyncio.Queue()
-    closed = False
 
-    def push(event: StreamEvent) -> None:
-        if not closed:
+    def push(event: StreamEvent | None) -> None:
+        if not stream.done:
             queue.put_nowait(event)
 
     def push_progress(stage, description=None):
@@ -31,21 +30,9 @@ def stream_turn[T](run: Callable[[_StreamObserver], Coroutine[Any, Any, Result[T
 
     def finish(task):
         # The task can be cancelled before the turn starts.
-        nonlocal closed
-        closed = True
-        queue.put_nowait(None)
+        push(None)
         if not task.cancelled():
             task.exception()
-
-    task = asyncio.create_task(run(observer))
-    task.add_done_callback(finish)
-
-    async def close() -> None:
-        nonlocal closed
-        if not closed and not task.done():
-            closed = True
-            task.cancel()
-        await asyncio.wait({task})
 
     class EventStream:
         def __init__(self):
@@ -67,7 +54,16 @@ def stream_turn[T](run: Callable[[_StreamObserver], Coroutine[Any, Any, Result[T
                 return item
 
         async def aclose(self) -> None:
-            self.done = True
-            await close()
+            if not self.done:
+                self.done = True
+                # Discard the backlog and wake a reader already waiting in get().
+                while not queue.empty():
+                    queue.get_nowait()
+                queue.put_nowait(None)
+                task.cancel()
+            await asyncio.wait({task})
 
-    return StreamResult(stream=EventStream(), result=task, close=close)
+    stream = EventStream()
+    task = asyncio.create_task(run(observer))
+    task.add_done_callback(finish)
+    return StreamResult(stream=stream, result=task, close=stream.aclose)

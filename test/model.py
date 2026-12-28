@@ -562,7 +562,9 @@ async def limit_precedence():
                 options = dict(instructions="x" * size, token_budget=budget)
                 with TestCase().assertRaises(AgentError) as stopped:
                     if streaming:
-                        await agent.stream("ask", **options).result
+                        reply = agent.stream("ask", **options)
+                        assert [event async for event in reply.stream] == []
+                        await reply.result
                     else:
                         await agent.run("ask", **options)
                 assert stopped.exception.limit_reason == expected
