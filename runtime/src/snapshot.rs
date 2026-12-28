@@ -34,6 +34,8 @@ impl Row {
         let Value::Array(messages) = input.remove("messages")? else {
             return None;
         };
+        // The oldest retained message can be an unanswered approval question.
+        let first_uncovered = messages.first().and_then(|m| m["messageId"].as_u64());
         let mut messages = messages.into_iter();
         let mut previous = 0;
         for _ in 0..pairs {
@@ -69,13 +71,6 @@ impl Row {
         if messages.next().is_some() {
             return None;
         }
-        let first_uncovered = row.replies.first().map(|id| id - 1).or_else(|| {
-            matches!(
-                row.action,
-                Some(Action::Pending { .. } | Action::Claimed { .. })
-            )
-            .then_some(row.last)
-        });
         // Invalid or unsupported notes must never prevent receipt recovery.
         row.compression = input
             .get("compressionJson")
