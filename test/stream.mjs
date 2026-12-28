@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { capture } from './turn.mjs';
+import { tables, calls } from './tools.ts';
 
 function readTables() {
   return tool({
@@ -1054,19 +1055,20 @@ for (const extra of ['', '!']) {
   ]);
 }
 
-// 9. Missing usage with tokenBudget still enforces budget stop on next step
-{
+// Missing or partial usage permits the lookup but not a second model call.
+for (const usage of [undefined, { inputTokens: { total: 2 } }]) {
+  calls.length = 0;
   const model = scriptedStream([
     {
       parts: [
         { type: 'stream-start', warnings: [] },
         { type: 'tool-input-start', id: 'tc1', toolName: 'tables' },
         { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":2}' },
-        { type: 'finish', finishReason: { unified: 'tool-calls' }, usage: undefined },
+        { type: 'finish', finishReason: { unified: 'tool-calls' }, usage },
       ],
     },
   ]);
-  const agent = createAgent({ model, tools: { tables: readTables() } });
+  const agent = createAgent({ model, tools: { tables } });
   const reply = agent.stream('Table for 2?', { context: { guest: 'Ada' }, tokenBudget: 1000 });
   for await (const _ of reply.stream) {
     // drain
@@ -1075,6 +1077,7 @@ for (const extra of ['', '!']) {
     reply.result,
     err => err instanceof AgentError && err.reason === 'limit' && err.limitReason === 'token_budget',
   );
+  assert.deepEqual(calls, [2]);
 }
 
 // An attachment hides draft text, but does not increase the answer limit.

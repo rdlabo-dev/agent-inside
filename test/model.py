@@ -585,18 +585,29 @@ async def usage_without_total():
         message = Item(content=None, tool_calls=[call]) if len(kwargs["messages"]) < 3 else Item(content="OK")
         return Item(choices=[Item(message=message)], usage=report)
 
+    reads = 0
+
     @tool()
     def lookup() -> str:
         """Look up a booking."""
+        nonlocal reads
+        reads += 1
         return "B42"
 
     agent = Agent(chat(create, model="local"), tools=[lookup])
     result = await agent.run("Find it", token_budget=100)
     assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 6, "total_tokens": 10}
+    reads = 0
     report = Item(prompt_tokens=2)
     with TestCase().assertRaises(AgentError) as stopped:
         await agent.run("Find it", token_budget=100)
-    assert stopped.exception.limit_reason == "token_budget"
+    assert stopped.exception.limit_reason == "token_budget" and reads == 1
+
+    reads = 0
+    report = Item(prompt_tokens=-1, completion_tokens=2, total_tokens=4)
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.run("Find it", token_budget=100)
+    assert stopped.exception.limit_reason == "token_budget" and reads == 0
 
 
 asyncio.run(usage_without_total())
