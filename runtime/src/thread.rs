@@ -530,6 +530,82 @@ mod tests {
     }
 
     #[test]
+    fn screen_and_previous_dialogue_share_the_context_limit() {
+        let mut open = request();
+        open["fresh"] = json!(false);
+        history(&mut open["saved"], vec![[&"h".repeat(9000), "OK"]]);
+        let mut input = json!({"open":open,"guidance":{"ephemeral":{"value":""}}});
+        let first: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
+        let fixed_bytes =
+            first["screen"].as_str().unwrap().len() + first["history"].to_string().len();
+        input["guidance"]["ephemeral"]["value"] =
+            json!("s".repeat(crate::policy::HISTORY_BYTES - fixed_bytes));
+        let at_limit: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
+        assert!(at_limit.get("generate").is_some());
+        input["guidance"]["ephemeral"]["value"] = json!("s".repeat(18_123 - fixed_bytes));
+        let over_limit: Value =
+            serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
+        assert_eq!(over_limit["stop"], "limit");
+    }
+
+    #[test]
+    fn clock_prefix_takes_priority_over_optional_lookup_history() {
+        let mut open = request();
+        open["actions"] = json!({});
+        open["tools"] = json!(["query"]);
+        open["readBindings"] = json!({"query":null});
+        open["question"] = json!("Check status");
+        let mut turn = Turn::new();
+        let first: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
+        assert!(first.get("generate").is_some());
+        let call = json!({"name":"query","args":{}});
+        assert_eq!(turn.advance(json!({"calls":[call]})), json!({"read":call}));
+        let result = "x".repeat(14_000);
+        let read = json!({"result":result,"readOK":true});
+        let after_read: Value = serde_json::from_str(&turn.step(&read.to_string())).unwrap();
+        assert_eq!(
+            after_read["history"],
+            json!([{"call":call,"result":result}])
+        );
+        let answer = "y".repeat(2_220);
+        open["saved"] = turn.advance(json!({"text":answer}))["save"].take();
+        open["fresh"] = json!(false);
+        open["question"] = json!("What is next?");
+
+        let without_clock: Value =
+            serde_json::from_str(&Turn::new().step(&open.to_string())).unwrap();
+        assert_eq!(without_clock["history"].to_string().len(), 16_326);
+        assert_eq!(
+            without_clock["history"][0]["previousReads"],
+            json!([{"call":call,"result":result}])
+        );
+
+        let mut input = json!({"open":open,"guidance":{"clock":{
+            "local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"
+        }}});
+        let without_reads = input["open"]["readBindings"].take();
+        let required: Value = serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
+        assert!(required.get("generate").is_some());
+        assert_eq!(required["screen"].as_str().unwrap().len(), 72);
+        assert_eq!(required["history"].to_string().len(), 2_260);
+        assert_eq!(
+            required["history"],
+            json!([{"user":"Check status","assistant":answer}])
+        );
+
+        input["open"]["readBindings"] = without_reads;
+        let with_clock: Value =
+            serde_json::from_str(&Turn::new().step(&input.to_string())).unwrap();
+        assert!(
+            with_clock.get("generate").is_some(),
+            "{}",
+            with_clock["stop"]
+        );
+        assert_eq!(with_clock["history"].to_string().len(), 2_260);
+        assert_eq!(with_clock, required);
+    }
+
+    #[test]
     fn stored_assistant_claims_are_unverified_even_for_read_only_tools() {
         let mut open = request();
         open["actions"] = json!({});
