@@ -522,7 +522,7 @@ def _chat(create, model, *, openai):
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
                             # Later deltas can omit the ID but cannot switch to another call.
                             call_id = getattr(tc, "id", None)
-                            opening = "" if "id" in entry else call_id or ""
+                            opening = "" if "id" in entry else str(call_id or "")
                             if call_id is not None and entry.setdefault("id", call_id) != call_id:
                                 raise RuntimeError("Incomplete model stream")
                             fn = getattr(tc, "function", None)
