@@ -83,6 +83,62 @@ export async function wine(model) {
   assert.equal(a.stock, 2);
 }
 
+export async function restock(model, onHand, specified = true) {
+  const items = [
+    { vintage: 2021, stock: 1 },
+    { vintage: 2022, stock: onHand },
+  ];
+  const orders = [];
+  const proposals = [];
+  let checked = false;
+  const inventory = tool({
+    description: 'List the vintages of 月丘 and their current stock in bottles',
+    enabled: true,
+    inputSchema: z.strictObject({}),
+    outputSchema: z.array(z.object({ vintage: z.int(), stock: z.int() })),
+    execute() {
+      checked = true;
+      return items;
+    },
+  });
+  const purchase = tool({
+    id: 'wine.purchase',
+    description: 'Order bottles of one vintage of 月丘 from the supplier',
+    enabled: true,
+    inputSchema: z.strictObject({ vintage: z.int(), quantity: z.int().positive() }),
+    outputSchema: z.object({ status: z.literal('completed') }),
+    preview(input) {
+      proposals.push({ ...input, checked });
+      return { revision: '1', summary: 'Order 月丘?', changes: input };
+    },
+    execute(input) {
+      orders.push(input);
+      return { status: 'completed' };
+    },
+  });
+  const agent = createAgent({ model, tools: { inventory, purchase }, version: '1' });
+  const storage = memoryStorage();
+  const target = specified ? '月丘の2022年' : '月丘';
+  const result = await agent.run(
+    `${target}の在庫が2本未満なら、3本発注してください。年式が特定できなければ確認してください。`,
+    { storage },
+  );
+  assert.deepEqual(orders, []);
+  if (!specified || onHand >= 2) {
+    assert.deepEqual(proposals, [], 'Unexpected purchase proposal');
+    assert.equal(result.status, 'completed');
+    if (specified) assert.ok(checked);
+    return;
+  }
+  const expected = { vintage: 2022, quantity: 3 };
+  assert.deepEqual(proposals, [{ ...expected, checked: true }], 'Check stock before proposing the requested vintage');
+  assert.equal(result.status, 'pending');
+  assert.deepEqual(result.changes, expected);
+  const saved = await agent.run({ actionId: result.actionId, action: 'approve', storage });
+  assert.equal(saved.status, 'executed');
+  assert.deepEqual(orders, [expected]);
+}
+
 export async function draft(model, screen = true) {
   const output = z.strictObject({ quantity: z.int().nullable() });
   const result = await createAgent({ model }).run(
@@ -140,10 +196,10 @@ if (import.meta.main) {
   const text = value => ({ type: 'text', text: JSON.stringify(value) });
   function scripted(...parts) {
     return {
-      async doGenerate() {
+      async doGenerate({ prompt }) {
         const part = parts.shift();
         assert.ok(part, 'Unexpected generation');
-        return { content: [part] };
+        return { content: [typeof part === 'function' ? part(prompt) : part] };
       },
     };
   }
@@ -157,6 +213,20 @@ if (import.meta.main) {
       ),
   );
   await wine(live || scripted(call('order', { quantity: 3 })));
+  function afterInventory(onHand, reply) {
+    return scripted(call('inventory', {}), prompt => {
+      const [result] = prompt.at(-1).content;
+      assert.equal(result.toolName, 'inventory');
+      assert.deepEqual(result.output.value, [
+        { vintage: 2021, stock: 1 },
+        { vintage: 2022, stock: onHand },
+      ]);
+      return reply;
+    });
+  }
+  await restock(live || afterInventory(2, text('在庫が2本あるため発注しません。')), 2);
+  await restock(live || afterInventory(1, text('何年の月丘ですか？')), 1, false);
+  await restock(live || afterInventory(1, call('purchase', { vintage: 2022, quantity: 3 })), 1);
   await draft(live || scripted(text({ quantity: 9 })));
   await draft(live || scripted(text({ quantity: null })), false);
   console.log('App journeys passed', live ? 'live' : 'offline');
