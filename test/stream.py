@@ -552,6 +552,19 @@ async def main():
         assert turn["failed"] and turn.get("totalTokens") == case["logged"]
         assert [e["type"] async for e in reply.stream].count("reset") == 1
 
+    # A trailing report cannot erase the final total or charge another response.
+    finished = _openai_chunk(content="Hi", finish_reason="stop", response_id="a", total_tokens=5)
+    for tail in (
+        [SimpleNamespace(choices=[], usage=SimpleNamespace()), _openai_chunk(content="late")],
+        [_openai_chunk(response_id="b", total_tokens=200)],
+    ):
+        logger, turn = capture()
+        agent = Agent(_scripted_openai([_aiter([finished, *tail])]), logger=logger)
+        store = TrackingStorage()
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await agent.stream("Hello", storage=store).result
+        assert store.saves == 0 and turn["totalTokens"] == 5
+
     model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
     agent = Agent(model)
     abort_storage = TrackingStorage()

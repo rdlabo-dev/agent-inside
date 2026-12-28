@@ -33,36 +33,33 @@ class _StreamBuffer:
         self.finish_reason = None
         self._parse_usage = parse_usage
         self._reported = {}
-        self._final_report = None
+        self.final_usage = None
         self.tokens = None
 
     def choice(self, choices, response_id, report):
         # Never merge a late choice or another response into a completed call.
+        if response_id is not None:
+            if self.response_id not in (None, response_id):
+                raise self.incomplete()
+            self.response_id = response_id
         choice = None
         if choices:
-            if self.finish_reason is not None or (
-                response_id is not None and self.response_id not in (None, response_id)
-            ):
+            if self.finish_reason is not None:
                 raise self.incomplete()
-            if response_id is not None:
-                self.response_id = response_id
             choice = _single_choice(choices, stream=self)
             self.finish_reason = getattr(choice, "finish_reason", None)
         # Usage can also arrive on its own after the last choice.
         if report is not None:
             self.tokens = self._parse_usage(self._reported, report)
-            if self.finish_reason is not None:
-                self._final_report = report
+            # Earlier partial reports alone cannot establish final usage on early exit.
+            if self.finish_reason is not None and (
+                self.final_usage is not None or self._parse_usage({}, report).total_tokens is not None
+            ):
+                self.final_usage = self.tokens
         return choice
 
-    def final_usage(self):
-        # On early exit, an earlier partial report cannot establish final usage.
-        if self._final_report is None or self._parse_usage({}, self._final_report).total_tokens is None:
-            return None
-        return self.tokens
-
     def incomplete(self):
-        return _IncompleteResponse(self.final_usage(), stream=True)
+        return _IncompleteResponse(self.final_usage, stream=True)
 
     def reset(self):
         if not self.parts:
@@ -415,7 +412,7 @@ def _chat(create, model, *, openai):
                             name = getattr(fn, "name", None) or ""
                             arguments = getattr(fn, "arguments", None) or ""
                             if buf.add_input(opening, name, arguments, len(tool_calls)):
-                                return {"textOverflow": True}, buf.final_usage()
+                                return {"textOverflow": True}, buf.final_usage
                             entry["name"] += name
                             entry["arguments"] += arguments
                             if matched_name is None and entry["name"] in tools:
@@ -427,7 +424,7 @@ def _chat(create, model, *, openai):
                     if content and buf.add_text(content):
                         if refusal or buf.finish_reason not in (None, "stop"):
                             return None, buf.tokens
-                        return buf.finish_text(), buf.final_usage()
+                        return buf.finish_text(), buf.final_usage
             except BaseException:
                 buf.reset()
                 raise
@@ -560,13 +557,13 @@ class _Gemini(ChatAdapter):
                         call_id = getattr(p.function_call, "id", None)
                         args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
                         if buf.add_input(call_id, call["name"], args, len(calls) + 1):
-                            return {"textOverflow": True}, buf.final_usage()
+                            return {"textOverflow": True}, buf.final_usage
                         calls.append(call)
                         buf.mark_tool(call["name"])
                     elif getattr(p, "text", None) and buf.add_text(p.text):
                         if blocked or buf.finish_reason not in (None, "STOP"):
                             return None, buf.tokens
-                        return buf.finish_text(), buf.final_usage()
+                        return buf.finish_text(), buf.final_usage
         except BaseException:
             buf.reset()
             raise
