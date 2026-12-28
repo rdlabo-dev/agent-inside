@@ -4,15 +4,15 @@ import type { ChatRequest, StreamObserver, TurnResult } from './types.js';
 function wire(result: TurnResult, restoring: boolean) {
   if (!result) return null;
   if ('stop' in result) return { error: result.stop, limitReason: result.limitReason };
-  if (restoring || result.status === 'pending') {
-    const { usage: _, ...response } = result;
-    if (response.status === 'outcome_unknown') {
-      const { actionId: _private, ...publicResult } = response;
-      return publicResult;
-    }
-    return response;
+  // Select wire fields explicitly so new SDK metadata stays with the host.
+  const { status, threadId } = result;
+  const history = restoring && 'history' in result ? result.history : undefined;
+  if (status === 'pending') {
+    const { actionId, toolId, summary, changes, warnings, expiresAt } = result;
+    return { status, threadId, history, actionId, toolId, summary, changes, warnings, expiresAt };
   }
-  return { status: result.status, output: result.output, threadId: result.threadId };
+  const actionId = restoring && status !== 'outcome_unknown' ? result.actionId : undefined;
+  return { status, threadId, history, actionId, output: result.output };
 }
 
 export async function serve(

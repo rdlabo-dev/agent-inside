@@ -235,16 +235,21 @@ const id = offer.threadId;
 assert.equal((await post({ threadId: id, actionId: offer.actionId, approved: true })).status, 400);
 assert.match(await (await post({ threadId: id, restore: true }, {}, true, reopened)).text(), /pending/);
 const restored = await (await post({ threadId: id, restore: true }, {}, false, reopened)).json();
-for (const key of ['toolId', 'summary', 'changes', 'warnings', 'expiresAt'])
-  assert.deepEqual(restored[key], offer[key]);
-assert.equal(restored.actionId, offer.actionId);
-assert.deepEqual(restored.history, [{ role: 'user', content: 'Reserve five' }]);
-assert.ok(!('revision' in restored || 'history' in offer));
-assert.ok(!('usage' in offer || 'usage' in restored));
+assert.deepEqual(Object.keys(offer).sort(), [
+  'actionId',
+  'changes',
+  'expiresAt',
+  'status',
+  'summary',
+  'threadId',
+  'toolId',
+  'warnings',
+]);
+assert.deepEqual(restored, { ...offer, history: [{ role: 'user', content: 'Reserve five' }] });
 assert.equal(offer.status, 'pending');
 assert.equal(offer.toolId, 'booking.update');
 assert.deepEqual(offer.warnings, ['Non-refundable']);
-assert.ok(offer.actionId && !('interrupt' in offer || 'preview' in offer || 'revision' in offer));
+assert.ok(offer.actionId);
 await assert.rejects(agent.run({ actionId: offer.actionId, action: 'approve', history: [] }), TypeError);
 assert.deepEqual(writes, [4]);
 const scoped = createAgent(options);
