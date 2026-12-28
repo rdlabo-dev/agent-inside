@@ -393,6 +393,7 @@ for (const [output, total, expected] of [
   [2, -1, undefined],
   [2, '12', undefined],
   [undefined, 12, 12],
+  [null, 12, 12],
   [undefined, 2, undefined],
 ]) {
   const agent = createAgent({
@@ -406,6 +407,7 @@ for (const [output, total, expected] of [
     },
   });
   assert.equal((await agent.run('Hello')).usage.totalTokens, expected);
+  if (expected !== undefined) assert.equal((await agent.run('Hello', { tokenBudget: 1 })).usage.totalTokens, expected);
 }
 
 // A provider reporting unsupported files cannot dispatch a call based on those files.

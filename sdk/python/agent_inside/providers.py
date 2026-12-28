@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
-from ._limits import check_request, usage
+from ._limits import _InvalidUsage, check_request, usage
 from ._types import Usage, _Chat, _Provider
 
 
@@ -146,14 +146,16 @@ def _usage(reported, report, inputs, outputs, total):
 
     # Each report is cumulative. Keep earlier components, including the largest total.
     # Only an omitted total can be inferred from the component counts.
-    current = getattr(report, total, None)
-    if current is not None:
-        reported["invalid_total"] = usage(0, current) is None
+    invalid = reported.setdefault("invalid", set())
     for key in (*inputs, *outputs, total):
-        if key == total and reported.get("invalid_total"):
-            continue
         value = getattr(report, key, None)
-        if type(value) is not int or value < reported.get(key, 0):
+        if value is None:
+            continue
+        if usage(0, value) is None:
+            invalid.add(key)
+            continue
+        invalid.discard(key)
+        if value < reported.get(key, 0):
             continue
         if key != total and value == reported.get(key):
             continue
@@ -162,16 +164,20 @@ def _usage(reported, report, inputs, outputs, total):
 
     def count(base, extra=None):
         # An extra count alone cannot establish the sum.
+        if base in invalid or extra in invalid:
+            return None
         return usage(reported.get(base), reported.get(extra, 0))
 
     incoming, outgoing = count(*inputs), count(*outputs)
+    if invalid:
+        return _InvalidUsage(1, incoming, outgoing, None)
     known = usage(0, reported.get(total))
     if incoming is None or outgoing is None:
         # Gemini may report extra work without the corresponding base count.
         minimum = sum(reported.get(key, 0) for key in (*inputs, *outputs))
         if reported.get("partial") or minimum > (known or 0):
             known = None
-    known = None if reported.get("invalid_total") else Turn.reported_tokens(incoming, outgoing, known)
+    known = Turn.reported_tokens(incoming, outgoing, known)
     return Usage(1, incoming, outgoing, known)
 
 

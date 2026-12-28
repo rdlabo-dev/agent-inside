@@ -585,18 +585,29 @@ async def usage_without_total():
         message = Item(content=None, tool_calls=[call]) if len(kwargs["messages"]) < 3 else Item(content="OK")
         return Item(choices=[Item(message=message)], usage=report)
 
+    reads = 0
+
     @tool()
     def lookup() -> str:
         """Look up a booking."""
+        nonlocal reads
+        reads += 1
         return "B42"
 
     agent = Agent(chat(create, model="local"), tools=[lookup])
     result = await agent.run("Find it", token_budget=100)
     assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 6, "total_tokens": 10}
+    reads = 0
     report = Item(prompt_tokens=2)
     with TestCase().assertRaises(AgentError) as stopped:
         await agent.run("Find it", token_budget=100)
-    assert stopped.exception.limit_reason == "token_budget"
+    assert stopped.exception.limit_reason == "token_budget" and reads == 1
+
+    reads = 0
+    report = Item(prompt_tokens=-1, completion_tokens=2, total_tokens=4)
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.run("Find it", token_budget=100)
+    assert stopped.exception.limit_reason == "token_budget" and reads == 0
 
 
 asyncio.run(usage_without_total())
@@ -646,6 +657,8 @@ async def streamed_usage():
             ((report(90, 15, 7),), (90, 15, 105)),
             ((report(90), report(total=7)), (90, None, None)),
             ((total, report(total=1.5), report(total=5)), (None, None, 110)),
+            ((report(-1, 2, 4),), (None, 2, None)),
+            ((report(1, "2", 4),), (1, None, None)),
             ((total, report(total=2**53), report(20, 5, 25)), (20, 5, 110)),
             ((report(90, 5, -1),), (90, 5, None)),
             ((report(90, 5, 95), report(total="120")), (90, 5, None)),
@@ -679,6 +692,11 @@ async def streamed_usage():
             assert (usage.input_tokens, usage.output_tokens, usage.total_tokens) == tuple(
                 None if count is None else count * 2 for count in expected
             ), reports
+        # A later cumulative report can correct a malformed field before the stream ends.
+        reports = (report(-1, 2, 4), report(2, 2, 4))
+        requests.clear()
+        result = await agent.stream("Find it", token_budget=10).result
+        assert result.usage.total_tokens == 8
         reports = (full,)
         requests.clear()
         result = await agent.stream("Find it", token_budget=106).result

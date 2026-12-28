@@ -256,6 +256,18 @@ async def main():
     assert await reserve(preview=False) == "Direct"
     agent = Agent(Model(), tools=[reserve], version="3")
     key = str(uuid4())
+
+    class InvalidUsage(Model):
+        def generate(self, *args, **kwargs):
+            return super().generate()[0], -1
+
+    with TestCase().assertRaises(AgentError) as stopped:
+        await Agent(InvalidUsage(), tools=[reserve], version="3").run(
+            "Reserve four", storage=store, preview=False, token_budget=10, new_thread_id=key
+        )
+    assert stopped.exception.limit_reason == "token_budget"
+    assert key not in rows and not receipts
+
     with TestCase().assertRaisesRegex(RuntimeError, "Lost reply"):
         await agent.run("Reserve four", storage=store, preview=False, new_thread_id=key)
     saved = await agent.restore(key, storage=store)

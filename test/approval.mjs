@@ -59,6 +59,22 @@ const model = {
 }
 
 const options = { model, tools: { change }, version: '1' };
+// A malformed usage report must not authorize even the first immediate write.
+for (const usage of [
+  { inputTokens: { total: -1 }, outputTokens: { total: 2 }, raw: { total_tokens: 4 } },
+  { inputTokens: { total: 2 }, outputTokens: { total: 2 }, raw: { total_tokens: -1 } },
+]) {
+  const invalid = createAgent({
+    ...options,
+    model: { doGenerate: async () => ({ ...(await model.doGenerate()), usage }) },
+  });
+  await assert.rejects(invalid.run('Reserve four', { storage, preview: false, tokenBudget: 10 }), {
+    reason: 'limit',
+    limitReason: 'token_budget',
+  });
+  assert.equal(rows.size, 0);
+  assert.deepEqual(writes, []);
+}
 const agent = createAgent({ ...options, limits: { maxSteps: 1 } });
 
 // A model proposal and a human decision must both respect business checks.

@@ -3,6 +3,10 @@ import json
 from ._types import Usage
 
 
+class _InvalidUsage(Usage):
+    """A provider supplied a malformed count rather than omitting it."""
+
+
 def usage(left, right):
     from ._turn import Turn
 
@@ -14,7 +18,7 @@ def usage(left, right):
         return None
 
 
-def record(totals, tokens):
+def record(totals, tokens, *, budget=None):
     # Custom models may supply only a total.
     counts = tokens if isinstance(tokens, Usage) else Usage(1, None, None, tokens)
     tokens = usage(0, counts.total_tokens)
@@ -22,6 +26,10 @@ def record(totals, tokens):
     totals.input_tokens = usage(totals.input_tokens, counts.input_tokens)
     totals.output_tokens = usage(totals.output_tokens, counts.output_tokens)
     totals.total_tokens = usage(totals.total_tokens, tokens)
+    if budget is not None and (
+        isinstance(counts, _InvalidUsage) or (counts.total_tokens is not None and tokens is None)
+    ):
+        raise Limit("token_budget")
     return tokens
 
 
