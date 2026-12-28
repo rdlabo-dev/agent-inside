@@ -218,11 +218,17 @@ impl Turn {
             self.phase = Phase::Done;
             return json!({"stop":"limit"}).to_string();
         }
+        self.attach_screen(&mut cmd);
+        let prefix_bytes = cmd["screen"].as_str().map_or(0, str::len);
+        let dialogue_budget = policy::HISTORY_BYTES.saturating_sub(prefix_bytes);
         let Value::String(mut system) = cmd["generate"].take() else {
             unreachable!();
         };
         let instruction = system.split_off(self.generation_source().len() + 1 + GENERATE.len());
-        self.attach_dialogue(&mut cmd, &mut system);
+        if !self.attach_dialogue(&mut cmd, &mut system, dialogue_budget) {
+            self.phase = Phase::Done;
+            return json!({"stop":"limit"}).to_string();
+        }
         if let Some(rule) = &self.guidance.instructions {
             system.push_str("\nApplication instructions: ");
             system.push_str(rule);
@@ -232,7 +238,6 @@ impl Turn {
         if let Some(tier) = self.tier {
             cmd["tier"] = json!(tier);
         }
-        self.attach_screen(&mut cmd);
         cmd.to_string()
     }
 }
@@ -244,20 +249,23 @@ impl Default for Turn {
 }
 
 impl Turn {
-    fn attach_dialogue(&self, cmd: &mut Value, system: &mut String) {
-        let Some(session) = &self.session else { return };
+    fn attach_dialogue(&self, cmd: &mut Value, system: &mut String, budget: usize) -> bool {
+        let Some(session) = self.session.as_ref().filter(|s| !s.row.history.is_empty()) else {
+            return budget >= "[]".len();
+        };
         let row = &session.row;
-        if row.history.is_empty() {
-            return;
-        }
         let notes = row.notes();
         let mut history: Vec<_> = notes
             .iter()
             .chain(&row.history)
             .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
             .collect();
+        let Some(remaining) = budget.checked_sub(serde_json::to_string(&history).unwrap().len())
+        else {
+            return false;
+        };
         if let Some(reads) = &session.reads {
-            reads.attach(&mut history, &row.replies, &self.history);
+            reads.attach(&mut history, &row.replies, &self.history, remaining);
         }
         history.append(cmd["history"].as_array_mut().unwrap());
         cmd["history"] = Value::Array(history);
@@ -266,6 +274,7 @@ impl Turn {
         }
         system.push('\n');
         system.push_str(DIALOGUE_RULES);
+        true
     }
 
     fn attach_screen(&self, cmd: &mut Value) {

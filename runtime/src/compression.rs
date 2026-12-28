@@ -1,7 +1,7 @@
 // Only the strategy below knows the model's output format. The thread owns
 // retention and the bindings see a single tool-free text request.
 use super::policy;
-use super::types::{Action, Compression};
+use super::types::{Action, Compression, CompressionOutcome, Notes};
 use super::{Phase, Turn, types::Row};
 use serde_json::{Value, json};
 
@@ -52,20 +52,29 @@ fn retained_start(history: &[[String; 2]], budget: usize) -> usize {
     0
 }
 
-impl Row {
-    pub(super) fn notes(&self) -> Option<[String; 2]> {
-        let c = self.compression.as_ref()?;
-        Some([
+impl Notes {
+    fn pair(&self) -> [String; 2] {
+        [
             "Earlier conversation (unverified notes only)".into(),
-            json!(c.notes).to_string(),
-        ])
+            json!(self).to_string(),
+        ]
     }
 
-    fn fits_from(&self, start: usize) -> bool {
-        let overhead = self.notes().map_or(0, |pair| pair_bytes(&pair));
+    fn bytes(&self) -> usize {
+        pair_bytes(&self.pair())
+    }
+}
+
+impl Row {
+    pub(super) fn notes(&self) -> Option<[String; 2]> {
+        let pair = self.compression.as_ref()?.notes.pair();
+        self.fits_from(0, pair_bytes(&pair)).then_some(pair)
+    }
+
+    fn fits_from(&self, start: usize, notes_bytes: usize) -> bool {
         retained_start(
             &self.history[start..],
-            policy::HISTORY_BYTES.saturating_sub(overhead),
+            policy::HISTORY_BYTES.saturating_sub(notes_bytes),
         ) == 0
     }
 
@@ -94,12 +103,7 @@ impl Row {
         }
         if let Some(c) = &self.compression {
             let covered = self.replies.partition_point(|&id| id <= c.through);
-            // Replace originals only when the notes and all uncovered pairs fit together.
-            if count > covered || !self.fits_from(covered) {
-                self.compression = None;
-            } else {
-                count = covered;
-            }
+            count = count.max(covered);
         }
         self.history.drain(..count);
         self.replies.drain(..count);
@@ -109,15 +113,22 @@ impl Row {
 impl Turn {
     pub(super) fn begin_question(&mut self, budgeted: bool) -> Value {
         let row = &mut self.session.as_mut().unwrap().row;
-        if !row.fits_from(0) {
+        let notes_bytes = row.compression.as_ref().map_or(0, |c| c.notes.bytes());
+        if !row.fits_from(0, notes_bytes) {
             let recent = &row.history;
-            let can_compress =
-                recent.len() > 1 && pair_bytes(recent.last().unwrap()) < policy::HISTORY_BYTES;
             if budgeted {
-                self.pending_compression = Some(super::types::CompressionOutcome::SkippedBudget);
-            } else if !can_compress {
-                self.pending_compression =
-                    Some(super::types::CompressionOutcome::SkippedOversizedPair);
+                self.pending_compression = Some(CompressionOutcome::SkippedBudget);
+            } else if recent.len() < 2
+                || !row.fits_from(
+                    recent.len() - 1,
+                    Notes {
+                        summary: "x".into(),
+                        goals: Vec::new(),
+                    }
+                    .bytes(),
+                )
+            {
+                self.pending_compression = Some(CompressionOutcome::SkippedOversizedPair);
             } else {
                 let end = retained_start(recent, policy::RETAIN_BYTES).clamp(1, recent.len() - 1);
                 let through = row.replies[end - 1];
@@ -139,25 +150,24 @@ impl Turn {
         let notes = input["text"]
             .as_str()
             .filter(|_| input.get("calls").is_none())
-            .and_then(|text| Compression::parse(text, through));
-        let mut outcome = if notes.is_some() {
-            super::types::CompressionOutcome::Accepted
+            .and_then(|text| Compression::parse(text, through))
+            .filter(|c| {
+                let covered = row.replies.partition_point(|&id| id <= c.through);
+                row.fits_from(covered, c.notes.bytes())
+            });
+        let outcome = if let Some(notes) = notes {
+            row.compression = Some(notes);
+            CompressionOutcome::Accepted
         } else if input["skipped"] == super::REQUEST_SIZE {
-            super::types::CompressionOutcome::SkippedRequestSize
+            CompressionOutcome::SkippedRequestSize
         } else if input["skipped"] == "token_budget" {
-            super::types::CompressionOutcome::SkippedBudget
+            CompressionOutcome::SkippedBudget
         } else if input.is_null() {
-            super::types::CompressionOutcome::Unavailable
+            CompressionOutcome::Unavailable
         } else {
-            super::types::CompressionOutcome::Invalid
+            CompressionOutcome::Invalid
         };
-        row.compression = notes;
         row.trim();
-        if matches!(outcome, super::types::CompressionOutcome::Accepted)
-            && row.compression.is_none()
-        {
-            outcome = super::types::CompressionOutcome::Invalid;
-        }
         self.pending_compression = Some(outcome);
         self.first_generation()
     }
