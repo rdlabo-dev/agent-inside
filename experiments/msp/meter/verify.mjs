@@ -3,10 +3,18 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
-const read = f => readFileSync('dist/' + f, 'utf8');
-const load = f => JSON.parse(read(f + '.json'));
-const sha = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
-const key = ({ id, rep, hash }) => [id, hash, rep].join('/');
+function read(f) {
+  return readFileSync('dist/' + f, 'utf8');
+}
+function load(f) {
+  return JSON.parse(read(f + '.json'));
+}
+function sha(x) {
+  return createHash('sha256').update(JSON.stringify(x)).digest('hex');
+}
+function key({ id, rep, hash }) {
+  return [id, hash, rep].join('/');
+}
 function check(prefix) {
   const input = load(prefix + 'inputs'),
     plan = load(prefix + 'plan'),
@@ -14,7 +22,7 @@ function check(prefix) {
     result = load(prefix + 'live');
   assert.equal(sha(plan), manifest.sha);
   assert.equal(sha(input), result.fixture);
-  const lines = read(prefix + 'live.jsonl')
+  const lines = readFileSync('evidence/' + prefix + 'live.jsonl', 'utf8')
     .trim()
     .split('\n')
     .map(s => JSON.parse(s));

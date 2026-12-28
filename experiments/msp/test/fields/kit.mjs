@@ -30,7 +30,7 @@ for (let i = 0; i < 120; i++) {
   if (i >= 20) long.push((performance.now() - t) * 1000);
 }
 long.sort((a, b) => a - b);
-const prepare = x => {
+function prepare(x) {
   const text = user(x.base).text;
   const prompt = [
     { role: 'user', content: [{ type: 'text', text }] },
@@ -40,8 +40,8 @@ const prepare = x => {
     })),
   ];
   return [{ prompt }, new Map(Object.entries(x.visible))];
-};
-const observations = readFileSync('dist/equation-live.jsonl', 'utf8')
+}
+const observations = readFileSync('evidence/equation-live.jsonl', 'utf8')
   .trim()
   .split('\n')
   .map(s => JSON.parse(s));
@@ -88,7 +88,9 @@ for (let i = 0; i < 11000; i++) {
   assert.ok(out.prompt);
 }
 costs.sort((a, b) => a - b);
-const time = n => +costs[Math.ceil(costs.length * n) - 1].toFixed(3);
+function time(n) {
+  return +costs[Math.ceil(costs.length * n) - 1].toFixed(3);
+}
 console.log(
   JSON.stringify(
     {

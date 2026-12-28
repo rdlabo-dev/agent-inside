@@ -1,7 +1,11 @@
 import { build } from '../meter/node_modules/esbuild/lib/main.js';
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-const read = f => readFileSync(f, 'utf8');
-const load = name => JSON.parse(read('dist/' + name + '.json'));
+function read(f) {
+  return readFileSync(f, 'utf8');
+}
+function load(name) {
+  return JSON.parse(read('dist/' + name + '.json'));
+}
 const extra = load('golf-extra'),
   perf = load('golf-perf2').aggregate;
 const budget = Object.fromEntries(
@@ -34,7 +38,7 @@ const page = await build({
   target: 'es2024',
   charset: 'utf8',
   minify: true,
-  define: { MSP_DATA: JSON.stringify(cfg) },
+  define: { 'import.meta.msp': JSON.stringify(cfg) },
 });
 const source = page.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
 const html = read('demo/index.html')

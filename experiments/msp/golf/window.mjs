@@ -1,6 +1,6 @@
 // Independent follow-up. Evaluate the same explicit roles at any position,
 // with no dynamic vocabulary, training or language selection.
-export default text => {
+export default function windowParser(text) {
   const result = [];
   const offsets = new Uint32Array(text.length + 1);
   let i = 0,
@@ -12,7 +12,7 @@ export default text => {
   }
   const bytes = p => offsets[p];
   const matches = text.matchAll(
-    /(?<![a-zA-Z\p{Nd}.,:\/_#\-])(?:(≥|>=|≤|<=|at least |at most |mindestens |höchstens |au moins |au plus |al menos |como máximo |至少|至多|最低|最大))?(\p{Nd}+(?:\.\p{Nd}+)?)(?:\s?((?:kg|km|cm|mm|mg|mL|ml|ms|USD|JPY|EUR|kWh|℃|%|％)(?![\p{L}\p{M}\p{N}/])|[年月日枚匹本個羽名人台冊杯泊元년월일명개](?!\p{sc=Han})))?(?:の([\p{sc=Han}\p{sc=Katakana}ー]+)(?=[がをとはにで、。]|$))?(以上|以下|이상|이하)?(?!\p{Nd}|[.,]\p{Nd})/dgu,
+    /(?<![a-zA-Z\p{Nd}.,:/_#-])(?:(≥|>=|≤|<=|at least |at most |mindestens |höchstens |au moins |au plus |al menos |como máximo |至少|至多|最低|最大))?(\p{Nd}+(?:\.\p{Nd}+)?)(?:\s?((?:kg|km|cm|mm|mg|mL|ml|ms|USD|JPY|EUR|kWh|℃|%|％)(?![\p{L}\p{M}\p{N}/])|[年月日枚匹本個羽名人台冊杯泊元년월일명개](?!\p{sc=Han})))?(?:の([\p{sc=Han}\p{sc=Katakana}ー]+)(?=[がをとはにで、。]|$))?(以上|以下|이상|이하)?(?!\p{Nd}|[.,]\p{Nd})/dgu,
   );
   for (const m of matches) {
     const [, lead, n, u, x, tail] = m.indices;
@@ -26,4 +26,4 @@ export default text => {
     }
   }
   return result;
-};
+}

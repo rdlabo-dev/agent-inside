@@ -20,7 +20,7 @@ try {
     await page.goto(file);
     const text = q => page.locator(q).innerText();
     async function fits() {
-      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.equal(await page.evaluate(() => globalThis.document.documentElement.scrollWidth), width);
       assert.deepEqual(errors, []);
     }
     assert.deepEqual(errors, []);

@@ -3,4 +3,6 @@
 import { Tiktoken } from 'js-tiktoken/lite';
 import o200k from 'js-tiktoken/ranks/o200k_base';
 const enc = new Tiktoken(o200k);
-export const tokens = s => enc.encode(s, [], []).length;
+export function tokens(s) {
+  return enc.encode(s, [], []).length;
+}

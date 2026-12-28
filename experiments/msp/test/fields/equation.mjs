@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createParser } from '../../msp.mjs';
 import { equivalence, select } from '../../measurement.mjs';
-import { lengths } from './fresh.mjs';
+import lengths from './lengths.json' with { type: 'json' };
 import { load, user } from './tokens.mjs';
 import { descriptions } from '../../field-hints.mjs';
 import { receipts } from '../../meter/variants.mjs';

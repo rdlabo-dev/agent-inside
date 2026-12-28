@@ -7,8 +7,12 @@ import { check } from './compare.mjs';
 import { initSync, Turn } from '../../dist/link/equations/turn.js';
 
 initSync({ module: readFileSync('dist/link/equations/turn_bg.wasm') });
-const field = (...args) => JSON.parse(Turn.msp_field(...args) ?? 'null');
-const compare = (...args) => JSON.parse(Turn.msp_compare(...args) ?? 'null');
+function field(...args) {
+  return JSON.parse(Turn.msp_field(...args) ?? 'null');
+}
+function compare(...args) {
+  return JSON.parse(Turn.msp_compare(...args) ?? 'null');
+}
 const cases = check(field, compare);
 const objects = [];
 for (const { visible } of [...load('dist/inputs.json'), ...load('dist/equation-inputs.json')]) {

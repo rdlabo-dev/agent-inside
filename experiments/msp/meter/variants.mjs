@@ -4,9 +4,15 @@ import { descriptions, render } from '../field-hints.mjs';
 import { conversionLines } from '../measurement.mjs';
 import { tokens } from './tokenizer.mjs';
 
-export const sha = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
-const last = request => request.input.findLast(x => x.role === 'user').content[0];
-const prefix = values => JSON.stringify({ lookupDescriptions: values }) + '\n';
+export function sha(x) {
+  return createHash('sha256').update(JSON.stringify(x)).digest('hex');
+}
+function last(request) {
+  return request.input.findLast(x => x.role === 'user').content[0];
+}
+function prefix(values) {
+  return JSON.stringify({ lookupDescriptions: values }) + '\n';
+}
 
 // Only for synthetic final-answer records. The producer is responsible for
 // verifying that each definition was visible at the time of the lookup.

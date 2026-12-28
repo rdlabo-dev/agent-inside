@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { rows } from './shared.mjs';
 import { summarize } from './metrics.mjs';
 
-const digest = data => createHash('sha256').update(data).digest('hex');
+function digest(data) {
+  return createHash('sha256').update(data).digest('hex');
+}
 const keys = { u: 'unit', q: 'quantity', r: 'range', l: 'minimum', h: 'maximum' };
 const cases = [];
 const gold = rows('blind-gold');

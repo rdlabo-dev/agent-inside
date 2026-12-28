@@ -18,3 +18,6 @@ assert.ok(bytes.length<=100000,'exceeds 100,000 bytes');
 assert.deepEqual(WebAssembly.Module.imports(new WebAssembly.Module(bytes)),[]);
 }
 JS
+
+meter/node_modules/.bin/esbuild golf/property.mjs --minify --target=es2024 --format=esm --charset=utf8 --outfile=dist/property.mjs
+meter/node_modules/.bin/esbuild golf/kit.mjs --bundle --minify --target=es2024 --format=esm --charset=utf8 --outfile=dist/kit.mjs

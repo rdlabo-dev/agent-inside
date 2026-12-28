@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { parse } from '../shared.mjs';
-import { lengths } from './fresh.mjs';
+import lengths from './lengths.json' with { type: 'json' };
 
 export function check(field, compare) {
   const summaries = [];

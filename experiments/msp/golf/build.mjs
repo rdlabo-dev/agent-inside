@@ -8,7 +8,9 @@ import { score } from './metric.mjs';
 import { dev, first } from './development.mjs';
 import assert from 'node:assert/strict';
 
-const read = name => readFileSync('golf/' + name, 'utf8').trimEnd();
+function read(name) {
+  return readFileSync('golf/' + name, 'utf8').trimEnd();
+}
 function build(source) {
   return buildSync({
     stdin: { contents: source, resolveDir: process.cwd() },

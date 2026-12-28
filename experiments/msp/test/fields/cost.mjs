@@ -12,7 +12,9 @@ import { receipts } from '../../meter/variants.mjs';
 import { load, user } from './tokens.mjs';
 
 const parser = createParser(readFileSync('dist/equation.wasm'));
-const role = (k, s) => parser.field(k, s)?.meaning;
+function role(k, s) {
+  return parser.field(k, s)?.meaning;
+}
 const cases = [...load('dist/inputs.json'), ...load('dist/equation-inputs.json')];
 const fields = cases.flatMap(x =>
   Object.values(x.visible).flatMap(t => Object.entries(t.properties).map(([k, p]) => [k, p.description])),

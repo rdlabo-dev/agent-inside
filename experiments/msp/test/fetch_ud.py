@@ -12,16 +12,19 @@ HASHES = Path(f"test/{group}-sha256.txt")
 
 
 def download(repo, name):
-    return subprocess.check_output(
-        [
-            "gh",
-            "api",
-            f"repos/UniversalDependencies/UD_{repo}/contents/{name}?ref=r2.19",
-            "-H",
-            "Accept: application/vnd.github.raw+json",
-        ],
-        timeout=60,
-    )
+    cmd = [
+        "gh",
+        "api",
+        f"repos/UniversalDependencies/UD_{repo}/contents/{name}?ref=r2.19",
+        "-H",
+        "Accept: application/vnd.github.raw+json",
+    ]
+    for _ in range(2):
+        try:
+            return subprocess.check_output(cmd, timeout=60)
+        except subprocess.TimeoutExpired:
+            print(f"Timeout reading {name}, retrying", file=sys.stderr)
+    return subprocess.check_output(cmd, timeout=120)
 
 
 def fetch(row, hashes):

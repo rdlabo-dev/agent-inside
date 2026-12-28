@@ -8,7 +8,9 @@ import { variants, sha } from './variants.mjs';
 import { aggregate, loadObservations } from './score.mjs';
 
 const [casesPath = 'inputs.json', file, refPath, wasm = 'fields.wasm'] = process.argv.slice(2);
-const load = path => JSON.parse(readFileSync(resolve(path), 'utf8'));
+function load(path) {
+  return JSON.parse(readFileSync(resolve(path), 'utf8'));
+}
 const samples = load(casesPath);
 const parse = createParser(readFileSync(wasm));
 const records =

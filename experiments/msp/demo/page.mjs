@@ -10,12 +10,15 @@ import preserved from '../dist/preserved.mjs';
 import windowParser from '../dist/window.mjs';
 import property from '../dist/property.mjs';
 
-const data = MSP_DATA;
-const $ = id => document.getElementById(id);
-const children = (el, ...items) => {
+const { document, Node, Option } = globalThis;
+const data = import.meta.msp;
+function $(id) {
+  return document.getElementById(id);
+}
+function children(el, ...items) {
   el.replaceChildren(...items);
   return el;
-};
+}
 function el(name, text, cl) {
   const x = document.createElement(name);
   if (text !== undefined) x.textContent = text;
@@ -25,8 +28,12 @@ function el(name, text, cl) {
 function code(text) {
   return el('code', text);
 }
-const fmt = n => (n == null ? '—' : n.toLocaleString('en-US'));
-const pct = n => (n == null ? '—' : (100 * n).toFixed(1) + '%');
+function fmt(n) {
+  return n == null ? '—' : n.toLocaleString('en-US');
+}
+function pct(n) {
+  return n == null ? '—' : (100 * n).toFixed(1) + '%';
+}
 function table(head, rows, style = '') {
   const t = el('table', undefined, style);
   function row(where, what, tag) {
@@ -47,13 +54,13 @@ function table(head, rows, style = '') {
   for (const r of rows) row(body, r, 'td');
   return children(el('div', undefined, 'scroll'), t);
 }
-const options = (id, values, fn) => {
+function options(id, values, fn) {
   for (const [value, name] of Object.entries(values)) $(id).append(new Option(name, value));
   $(id).onchange = fn;
-};
-const mark = (parent, b) => {
+}
+function mark(parent, b) {
   for (const button of parent.children) button.setAttribute('aria-pressed', String(button === b));
-};
+}
 for (const b of document.querySelectorAll('nav button')) {
   b.onclick = () => {
     mark(b.parentElement, b);
@@ -61,7 +68,9 @@ for (const b of document.querySelectorAll('nav button')) {
   };
 }
 $('licenses').textContent = data.licenses;
-const bytes = key => Uint8Array.from(atob(data.wasm[key]), c => c.charCodeAt(0));
+function bytes(key) {
+  return Uint8Array.from(atob(data.wasm[key]), c => c.charCodeAt(0));
+}
 const parse = createParser(bytes('equation'));
 const fieldNames = ['tool', 'key', 'description', 'raw', 'question', 'condition'];
 function example(id, rows, fn) {

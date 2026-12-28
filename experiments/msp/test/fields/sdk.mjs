@@ -8,7 +8,9 @@ import { indexTools } from '../../../../sdk/typescript/core/dist/catalog.js';
 import { loadTurn } from '../../../../sdk/typescript/core/dist/turn.js';
 import { finalNotes } from '../../field-hints.mjs';
 
-const scalar = value => (typeof value === 'string' ? z.string() : typeof value === 'number' ? z.number() : z.boolean());
+function scalar(value) {
+  return typeof value === 'string' ? z.string() : typeof value === 'number' ? z.number() : z.boolean();
+}
 export async function turn(t) {
   const observed = [];
   const tools = Object.fromEntries(
@@ -79,7 +81,7 @@ export async function serialize(request, model) {
   const client = createOpenAI({
     apiKey: 'offline',
     baseURL: 'http://127.0.0.1:1/v1',
-    fetch: async (url, o) => {
+    async fetch(url, o) {
       assert.equal(String(url), 'http://127.0.0.1:1/v1/responses');
       wire = JSON.parse(o.body);
       return Response.json({

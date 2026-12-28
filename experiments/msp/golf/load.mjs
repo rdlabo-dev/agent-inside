@@ -19,7 +19,9 @@ export const followup = [
   ['window', 'mjs', 1000],
   ['inline', 'wasm', 1000],
 ];
-const digest = b => createHash('sha256').update(b).digest('hex');
+function digest(b) {
+  return createHash('sha256').update(b).digest('hex');
+}
 export async function load([name, ext, budget]) {
   const file = 'dist/' + name + '.' + ext;
   const bytes = readFileSync(file);

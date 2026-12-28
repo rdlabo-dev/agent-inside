@@ -5,8 +5,12 @@ import assert from 'node:assert/strict';
 import { candidates, load, followup } from './load.mjs';
 import { score, verify } from './metric.mjs';
 
-const read = x => readFileSync(x, 'utf8');
-const hash = s => createHash('sha256').update(s).digest('hex');
+function read(x) {
+  return readFileSync(x, 'utf8');
+}
+function hash(s) {
+  return createHash('sha256').update(s).digest('hex');
+}
 const extra = process.argv.includes('--extra');
 const split = extra ? 'dev' : 'devtest';
 const corpus = JSON.parse(read('dist/' + split + '.json'));

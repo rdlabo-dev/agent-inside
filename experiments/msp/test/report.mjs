@@ -1,10 +1,20 @@
 // Rebuild the detailed tables from the retained measurements.
 import { readFileSync } from 'node:fs';
-const load = name => JSON.parse(readFileSync('dist/' + name + '.json'));
-const number = x => (x == null ? '—' : x.toLocaleString('en-US', { maximumFractionDigits: 2 }));
-const rate = x => (x == null ? '—' : (100 * x).toFixed(1) + '%');
-const pair = x => (x ? [rate(x.precision), rate(x.recall)].join(' / ') : '—');
-const count = x => (x ? [x.tp, x.fp, x.fn].join(' / ') : '—');
+function load(name) {
+  return JSON.parse(readFileSync('dist/' + name + '.json'));
+}
+function number(x) {
+  return x == null ? '—' : x.toLocaleString('en-US', { maximumFractionDigits: 2 });
+}
+function rate(x) {
+  return x == null ? '—' : (100 * x).toFixed(1) + '%';
+}
+function pair(x) {
+  return x ? [rate(x.precision), rate(x.recall)].join(' / ') : '—';
+}
+function count(x) {
+  return x ? [x.tp, x.fp, x.fn].join(' / ') : '—';
+}
 function table(headers, rows) {
   const row = a => console.log('| ' + a.join(' | ') + ' |');
   row(headers);
@@ -100,7 +110,7 @@ for (const [group, title] of Object.entries(groups)) {
 }
 p('## 旧試験の再集計');
 p('こちらはツール照会を含む元の実験です。過去の採点を使用しています。今回の最終回答だけの試験とは合算しません。');
-const past = load('history-v2').results;
+const past = JSON.parse(readFileSync('evidence/history.json'));
 table(
   ['旧試験', '正答', '入力', '出力', '合計', '中央値 ms'],
   ['business', 'price'].flatMap(g =>

@@ -132,3 +132,12 @@ same unmodified sampler, now with split string dev, taking all translations
 of 30 other English digit-bearing lines. Keep the same label definitions.
 Keep precision undefined for zero emitted edges. Never pool the samples
 for choosing a winner.
+
+## Source formatting after measurement
+
+[The original follow-up manifest](original-extra.sha256) records the measured
+955-byte `window` module. Using a function declaration and removing redundant
+regular expression escapes for the repository style produced a 956-byte
+build. Both emitted identical ordered relations on all 14,955 dev sentences.
+[The rebuild manifest](extra.sha256) pins that formatted module. The reported
+size and latency refer to the original. No rule was selected on these results.

@@ -5,8 +5,12 @@ import { booking, wine, restock, draft } from '../../../test/app-journeys.mjs';
 import { createAgent } from '@agent-inside/core';
 import { parse } from './shared.mjs';
 
-const call = (toolName, args) => ({ type: 'tool-call', toolName, input: JSON.stringify(args) });
-const text = value => ({ type: 'text', text: JSON.stringify(value) });
+function call(toolName, args) {
+  return { type: 'tool-call', toolName, input: JSON.stringify(args) };
+}
+function text(value) {
+  return { type: 'text', text: JSON.stringify(value) };
+}
 async function run(mode) {
   const requests = [],
     questions = [];

@@ -1,7 +1,9 @@
 // No judge model. Exact answers for closed tasks. For unrestricted prose
 // report co-occurrence of the expected facts, never a semantic pass.
 import assert from 'node:assert/strict';
-const norm = s => s.normalize('NFKC').toLowerCase().replace(/\s/gu, '');
+function norm(s) {
+  return s.normalize('NFKC').toLowerCase().replace(/\s/gu, '');
+}
 const unknowns = new Set(['不明', 'unknown', '?']);
 const aliases = {
   JPY: ['jpy', '日本円', '円'],
@@ -112,7 +114,9 @@ export function loadObservations(records, samples) {
   return lookup;
 }
 
-const sum = (xs, key) => xs.reduce((s, x) => s + Number(x[key]), 0);
+function sum(xs, key) {
+  return xs.reduce((s, x) => s + Number(x[key]), 0);
+}
 function stats(xs) {
   if (!xs.length) return null;
   const times = xs.map(x => x.ms).sort((a, b) => a - b);

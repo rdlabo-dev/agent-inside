@@ -6,7 +6,9 @@ import { score, verify } from './metric.mjs';
 import { sources } from './development.mjs';
 const output = {};
 let seed = 123;
-const choose = n => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) % n;
+function choose(n) {
+  return (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) % n;
+}
 const pieces = [
   '\u0000',
   '💬',

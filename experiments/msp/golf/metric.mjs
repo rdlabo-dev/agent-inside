@@ -13,7 +13,9 @@ export function metric([tp, fp, fn]) {
 }
 const label = ['unit', 'quantity', 'minimum', 'maximum', 'range'];
 const decoder = new TextDecoder('utf8', { fatal: true });
-const key = x => x.flat().join(':');
+function key(x) {
+  return x.flat().join(':');
+}
 export function verify(text, edges) {
   const buffer = Buffer.from(text);
   for (const [k, ...spans] of edges) {

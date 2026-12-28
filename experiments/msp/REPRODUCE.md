@@ -1,12 +1,14 @@
 # 実験を再現する
 
-## オフラインですぐに試す
+## オフラインで再集計する
 
-配布用フォルダの `dist/try.html` をローカルで開きます。Chromeでウィンドウ幅1280、390、320 pxを確認しました。ページ内で実行する解析器と、開発時だけ使うトークン計測辞書をまとめてあります。入力は送信も保存もしません。
-
-Node 24.24.0で配布用フォルダから実行します。新たなモデル呼び出しや認証操作はありません。
+このディレクトリで実行します。Node 24.24.0とRust 1.100.1を使用。取り込むのは開発用の依存関係とWasmターゲットだけです。再集計時はモデル呼び出しや認証操作を行いません。
 
 ```sh
+export RUSTUP_TOOLCHAIN=1.100.1
+rustup target add wasm32-unknown-unknown
+npm ci --prefix meter --ignore-scripts
+./build.sh
 node replay.mjs
 node --input-type=module <<'JS'
 import { property, equation } from './dist/kit.mjs'
@@ -26,13 +28,13 @@ JS
 ### 戻り値や説明を変更して入力だけを比べる
 
 ```sh
-node dist/measure.mjs dist/inputs.json - - dist/fields.wasm > offline.json
-node dist/measure.mjs dist/equation-inputs.json - - dist/equation.wasm > conversion.json
+node meter/run.mjs dist/inputs.json - - dist/fields.wasm > offline.json
+node meter/run.mjs dist/equation-inputs.json - - dist/equation.wasm > conversion.json
 ```
 
-元ファイルをコピーしてから、`visible` の項目説明と `base.input` 内の合成データを編集できます。その場合、対象行の `hashes` は元の入力を固定する検査値なので新しい試験のコピーから除きます。③の `full` と①の `words` はそれぞれ独立に記録した対照条件です。新しい項目に適さなければその入力のコピーから除きます。正解や出力は推定しません。`raw[].line` が追加行、`added` が追加なしからの入力差、`delta` が原文からの差です。
+元ファイルをコピーしてから、`visible` の項目説明と `base.input` 内の合成データを編集できます。③の `full` と①の `words` はそれぞれ独立に記録した対照条件です。新しい項目に適さなければその入力のコピーから除きます。正解や出力は推定しません。`raw[].line` が追加行、`added` が追加なしからの入力差、`delta` が原文からの差です。
 
-実測付きの再計算は `replay.mjs` にある2つの組み合わせを使います。`dist/measure.mjs` の第2引数は記録した応答、第3引数は手作業対照だけで使う役割表です。実測がなければ `measured` は `null`。部分的な記録は `partial` に残します。別の入力の応答を流用したり、同一の試行を二重登録したりすると検査が失敗します。
+実測付きの再計算は `replay.mjs` にある2つの組み合わせを使います。`meter/run.mjs` の第2引数は記録した応答、第3引数は手作業対照だけで使う役割表です。実測がなければ `measured` は `null`。部分的な記録は `partial` に残します。別の入力の応答を流用したり、同一の試行を二重登録したりすると検査が失敗します。
 
 ## 測定条件
 
@@ -42,11 +44,11 @@ node dist/measure.mjs dist/equation-inputs.json - - dist/equation.wasm > convers
 - 初回56問で388応答、追試31問で354応答。全件完了、キャッシュ報告0。実際の消費量は重複を除いた全体で入力383,350、出力10,183です。各条件の表は共有観測を含むため、行を足すと二重計上になります。処理時間は送信開始から応答本文の取得までの経過時間で、送信順を待つ時間は含めません。
 - 回答を採点するモデルは使いません。選択式はNFKC、英字の小文字化、空白の除去後に、IDの順番を含む完全一致。自由文は事前の共起と事後の整合チェックを別記。価格の事後指標を正答率として使わないでください。独立した第三者による採点はしていません。
 - 入力差分は開発時のみ `js-tiktoken@1.0.21` の `o200k_base` で、質問と追加行を連結した状態で計算。初回276組、追試292組でプロバイダーの入力差分と一致しました。これは同じ条件での差分の検証です。モデル固有のラッパーを含む絶対数、出力、時間は記録から読みます。
-- 実測時は既存のローカルセッションを利用。実行中の更新は既存の認証処理が担います。期限の60秒前と発行元の更新許可時刻の遅い方を過ぎた最初の利用時に更新し、並列利用時も処理を共有します。無通信の間にモデルを呼び続ける処理はありません。更新権限が失効した場合は再ログインが必要です。配布物には認証情報、常駐処理、送信プログラムを含めていません。新しい回答の再生成と保存記録の再集計は別の作業です。
+- `evidence/cases.jsonl` は128通りの合成入力、`evidence/*live.jsonl` は受信した回答と利用量です。`evidence/baseline.json` のハッシュで、入力、送信計画、観測値、採点、集計を照合します。過去の別試験は `evidence/history.json` の集計だけを引用しています。
 
 ## 再ビルド
 
-同梱の `dist` は測定結果のスナップショットです。以下は作業コピーで実行します。配布物のルートは実験ブランチの `experiments/msp` に対応します。ソースブランチには生成物がないため、実測の再集計には配布物の `dist` をそのまま使用してください。ビルド依存やコーパスを取得するステップだけは通信を伴います。
+以下は実験ディレクトリで実行します。生成したファイルは `dist` に置きます。ビルド依存やコーパスの取得時には通信が発生します。
 
 ```sh
 export RUSTUP_TOOLCHAIN=1.100.1
@@ -70,7 +72,7 @@ node test/perf.mjs
 ```sh
 python3 test/fetch_ud.py
 python3 test/fetch_ud.py --blind
-node test/ud.mjs
+node test/ud.mjs > dist/ud.json
 node test/blind.mjs
 npm install --prefix dist/tools --save-exact --ignore-scripts binaryen@132.0.0
 sh golf/run.sh
@@ -78,10 +80,11 @@ shasum -a 256 -c golf/candidates.sha256
 shasum -a 256 -c golf/extra.sha256
 curl -fLsS --proto '=https' --max-time 90 -o dist/flores200_dataset.tar.gz https://dl.fbaipublicfiles.com/nllb/flores200_dataset.tar.gz
 python3 golf/flores.py
-node golf/evaluate.mjs
-node golf/evaluate.mjs --extra
+node golf/evaluate.mjs > dist/golf-test.json
+node golf/evaluate.mjs --extra > dist/golf-extra.json
 node golf/audit.mjs
-node golf/perf.mjs
+node golf/perf.mjs > dist/golf-perf2.json
+node golf/perf.mjs > dist/golf-verify-perf.json
 ```
 
 - UD取得には `gh` を使い、各READMEのライセンス表示と配布ファイルのダイジェストを照合。FLORESも元のアーカイブを照合してから評価に使う15言語だけを読み込みます。ツールチェーンが変わりバイナリが一致しない場合、既存の固定値は維持して別条件としてください。
@@ -91,7 +94,7 @@ node golf/perf.mjs
 
 ### 合成データとSDKの検証
 
-配布物の記録を使って、送信するはずの入力と集計を再構築します。`dist` にある記録から新たに通信を行う経路はありません。
+冒頭の再集計後に実行します。最後のレポートとブラウザーデモの生成には、上の15言語試験も必要です。デモは `dist/try.html` をローカルで開きます。
 
 ```sh
 node test/fields/plan.mjs
@@ -111,7 +114,6 @@ node replay.mjs
 ```sh
 node test/app.mjs
 node test/compression.mjs
-node test/fields/freeze.mjs --equation
 node test/fields/kit-sdk.mjs
 ../../.venv/bin/python test/fields/link.py
 node test/fields/bindings.mjs > dist/js.json
@@ -119,7 +121,7 @@ node test/fields/bindings.mjs > dist/js.json
 ```
 
 - `link.py` は `dist/link` 内にだけランタイムのコピーを作ります。元のSDKと対照ビルドがバイト単位で一致することを確認してから実験用の関数を追加します。既存の方針ロジックは変更せず、JS経由のWasmとPyO3で同じ結果になることを検査します。
-- `test/fields/freeze.mjs` の通常モードは元のローカル実験ディレクトリを引数に取ります。この入力は `dist/inputs.json` に固定済みです。引数を省略すると新しい12問のみを `dist/fresh-inputs.json` に書き出します。元の実験環境のファイルや認証情報は独立再集計に必要ありません。
+- `kit-sdk.mjs` は128ケースの合成ツールを再構成し、実際のSDKと送信を行わないプロバイダーを使って、元の入力と追試31件の換算条件を検証します。
 - 初回は送信方式を固定した後、自由回答に関する整合チェックを追加しました。追試は測定後に数字列の境界を修正し、旧版と同じ全354入力を再生成できることを検証しました。JSの3,774 B版は追試の終了後に作成。実SDKで31問とも「原文＋換算」の送信内容を再現しました。JS版のためにモデル試行数を増やしていません。
 - `attach(request, visible, atLimit)` は試験用のプロバイダー入力に対する関数です。アプリの公開APIではありません。`visible` はホストが現在のターンで開示済みの読取ツールの定義だけから作るMapです。全ツール台帳や履歴を渡す使い方は検証対象外です。失敗した照会、以前のターン、未開示の説明文、スキーマ指定の回答や別のツールを呼べる場面を除外しました。既存の認可と安全確認はホストが担います。
 - ブラウザー検証の再実行は `npm install --prefix dist/tools --save-exact --ignore-scripts playwright@1.64.1` のあと `node demo/check.mjs`。ローカルのChromeまたはインストール済みのChromiumが必要です。

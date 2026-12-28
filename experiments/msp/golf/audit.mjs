@@ -4,7 +4,9 @@ import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { load, followup } from './load.mjs';
-const read = x => JSON.parse(readFileSync('dist/' + x + '.json'));
+function read(x) {
+  return JSON.parse(readFileSync('dist/' + x + '.json'));
+}
 const { parse, size } = await load(followup.find(s => s[0] === 'inline'));
 assert.ok(readFileSync('golf/extra.sha256', 'utf8').includes(size.sha256 + '  dist/inline.wasm'));
 const data = read('dev'),
@@ -29,11 +31,13 @@ const errors = {
   '892:fr:45:48:50:52': 'grouped number',
 };
 for (const span of Object.keys(errors)) assert.ok(hits.includes(span));
-const result = items => {
+function result(items) {
   const fp = items.filter(id => Object.hasOwn(errors, id)).length;
   return { n: items.length, tp: items.length - fp, fp, precision: items.length ? 1 - fp / items.length : null };
-};
-const sampled = id => selected.has(+id.split(':')[0] - 1);
+}
+function sampled(id) {
+  return selected.has(+id.split(':')[0] - 1);
+}
 assert.equal(hits.length, 178);
 const byLanguage = Object.fromEntries(
   Object.keys(data).map(lang => [lang, result(hits.filter(id => id.split(':')[1] === lang))]),

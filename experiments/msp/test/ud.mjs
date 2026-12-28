@@ -4,8 +4,12 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { parse, rows, verify } from './shared.mjs';
 
 const decimal = /^\p{Nd}+$/u;
-const squeeze = s => s.replace(/\s/gu, '');
-const pair = (a, b) => a.join(':') + '>' + b.join(':');
+function squeeze(s) {
+  return s.replace(/\s/gu, '');
+}
+function pair(a, b) {
+  return a.join(':') + '>' + b.join(':');
+}
 
 // Align the CoNLL-U surface tokens only after parsing the untouched text.
 // An expansion like du -> de le has no literal internal byte boundary.

@@ -1,0 +1,70 @@
+{
+  "price": {
+    "fields": {
+      "n": 16,
+      "ok": 14,
+      "input": 16334,
+      "output": 2055,
+      "tokens": 18389,
+      "medianMs": 6415
+    },
+    "full": {
+      "n": 16,
+      "ok": 16,
+      "input": 17806,
+      "output": 2069,
+      "tokens": 19875,
+      "medianMs": 6520.5
+    },
+    "main": {
+      "n": 16,
+      "ok": 2,
+      "input": 16064,
+      "output": 2200,
+      "tokens": 18264,
+      "medianMs": 7379.5
+    },
+    "terms": {
+      "n": 16,
+      "ok": 9,
+      "input": 16286,
+      "output": 2124,
+      "tokens": 18410,
+      "medianMs": 6966
+    }
+  },
+  "business": {
+    "fields": {
+      "n": 72,
+      "ok": 40,
+      "input": 76762,
+      "output": 7722,
+      "tokens": 84484,
+      "medianMs": 5100
+    },
+    "full": {
+      "n": 72,
+      "ok": 44,
+      "input": 82914,
+      "output": 7736,
+      "tokens": 90650,
+      "medianMs": 5283.5
+    },
+    "main": {
+      "n": 72,
+      "ok": 16,
+      "input": 69502,
+      "output": 7767,
+      "tokens": 77269,
+      "medianMs": 4889
+    },
+    "terms": {
+      "n": 72,
+      "ok": 25,
+      "input": 71260,
+      "output": 7759,
+      "tokens": 79019,
+      "medianMs": 5227
+    }
+  }
+}

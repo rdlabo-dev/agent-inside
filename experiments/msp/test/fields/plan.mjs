@@ -6,8 +6,12 @@ import { parse } from '../shared.mjs';
 import { variants, sha } from '../../meter/variants.mjs';
 
 const followup = process.argv.includes('--equation');
-const order = x => sha([followup ? 'msp-length-2' : 'msp-roles-1', x]);
-const orderBy = (a, b) => order(a).localeCompare(order(b));
+function order(x) {
+  return sha([followup ? 'msp-length-2' : 'msp-roles-1', x]);
+}
+function orderBy(a, b) {
+  return order(a).localeCompare(order(b));
+}
 const reference = load('test/fields/reference.json');
 const cases = load(followup ? 'dist/equation-inputs.json' : 'dist/inputs.json');
 const jobs = [],

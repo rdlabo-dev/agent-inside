@@ -4,13 +4,17 @@ import { parse } from '../shared.mjs';
 import { verdict } from '../../meter/score.mjs';
 const cm = '箱の長さをcmで表す。',
   mm = '箱の長さをmmで表す。';
-const known = description => ({ properties: { length: { description }, private: { description: 'undisclosed' } } });
+function known(description) {
+  return { properties: { length: { description }, private: { description: 'undisclosed' } } };
+}
 const visible = new Map([
   ['box', known(cm)],
   ['other', known(mm)],
   ['redacted', {}],
 ]);
-const receipt = (toolName, value, type = 'json') => ({ type: 'tool-result', toolName, output: { type, value } });
+function receipt(toolName, value, type = 'json') {
+  return { type: 'tool-result', toolName, output: { type, value } };
+}
 const text = { role: 'user', content: [{ type: 'text', text: 'Which sizes?' }] };
 const request = {
   prompt: [

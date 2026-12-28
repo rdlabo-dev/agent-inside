@@ -1,10 +1,19 @@
-# Micro Semantic Parser 実験
+# Micro Semantic Parser 実験（参考値）
 
-2026年12月29日　Agent Inside [`f20f4187`](https://github.com/rdlabo-dev/agent-inside/tree/f20f41876658882ea4a8faa8ff8c92b40ecdac35) から切り出したローカル試作
+2026年12月29日　Agent Inside [`f20f4187`](https://github.com/rdlabo-dev/agent-inside/tree/f20f41876658882ea4a8faa8ff8c92b40ecdac35) を基準とした独立実験
 
 **小さな解析器は作れました。回答の正確さを保ったまま入力と総トークンを減らし、速度も改善するという採用条件は満たしていません。** SDKの既定動作、API、認可、照会上限、保存、モデル選択は変更していません。
 
-配布用フォルダでは [オフラインデモ](dist/try.html) をブラウザーで開くと、定義、戻り値、質問を編集できます。集計はこのフォルダで `node replay.mjs` を実行してください。Node 24のみで742件の記録を再集計し、元の集計との一致も検査します。どちらもログイン、モデル、外部通信は不要です。[全方式の計測表](RESULTS.md) と [再現方法](REPRODUCE.md) を同梱しています。
+[計測表](RESULTS.md) と [再現手順](REPRODUCE.md) を参照してください。合成ケースと応答を収録しています。以下はこのディレクトリから実行します。Node 24 と Rust 1.100.1 を使用しました。依存関係の準備後はモデル、ログイン、外部通信なしで742件を再集計できます。
+
+```sh
+rustup target add wasm32-unknown-unknown
+npm ci --prefix meter --ignore-scripts
+./build.sh
+node replay.mjs
+```
+
+初回388件と追試354件の集計が一致すると `Both recorded trials reproduced offline.` が表示されます。入力の比較には記録された最後のリクエストを使います。予測の再生成は行いません。
 
 ## 何を残すと役に立つか
 
