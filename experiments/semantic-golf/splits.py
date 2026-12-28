@@ -10,11 +10,12 @@ def paths(split):
         "train": "train.sha",
         "parallel": "parallel.sha",
         "transfer": "transfer.sha",
+        "unseen": "unseen.sha",
     }.get(split, "inputs.sha")
     files = []
     for row in Path(manifest).read_text().splitlines():
         lang, digest, url = row.split()
-        if split in ("parallel", "transfer") or f"-ud-{split}" in url:
+        if split in ("parallel", "transfer", "unseen") or f"-ud-{split}" in url:
             path = Path("target", split, lang)
             if hashlib.sha256(path.read_bytes()).hexdigest() != digest:
                 raise ValueError(path)
@@ -45,7 +46,9 @@ def fresh(name):
     """Exclude exact text seen in any earlier split, including calibration."""
     seen = set()
     for split in ["dev", "test", "train"] + (
-        ["parallel"] if name == "transfer" else []
+        {"parallel": [], "transfer": ["parallel"], "unseen": ["parallel", "transfer"]}[
+            name
+        ]
     ):
         for path in paths(split):
             seen.update(s for s, _ in ud(path))

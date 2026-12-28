@@ -1,5 +1,6 @@
 #![no_std]
 mod binding;
+mod confidence;
 pub mod golf;
 mod types;
 pub use types::*;
@@ -24,7 +25,8 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
                 continue;
             }
             if stage >= 15
-                && (left.ends_with(['€', '¥', '£'])
+                && (left.ends_with(['€', '¥'])
+                    || (stage < 21 && left.ends_with('£'))
                     || (stage < 19 && left.ends_with('$'))
                     || coordinated(left))
             {
@@ -46,7 +48,9 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
             } else {
                 None
             };
-            if stage >= 17 {
+            if stage >= 21 {
+                confidence::bind(s, a, i, stage, out)
+            } else if stage >= 17 {
                 binding::bind(s, a, i, stage, out)
             }
             if let Some(u) = unit {
@@ -77,7 +81,10 @@ pub fn parse(s: &str, stage: u8, out: &mut Emit<'_>) {
                             .split(|x: char| !x.is_alphabetic() || "をはがのにとで、".contains(x))
                             .next()
                             .unwrap_or("");
-                        if !tail.is_empty() && tail.chars().count() <= 10 {
+                        if !tail.is_empty()
+                            && tail.chars().count() <= 10
+                            && (stage < 21 || confidence::classifier(stage, tail, k > j))
+                        {
                             out("quantity", a, i, k, k + tail.len())
                         }
                     }

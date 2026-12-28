@@ -172,3 +172,58 @@ fn competing_heads() {
         assert!(links(s, 20).is_empty(), "{s}");
     }
 }
+
+#[test]
+fn nested_confidence_thresholds() {
+    // Each level uses identical spans. Tightening it can only remove links.
+    for (s, n, w, last) in [
+        ("🐸17匹のかえる", "17", "かえる", 23),
+        ("150 MHz", "150", "MHz", 23),
+        ("6 guests", "6", "guests", 23),
+        ("42 Prozent", "42", "Prozent", 23),
+        ("8 개월", "8", "개월", 22),
+        ("£18", "18", "£", 22),
+        ("40 MBit/s", "40", "MBit/s", 22),
+        ("12%", "12", "%", 22),
+        ("3 adet", "3", "adet", 21),
+        ("dia 12", "12", "dia", 21),
+        ("$25", "25", "$", 21),
+        ("1, 25 MHz", "25", "MHz", 21),
+        ("£8 guests", "8", "£", 21),
+    ] {
+        for stage in 21..=23 {
+            let want = if stage <= last { vec![(n, w)] } else { vec![] };
+            assert_eq!(links(s, stage), want, "{s} at {stage}");
+        }
+    }
+    assert_eq!(links("他在2023年12月31日出發", 22), [("31", "日")]);
+    for s in [
+        "5 MHz/s",
+        "5 MHz2",
+        "5 GHz-CPU",
+        "2.5 MHz",
+        "15–20 MHz",
+        "£12 000",
+        "5月36日",
+        "2025年13月",
+        "£7 million",
+        "1,200 GB",
+        "1 / 2 MHz",
+        "10 MB/s²",
+        "3, 5 MHz",
+    ] {
+        assert!(links(s, 22).is_empty(), "{s}");
+    }
+}
+
+#[test]
+fn abstention_preserves_unit_and_value() {
+    let s = "Weight: 12 kg";
+    let mut found = vec![];
+    semantic_golf::parse(s, 22, &mut |k, a, b, c, d| {
+        found.push((k.to_owned(), &s[a..b], &s[c..d]))
+    });
+    assert!(found.contains(&("unit".into(), "kg", "12")));
+    assert!(found.contains(&("value".into(), "12", "Weight")));
+    assert!(links(s, 22).is_empty());
+}

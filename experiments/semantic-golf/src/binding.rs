@@ -149,7 +149,7 @@ fn basic(s: &str) -> bool {
     )
 }
 
-fn range(left: &str) -> bool {
+pub(crate) fn range(left: &str) -> bool {
     let mut w = left.split_whitespace().rev();
     matches!(
         w.next(),
