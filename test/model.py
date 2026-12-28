@@ -425,6 +425,24 @@ async def compact_history():
     assert contents[0]["parts"][1]["text"] == f'{{"previousRead":{{{row}}}}}'
     assert contents[-1]["parts"][1]["text"] == f"{{{row}}}"
 
+    # Only the space between tokens goes. Separators, escapes and Unicode inside strings stay.
+    text = 'a: 1, b\n\t"q" \\ 窓側 é e\u0301 \U0001f600 \u2028 \x00  '
+    data = {text: text, "empty": [{}, [], ""], "atoms": [None, False, 0, -0.0, 1.0, 2**70], "nested": [[{"a": [1]}]]}
+    for value in [data, {}, [], None, False, 0, "", text, '{"a": 1}']:
+        read = {"call": {"name": "seat", "args": data}, "result": value}
+        for model in [chat(create, model="local"), gemini("local")]:
+            await model.generate("Check again", tools={}, system="", history=[read])
+        messages = create.call_args.kwargs["messages"]
+        (args,) = [m["tool_calls"][0]["function"]["arguments"] for m in messages if "tool_calls" in m]
+        (result,) = [m["content"] for m in messages if m["role"] == "tool"]
+        row = google.call_args.kwargs["contents"][-1]["parts"][1]["text"]
+        assert args == json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        assert repr(json.loads(row)) == repr(read)
+        if isinstance(value, str):
+            assert result == f"'{value}'"
+        else:
+            assert repr(json.loads(result)) == repr(value)
+
 
 asyncio.run(compact_history())
 
