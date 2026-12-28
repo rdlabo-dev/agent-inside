@@ -25,13 +25,22 @@ export function indexTools<C>(tools: Tools<C>) {
   if (!entries) throw new TypeError('Duplicate tool name');
   for (const { name, description } of JSON.parse(entries)) {
     const tool = registered.get(name)!;
+    const read = !actions.has(name);
+    let model: ModelTool['model'];
     catalog.set(name, {
       tool,
-      read: !actions.has(name),
-      description,
       label: tool.description?.trim() || undefined,
       inputSchema: tool.inputSchema,
-      outputSchema: () => jsonSchema(tool.outputSchema, 'output'),
+      get model() {
+        return (model ??= {
+          type: 'function',
+          name,
+          description: read
+            ? Turn.describe(description, JSON.stringify(jsonSchema(tool.outputSchema, 'output')))
+            : description,
+          inputSchema: jsonSchema(tool.inputSchema, 'input') as ModelTool['model']['inputSchema'],
+        });
+      },
     });
   }
   return { catalog, actions };

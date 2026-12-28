@@ -1,5 +1,5 @@
 import { loadTurn } from '#turn';
-import { modelNumber, jsonSchema, unchanged } from './schema.js';
+import { modelNumber, unchanged } from './schema.js';
 import type { JSONSchema7 } from 'json-schema';
 import type {
   LanguageModelV4Prompt,
@@ -11,6 +11,8 @@ import type {
   SharedV4ProviderMetadata,
 } from '@ai-sdk/provider';
 import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
+
+const encoder = new TextEncoder();
 
 function prompt(system: string, question: string, history: Entry[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
@@ -47,7 +49,7 @@ function prompt(system: string, question: string, history: Entry[]) {
 }
 
 function jsonBytes(value: unknown) {
-  return new TextEncoder().encode(JSON.stringify(value)).length;
+  return encoder.encode(JSON.stringify(value)).length;
 }
 
 function tokenCounts(report?: LanguageModelV4Usage) {
@@ -81,13 +83,9 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
     // Dispatch one call at a time.
     if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
-    options.tools = [...visible].map(([name, tool]) => ({
-      type: 'function',
-      name,
-      description: tool.read
-        ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
-        : tool.description,
-      inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
+    options.tools = Array.from(visible.values(), ({ model }) => ({
+      ...model,
+      inputSchema: structuredClone(model.inputSchema),
     }));
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
@@ -525,7 +523,6 @@ async function consumeStream(
   let inputBytes = 0;
   const overflow = { textOverflow: true, text: undefined, calls: undefined };
   const reader = stream.getReader();
-  const encoder = new TextEncoder();
   let unsupported = false;
   const calls: LanguageModelV4ToolCall[] = [];
   const inputs = new Map<string, { name: string; text: boolean; raw?: string; ended: boolean }>();

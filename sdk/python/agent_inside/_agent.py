@@ -13,7 +13,7 @@ from uuid import uuid4
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
+from ._callbacks import ChatAdapter, _IncompleteResponse, _ToolSpec, resolve, tool_description
 from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
@@ -226,17 +226,17 @@ class Agent:
         if not catalog:
             raise ValueError("Duplicate tool name")
         self._catalog = {entry["name"]: entry for entry in json.loads(catalog)}
+        self._specs = {}
         if self._actions and (not isinstance(version, str) or not version.strip()):
             raise ValueError("Actions need a version")
 
     def _spec(self, name, fn):
-        entry = self._catalog[name]
-        spec = {
-            "description": entry["description"],
-            "inputSchema": input_schema(fn.inputs),
-        }
-        if name not in self._actions:
-            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
+        spec = self._specs.get(name)
+        if spec is None:
+            spec = _ToolSpec(description=self._catalog[name]["description"], inputSchema=input_schema(fn.inputs))
+            if name not in self._actions:
+                spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
+            self._specs[name] = spec
         return spec
 
     @overload
@@ -502,6 +502,7 @@ class Agent:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
             else:
+                kwargs["tools"] = {name: deepcopy(dict(spec)) for name, spec in tools.items()}
                 payload = [[prompt], kwargs]
                 try:
                     check_request(payload, **limits)

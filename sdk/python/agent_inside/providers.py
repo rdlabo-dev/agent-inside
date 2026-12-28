@@ -5,9 +5,10 @@ import inspect
 import json
 from base64 import b64encode
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
-from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
+from ._callbacks import ChatAdapter, _IncompleteResponse, _ToolSpec, describe_spec, resolve
 from ._limits import check_request
 from ._types import Usage, _Chat, _Provider
 
@@ -95,12 +96,7 @@ class _StreamBuffer:
 
 
 def _description(spec):
-    from ._turn import Turn
-
-    description = spec["description"] or ""
-    if "outputSchema" not in spec:
-        return description
-    return Turn.describe(description, json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":")))
+    return spec.model_description if isinstance(spec, _ToolSpec) else describe_spec(spec)
 
 
 def _chat_file(index, *, media_type, data, filename=None):
@@ -261,7 +257,7 @@ def _chat(create, model, *, openai):
                 "function": {
                     "name": name,
                     "description": _description(spec),
-                    "parameters": spec["inputSchema"],
+                    "parameters": deepcopy(spec["inputSchema"]),
                 },
             }
             for name, spec in tools.items()
@@ -443,7 +439,7 @@ class _Gemini(ChatAdapter):
                 dict(
                     name=name,
                     description=_description(spec),
-                    parameters_json_schema=spec["inputSchema"],
+                    parameters_json_schema=deepcopy(spec["inputSchema"]),
                 )
                 for name, spec in tools.items()
             ]

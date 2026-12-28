@@ -8,9 +8,10 @@ from pathlib import Path
 from types import SimpleNamespace as Item
 from typing import Annotated, Any, Literal, TypedDict
 from unittest import TestCase
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 
 from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside._callbacks import describe_spec
 from agent_inside.providers import chat, create_google, create_openai
 from pydantic import (
     AfterValidator,
@@ -371,6 +372,64 @@ async def adapter_totals():
 
 
 asyncio.run(adapter_totals())
+
+
+async def lazy_tool_specs():
+    conversions = []
+    broken = True
+
+    class ObserveSchema:
+        def __get_pydantic_json_schema__(self, schema, handler):
+            conversions.append(handler.mode)
+            if handler.mode == "validation" and broken:
+                raise ValueError("Cannot describe input")
+            return handler(schema)
+
+    @tool(enabled=lambda context: context)
+    def lookup(value: Annotated[str, ObserveSchema()]) -> Annotated[str, ObserveSchema()]:
+        """Look up a value."""
+        raise AssertionError("Unexpected lookup")
+
+    def create(**request):
+        if "tools" in request:
+            (entry,) = request["tools"]
+            spec = entry["function"]
+            assert spec["name"] == "lookup"
+            assert "Look up a value." in spec["description"]
+            assert spec["parameters"]["properties"]["value"]["type"] == "string"
+            spec["parameters"]["properties"]["value"]["type"] = "boolean"
+        return Item(choices=[Item(message=Item(content="OK", tool_calls=[]))])
+
+    agent = Agent(chat(create, model="local"), tools=[lookup])
+    assert not conversions
+    await agent.run("Look", context=False)
+    assert not conversions
+    with TestCase().assertRaisesRegex(ValueError, "Cannot describe input"):
+        await agent.run("Look", context=True)
+    broken = False
+    with patch("agent_inside._callbacks.describe_spec", wraps=describe_spec) as describe:
+        await agent.run("Look", context=True)
+        await agent.run("Again", context=True)
+        assert describe.call_count == 1
+    assert conversions == ["validation", "validation", "serialization"]
+
+    def generate(question, *, tools, **kwargs):
+        spec = tools["lookup"]
+        assert type(spec) is dict
+        assert set(spec) == {"description", "inputSchema", "outputSchema"}
+        assert spec["description"] == "Look up a value."
+        assert spec["inputSchema"]["properties"]["value"]["type"] == "string"
+        assert spec["outputSchema"]["type"] == "string"
+        spec["outputSchema"]["type"] = "boolean"
+        return {"text": "OK"}
+
+    custom = Agent(Item(generate=generate), tools=[lookup])
+    await custom.run("Look", context=True)
+    await custom.run("Again", context=True)
+    assert conversions == ["validation", "validation", "serialization", "validation", "serialization"]
+
+
+asyncio.run(lazy_tool_specs())
 
 
 async def adapter_limits():

@@ -19,6 +19,57 @@ assert.throws(() => createAgent({ model: { ...unused, reviewer: unused } }), /re
 assert.throws(() => createAgent(Object.create({ model: unused, storage: {} })), /storage/);
 await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ images: [] })), /files/);
 
+{
+  const conversions = [];
+  let broken = true;
+  const schema = kind => ({
+    '~standard': {
+      version: 1,
+      vendor: 'test',
+      validate: value => ({ value }),
+      jsonSchema: {
+        [kind]() {
+          conversions.push(kind);
+          if (kind === 'input' && broken) throw new Error('Cannot describe input');
+          return { type: 'object', properties: { value: { type: 'string' } } };
+        },
+      },
+    },
+  });
+  const lookup = tool({
+    description: 'Look up a value',
+    inputSchema: schema('input'),
+    outputSchema: schema('output'),
+    enabled: context => context.allowed,
+    execute: assert.fail,
+  });
+  const agent = createAgent({
+    tools: { lookup },
+    model: {
+      async doGenerate({ tools }) {
+        if (tools.length) {
+          assert.deepEqual(
+            tools.map(tool => tool.name),
+            ['lookup'],
+          );
+          assert.match(tools[0].description, /Look up a value/);
+          assert.deepEqual(tools[0].inputSchema.properties.value, { type: 'string' });
+          tools[0].inputSchema.properties.value.type = 'boolean';
+        }
+        return { content: [{ type: 'text', text: 'OK' }] };
+      },
+    },
+  });
+  assert.deepEqual(conversions, []);
+  await agent.run('Look', { context: { allowed: false } });
+  assert.deepEqual(conversions, []);
+  await assert.rejects(agent.run('Look', { context: { allowed: true } }), /Cannot describe input/);
+  broken = false;
+  await agent.run('Look', { context: { allowed: true } });
+  await agent.run('Again', { context: { allowed: true } });
+  assert.deepEqual(conversions, ['output', 'input', 'output', 'input']);
+}
+
 // Reject overflow and ambiguous integer IDs before running validators.
 for (const literal of ['1e999', '9007199254740993', '[-9007199254740993]']) {
   const validated = [];

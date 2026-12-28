@@ -32,6 +32,9 @@ import type {
   StreamObserver,
 } from './types.js';
 
+const encoder = new TextEncoder();
+const clockFormats = new Map<string, Intl.DateTimeFormat>();
+
 // Only receipt fields can affect the outcome. Project after JSON serialization hooks.
 function receiptFields(key: string, value: unknown) {
   if (key !== 'result') return value;
@@ -118,20 +121,25 @@ function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
 
 function localClock(timeZone: string) {
   if (typeof timeZone !== 'string') throw new RangeError('Invalid timeZone');
-  const format = new Intl.DateTimeFormat('en-US', {
-    timeZone,
-    hourCycle: 'h23',
-    timeZoneName: 'longOffset',
-    weekday: 'long',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-  // Intl normalizes numeric offsets, including a Unicode minus sign.
-  if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
+  let format = clockFormats.get(timeZone);
+  if (!format) {
+    format = new Intl.DateTimeFormat('en-US', {
+      timeZone,
+      hourCycle: 'h23',
+      timeZoneName: 'longOffset',
+      weekday: 'long',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+    });
+    // Intl normalizes numeric offsets, including a Unicode minus sign.
+    if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
+    if (clockFormats.size === 64) clockFormats.clear();
+    clockFormats.set(timeZone, format);
+  }
   const parts = Object.fromEntries(format.formatToParts(Date.now()).map(({ type, value }) => [type, value]));
   const { year, month, day, hour, minute, second, weekday, timeZoneName } = parts;
   const offset = timeZoneName.slice(3) || '+00:00';
@@ -226,7 +234,7 @@ export function runtime<C extends object>({
     signal?.throwIfAborted();
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
     let output: unknown;
-    const questionBytes = new TextEncoder().encode(question).length;
+    const questionBytes = encoder.encode(question).length;
     // Saved turns require the opening tool set. Stateless turns require only disclosed tools.
     const requiredTools = new Set(session?.open.tools);
     function hasAccess(visible?: Catalog) {

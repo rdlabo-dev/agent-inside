@@ -1,5 +1,5 @@
 import type { StandardSchemaV1, StandardJSONSchemaV1 } from '@standard-schema/spec';
-import type { LanguageModelV4, JSONValue } from '@ai-sdk/provider';
+import type { LanguageModelV4, LanguageModelV4FunctionTool, JSONValue } from '@ai-sdk/provider';
 import type { handlers } from './handlers.js';
 
 export type Schema<I = unknown> = StandardSchemaV1<I, unknown> & {
@@ -161,11 +161,9 @@ type ActionKeys<T> = {
 export type HasKnownAction<T> = string extends keyof T ? false : [ActionKeys<T>] extends [never] ? false : true;
 
 export type ModelTool = {
-  read: boolean;
-  description: string;
   label?: string;
   inputSchema: ObjectSchema;
-  outputSchema: () => unknown;
+  readonly model: LanguageModelV4FunctionTool;
 };
 
 /** Show the summary, changes and warnings to the person deciding whether to approve. */
