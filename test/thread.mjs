@@ -364,8 +364,16 @@ for (const extra of [0, 1]) {
   const before = compressions.length;
   await longChat.run('x'.repeat(remaining + extra), thread);
   const saved = await longChat.restore(first.threadId, { storage: thread.storage });
+  const eventStart = compressionEvents.length;
   await longChat.run('next', thread);
-  assert.equal(compressions.length - before, extra);
+  assert.equal(compressions.length, before);
+  assert.deepEqual(
+    compressionEvents
+      .slice(eventStart)
+      .filter(event => event.event === 'compression')
+      .map(event => event.compressionOutcome),
+    extra ? ['skipped_oversized_pair'] : [],
+  );
   assert.equal(saved.history.length, extra ? 2 : 4);
   if (!extra) assert.equal(Buffer.byteLength(JSON.stringify(saved.history)), 16 * 1024);
 }
