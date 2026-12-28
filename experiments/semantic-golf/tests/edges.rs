@@ -147,3 +147,28 @@ fn extended_heads_and_non_quantities() {
         assert!(links(s, 19).is_empty(), "{s}");
     }
 }
+
+#[test]
+fn competing_heads() {
+    assert_eq!(
+        links("den 6 juli 2024", 20),
+        [("6", "juli"), ("2024", "juli")]
+    );
+    assert_eq!(
+        links("動画を2本と書籍を3冊の予定", 20),
+        [("2", "本"), ("3", "冊")]
+    );
+    assert_eq!(links("25 m entfernt", 20), [("25", "m")]);
+    assert_eq!(links("17匹のかえる", 20), [("17", "かえる")]);
+    for s in [
+        "le 6 mars 2024",
+        "just 3 kg",
+        "≥ 4 kg",
+        "20 %:n",
+        "3 m/s",
+        "around 20 days",
+        "2,000 files",
+    ] {
+        assert!(links(s, 20).is_empty(), "{s}");
+    }
+}

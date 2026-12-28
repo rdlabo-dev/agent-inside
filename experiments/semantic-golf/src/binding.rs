@@ -217,7 +217,11 @@ pub fn bind(s: &str, a: usize, b: usize, stage: u8, out: &mut Emit<'_>) {
         return;
     }
 
-    let quantity = |p: usize, q: usize, out: &mut Emit<'_>| out("quantity", a, b, p, q);
+    let quantity = |p: usize, q: usize, out: &mut Emit<'_>| {
+        if stage < 20 || reliable(left, right, &s[p..q], q <= a, digits) {
+            out("quantity", a, b, p, q)
+        }
+    };
     if stage >= 19 {
         if let Some(prefix) = left.strip_suffix('$') {
             let after = r.split(|c| !word(c)).next().unwrap_or("");
@@ -249,6 +253,12 @@ pub fn bind(s: &str, a: usize, b: usize, stage: u8, out: &mut Emit<'_>) {
                 .is_some_and(|x| x.starts_with(char::is_numeric))
         {
             return;
+        }
+        if stage >= 20 {
+            if let Some((p, q)) = additional(s, a, b) {
+                quantity(p, q, out);
+                return;
+            }
         }
         if let Some((p, q)) = extended(left, right, digits, b) {
             quantity(p, q, out);
@@ -836,4 +846,154 @@ fn extra_head(w: &str) -> bool {
             | "सालों"
             | "सीटें"
     )
+}
+
+// Reject uncertain boundaries and competing heads. Keep the scanner's separate
+// unit edge even when a reverse attachment would be redundant.
+fn reliable(left: &str, right: &str, head: &str, reverse: bool, digits: usize) -> bool {
+    let prev = left.trim_end();
+    let mut words = prev.split_whitespace().rev();
+    let prior = words.next().unwrap_or("");
+    let approximation="тысяч миллиона миллионов أو और 約 حوالى aproximadamente quase nearly about around примерно circa";
+    if listed(approximation, prior)
+        || (listed("de a", prior)
+            && words
+                .next()
+                .is_some_and(|w| listed("Cerca Mais Menos Más cerca quase más entre", w)))
+    {
+        return false;
+    }
+    if reverse {
+        // Do not cut an apparent marker out of a larger alphabetic token.
+        if prev.strip_suffix(head).is_some_and(|p| p.ends_with(word)) || right.starts_with(word) {
+            return false;
+        }
+        // Year labels can introduce a date apposition instead of a count.
+        return !listed("عام سنة العام نسبة", head);
+    }
+    if head == "kg" || head == "cm" || head == "mm" {
+        return !right
+            .trim_start()
+            .strip_prefix(head)
+            .is_some_and(|s| s.trim().is_empty())
+            && !prev.ends_with(['≥', '≤', ':']);
+    }
+    if digits >= 4 && head.starts_with(|c: char| c.is_uppercase()) {
+        return false;
+    }
+    if matches!(head, "年" | "月" | "日") {
+        if let Some(rest) = right.strip_prefix(head) {
+            if rest.starts_with(['開', '平', '由', '建', '生', '時', '任']) {
+                return false;
+            }
+        }
+    }
+    if listed("horas minutos días meses", head)
+        && (right
+            .trim_start()
+            .strip_prefix(head)
+            .is_some_and(|v| v.starts_with(" y "))
+            || prior == "y"
+            || prev.ends_with('('))
+    {
+        return false;
+    }
+    if matches!(head, "tháng" | "tuổi" | "giờ" | "phút" | "giây")
+        && right
+            .trim_start()
+            .strip_prefix(head)
+            .is_some_and(|s| s.trim_start().starts_with(word))
+    {
+        return false;
+    }
+    if head == "%" && (prev.ends_with('(') || listed("los las", prior)) {
+        return false;
+    }
+    true
+}
+
+fn additional(s: &str, a: usize, b: usize) -> Option<(usize, usize)> {
+    let right = &s[b..];
+    let r = right.trim_start();
+    let i = s.len() - r.len();
+    let prev = s[..a].trim_end();
+    if b == i && !right.is_empty() {
+        for label in [
+            "シーズン",
+            "時間",
+            "年間",
+            "分間",
+            "話",
+            "本",
+            "度",
+            "件",
+            "台",
+            "席",
+            "冊",
+            "番",
+            "校",
+            "社",
+            "曲",
+            "場",
+            "勝",
+            "敗",
+        ] {
+            if r.strip_prefix(label)
+                .is_some_and(|v| v.starts_with(|c: char| "をがでのにとは、。".contains(c)))
+            {
+                return Some((i, i + label.len()));
+            }
+        }
+        return None;
+    }
+    let prior = prev.split_whitespace().next_back().unwrap_or("");
+    // Omit cross-language homographs such as French and Swedish mars.
+    let swedish_month = "januari februari maj juni juli augusti oktober";
+    if year(&s[a..b])
+        && listed(swedish_month, prior)
+        && prev.split_whitespace().rev().nth(1).is_some_and(day)
+    {
+        return Some((prev.len() - prior.len(), prev.len()));
+    }
+    let end = r.find(|c| !word(c)).unwrap_or(r.len());
+    let w = &r[..end];
+    let tail = &r[end..];
+    if tail.starts_with(['-', ':', '/']) || tail.starts_with(char::is_numeric) {
+        return None;
+    }
+    if day(&s[a..b])
+        && listed(swedish_month, w)
+        && tail
+            .trim_start()
+            .split(|c: char| !c.is_ascii_digit())
+            .next()
+            .is_some_and(year)
+    {
+        return Some((i, i + end));
+    }
+    if b - a > 4 || listed("x X × à et entre ou and oder bis", prior) {
+        return None;
+    }
+    if r.strip_prefix('€').is_some_and(|v| !v.starts_with(word)) {
+        return Some((i, i + 3));
+    }
+    if listed("m h Mio руб", w)
+        && b - a <= 3
+        && !tail.trim_start().starts_with(['-', '–', '×', 'x'])
+        && !tail.trim_start().starts_with(char::is_numeric)
+    {
+        return Some((i, i + end));
+    }
+    if w == "kr" && b - a == 4 {
+        return Some((i, i + end));
+    }
+    None
+}
+
+fn day(w: &str) -> bool {
+    w.len() <= 2 && w.parse::<u8>().is_ok_and(|n| (1..=31).contains(&n))
+}
+
+fn year(w: &str) -> bool {
+    w.len() == 4 && w.starts_with(['1', '2']) && w.bytes().all(|c| c.is_ascii_digit())
 }

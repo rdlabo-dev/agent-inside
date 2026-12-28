@@ -1,0 +1,14 @@
+de 6e1b32752a20022b33bf40493402488eff1df2467b9cf9b32313311cd4872ddf https://raw.githubusercontent.com/UniversalDependencies/UD_German-HDT/r2.18/de_hdt-ud-test.conllu
+en cd96a285e7339f401f4803dd0f4f61109c51692e3ef6f9186a1f977544080b69 https://raw.githubusercontent.com/UniversalDependencies/UD_English-GUM/r2.18/en_gum-ud-test.conllu
+es ecce253f44bffaa9803ae7ec0c10911c13e4f1fc3cb439dbd1db2cebe0a12741 https://raw.githubusercontent.com/UniversalDependencies/UD_Spanish-GSD/r2.18/es_gsd-ud-test.conllu
+fi f7b738e86bf79c4c2db18ad8141649b175846d9f57c452ac1ca8671cc34f954e https://raw.githubusercontent.com/UniversalDependencies/UD_Finnish-FTB/r2.18/fi_ftb-ud-test.conllu
+fr e942bb60d379b83a848ff58b403d9133090fd80f1732e720f55c2e718dda179a https://raw.githubusercontent.com/UniversalDependencies/UD_French-Sequoia/r2.18/fr_sequoia-ud-test.conllu
+id 93800d74e254437e0219240770cdc18f99003f2993b7dae717358b524c8f474d https://raw.githubusercontent.com/UniversalDependencies/UD_Indonesian-CSUI/r2.18/id_csui-ud-test.conllu
+ko fd94dc89afb01d1f7f340a46d567e0f27ae6903a70d7b6f650b49f7427f83b97 https://raw.githubusercontent.com/UniversalDependencies/UD_Korean-Kaist/r2.18/ko_kaist-ud-test.conllu
+pt 0572d50de07593d662f7a1ff49490c7c3722612acac1d5c50916deb3d7b02a31 https://raw.githubusercontent.com/UniversalDependencies/UD_Portuguese-GSD/r2.18/pt_gsd-ud-test.conllu
+ru f26e022329162a1c6306f76644d06f770f1572501755421165387137fe63138d https://raw.githubusercontent.com/UniversalDependencies/UD_Russian-GSD/r2.18/ru_gsd-ud-test.conllu
+sv 411bf3d84f8d439480692172356557d806a500619f75986a2c58c07fd384177c https://raw.githubusercontent.com/UniversalDependencies/UD_Swedish-LinES/r2.18/sv_lines-ud-test.conllu
+th 294547eb580d2d44aee73f131355f7a9cb552a93515bef24b855d7366a24e2f7 https://raw.githubusercontent.com/UniversalDependencies/UD_Thai-TUD/r2.18/th_tud-ud-test.conllu
+tr c7f234f6a7c1b7025f8cab9025239286836e971b653fb1dd3f266a84ac74dbeb https://raw.githubusercontent.com/UniversalDependencies/UD_Turkish-BOUN/r2.18/tr_boun-ud-test.conllu
+vi e637df46377d8dee0f1dc4968bc323c2f82f2736343d1ae51820ef49f89ba0f2 https://raw.githubusercontent.com/UniversalDependencies/UD_Vietnamese-TueCL/r2.18/vi_tuecl-ud-test.conllu
+zh a71ff348dd1e45c2cd525ed537a78d6c4b6c5edc15a19641bedc0a8465de820e https://raw.githubusercontent.com/UniversalDependencies/UD_Chinese-HK/r2.18/zh_hk-ud-test.conllu

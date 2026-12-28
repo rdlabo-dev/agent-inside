@@ -8,7 +8,7 @@ import hashlib, subprocess, sys
 def fetch(entry):
     lang, digest, url = entry.split()
     split = sys.argv[1]
-    if split != "parallel" and f"-ud-{split}" not in url:
+    if split not in ("parallel", "transfer") and f"-ud-{split}" not in url:
         return
     path = Path("target", split, lang)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -26,9 +26,11 @@ if __name__ == "__main__":
             pool.map(
                 fetch,
                 Path(
-                    {"train": "train.sha", "parallel": "parallel.sha"}.get(
-                        sys.argv[1], "inputs.sha"
-                    )
+                    {
+                        "train": "train.sha",
+                        "parallel": "parallel.sha",
+                        "transfer": "transfer.sha",
+                    }.get(sys.argv[1], "inputs.sha")
                 )
                 .read_text()
                 .splitlines(),
