@@ -381,11 +381,18 @@ def _wrap_serializer(function, *args):
         _in_wrap_serializer.reset(token)
 
 
+class _MissingNumber(float):
+    # Pydantic stringifies dictionary keys, including each part of a tuple
+    # key. Preserve the original spelling there. Only JSON values are numeric.
+    def __str__(self):
+        return str(None)
+
+
 def _require_number(value, handler):
     # Raising here lets a union retry another serializer. Keep invalid nulls
     # visible to the same JSON check that rejects NaN and infinities.
     if value is None and not _in_wrap_serializer.get():
-        return float("nan")
+        return _MissingNumber("nan")
     return handler(value)
 
 

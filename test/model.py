@@ -1051,6 +1051,15 @@ async def invalid_results():
         with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
             dump_result(TypeAdapter(kind), 1)
 
+    # Object keys are strings. Keep Pydantic's spelling even for compound keys.
+    for key_type, key in ((missing_number, 1.0), (tuple[missing_number, int], (1.0, 2))):
+        adapter = TypeAdapter(dict[key_type, str])
+        assert dump_result(adapter, {key: "ok"}) == adapter.dump_json({key: "ok"}).decode()
+
+    # A serializer can run for a union branch that Pydantic later discards.
+    fallback = TypeAdapter(tuple[missing_number, int] | tuple[float, str])
+    assert dump_result(fallback, (1.0, "ok")) == '[1.0,"ok"]'
+
     class RenderPrice(BaseModel):
         price: missing_number
 
