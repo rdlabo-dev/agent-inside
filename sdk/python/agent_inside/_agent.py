@@ -14,7 +14,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
-from ._limits import Limit, PreflightLimit, check_request, omit_previous, record, usage
+from ._limits import Limit, PreflightLimit, check_request, omit_optional, record, usage
 from ._log import emit, finish, observe
 from ._storage import Conversation
 from ._stream import stream_turn
@@ -543,7 +543,7 @@ class Agent:
                 try:
                     check_request(payload, **limits)
                 except PreflightLimit as error:
-                    if not omit_previous(kwargs["history"], error):
+                    if not omit_optional(kwargs["history"], error):
                         raise
                     check_request(payload, **limits)
             if purpose != "classify":
@@ -565,14 +565,15 @@ class Agent:
                 raise PermissionError("Access denied")
             start = time.perf_counter() if self._logger is not None else 0
             try:
-                try:
-                    response = await resolve(method(prompt, **kwargs))
-                except PreflightLimit as error:
-                    if not adapted or not omit_previous(kwargs["history"], error):
-                        raise
-                    if not has_access():
-                        raise PermissionError("Access denied")
-                    response = await resolve(method(prompt, **kwargs))
+                while True:
+                    try:
+                        response = await resolve(method(prompt, **kwargs))
+                        break
+                    except PreflightLimit as error:
+                        if not adapted or not omit_optional(kwargs["history"], error, tools):
+                            raise
+                        if not has_access():
+                            raise PermissionError("Access denied")
                 value, tokens = response if isinstance(response, tuple) else (response, None)
             except Limit:
                 raise

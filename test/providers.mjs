@@ -47,7 +47,7 @@ const responses = [
     opts => createGoogleGenerativeAI(opts)('gemini-2.5-flash'),
     {
       candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
-      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: 7 },
+      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: null },
     },
   ],
 ];
@@ -154,6 +154,30 @@ const model = createOpenAI({
   },
 })('gpt-4.1');
 await lookup(model);
+
+// Large output hints may be omitted before sending. The callable still validates the full result.
+{
+  const find = tool({
+    description: 'Find a booking',
+    inputSchema: z.strictObject({ id: z.string() }),
+    outputSchema: z.strictObject({ guests: z.int().describe('x'.repeat(65536)) }),
+    execute: () => ({ guests: 'invalid' }),
+  });
+  let requests = 0;
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      requests++;
+      const [entry] = JSON.parse(init.body).tools;
+      assert.equal(entry.description, 'Find a booking');
+      assert.deepEqual(entry.parameters.required, ['id']);
+      return Response.json({ output: [answer], usage });
+    },
+  })('gpt-4.1');
+  await createAgent({ model: local, tools: { find } }).run('Find a booking');
+  assert.equal(requests, 1);
+  await assert.rejects(find({ id: '1' }));
+}
 
 // Text-only transports must distinguish a literal string from the value it resembles.
 for (const [value, next] of [
@@ -428,6 +452,7 @@ await lookup(workers);
   const begin = { index: 0, delta: { tool_calls: [{ ...call, function: { name: 'book', arguments: '{"guests":' } }] } };
   const end = (index, id) => ({ index: 0, delta: { tool_calls: [{ index, id, function: { arguments: '4}' } }] } });
   const chatUsage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
+  const diagnostics = capture();
   async function booking(connect, payload, question = 'Book for 4', tools = { book }) {
     const stream = Array.isArray(payload);
     let requests = 0;
@@ -443,7 +468,7 @@ await lookup(workers);
         );
       },
     });
-    const agent = createAgent({ model, tools, version: '1' });
+    const agent = createAgent({ model, tools, version: '1', logger: diagnostics.logger });
     const options = { storage: memoryStorage(), newThreadId: crypto.randomUUID(), preview: false };
     try {
       return await (stream ? agent.stream(question, options).result : agent.run(question, options));
@@ -501,6 +526,10 @@ await lookup(workers);
   });
   assert.equal((await booking(chat, buffered(answerOnly))).output, 'Reserved');
   assert.equal((await booking(chat, chatStream([{ index: 0, delta: answerOnly }, stopped]))).output, 'Reserved');
+  const unfinished = buffered(answerOnly);
+  unfinished.choices[0].finish_reason = null;
+  await reject(chat, unfinished);
+  assert.equal(diagnostics.turn.totalTokens, 3);
   await reject(chat, buffered({ ...answerOnly, ...legacy }));
   await reject(chat, chatStream([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]));
   await reject(chat, {

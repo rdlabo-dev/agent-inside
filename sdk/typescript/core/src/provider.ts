@@ -51,7 +51,12 @@ function jsonBytes(value: unknown) {
 }
 
 function tokenCounts(report?: LanguageModelV4Usage) {
-  return { inputTokens: report?.inputTokens?.total, outputTokens: report?.outputTokens?.total };
+  const inputTokens = report?.inputTokens?.total;
+  const outputTokens = report?.outputTokens?.total;
+  const total = report?.raw?.total_tokens ?? report?.raw?.totalTokenCount ?? undefined;
+  const count = (value: unknown) => (value === undefined || typeof value === 'number' ? value : NaN);
+  const totalTokens = loadTurn().reported_tokens(count(inputTokens), count(outputTokens), count(total));
+  return { inputTokens, outputTokens, totalTokens };
 }
 
 export function connect(model: ModelOptions['model'], router?: ModelOptions['router']) {
@@ -73,7 +78,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { files, output }: { files: readonly Attachment[]; output?: JSONSchema7 },
+    { files, output, compact }: { files: readonly Attachment[]; output?: JSONSchema7; compact?: boolean },
   ) {
     if (cmd.screen) question = cmd.screen + question;
     const { messages, user } = prompt(cmd.generate, question, cmd.history);
@@ -82,9 +87,10 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     options.tools = [...visible].map(([name, tool]) => ({
       type: 'function',
       name,
-      description: tool.read
-        ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
-        : tool.description,
+      description:
+        tool.read && !compact
+          ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
+          : tool.description,
       inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
     }));
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
@@ -681,7 +687,7 @@ async function consumeStream(
   if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
   const response = modelResponse(cmd, { content, finishReason }, visible);
-  if (onText && !calls.length && !response?.text?.trim()) observer.onReset?.();
+  if (onText && !calls.length && !(response instanceof Error) && !response?.text?.trim()) observer.onReset?.();
   return { counts, response };
 }
 
@@ -698,12 +704,13 @@ function modelResponse(
   const choice = candidate(body);
   if (
     choice === null ||
+    choice?.finish_reason === null ||
     (Array.isArray(body.output) && !matchesOutput(body, calls, reason)) ||
     (calls.length && choice?.message?.refusal) ||
     inconsistentFinish(reason, calls)
   ) {
     if (cmd.compress || cmd.classify) return null;
-    throw new Error('Incomplete model response');
+    return new Error('Incomplete model response');
   }
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   if (!calls.length)

@@ -679,6 +679,7 @@ async def main():
         mixed.choices,
         [Choice(message=SimpleNamespace(content="Reserved", function_call=legacy), finish_reason="stop")],
         [Choice(message=complete.choices[0].message, finish_reason=None)],
+        [Choice(message=SimpleNamespace(content="Partial", tool_calls=None), finish_reason=None)],
     ]:
         store = TrackingStorage()
         agent = Agent(_scripted_openai([SimpleNamespace(choices=choices)]), tools=[reserve], version="1")

@@ -44,6 +44,16 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "reported_tokens", signature = (input, output, total))]
+    fn py_reported_tokens(
+        input: Option<f64>,
+        output: Option<f64>,
+        total: Option<f64>,
+    ) -> Option<u64> {
+        Self::reported_tokens(input, output, total).map(|v| v as u64)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "text_limit")]
     fn py_text_limit() -> usize {
         Self::text_limit()

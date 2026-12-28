@@ -378,9 +378,14 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
+          // Keep output hints whenever omitting prior lookups alone is enough.
           if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
             for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
             request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
+            limitReason = checkSize(request.bytes);
+          }
+          if (limitReason === 'request_size' && [...visible.values()].some(tool => tool.read)) {
+            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact: true });
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {
@@ -392,9 +397,11 @@ export function runtime<C extends object>({
           checkAccess();
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
-          let reply, tokens;
+          let reply, response, tokens;
           try {
             reply = await request.send(signal, streamObserver);
+            if (reply.response instanceof Error) throw reply.response;
+            response = reply.response;
           } catch (error) {
             signal?.throwIfAborted();
             if (streamObserver && !compress && !classify) checkAccess();
@@ -413,10 +420,9 @@ export function runtime<C extends object>({
           }
           signal?.throwIfAborted();
           if (compress || classify) {
-            input = reply ? (reply.response ?? { invalid: true }) : null;
+            input = reply ? (response ?? { invalid: true }) : null;
             continue;
           }
-          let response = reply?.response;
           checked = [];
           for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;

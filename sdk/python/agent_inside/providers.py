@@ -133,6 +133,8 @@ def _chat_file(index, *, media_type, data, filename=None):
 
 
 def _usage(reported, report, inputs, outputs, total):
+    from ._turn import Turn
+
     # Each report is cumulative. Keep earlier components, including the largest total.
     # Only an omitted total can be inferred from the component counts.
     current = getattr(report, total, None)
@@ -152,18 +154,13 @@ def _usage(reported, report, inputs, outputs, total):
         return usage(reported.get(base), reported.get(extra, 0))
 
     incoming, outgoing = count(*inputs), count(*outputs)
-    summed = usage(incoming, outgoing)
     known = usage(0, reported.get(total))
-    if reported.get("invalid_total"):
-        known = None
-    elif total not in reported:
-        known = summed
-    elif known is not None:
-        if summed is not None:
-            known = max(known, summed)
-        elif reported["partial"] or sum(reported.get(key, 0) for key in (*inputs, *outputs)) > known:
-            # A stale or inconsistent total cannot fill an incomplete breakdown.
+    if incoming is None or outgoing is None:
+        # Gemini may report extra work without the corresponding base count.
+        minimum = sum(reported.get(key, 0) for key in (*inputs, *outputs))
+        if reported.get("partial") or minimum > (known or 0):
             known = None
+    known = None if reported.get("invalid_total") else Turn.reported_tokens(incoming, outgoing, known)
     return Usage(1, incoming, outgoing, known)
 
 
@@ -268,6 +265,9 @@ def _chat(create, model, *, openai):
             return True
         return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
+    def _finished(reason, options):
+        return reason == "stop" or (reason == "tool_calls" and bool(options.get("tools")))
+
     def _parse_message(response, options):
         tokens = _chat_usage({}, getattr(response, "usage", None))
         if not getattr(response, "choices", None):
@@ -277,11 +277,11 @@ def _chat(create, model, *, openai):
         message = getattr(choice, "message", None)
         calls = getattr(message, "tool_calls", None)
         # The OpenAI client can distinguish an explicit null from an omitted finish reason.
-        if calls and reason is None and "finish_reason" in getattr(choice, "model_fields_set", ()):
+        if reason is None and "finish_reason" in getattr(choice, "model_fields_set", ()):
             raise _IncompleteResponse(tokens)
         if _inconsistent(reason, calls, message):
             raise _IncompleteResponse(tokens)
-        if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
+        if reason is not None and not _finished(reason, options):
             return None, tokens
         if message is None or getattr(message, "refusal", None):
             return None, tokens
@@ -412,9 +412,7 @@ def _chat(create, model, *, openai):
                 buf.reset()
                 raise RuntimeError("Incomplete model stream")
             buf.flush_tool_progress()
-            if refusal or (
-                buf.finish_reason != "stop" and not (options.get("tools") and buf.finish_reason == "tool_calls")
-            ):
+            if refusal or not _finished(buf.finish_reason, options):
                 buf.reset()
                 return None, tokens
             if tool_calls:

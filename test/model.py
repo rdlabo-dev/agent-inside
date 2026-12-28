@@ -437,6 +437,12 @@ async def adapter_limits():
     def generate(question, *, history, **kwargs):
         return {"text": "Found"} if history else {"calls": [{"name": "lookup0", "args": {}}]}
 
+    @tool()
+    def guests() -> int:
+        """Count guests."""
+        return 2
+
+    tools.append(guests)
     seed = Agent(Item(generate=generate), tools=tools)
     requests = []
 
@@ -453,13 +459,22 @@ async def adapter_limits():
         await agent.run("Which booking?", storage=storage, thread_id=first.thread_id, instructions=rules)
         return requests.pop()
 
+    @tool()
+    def large(booking: str) -> Annotated[int, Field(description="x" * 65536)]:
+        """Find a booking."""
+        return 2
+
     for model in [chat(answer, model="local"), create_google(Item(models=Item(generate_content=answer)))("local")]:
+        await Agent(model, tools=[large]).run("Find it")
+        request = requests.pop()
+        assert b"Find a booking." in request and b"booking" in request and b"Output:" not in request
         agent = Agent(model, tools=tools)
         small = await follow_up(agent, "x")
         rules = "x" * (65536 - len(small) + 1)
         exact = await follow_up(agent, rules)
         assert len(exact) == 65536 and b"B42" in exact
-        assert b"B42" not in await follow_up(agent, rules + "x")
+        reduced = await follow_up(agent, rules + "x")
+        assert b"B42" not in reduced and b"Output:" in reduced
         await agent.run("Which booking?", instructions=rules)
         assert len(requests.pop()) < 65536
         with TestCase().assertRaises(AgentError) as stopped:
