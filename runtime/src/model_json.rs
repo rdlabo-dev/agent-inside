@@ -1,40 +1,7 @@
 // Native decoders can discard earlier fields or round a decimal before
 // validation. Inspect the original tokens while they are still available.
-use serde_json::{Deserializer, Map, Number, Value};
+use serde_json::Deserializer;
 use std::collections::BTreeSet;
-
-pub(super) fn same_object(a: &Map<String, Value>, b: &Map<String, Value>) -> bool {
-    a.len() == b.len()
-        && a.iter()
-            .all(|(key, value)| b.get(key).is_some_and(|other| same_value(value, other)))
-}
-
-pub(super) fn same_value(a: &Value, b: &Value) -> bool {
-    match (a, b) {
-        (Value::Number(a), Value::Number(b)) => same_number(a, b),
-        (Value::Object(a), Value::Object(b)) => same_object(a, b),
-        (Value::Array(a), Value::Array(b)) => {
-            a.len() == b.len() && a.iter().zip(b).all(|(a, b)| same_value(a, b))
-        }
-        _ => a == b,
-    }
-}
-
-fn same_number(a: &Number, b: &Number) -> bool {
-    let (integer, float) = match (a.is_f64(), b.is_f64()) {
-        (true, false) => (b, a.as_f64().unwrap()),
-        (false, true) => (a, b.as_f64().unwrap()),
-        _ => return a == b,
-    };
-    // Convert toward integers so rounding cannot erase a difference above 2^53.
-    // The wider type also keeps a saturated conversion outside the JSON integer range.
-    float.fract() == 0.0
-        && integer
-            .as_i64()
-            .map(i128::from)
-            .or_else(|| integer.as_u64().map(i128::from))
-            == Some(float as i128)
-}
 
 pub(super) fn valid(text: &str, model_input: bool) -> bool {
     if serde_json::from_str::<serde::de::IgnoredAny>(text).is_err() {

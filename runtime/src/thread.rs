@@ -1,6 +1,6 @@
 use super::types::{Action, ActionSpec, Row, Session, Status, Terms};
-use super::{LIMIT, Phase, Turn, call_name, http, model_json};
-use serde_json::{Value, json};
+use super::{LIMIT, Phase, Turn, call_name, http};
+use serde_json::{Map, Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
@@ -15,6 +15,25 @@ pub(super) fn portable_numbers(value: &Value) -> bool {
     }
 }
 
+// Both offers passed portable_numbers, so integers compare exactly as f64.
+// A Python worker may return 200.0 after a JavaScript worker saved 200.
+fn same_changes(old: &Map<String, Value>, new: &Map<String, Value>) -> bool {
+    fn same(a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
+            (Value::Object(x), Value::Object(y)) => same_changes(x, y),
+            (Value::Array(x), Value::Array(y)) => {
+                x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
+            }
+            _ => a == b,
+        }
+    }
+    old.len() == new.len()
+        && old
+            .iter()
+            .all(|(k, v)| new.get(k).is_some_and(|w| same(v, w)))
+}
+
 impl Terms {
     fn matches(&self, other: &Self) -> bool {
         let Self {
@@ -26,7 +45,7 @@ impl Terms {
         revision == &other.revision
             && summary == &other.summary
             && warnings == &other.warnings
-            && model_json::same_object(changes, &other.changes)
+            && same_changes(changes, &other.changes)
     }
 
     fn valid(&self) -> bool {
@@ -499,7 +518,6 @@ mod tests {
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
     }
-
     #[test]
     fn http_question_remains_valid_when_opening_a_stored_turn() {
         let body = json!({"question":"\u{feff} \u{85}\t"}).to_string();

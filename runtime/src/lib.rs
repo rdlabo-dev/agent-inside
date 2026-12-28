@@ -414,14 +414,8 @@ impl Turn {
             }
             if batch && self.session.as_ref().is_some_and(|s| s.is_action(name)) {
                 skipped_change = true;
-            } else if !self
-                .queued
-                .iter()
-                .any(|(_, prior)| model_json::same_value(prior, &call))
-                && !self
-                    .history
-                    .iter()
-                    .any(|entry| model_json::same_value(&entry["call"], &call))
+            } else if !self.queued.iter().any(|(_, prior)| *prior == call)
+                && !self.history.iter().any(|entry| entry["call"] == call)
             {
                 self.queued.push_back((index, call));
             }
@@ -692,52 +686,6 @@ mod tests {
         assert!(turn.advance(proposal).get("generate").is_some());
         assert_eq!(turn.advance(json!({"text":"20000"}))["complete"], "20000");
         assert_eq!(turn.advance(json!({"text":"more"}))["stop"], "error");
-    }
-
-    #[test]
-    fn duplicate_lookups_ignore_json_number_spelling() {
-        let mut turn = Turn::new();
-        turn.step(r#"{"open":null,"guidance":{},"maxSteps":8}"#);
-        let first = r#"{"calls":[{"name":"tables","args":{"guests":[4,0],"filter":{}}}]}"#;
-        let second = r#"{"calls":[{"name":"tables","args":{"filter":{},"guests":[4.0,-0.0]}}]}"#;
-        let command: Value = serde_json::from_str(&turn.step(first)).unwrap();
-        assert!(command.get("read").is_some());
-        turn.step(r#"{"result":2}"#);
-        let command: Value = serde_json::from_str(&turn.step(second)).unwrap();
-        assert!(command.get("read").is_none(), "{command}");
-        assert_eq!(command["history"][0]["result"], 2);
-
-        for guests in [
-            "[0,4]",
-            "[9007199254740993]",
-            "[9007199254740992.0]",
-            "[18446744073709551615]",
-            "[18446744073709551616.0]",
-        ] {
-            let guests: Value = serde_json::from_str(guests).unwrap();
-            let proposal =
-                json!({"calls":[{"name":"tables","args":{"guests":guests,"filter":{}}}]});
-            let command: Value = serde_json::from_str(&turn.step(&proposal.to_string())).unwrap();
-            assert!(command.get("read").is_some(), "{command}");
-            turn.step(r#"{"result":2}"#);
-        }
-    }
-
-    #[test]
-    fn queued_duplicate_lookups_ignore_json_number_spelling() {
-        let mut turn = Turn::new();
-        turn.advance(Value::Null);
-        let first = json!({"name":"tables","args":{"guests":[4,0]}});
-        let duplicate = json!({"name":"tables","args":{"guests":[4.0,-0.0]}});
-        let distinct = json!({"name":"tables","args":{"guests":[0,4]}});
-        let cmd = turn.advance(json!({"calls":[first,duplicate,distinct]}));
-        assert_eq!(cmd["read"], first);
-        let cmd = turn.advance(json!({"result":2}));
-        assert_eq!(cmd["read"], distinct);
-        assert_eq!(cmd["callIndex"], 2);
-        let cmd = turn.advance(json!({"result":3}));
-        assert!(cmd.get("generate").is_some());
-        assert_eq!(cmd["history"].as_array().unwrap().len(), 2);
     }
 
     #[test]
