@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
-from ._limits import check_request
+from ._limits import check_request, usage
 from ._types import Usage, _Chat, _Provider
 
 
@@ -121,34 +121,47 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
-def _chat_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_tokens", None),
-        getattr(report, "completion_tokens", None),
-        getattr(report, "total_tokens", None),
+def _usage(reported, report, inputs, outputs, total):
+    # Each report is cumulative. Keep earlier components, including the largest total.
+    for key in (*inputs, *outputs, total):
+        value = getattr(report, key, None)
+        if type(value) is not int or value < reported.get(key, 0):
+            continue
+        if key != total and value == reported.get(key):
+            continue
+        reported[key] = value
+        reported["partial"] = key != total
+
+    def count(base, extra=None):
+        # An extra count alone cannot establish the sum.
+        return usage(reported.get(base), reported.get(extra, 0))
+
+    incoming, outgoing = count(*inputs), count(*outputs)
+    summed = usage(incoming, outgoing)
+    known = usage(0, reported.get(total))
+    if total not in reported:
+        known = summed
+    elif known is not None:
+        if summed is not None:
+            known = max(known, summed)
+        elif reported["partial"] or sum(reported.get(key, 0) for key in (*inputs, *outputs)) > known:
+            # A stale or inconsistent total cannot fill an incomplete breakdown.
+            known = None
+    return Usage(1, incoming, outgoing, known)
+
+
+def _chat_usage(reported, report):
+    return _usage(reported, report, ("prompt_tokens",), ("completion_tokens",), "total_tokens")
+
+
+def _gemini_usage(reported, report):
+    return _usage(
+        reported,
+        report,
+        ("prompt_token_count", "tool_use_prompt_token_count"),
+        ("candidates_token_count", "thoughts_token_count"),
+        "total_token_count",
     )
-
-
-def _gemini_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_token_count", None),
-        getattr(report, "candidates_token_count", None),
-        getattr(report, "total_token_count", None),
-    )
-
-
-def _stream_usage(previous, current):
-    # Reports are cumulative. A trailing empty usage block does not revoke a reported count.
-    if previous is not None:
-        if current.input_tokens is None:
-            current.input_tokens = previous.input_tokens
-        if current.output_tokens is None:
-            current.output_tokens = previous.output_tokens
-        if current.total_tokens is None:
-            current.total_tokens = previous.total_tokens
-    return current
 
 
 def _incomplete(stream, usage):
@@ -234,7 +247,7 @@ def _chat(create, model, *, openai):
         return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
     def _parse_message(response, options):
-        tokens = _chat_usage(getattr(response, "usage", None))
+        tokens = _chat_usage({}, getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = _single_choice(response.choices, usage=tokens)
@@ -322,6 +335,7 @@ def _chat(create, model, *, openai):
             if not hasattr(response, "__aiter__"):
                 return _parse_message(response, options)
             tokens = None
+            reported = {}
             refusal = False
             tool_calls = {}
             buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
@@ -330,7 +344,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        tokens = _stream_usage(tokens, _chat_usage(usage_obj))
+                        tokens = _chat_usage(reported, usage_obj)
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
@@ -455,7 +469,7 @@ class _Gemini(ChatAdapter):
     async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
-        tokens = _gemini_usage(getattr(result, "usage_metadata", None))
+        tokens = _gemini_usage({}, getattr(result, "usage_metadata", None))
         if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
             return None, tokens
         candidate = _single_choice(result.candidates, usage=tokens)
@@ -478,6 +492,7 @@ class _Gemini(ChatAdapter):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         stream = await resolve(stream_fn(**payload))
         tokens = None
+        reported = {}
         blocked = False
         calls = []
         buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
@@ -486,7 +501,7 @@ class _Gemini(ChatAdapter):
             async for chunk in stream:
                 report = getattr(chunk, "usage_metadata", None)
                 if report is not None:
-                    tokens = _stream_usage(tokens, _gemini_usage(report))
+                    tokens = _gemini_usage(reported, report)
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
