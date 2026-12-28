@@ -76,12 +76,15 @@ def _unchanged(value, raw, typed=None, *, by_alias=False):
             for name, field in type(typed).model_fields.items():
                 if field.exclude:
                     continue
-                key = (field.serialization_alias or name) if aliases else name
+                key = field.serialization_alias if aliases and field.serialization_alias is not None else name
                 # Ambiguous aliases cannot prove an array is an unordered set.
                 record[key] = None if key in record else vars(typed).get(name)
             typed = record
         elif is_dataclass(typed) and not isinstance(typed, type):
             typed = {f.name: getattr(typed, f.name) for f in fields(typed)}
+        elif type(typed) is dict and all(type(k) is int for k in typed):
+            # JSON stores integer keys as strings. Only align the type hints for comparison.
+            typed = {str(k): item for k, item in typed.items()}
         record = typed if type(typed) is dict else {}
         return (
             len(value) == len(raw)
@@ -858,13 +861,15 @@ class Agent:
             fn = self._tools[name]
             parsed = validate_arguments(fn.inputs, entry["input"])
             args = {key: getattr(parsed, k) for k, key in fn._input_keys.items()}
+            if not _unchanged(args, entry["input"]):
+                return False
             saved = entry["output"]
             if fn._output_names and isinstance(saved, dict):
                 # Model fields were saved with their serialization aliases.
                 saved = {fn._output_names.get(key, key): value for key, value in saved.items()}
             output = validate_output(fn.outputs, json.dumps(saved, allow_nan=False))
             data = json.loads(dump_result(fn.outputs, output, by_alias=True))
-            return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"], output, by_alias=True)
+            return _unchanged(data, entry["output"], output, by_alias=True)
         except Exception:
             return False  # A changed schema must not prevent reopening the conversation.
 

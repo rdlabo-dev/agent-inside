@@ -263,8 +263,9 @@ asyncio.run(measured_value())
 
 
 async def restore_seats():
-    class Ordered(BaseModel):
-        seats: list[str]
+    class EmptyAlias(BaseModel):
+        model_config = ConfigDict(serialize_by_alias=True)
+        seats: set[str] = Field(alias="")
 
     class Group(BaseModel):
         seats: set[str]
@@ -292,25 +293,28 @@ async def restore_seats():
     store = memory_storage()
     model = Item(generate=AsyncMock())
     agent = Agent(model)
-    for seats in (["B", "A"], ["A", "B"], ["A", "A"]):
-        model.generate.return_value = {"text": json.dumps({"seats": seats})}
-        row = await agent.run("Which seats?", storage=store, output=Ordered)
-        key = row.thread_id
-        if seats[0] == seats[1]:
-            with TestCase().assertRaises(AgentError) as error:
-                await agent.restore(key, storage=store, output=Group)
-            assert error.exception.reason == "thread_conflict"
-            continue
-        restored = await agent.restore(key, storage=store, output=Group)
-        assert restored.output.seats == {"A", "B"}
-        selected = await agent.restore(key, storage=store, output=Aliased)
-        assert selected.output.selected == frozenset({"A", "B"})
-        reservation = await agent.restore(key, storage=store, output=Reservation)
-        assert reservation.output.seats == {"A", "B"}
-        for schema in (Reordered, ReorderedAlias, Conditional):
-            with TestCase().assertRaises(AgentError) as error:
-                await agent.restore(key, storage=store, output=schema)
-            assert error.exception.reason == "thread_conflict"
+    for key, schema in (("", EmptyAlias), ("1", dict[int, set[str]]), ("seats", Group)):
+        for seats in (["B", "A"], ["A", "B"], ["A", "A"]):
+            model.generate.return_value = {"text": json.dumps({key: seats})}
+            row = await agent.run("Which seats?", storage=store, output=dict[str, list[str]])
+            thread = row.thread_id
+            if seats[0] == seats[1]:
+                with TestCase().assertRaises(AgentError) as error:
+                    await agent.restore(thread, storage=store, output=schema)
+                assert error.exception.reason == "thread_conflict"
+                continue
+            restored = (await agent.restore(thread, storage=store, output=schema)).output
+            assert (restored[1] if key == "1" else restored.seats) == {"A", "B"}
+            if key != "seats":
+                continue
+            selected = await agent.restore(thread, storage=store, output=Aliased)
+            assert selected.output.selected == frozenset({"A", "B"})
+            reservation = await agent.restore(thread, storage=store, output=Reservation)
+            assert reservation.output.seats == {"A", "B"}
+            for kind in (Reordered, ReorderedAlias, Conditional):
+                with TestCase().assertRaises(AgentError) as error:
+                    await agent.restore(thread, storage=store, output=kind)
+                assert error.exception.reason == "thread_conflict"
 
 
 asyncio.run(restore_seats())
@@ -789,23 +793,18 @@ async def dictionary_arguments():
 asyncio.run(dictionary_arguments())
 
 
-async def dataclass_numbers():
-    @dataclass(slots=True)
-    class Amount:
-        price: float
-
-    @tool()
-    def lookup() -> Amount:
-        """Get the quoted price."""
-        return Amount(float("inf"))
-
-    guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
+def lookup_model():
     call = {"calls": [{"name": "lookup", "args": {}}]}
-    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
-    with TestCase().assertRaises(ValueError):
-        await Agent(model, tools=[lookup]).run("Check price", storage=guard)
-    model.generate.assert_awaited_once()
+    return Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
 
+
+@dataclass(slots=True)
+class Amount:
+    price: float
+
+
+async def dataclass_numbers():
+    guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
     writes = []
 
     @tool(id="quote", preview=lambda **kwargs: {})
@@ -844,8 +843,7 @@ async def converted_result():
         """Look up the total."""
         return Price(amount="JPY 500")
 
-    call = {"calls": [{"name": "lookup", "args": {}}]}
-    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    model = lookup_model()
     await Agent(model, tools=[lookup]).run("Check price", storage=memory_storage())
     assert model.generate.await_args.kwargs["history"][-1]["result"] == {"amount": 500}
 
@@ -867,8 +865,7 @@ async def literal_results():
         assert type(counts["guests"]) is int and counts["guests"] == 0 and counts["seats"] is True
 
     check(lookup())
-    call = {"calls": [{"name": "lookup", "args": {}}]}
-    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    model = lookup_model()
     storage = memory_storage()
     agent = Agent(model, tools=[lookup])
     result = await agent.run("Check counts", storage=storage)
@@ -916,10 +913,10 @@ async def invalid_results():
     envelope = Envelope(detail=count)
     count.guests = -4
     guard = Item(load=AsyncMock(return_value=None), save=AsyncMock(side_effect=AssertionError("Invalid result saved")))
-    call = {"calls": [{"name": "lookup", "args": {}}]}
     for kind, value in (
         (dict[int | str, str], {1: "a", "1": "b"}),
         (dict[str, Any], {"price": float("inf")}),
+        (Amount, Amount(float("inf"))),
         (Count, count),
         (Envelope, envelope),
         (price_type, 2.0),
@@ -935,7 +932,7 @@ async def invalid_results():
             """Look up a booking."""
             return value
 
-        model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+        model = lookup_model()
         with TestCase().assertRaises(ValueError):
             await Agent(model, tools=[lookup]).run("Check booking", storage=guard)
         model.generate.assert_awaited_once()
@@ -945,7 +942,7 @@ async def invalid_results():
         """Look up bookings by ID."""
         return {1: "a", 2: "b"}
 
-    model = Item(generate=AsyncMock(side_effect=[call, {"text": "ok"}]))
+    model = lookup_model()
     await Agent(model, tools=[lookup]).run("Check bookings")
     assert model.generate.await_args.kwargs["history"][-1]["result"] == {"1": "a", "2": "b"}
 

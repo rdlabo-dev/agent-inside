@@ -669,7 +669,7 @@ async def check_cancelled_claim(stage):
         if not claimed:
             return True
         checks += 1
-        if stage == "save":
+        if stage == "save" or (stage == "enabled" and checks > 1):
             raise AssertionError("Cancelled request has no active scope")
         if checks == (1 if stage == "enabled" else 2):
             target = asyncio.current_task() if stage == "commit-task" else caller

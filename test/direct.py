@@ -486,6 +486,10 @@ class Party(BaseModel):
     guests: int
 
 
+def call_model(name, args):
+    return SimpleNamespace(generate=Mock(return_value={"calls": [{"name": name, "args": args}]}))
+
+
 async def managed_input():
     store = memory_storage()
 
@@ -587,7 +591,7 @@ async def managed_input():
     assert pending.changes == {"price": 200}
     receipt = await pay_units(action_id=pending.action_id, action="approve", storage=store)
     assert receipt.status == "executed" and conversions == [2, 2, 2]
-    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "pay_units", "args": {"value": "2"}}]}))
+    model = call_model("pay_units", {"value": "2"})
     with TestCase().assertRaises(AgentError):
         await Agent(model, tools=[pay_units], version="1", limits={"max_steps": 1}).run("Pay", storage=store)
     assert conversions == [2, 2, 2]
@@ -845,7 +849,7 @@ async def preserve_bookings():
     offer = await replace(data, storage=storage)
     assert offer.changes == {"guests": [4, 3]} and not writes
     await replace(action="approve", action_id=offer.action_id, storage=storage)
-    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "replace", "args": {"bookings": data}}]}))
+    model = call_model("replace", {"bookings": data})
     await Agent(model, tools=[replace], version="1").run("Replace bookings", storage=storage, preview=False)
     assert writes == [[4, 3], [4, 3]]
 
@@ -890,7 +894,7 @@ async def custom_init():
         for options in ({"storage": store}, {"preview": False}):
             with TestCase().assertRaises(ValueError):
                 await reserve(typo, **options)
-        model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "reserve", "args": {"booking": typo}}]}))
+        model = call_model("reserve", {"booking": typo})
         with TestCase().assertRaises(AgentError):
             await Agent(model, tools=[reserve], version="1", limits={"max_steps": 1}).run("Reserve", storage=store)
     assert not previews and not writes
@@ -922,9 +926,7 @@ async def decimal_deposit():
         return "Recorded"
 
     # Preparsed arguments can reach the tool without a raw model JSON string.
-    model = SimpleNamespace(
-        generate=Mock(return_value={"calls": [{"name": "deposit", "args": {"amount": 70368744177664.12}}]})
-    )
+    model = call_model("deposit", {"amount": 70368744177664.12})
     agent = Agent(model, tools=[deposit], version="1", limits={"max_steps": 1})
     store = memory_storage()
     for preview in (True, False):
@@ -957,7 +959,7 @@ async def typed_booking():
         return "Booked"
 
     args = {"booking": str(booking_id), "quantities": {"2": 1, "1": 2}}
-    model = SimpleNamespace(generate=Mock(return_value={"calls": [{"name": "reserve", "args": args}]}))
+    model = call_model("reserve", args)
     agent = Agent(model, tools=[reserve], version="1", limits={"max_steps": 1})
     for seats in ([True, 1, 2], [1, True, 2]):
         args["seats"] = seats
