@@ -230,10 +230,12 @@ class Agent:
             raise ValueError("Actions need a version")
 
     def _spec(self, name, fn):
+        from ._turn import Turn
+
         entry = self._catalog[name]
         spec = {
             "description": entry["description"],
-            "inputSchema": input_schema(fn.inputs),
+            "inputSchema": json.loads(Turn.input_schema(name, json.dumps(input_schema(fn.inputs)))),
         }
         if name not in self._actions:
             spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")

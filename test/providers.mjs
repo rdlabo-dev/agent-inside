@@ -197,6 +197,50 @@ for (const [value, next] of [
   assert.match(sent[0].tools.find(t => t.name === 'tables').description, /totalJPY/);
 }
 
+// Models receive constraints without the annotations Zod generates around them.
+{
+  let sent;
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      sent = JSON.parse(init.body);
+      return Response.json({ output: [answer], usage });
+    },
+  })('gpt-4.1');
+  const find = tool({
+    description: 'Find',
+    inputSchema: z.object({
+      day: z.iso.date(),
+      email: z.email(),
+      id: z.uuid(),
+      key: z.guid(),
+      code: z.string().regex(/^A/),
+      seats: z.int(),
+    }),
+    outputSchema: z.object({ seats: z.int() }),
+    execute: () => ({ seats: 1 }),
+  });
+  await createAgent({ model: local, tools: { find } }).run('Find a table');
+  const string = format => ({ type: 'string', format });
+  assert.deepEqual(sent.tools[0].parameters, {
+    type: 'object',
+    properties: {
+      day: string('date'),
+      email: string('email'),
+      id: string('uuid'),
+      key: string('uuid'),
+      code: { type: 'string', pattern: '^A' },
+      seats: { type: 'integer' },
+    },
+    required: ['day', 'email', 'id', 'key', 'code', 'seats'],
+    additionalProperties: false,
+  });
+  assert.equal(
+    sent.tools[0].description,
+    'Find\nOutput: {"type":"object","properties":{"seats":{"type":"integer"}},"required":["seats"]}',
+  );
+}
+
 // A draft is private even when the provider returns it alongside the final answer.
 function message(phase, text) {
   return { ...answer, id: phase, phase, status: 'completed', content: [{ ...answer.content[0], text }] };

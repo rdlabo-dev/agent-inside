@@ -97,7 +97,12 @@ impl Turn {
         if catalog::unconstrained(output) {
             return description.to_owned();
         }
+        let output = catalog::compact(output, None, true);
         format!("{description}\nOutput: {output}")
+    }
+
+    pub fn input_schema(name: &str, schema: &str) -> String {
+        catalog::compact(schema, Some(name), false)
     }
 
     // All hosts must represent counts exactly, including JavaScript.
@@ -493,6 +498,23 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_schemas_drop_only_redundant_annotations() {
+        let input = r##"{"$schema":"x","title":"find_tables","type":"object","properties":{"title":{"title":"Title","type":"string"},"guest_count":{"title":"Guest Count","type":"integer","exclusiveMinimum":0,"maximum":9007199254740991},"at":{"title":"Arrival time","type":"string","format":"uuid","pattern":"^custom$"},"day":{"const":{"$schema":"x","title":"day"},"default":{"maximum":9007199254740991,"type":"integer"}},"score":{"type":"number","maximum":9007199254740991}},"additionalProperties":false}"##;
+        assert_eq!(
+            Turn::input_schema("find_tables", input),
+            r##"{"type":"object","properties":{"title":{"type":"string"},"guest_count":{"type":"integer","exclusiveMinimum":0},"at":{"title":"Arrival time","type":"string","format":"uuid","pattern":"^custom$"},"day":{"const":{"$schema":"x","title":"day"},"default":{"maximum":9007199254740991,"type":"integer"}},"score":{"type":"number","maximum":9007199254740991}},"additionalProperties":false}"##
+        );
+        let large = r#"{"$schema":"x","const":100000000000000000000000001}"#;
+        assert_eq!(Turn::input_schema("find", large), large);
+        let output = r##"{"$schema":"x","$defs":{"Slot":{"title":"Slot","type":"object","additionalProperties":false,"properties":{"seats":{"type":"integer","minimum":-9007199254740991,"maximum":8}}}},"anyOf":[{"title":"Booked","$ref":"#/$defs/Slot"},{"type":"object","additionalProperties":{"type":"string","title":"Name"}}]}"##;
+        assert_eq!(
+            Turn::describe("Find", output),
+            "Find\nOutput: ".to_owned()
+                + r##"{"$defs":{"Slot":{"type":"object","properties":{"seats":{"type":"integer","maximum":8}}}},"anyOf":[{"title":"Booked","$ref":"#/$defs/Slot"},{"type":"object","additionalProperties":{"type":"string","title":"Name"}}]}"##
+        );
+    }
 
     #[test]
     fn routing_cannot_dispatch_a_tool_or_inherit_private_instructions() {

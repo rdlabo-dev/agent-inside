@@ -339,7 +339,7 @@ async def lookup_text(value, next_value):
     assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [
         [label],
         [label],
-        [label, json.dumps(next_value, ensure_ascii=False)],
+        [label, json.dumps(next_value, ensure_ascii=False, separators=(",", ":"))],
     ]
     descriptions = {t["function"]["name"]: t["function"]["description"] for t in sent[0]["tools"]}
     assert descriptions["seat"] == "Read seat"
@@ -351,6 +351,37 @@ for next_value in (12, False, {"seat": "窓側"}):
 asyncio.run(lookup_text("'12'", 12))
 asyncio.run(lookup_text("", None))
 asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
+
+
+async def compact_schemas():
+    class Seats(BaseModel):
+        seat_count: int
+
+    @tool()
+    def find_seats(guest_count: int, note: Annotated[str, Field(title="Visible note")]) -> Seats:
+        """Find"""
+        return Seats(seat_count=guest_count)
+
+    reply = Item(tool_calls=[], content="OK")
+    create = AsyncMock(return_value=Item(choices=[Item(message=reply)]))
+    await Agent(chat(create, model="local"), tools=[find_seats]).run("Find seats", storage=memory_storage())
+    sent = create.call_args.kwargs["tools"][0]["function"]
+    assert sent["parameters"] == {
+        "additionalProperties": False,
+        "properties": {
+            "guest_count": {"type": "integer"},
+            "note": {"title": "Visible note", "type": "string"},
+        },
+        "required": ["guest_count", "note"],
+        "type": "object",
+    }
+    assert sent["description"] == (
+        'Find\nOutput: {"properties":{"seat_count":{"type":"integer"}},'
+        '"required":["seat_count"],"title":"Seats","type":"object"}'
+    )
+
+
+asyncio.run(compact_schemas())
 
 
 async def adapter_totals():
