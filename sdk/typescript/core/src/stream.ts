@@ -31,6 +31,8 @@ export function streamTurn(
   // Avoid an unhandled rejection if the caller consumes the stream before awaiting result.
   result.catch(() => {});
   const close = async () => {
+    queue.length = 0;
+    head = 0;
     finish();
     cancel.abort();
     await result.catch(() => undefined);

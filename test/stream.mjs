@@ -636,6 +636,26 @@ for (const extra of ['', '!']) {
   assert.equal(saved, 0);
 }
 
+// 8d. A closed stream iterator must not yield buffered events after return().
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'stream-start', warnings: [] },
+        { type: 'text-delta', id: '1', delta: 'First' },
+        { type: 'text-delta', id: '1', delta: 'Second' },
+        { type: 'finish', finishReason: { unified: 'stop' } },
+      ],
+    },
+  ]);
+  const reply = createAgent({ model }).stream('Hello');
+  await reply.result;
+  const iterator = reply.stream[Symbol.asyncIterator]();
+  assert.deepEqual(await iterator.next(), { value: { type: 'progress', stage: 'generate' }, done: false });
+  assert.deepEqual(await iterator.return(), { value: undefined, done: true });
+  assert.deepEqual(await iterator.next(), { value: undefined, done: true });
+}
+
 // An interrupted generation must never save a partial answer or dispatch a write.
 {
   const partial = { type: 'text-delta', id: '1', delta: 'Partial' };

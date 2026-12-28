@@ -27,19 +27,34 @@ export async function serve(
   if (Turn.media_type(request.headers.get('content-type') ?? '') !== 'application/json') return fail(415);
   const events = Turn.stream(request.headers.get('accept') ?? '*/*');
   if (events === undefined) return fail(406);
+  request.signal.throwIfAborted();
   const reader = request.body?.getReader();
   if (!reader) return fail(400);
   const buffer = new Uint8Array(Turn.body_limit());
   let offset = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (offset + value.length > buffer.length) {
-      await reader.cancel();
-      return fail(413);
+  let onAbort: (() => void) | undefined;
+  const aborted = new Promise<never>((_, reject) => {
+    onAbort = () => {
+      void reader.cancel(request.signal.reason).catch(() => {});
+      reject(request.signal.reason);
+    };
+    request.signal.addEventListener('abort', onAbort, { once: true });
+  });
+  aborted.catch(() => {});
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), aborted]);
+      request.signal.throwIfAborted();
+      if (done) break;
+      if (offset + value.length > buffer.length) {
+        await reader.cancel();
+        return fail(413);
+      }
+      buffer.set(value, offset);
+      offset += value.length;
     }
-    buffer.set(value, offset);
-    offset += value.length;
+  } finally {
+    if (onAbort) request.signal.removeEventListener('abort', onAbort);
   }
   const parsed = Turn.chat_request(
     buffer.subarray(0, offset),
