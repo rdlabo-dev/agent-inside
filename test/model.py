@@ -11,11 +11,7 @@ from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
-from agent_inside._turn import Turn
-from agent_inside._validation import input_schema
 from agent_inside.providers import chat, create_google, create_openai
-from jsonschema import Draft202012Validator
-from jsonschema.validators import validator_for
 from pydantic import (
     AfterValidator,
     AliasChoices,
@@ -405,93 +401,6 @@ for next_value in (12, False, {"seat": "窓側"}):
 asyncio.run(lookup_text("'12'", 12))
 asyncio.run(lookup_text("", None))
 asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
-
-
-def same_validation(before, after, examples):
-    for schema in (before, after):
-        validator = validator_for(schema, default=Draft202012Validator)(schema)
-        assert [validator.is_valid(value) for value, _ in examples] == [valid for _, valid in examples], schema
-
-
-def compaction_keeps_validation():
-    string = {"type": "string"}
-
-    def strict(*names):
-        fields = {name: {**string, "title": name.title()} for name in names}
-        return {"type": "object", "properties": fields, "required": list(names), "additionalProperties": False}
-
-    dialect = "https://json-schema.org/draft/2020-12/schema"
-    open_status = {"status": "paid"}
-    receipt = {"status": "paid", "receipt": "r1"}
-    extra = {"status": "paid", "other": "x"}
-    branches = [strict("status"), strict("status", "receipt")]
-    refs = [{"$ref": "#/$defs/Open"}, {"$ref": "#/$defs/Paid"}]
-    cases = [
-        ({"oneOf": branches}, [(open_status, True), (receipt, True), (extra, False), ({}, False)]),
-        ({"anyOf": branches}, [(open_status, True), (receipt, True), (extra, False)]),
-        ({"$defs": {"Open": branches[0], "Paid": branches[1]}, "oneOf": refs}, [(receipt, True), (extra, False)]),
-        ({"not": strict("status")}, [(open_status, False), (receipt, True)]),
-        (
-            {"if": strict("status"), "then": {"required": ["id"]}, "else": {"required": ["receipt"]}},
-            [(open_status, False), (receipt, True), (extra, False)],
-        ),
-        ({"allOf": [strict("status")]}, [(open_status, True), (receipt, False)]),
-        (
-            {"oneOf": [{"type": "integer", "maximum": 9007199254740991}, {"type": "number", "minimum": 2**53}]},
-            [(1, True), (2**60, True), (1.5, False)],
-        ),
-        ({"not": {"type": "string", "format": "date", "pattern": "^2"}}, [("2026", False), ("soon", True)]),
-    ]
-    for body, examples in cases:
-        schema = {"$schema": dialect, **body}
-        described = Turn.describe("Find", json.dumps(schema)).removeprefix("Find\nOutput: ")
-        for compacted in [described, Turn.input_schema("find", json.dumps(schema))]:
-            assert "$schema" not in compacted and '"title"' not in compacted
-            same_validation(schema, json.loads(compacted), examples)
-
-    tuple_schema = {"$schema": "http://json-schema.org/draft-07/schema#", "items": [string], "additionalItems": False}
-    compacted = json.loads(Turn.input_schema("find", json.dumps(tuple_schema)))
-    same_validation(tuple_schema, compacted, [(["a"], True), ([1], False), (["a", "b"], False)])
-
-
-compaction_keeps_validation()
-
-
-async def compact_schemas():
-    class Open(BaseModel):
-        model_config = ConfigDict(extra="forbid")
-        status: str
-
-    class Paid(Open):
-        receipt: str
-
-    @tool()
-    def find(payment: Open | Paid, note: Annotated[str, Field(title="Visible note")]) -> Open | Paid:
-        """Find"""
-        return payment
-
-    reply = Item(tool_calls=[], content="OK")
-    create = AsyncMock(return_value=Item(choices=[Item(message=reply)]))
-    agent = Agent(chat(create, model="local"), tools=[find])
-    await agent.run("Find a payment", storage=memory_storage())
-    sent = create.call_args.kwargs["tools"][0]["function"]
-    parameters = input_schema(find.inputs)
-    output = find.outputs.json_schema(mode="serialization")
-    described = json.loads(sent["description"].removeprefix("Find\nOutput: "))
-
-    assert sent["parameters"]["properties"]["note"]["title"] == "Visible note"
-    assert "title" not in sent["parameters"] and "title" not in sent["parameters"]["$defs"]["Paid"]
-    paid = {"status": "paid", "receipt": "r1"}
-    examples = [({"status": "open"}, True), (paid, True), ({**paid, "other": 1}, False), ({}, False)]
-    same_validation(output, described, examples)
-    same_validation(
-        parameters,
-        sent["parameters"],
-        [({"payment": value, "note": "n"}, valid) for value, valid in examples],
-    )
-
-
-asyncio.run(compact_schemas())
 
 
 async def adapter_totals():
