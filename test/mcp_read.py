@@ -1,7 +1,7 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from typing import Annotated
+from typing import Annotated, Literal
 from unittest.mock import AsyncMock
 
 import httpx2
@@ -15,7 +15,7 @@ from jsonschema.validators import validator_for
 from mcp import Client, MCPError, types
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, TypeAdapter
 from tools import booking, calls, tables
 
 
@@ -60,6 +60,48 @@ def compaction_keeps_validation():
         for compacted in [described, Turn.input_schema("find", json.dumps(schema))]:
             assert "$schema" not in compacted and '"title"' not in compacted
             same_validation(schema, json.loads(compacted), examples)
+
+    # A title is data inside values and a field name inside properties.
+    data = {"title": "Title", "$schema": dialect}
+    named = {
+        "$defs": {"title": {"title": "Title", "type": "object", "properties": {"title": {**string, "title": "Title"}}}},
+        "type": "object",
+        "properties": {
+            "title": {"$ref": "#/$defs/title", "default": data, "examples": [data]},
+            "exact": {"const": data},
+            "choice": {"enum": [data]},
+            "again": {"$ref": "#/$defs/title/properties/title"},
+        },
+        "dependentSchemas": {"exact": {"title": "exact", "required": ["title"]}},
+    }
+    compacted = json.loads(Turn.input_schema("find", json.dumps(named)))
+    assert compacted["$defs"] == {"title": {"type": "object", "properties": {"title": string}}}
+    assert list(compacted["properties"]) == ["title", "exact", "choice", "again"]
+    assert compacted["properties"]["title"] == named["properties"]["title"]
+    assert compacted["properties"]["exact"] == {"const": data}
+    assert compacted["properties"]["choice"] == {"enum": [data]}
+    examples = [
+        ({"title": {"title": "a"}, "exact": data, "choice": data}, True),
+        ({"exact": data}, False),
+        ({"choice": {"title": "title"}}, False),
+        ({"again": 1}, False),
+    ]
+    same_validation(named, compacted, examples)
+
+    class Cat(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        kind: Literal["cat"]
+        title: str
+
+    class Dog(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        kind: Literal["dog"]
+        friends: list["Cat | Dog"] = []
+
+    pets = TypeAdapter(Annotated[Cat | Dog, Field(discriminator="kind")]).json_schema()
+    cat = {"kind": "cat", "title": "t"}
+    examples = [(cat, True), ({"kind": "dog", "friends": [cat]}, True), ({**cat, "kind": "dog"}, False)]
+    same_validation(pets, json.loads(Turn.input_schema("find", json.dumps(pets))), examples)
 
     tuple_schema = {"$schema": "http://json-schema.org/draft-07/schema#", "items": [string], "additionalItems": False}
     compacted = json.loads(Turn.input_schema("find", json.dumps(tuple_schema)))

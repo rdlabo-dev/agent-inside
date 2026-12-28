@@ -72,7 +72,7 @@ pub(super) fn compact(schema: &str, name: Option<&str>) -> String {
 fn repeats(title: &str, name: &str) -> bool {
     let letters = |text: &str| {
         text.chars()
-            .filter(|c| c.is_alphanumeric())
+            .filter(|c| !matches!(c, ' ' | '_' | '-'))
             .flat_map(char::to_lowercase)
             .collect::<String>()
     };

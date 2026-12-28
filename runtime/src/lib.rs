@@ -515,6 +515,13 @@ mod tests {
     }
 
     #[test]
+    fn model_schemas_keep_titles_that_say_more_than_the_key() {
+        let schema =
+            r#"{"properties":{"c":{"title":"C#"},"cpp":{"title":"C++"},"a":{"title":"A?"}}}"#;
+        assert_eq!(Turn::input_schema("find", schema), schema);
+    }
+
+    #[test]
     fn model_schemas_keep_what_a_rewrite_could_change() {
         for schema in [
             r#"{"$schema":"http://json-schema.org/draft-07/schema#","items":[{"type":"string"}]}"#,
