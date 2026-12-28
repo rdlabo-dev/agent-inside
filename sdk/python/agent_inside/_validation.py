@@ -538,27 +538,48 @@ def _any_schema():
     return {"type": "any"}
 
 
-def _serialized_key_schema(schema, transform):
-    schema = transform(schema)
-    if type(schema) is not dict:
-        return schema
-    if schema.get("type") == "none":
+def _serialized_key_shape(schema):
+    # Object keys are always strings in JSON. Rewrite key types into their
+    # serialized representation: None becomes "None", booleans and numbers in
+    # literals become their string forms, and wrappers recurse.
+    kind = schema.get("type")
+    if kind == "none":
         return {"type": "literal", "expected": ["None"]}
-    if schema.get("type") != "literal":
+    if kind == "nullable" and type(schema.get("schema")) is dict:
+        return {
+            "type": "union",
+            "choices": [{"type": "literal", "expected": ["None"]}, _serialized_key_shape(schema["schema"])],
+        }
+    if kind == "union" and type(schema.get("choices")) is list:
+        return {
+            "type": "union",
+            "choices": [
+                _serialized_key_shape(choice) if type(choice) is dict else {"type": "str"}
+                for choice in schema["choices"]
+            ],
+        }
+    if kind != "literal":
         return schema
     expected = []
     for value in schema.get("expected", []):
-        if isinstance(value, Enum):
-            value = value.value
         if type(value) is str:
             expected.append(value)
         elif type(value) is bool:
             expected.append("true" if value else "false")
         elif type(value) in (int, float):
             expected.append(str(value))
+        elif value is None:
+            expected.append("None")
         else:
             return {"type": "str"}
     return {"type": "literal", "expected": expected}
+
+
+def _serialized_key_schema(schema, transform):
+    schema = transform(schema)
+    if type(schema) is not dict:
+        return schema
+    return _serialized_key_shape(schema)
 
 
 def _record_output_schema(schema, inner, fields, computed_fields, definitions, by_alias, transform):
@@ -591,11 +612,21 @@ def _record_output_schema(schema, inner, fields, computed_fields, definitions, b
         emitted = (name if alias is None else alias) if use_alias else name
         if allow_extras and "serialization_exclude_if" in field:
             # A conditional field can be absent while an extra occupies its key.
-            # Unless validation consumes the emitted key as the field's own name,
-            # a null there is ambiguous, so the numeric constraint must be dropped.
+            # A key is unambiguous only when validation always consumes it as the
+            # field itself: the plain field name with no active validation alias,
+            # or a single-string validation alias, which pydantic resolves before
+            # extras. Alias choices can shadow lower-priority keys, and the field
+            # name remains an extra when an alias is active, so those stay
+            # ambiguous and the numeric constraint must be dropped.
             validation_alias = field.get("validation_alias")
-            consumes_name = validation_alias is None or validation_alias == name
-            if not (emitted == name and consumes_name):
+            alias_active = validation_alias is not None and config.get("validate_by_alias") is not False
+            if not alias_active or validation_alias == name:
+                consumed = emitted == name
+            elif type(validation_alias) is str:
+                consumed = emitted == validation_alias
+            else:
+                consumed = False
+            if not consumed:
                 continue
         required = (
             field.get("required", True) is not False
@@ -638,7 +669,51 @@ def _record_output_schema(schema, inner, fields, computed_fields, definitions, b
     return result
 
 
+def _primitive_value_schema(values):
+    # Serialized output can only be one of the exact members, so widening numeric
+    # members to their type cannot accept invalid output. It does keep strict
+    # primitive distinctions: pydantic literals accept True as 1 even in strict
+    # mode, and enum input validation expects pre-serialization member objects.
+    # Exotic members serialize into other representations; stay permissive there.
+    types = []
+    others = []
+    for value in values:
+        if type(value) is int:
+            types.append({"type": "int"})
+        elif type(value) is float:
+            types.append({"type": "float"})
+        elif type(value) is Decimal:
+            types.append({"type": "decimal"})
+        elif type(value) in (str, bool) or value is None:
+            others.append(value)
+        else:
+            return _any_schema()
+    choices = []
+    for item in types:
+        if item not in choices:
+            choices.append(item)
+    if others:
+        choices.append({"type": "literal", "expected": others})
+    if not choices:
+        return _any_schema()
+    return choices[0] if len(choices) == 1 else {"type": "union", "choices": choices}
+
+
+def _tag_ref(result, schema):
+    ref = schema.get("ref")
+    if not ref or result.get("ref") in (None, ref):
+        if ref and "ref" not in result:
+            result["ref"] = ref
+        return result
+    # A serializer return schema can already carry another definition's
+    # reference. Both identities must survive or the definition is never filled.
+    tagged = dict(result)
+    tagged["ref"] = ref
+    return tagged
+
+
 def _transform_output_schema(schema, definitions, by_alias, cache):
+
     if type(schema) is not dict:
         return _any_schema()
     key = id(schema)
@@ -660,8 +735,7 @@ def _transform_output_schema(schema, definitions, by_alias, cache):
                 schema, definitions
             ):
                 result = {"type": "union", "choices": [result, {"type": "none"}]}
-        if schema.get("ref") and "ref" not in result:
-            result["ref"] = schema["ref"]
+        result = _tag_ref(result, schema)
         cache[key] = result
         return result
 
@@ -795,46 +869,11 @@ def _transform_output_schema(schema, definitions, by_alias, cache):
     elif kind in ("union", "tagged-union"):
         result = {"type": "union", "choices": [transform(choice) for choice in _union_choices(schema)]}
     elif kind == "literal":
-        expected = []
-        numeric = True
-        primitives = True
-        for value in schema.get("expected", []):
-            if isinstance(value, Enum):
-                value = value.value
-            if type(value) in (str, int, float, bool) or value is None:
-                expected.append(value)
-                if type(value) not in (int, float):
-                    numeric = False
-            else:
-                # Dates, bytes and similar literals serialize into other JSON
-                # representations. Treat them dynamically rather than rejecting
-                # the legitimate serialized form.
-                primitives = False
-                break
-        if not primitives:
-            result = _any_schema()
-        elif numeric and expected:
-            # A numeric literal can only serialize as that number, so widening
-            # it to the numeric type cannot accept invalid output. It does turn
-            # a serialized null into an unambiguous numeric error.
-            types = [{"type": "int"}] if any(type(value) is int for value in expected) else []
-            types += [{"type": "float"}] if any(type(value) is float for value in expected) else []
-            result = types[0] if len(types) == 1 else {"type": "union", "choices": types}
-        else:
-            result = {"type": "literal", "expected": expected}
+        result = _primitive_value_schema(
+            [value.value if isinstance(value, Enum) else value for value in schema.get("expected", [])]
+        )
     elif kind == "enum":
-        values = [member.value for member in schema.get("members", [])]
-        if values and all(type(value) in (int, float) for value in values):
-            # Numeric enums serialize as plain numbers. Validating the numeric
-            # type keeps legitimate output valid while making a serialized null
-            # an unambiguous numeric error.
-            types = [{"type": "int"}] if any(type(value) is int for value in values) else []
-            types += [{"type": "float"}] if any(type(value) is float for value in values) else []
-            result = types[0] if len(types) == 1 else {"type": "union", "choices": types}
-        else:
-            result = {"type": "enum", "cls": schema.get("cls"), "members": schema.get("members", [])}
-            if schema.get("sub_type"):
-                result["sub_type"] = schema["sub_type"]
+        result = _primitive_value_schema([member.value for member in schema.get("members", [])])
         if schema.get("ref"):
             result["ref"] = schema["ref"]
     elif kind in (
@@ -861,8 +900,7 @@ def _transform_output_schema(schema, definitions, by_alias, cache):
             result["microseconds_precision"] = schema["microseconds_precision"]
     else:
         result = _any_schema()
-    if schema.get("ref") and "ref" not in result:
-        result["ref"] = schema["ref"]
+    result = _tag_ref(result, schema)
     cache[key] = result
     return result
 
@@ -977,6 +1015,7 @@ def _strict_output_scalars(schema):
             if target is None:
                 continue
             copy = walk(target, True)
+            copy = dict(_serialized_key_shape(copy))
             copy["ref"] = "key:" + ref
             copies.append(copy)
 

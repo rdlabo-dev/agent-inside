@@ -1416,6 +1416,113 @@ async def invalid_results():
     assert dump_result(TypeAdapter(strict_key_type), ({1: 1}, (5, None))) == '[{"1":1},[5,null]]'
 
     assert dump_result(TypeAdapter(dict[None, float | None] | dict[str, float]), {None: None}) == '{"None":null}'
+    assert dump_result(TypeAdapter(dict[None | int, float | None] | dict[str, float]), {None: None}) == '{"None":null}'
+    assert dump_result(TypeAdapter(dict[None | int, float | None] | dict[str, float]), {1: None}) == '{"1":null}'
+
+    shared_nullable_key = TypeAliasType("SharedNullableKey", None | int)
+    nullable_key_type = tuple[shared_nullable_key, dict[shared_nullable_key, float | None] | dict[str, float]]
+    assert dump_result(TypeAdapter(nullable_key_type), (0, {None: None})) == '[0,{"None":null}]'
+    assert dump_result(TypeAdapter(nullable_key_type), (0, {1: None})) == '[0,{"1":null}]'
+
+    class ConsumedConditional(BaseModel):
+        model_config = ConfigDict(extra="allow", populate_by_name=True)
+        price: missing_number = Field(
+            validation_alias="amount", serialization_alias="amount", exclude_if=lambda value: value == 0
+        )
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ConsumedConditional), ConsumedConditional(amount=1.0), by_alias=True)
+
+    class ShadowedConditional(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        price: missing_number = Field(
+            validation_alias=AliasChoices("amount", "cost"),
+            serialization_alias="cost",
+            exclude_if=lambda value: value == 0,
+        )
+
+    assert (
+        dump_result(TypeAdapter(ShadowedConditional), ShadowedConditional(amount=0, cost=None), by_alias=True)
+        == '{"cost":null}'
+    )
+
+    class NamedExtraConditional(BaseModel):
+        model_config = ConfigDict(extra="allow", validate_by_name=True)
+        price: missing_number = Field(validation_alias="amount", exclude_if=lambda value: value == 0)
+
+    assert (
+        dump_result(TypeAdapter(NamedExtraConditional), NamedExtraConditional(amount=0, price=None)) == '{"price":null}'
+    )
+
+    class DecimalTag(Enum):
+        x = Decimal("1.2")
+
+    missing_decimal_enum = Annotated[DecimalTag, PlainSerializer(lambda _: None, return_type=DecimalTag)]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_decimal_enum), DecimalTag.x)
+    assert dump_result(TypeAdapter(DecimalTag), DecimalTag.x) == '"1.2"'
+
+    missing_decimal_literal = Annotated[
+        Literal[Decimal("1.2")], PlainSerializer(lambda _: None, return_type=Literal[Decimal("1.2")])
+    ]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_decimal_literal), Decimal("1.2"))
+
+    shared_return = TypeAliasType("SharedReturn", float)
+    shared_input = TypeAliasType(
+        "SharedInput", Annotated[float, PlainSerializer(lambda value: value, return_type=shared_return)]
+    )
+
+    class SharedReferenceResult(BaseModel):
+        x: shared_input
+        y: shared_input
+
+        @computed_field
+        def price(self) -> float:
+            return None
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(SharedReferenceResult), SharedReferenceResult(x=1, y=2))
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[bool, missing_number] | tuple[Literal[1, "x"], None]), (True, 1.0))
+    assert dump_result(TypeAdapter(tuple[bool, missing_number] | tuple[Literal[1, "x"], None]), (1, None)) == "[1,null]"
+
+    class BytesTag(Enum):
+        x = b"x"
+
+    class BytesTaggedNullable(BaseModel):
+        tag: BytesTag
+        price: float | None
+
+    class PlainRequired(BaseModel):
+        tag: str
+        price: float
+
+    assert (
+        dump_result(TypeAdapter(BytesTaggedNullable | PlainRequired), BytesTaggedNullable(tag=BytesTag.x, price=None))
+        == '{"tag":"x","price":null}'
+    )
+
+    class ExplodingTag(Enum):
+        a = "a"
+
+        @classmethod
+        def _missing_(cls, value):
+            raise RuntimeError("Unexpected member")
+
+    class EnumRequired(BaseModel):
+        tag: ExplodingTag
+        price: float
+
+    class NoneRequired(BaseModel):
+        tag: str
+        price: None
+
+    assert (
+        dump_result(TypeAdapter(EnumRequired | NoneRequired), NoneRequired(tag="custom", price=None))
+        == '{"tag":"custom","price":null}'
+    )
 
     class PlainTag(Enum):
         red = "red"
