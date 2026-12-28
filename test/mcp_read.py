@@ -1,5 +1,6 @@
 import asyncio
 import json
+from copy import deepcopy
 from types import SimpleNamespace
 from typing import Annotated
 
@@ -9,7 +10,7 @@ from agent_inside.mcp import create_mcp_server, register_tools
 from mcp import Client, MCPError, types
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
-from pydantic import Field, PlainSerializer
+from pydantic import BaseModel, Field, PlainSerializer
 from tools import booking, calls, tables
 
 for hosts in (None, [], [""], "demo.test", [None]):
@@ -170,7 +171,50 @@ async def existing():
         assert [t.name for t in (await client.list_tools()).tools] == ["tables"]
 
 
+async def cached_output_schemas():
+    generated = []
+
+    class ObserveSchema:
+        def __get_pydantic_json_schema__(self, schema, handler):
+            if handler.mode == "serialization":
+                generated.append(handler.mode)
+            return handler(schema)
+
+    class Seat(BaseModel):
+        number: int
+
+    @tool(enabled=True)
+    def seats() -> Annotated[list[Seat], ObserveSchema()]:
+        """Read seats"""
+        return [Seat(number=1)]
+
+    server = register_tools(Server("cached", version="1"), tools=[seats])
+    listing = server.get_request_handler("tools/list").handler
+    assert not generated
+
+    async def output_schema(version):
+        ctx = SimpleNamespace(protocol_version=version, request=None)
+        return (await listing(ctx, None)).tools[0].output_schema
+
+    for version in ("2025-11-25", "2026-07-28"):
+        schema = await output_schema(version)
+        expected = deepcopy(schema)
+        assert "$defs" in schema and ("result" in schema.get("properties", {})) == (version == "2025-11-25")
+        schema["$defs"]["Seat"]["properties"]["number"]["type"] = "string"
+        schema.clear()
+        assert await output_schema(version) == expected
+    for mode in ("legacy", "2026-07-28"):
+        async with Client(server, mode=mode) as client:
+            await client.list_tools()
+            for _ in range(2):
+                reply = await client.call_tool("seats", {})
+                value = [{"number": 1}]
+                assert reply.structured_content == ({"result": value} if mode == "legacy" else value), reply
+    assert generated == ["serialization"]
+
+
 asyncio.run(existing())
+asyncio.run(cached_output_schemas())
 for mode in ("legacy", "2026-07-28"):
     asyncio.run(main(mode))
     asyncio.run(main(mode, empty=True))
