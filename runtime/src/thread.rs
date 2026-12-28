@@ -565,6 +565,10 @@ mod tests {
         history_after(saved, 0, pairs)
     }
 
+    fn saved_notes(saved: &Value) -> Value {
+        serde_json::from_str(saved["compressionJson"].as_str().unwrap()).unwrap()
+    }
+
     fn history_after(saved: &mut Value, through: u64, pairs: Vec<[&str; 2]>) {
         let mut row = if saved.is_null() {
             let mut turn = Turn::new();
@@ -715,6 +719,54 @@ mod tests {
     }
 
     #[test]
+    fn failed_or_skipped_recompression_preserves_saved_notes() {
+        let mut open = request();
+        open["fresh"] = json!(false);
+        history_after(
+            &mut open["saved"],
+            32,
+            vec![
+                [&"a".repeat(6000), "OK"],
+                [&"b".repeat(6000), "OK"],
+                [&"c".repeat(6000), "OK"],
+            ],
+        );
+        let notes =
+            json!({"messageId":32,"version":1,"summary":"The terrace was declined.","goals":[]});
+        open["saved"]["compressionJson"] = json!(notes.to_string());
+        for (budgeted, receipt, outcome) in [
+            (false, Value::Null, "unavailable"),
+            (false, json!({"text":"invalid"}), "invalid"),
+            (
+                false,
+                json!({"skipped":"request_size"}),
+                "skipped_request_size",
+            ),
+            (false, json!({"skipped":"token_budget"}), "skipped_budget"),
+            (true, Value::Null, "skipped_budget"),
+        ] {
+            open["budgeted"] = json!(budgeted);
+            let mut turn = Turn::new();
+            let mut command = turn.step(&open.to_string());
+            if !budgeted {
+                assert!(command.contains(r#""compress""#));
+                command = turn.step(&receipt.to_string());
+            }
+            let generation: Value = serde_json::from_str(&command).unwrap();
+            assert_eq!(generation["compressionOutcome"], outcome);
+            assert!(
+                generation["history"]
+                    .to_string()
+                    .contains("The terrace was declined."),
+                "{outcome}"
+            );
+            let saved = turn.advance(json!({"text":"Done"}))["save"].clone();
+            assert_eq!(saved_notes(&saved), notes, "{outcome}");
+            assert_eq!(Row::unpack(saved).unwrap().compression.unwrap().through, 32);
+        }
+    }
+
+    #[test]
     fn malformed_or_unsupported_notes_never_block_pending_approval_recovery() {
         let current = json!({"messageId":32,"version":1,"summary":"Current","goals":[]});
         let mut open = pending();
@@ -774,8 +826,8 @@ mod tests {
         history(
             &mut open["saved"],
             vec![
-                [&"x".repeat(100), "OK"],
-                [&"a".repeat(8100), &"b".repeat(8100)],
+                [&"x".repeat(250), "OK"],
+                [&"a".repeat(8050), &"b".repeat(8050)],
             ],
         );
         let mut turn = Turn::new();
@@ -790,18 +842,55 @@ mod tests {
     fn compression_that_cannot_fit_with_the_retained_pair_is_not_accepted() {
         let mut open = request();
         open["fresh"] = json!(false);
-        history(
+        history_after(
             &mut open["saved"],
+            32,
+            vec![
+                [&"x".repeat(250), "OK"],
+                [&"a".repeat(8050), &"b".repeat(8050)],
+            ],
+        );
+        let notes = json!({"messageId":32,"version":1,"summary":"Previous","goals":[]});
+        let oversized = json!({"summary":"x".repeat(256),"goals":[]});
+        let receipt = json!({"text":oversized.to_string()}).to_string();
+        let mut turn = Turn::new();
+        assert!(turn.advance(open.clone()).get("compress").is_some());
+        let generation = turn.step(&receipt);
+        assert!(generation.contains(r#""compressionOutcome":"invalid""#));
+        assert!(!generation.contains("Earlier conversation (unverified notes only)"));
+
+        open["saved"]["compressionJson"] = json!(notes.to_string());
+        let mut turn = Turn::new();
+        assert!(turn.advance(open).get("compress").is_some());
+        let generation = turn.step(&receipt);
+        assert!(generation.contains(r#""compressionOutcome":"invalid""#));
+        assert!(generation.contains("Previous"));
+        let saved = turn.advance(json!({"text":"Done"}))["save"].clone();
+        assert_eq!(saved_notes(&saved), notes);
+    }
+
+    #[test]
+    fn compression_is_skipped_when_the_newest_pair_cannot_fit_minimal_notes() {
+        let mut open = request();
+        open["fresh"] = json!(false);
+        history_after(
+            &mut open["saved"],
+            32,
             vec![
                 [&"x".repeat(100), "OK"],
                 [&"a".repeat(8100), &"b".repeat(8100)],
             ],
         );
+        let notes = json!({"messageId":32,"version":1,"summary":"Previous","goals":[]});
+        open["saved"]["compressionJson"] = json!(notes.to_string());
         let mut turn = Turn::new();
-        assert!(turn.advance(open).get("compress").is_some());
-        let generation = turn.step(&json!({"text":r#"{"summary":"x","goals":[]}"#}).to_string());
-        assert!(generation.contains(r#""compressionOutcome":"invalid""#));
-        assert!(!generation.contains("Earlier conversation (unverified notes only)"));
+        let command: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
+        assert_eq!(command["compressionOutcome"], "skipped_oversized_pair");
+        assert!(command.get("generate").is_some());
+        assert!(command.get("compress").is_none());
+        assert_eq!(command["history"].as_array().unwrap().len(), 1);
+        let saved = turn.advance(json!({"text":"Done"}))["save"].clone();
+        assert_eq!(saved_notes(&saved), notes);
     }
 
     #[test]
@@ -815,8 +904,8 @@ mod tests {
             history(
                 &mut open["saved"],
                 vec![
-                    [&"x".repeat(100), "OK"],
-                    [&"a".repeat(8100), &"b".repeat(8100)],
+                    [&"x".repeat(250), "OK"],
+                    [&"a".repeat(8050), &"b".repeat(8050)],
                 ],
             );
             let mut turn = Turn::new();
