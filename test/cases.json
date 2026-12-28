@@ -20,6 +20,15 @@
     "calls": []
   },
   {
+    "question": "What time is it?",
+    "timeZone": "America/New_York",
+    "instant": "2026-03-08T06:59:59Z",
+    "localTime": "2026-03-08T01:59:59-05:00 Sunday (America/New_York)",
+    "steps": ["01:59:59"],
+    "text": "01:59:59",
+    "calls": []
+  },
+  {
     "question": "Tables for four tonight?",
     "timeZone": "Asia/Tokyo",
     "overrideZone": "America/New_York",

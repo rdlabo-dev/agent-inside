@@ -82,6 +82,11 @@ class _StreamBuffer:
         self.reset()
         return True
 
+    def input_overflow(self, tokens, report, parse):
+        # An early cutoff cannot establish final usage from an earlier chunk.
+        final = self.finish_reason is not None and parse({}, report).total_tokens is not None
+        return {"textOverflow": True}, tokens if final else None
+
     def add_text(self, chunk):
         if self.saw_tool or self.bytes > self._text_limit:
             return False
@@ -402,7 +407,7 @@ def _chat(create, model, *, openai):
                             name = getattr(fn, "name", None) or ""
                             arguments = getattr(fn, "arguments", None) or ""
                             if buf.add_input(opening, name, arguments):
-                                return {"textOverflow": True}, None
+                                return buf.input_overflow(tokens, usage_obj, _chat_usage)
                             entry["name"] += name
                             entry["arguments"] += arguments
                             if matched_name is None and entry["name"] in tools:
@@ -549,7 +554,7 @@ class _Gemini(ChatAdapter):
                         call_id = getattr(p.function_call, "id", None)
                         args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
                         if buf.add_input(call_id, call["name"], args):
-                            return {"textOverflow": True}, None
+                            return buf.input_overflow(tokens, report, _gemini_usage)
                         calls.append(call)
                         buf.mark_tool(call["name"])
                     elif getattr(p, "text", None) and buf.add_text(p.text):

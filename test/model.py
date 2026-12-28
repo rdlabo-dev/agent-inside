@@ -659,6 +659,7 @@ async def streamed_usage():
             ((total, report(total=1.5), report(total=5)), (None, None, 110)),
             ((report(-1, 2, 4),), (None, 2, None)),
             ((report(1, "2", 4),), (1, None, None)),
+            ((total, report(total=2**53), report(20, 5, 25)), (20, 5, 110)),
             ((report(90, 5, -1),), (90, 5, None)),
             ((report(90, 5, 95), report(total="120")), (90, 5, None)),
             ((total, report(90, total=110)), (90, None, 110)),

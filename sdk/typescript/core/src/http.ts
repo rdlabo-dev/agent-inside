@@ -27,19 +27,30 @@ export async function serve(
   if (Turn.media_type(request.headers.get('content-type') ?? '') !== 'application/json') return fail(415);
   const events = Turn.stream(request.headers.get('accept') ?? '*/*');
   if (events === undefined) return fail(406);
+  request.signal.throwIfAborted();
   const reader = request.body?.getReader();
   if (!reader) return fail(400);
   const buffer = new Uint8Array(Turn.body_limit());
   let offset = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    if (offset + value.length > buffer.length) {
-      await reader.cancel();
-      return fail(413);
+  const cancelBody = () => {
+    // Closing the reader settles pending reads. Host cleanup need not finish before we respond.
+    void reader.cancel(request.signal.reason).catch(() => {});
+  };
+  request.signal.addEventListener('abort', cancelBody, { once: true });
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      request.signal.throwIfAborted();
+      if (done) break;
+      if (offset + value.length > buffer.length) {
+        cancelBody();
+        return fail(413);
+      }
+      buffer.set(value, offset);
+      offset += value.length;
     }
-    buffer.set(value, offset);
-    offset += value.length;
+  } finally {
+    request.signal.removeEventListener('abort', cancelBody);
   }
   const parsed = Turn.chat_request(
     buffer.subarray(0, offset),

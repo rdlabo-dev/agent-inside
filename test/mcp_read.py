@@ -233,6 +233,31 @@ async def existing():
         assert [t.name for t in (await client.list_tools()).tools] == ["tables"]
 
 
+async def modern_output_schemas():
+    generated = []
+
+    class ObserveSchema:
+        def __get_pydantic_json_schema__(self, schema, handler):
+            if handler.mode == "serialization":
+                generated.append(handler.mode)
+            return handler(schema)
+
+    @tool(enabled=True)
+    def seats() -> Annotated[list[int], ObserveSchema()]:
+        """Read seats."""
+        return [1]
+
+    server = register_tools(Server("seats", version="1"), tools=[seats])
+    ctx = SimpleNamespace(protocol_version="2026-07-28", request=None)
+    call = server.get_request_handler("tools/call").handler
+    reply = await call(ctx, types.CallToolRequestParams(name="seats", arguments={}))
+    assert reply.structured_content == [1]
+    assert not generated
+    listing = server.get_request_handler("tools/list").handler
+    await listing(ctx, None)
+    assert generated == ["serialization"]
+
+
 async def compact_results(mode):
     @tool(enabled=True)
     def menu(empty: bool) -> list[str]:
@@ -265,6 +290,7 @@ async def compact_results(mode):
 
 
 asyncio.run(existing())
+asyncio.run(modern_output_schemas())
 for mode in ("legacy", "2026-07-28"):
     asyncio.run(main(mode))
     asyncio.run(main(mode, empty=True))

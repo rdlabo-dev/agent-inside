@@ -313,8 +313,12 @@ def _install_tools(
     async def access(ctx):
         return await resolve(context(ctx.request)) if context else None
 
-    def legacy(ctx, schema):
-        return ctx.protocol_version not in MODERN_PROTOCOL_VERSIONS and schema.get("type") != "object"
+    def needs_wrapper(ctx, fn, schema=None):
+        if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS:
+            return False
+        if schema is None:
+            schema = fn.outputs.json_schema(mode="serialization")
+        return schema.get("type") != "object"
 
     def request_state(ctx):
         return getattr(ctx.request, "state", None) if ctx.protocol_version in MODERN_PROTOCOL_VERSIONS else None
@@ -339,7 +343,7 @@ def _install_tools(
                 if key in actions
                 else fn.outputs.json_schema(mode="serialization")
             )
-            if legacy(ctx, schema):
+            if needs_wrapper(ctx, fn, schema):
                 # Preserve the document root for local references inside the legacy envelope.
                 root = {key: schema.pop(key) for key in ("$schema", "$id", "$defs") if key in schema}
                 schema = {**root, "type": "object", "properties": {"result": schema}, "required": ["result"]}
@@ -423,7 +427,7 @@ def _install_tools(
                 result = await observe(logger, "read", params.name, fn._invoke(params.arguments or {}, host))
             render = renderers.get(params.name)
             wire = result
-            if params.name not in actions and legacy(ctx, fn.outputs.json_schema(mode="serialization")):
+            if params.name not in actions and needs_wrapper(ctx, fn):
                 wire = {"result": result}
             if render:
                 try:

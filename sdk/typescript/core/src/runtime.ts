@@ -116,7 +116,10 @@ function result(turn: TurnResult): Result<unknown> & { usage: Usage } {
   return turn;
 }
 
-function localClock(timeZone: string) {
+let lastClockFormat: { timeZone: string; format: Intl.DateTimeFormat } | undefined;
+
+function clockFormat(timeZone: string) {
+  if (lastClockFormat && lastClockFormat.timeZone === timeZone) return lastClockFormat.format;
   if (typeof timeZone !== 'string') throw new RangeError('Invalid timeZone');
   const format = new Intl.DateTimeFormat('en-US', {
     timeZone,
@@ -132,6 +135,12 @@ function localClock(timeZone: string) {
   });
   // Intl normalizes numeric offsets, including a Unicode minus sign.
   if (/^[+-]/.test(format.resolvedOptions().timeZone)) throw new RangeError('Invalid timeZone');
+  lastClockFormat = { timeZone, format };
+  return format;
+}
+
+function localClock(timeZone: string) {
+  const format = clockFormat(timeZone);
   const parts = Object.fromEntries(format.formatToParts(Date.now()).map(({ type, value }) => [type, value]));
   const { year, month, day, hour, minute, second, weekday, timeZoneName } = parts;
   const offset = timeZoneName.slice(3) || '+00:00';
