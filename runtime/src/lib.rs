@@ -229,6 +229,16 @@ impl Turn {
             cmd["tier"] = json!(tier);
         }
         self.attach_screen(&mut cmd);
+        if let Some(screen) = cmd["screen"].as_str() {
+            let history = cmd["history"].as_array().unwrap();
+            // Current-turn evidence is the suffix and has its own limit above.
+            let previous = &history[..history.len() - self.history.len()];
+            if screen.len() + serde_json::to_string(previous).unwrap().len() > policy::HISTORY_BYTES
+            {
+                self.phase = Phase::Done;
+                return json!({"stop":"limit"}).to_string();
+            }
+        }
         cmd.to_string()
     }
 }
