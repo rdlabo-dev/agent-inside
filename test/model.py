@@ -272,6 +272,11 @@ async def restore_seats():
     class Group(BaseModel):
         seats: set[str]
 
+    class Unchanged(Group):
+        @field_serializer("seats")
+        def keep(self, seats) -> set[str]:
+            return seats
+
     class Aliased(BaseModel):
         model_config = ConfigDict(serialize_by_alias=True)
         selected: frozenset[str] = Field(alias="seats")
@@ -335,7 +340,7 @@ async def restore_seats():
             await reject(empty, EmptyAlias)
             await reject(rooms, dict[str, dict[int, set[str]]])
             continue
-        for key, kind in ((thread, Group), (thread, Reservation), (empty, EmptyAlias)):
+        for key, kind in ((thread, Group), (thread, Unchanged), (thread, Reservation), (empty, EmptyAlias)):
             assert (await agent.restore(key, storage=store, output=kind)).output.seats == {"A", "B"}
         selected = await agent.restore(thread, storage=store, output=Aliased)
         assert selected.output.selected == frozenset({"A", "B"})
@@ -345,6 +350,8 @@ async def restore_seats():
             await reject(thread, kind)
         if seats != sorted(seats):
             await reject(empty, Ranked)
+            ranked_model = Annotated[EmptyAlias, PlainSerializer(lambda v: {"": sorted(v.seats)})]
+            await reject(await save({"x": {"": seats}}), dict[str, ranked_model | int])
             await reject(empty, Computed)
             await reject(rooms, Rooms)
             ranked = Annotated[set[str], PlainSerializer(sorted, return_type=list[str])]

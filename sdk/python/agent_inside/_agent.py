@@ -55,19 +55,16 @@ def _unwrap(schema):
     schema = schema or {}
     while schema.get("schema") and schema.get("type") != "model" and not schema.get("serialization"):
         schema = schema["schema"]
-    return schema
+    # A serializer can replace a set with an ordered array.
+    return {} if schema.get("serialization") else schema
 
 
 def _plain_set(schema):
-    schema = _unwrap(schema)
-    return schema.get("type") in ("set", "frozenset") and not schema.get("serialization")
+    return _unwrap(schema).get("type") in ("set", "frozenset")
 
 
 def _unchanged(value, raw, typed=None, *, by_alias=False, schema=None):
-    # A serializer can replace a set with an ordered array.
     schema = _unwrap(schema)
-    if schema.get("serialization"):
-        typed = None
     # Never invoke equality on a validator's arbitrary Python objects.
     if type(value) is not type(raw):
         return False
@@ -94,13 +91,11 @@ def _unchanged(value, raw, typed=None, *, by_alias=False, schema=None):
         children = {}
         if isinstance(typed, BaseModel):
             model = type(typed)
-            definition = _unwrap(model.__pydantic_core_schema__)
-            if definition.get("serialization"):
-                return _unchanged(value, raw)
-            fields_by_name = _unwrap(definition.get("schema")).get("fields", {})
+            fields_by_name = _unwrap(schema.get("schema")).get("fields", {})
             aliases = by_alias or model.model_config.get("serialize_by_alias")
-            record = {
-                field.alias if aliases and field.alias is not None else name: None
+            record = {}
+            computed = {
+                field.alias if aliases and field.alias is not None else name
                 for name, field in model.model_computed_fields.items()
             }
             for name, field in model.model_fields.items():
@@ -108,7 +103,7 @@ def _unchanged(value, raw, typed=None, *, by_alias=False, schema=None):
                     continue
                 key = field.serialization_alias if aliases and field.serialization_alias is not None else name
                 # Ambiguous aliases cannot prove an array is an unordered set.
-                children[key] = fields_by_name.get(name)
+                children[key] = None if key in computed else fields_by_name.get(name)
                 ambiguous = key in record or (key == "" and not _plain_set(children[key]))
                 record[key] = None if ambiguous else vars(typed).get(name)
             typed = record
