@@ -1,0 +1,45 @@
+// Convert a single written length. No operator, field, product, permission
+// or business outcome is inferred from a number in a question.
+use super::{exponent, shift};
+
+pub fn equation(text: &str, unit: &str) -> Option<String> {
+    if text.len() + unit.len() >= crate::LIMIT || text.contains('\0') {
+        return None;
+    }
+    let target = crate::field::length_unit(unit)?;
+    let mut result = None;
+    let mut rest = text;
+    while let Some(start) = rest.find(|c: char| c.is_ascii_digit()) {
+        let number = &rest[start..];
+        let end = number
+            .find(|c: char| !(c.is_ascii_digit() || c == '.'))
+            .unwrap_or(number.len());
+        let before = text[..text.len() - number.len()].chars().next_back();
+        rest = &number[end..];
+        let tail = rest.trim_start_matches([' ', '\t']);
+        let Some(symbol) = ["mm", "cm", "km", "m"]
+            .into_iter()
+            .find(|s| tail.starts_with(s))
+        else {
+            continue;
+        };
+        let next = tail[symbol.len()..].chars().next();
+        if next.is_some_and(|c| c.is_ascii_alphabetic()) {
+            continue;
+        }
+        if result.is_some()
+            || before.is_some_and(|c| {
+                c.is_ascii_alphanumeric() || c.is_numeric() || ".,:+-−/#_×–〜~".contains(c)
+            })
+            || next.is_some_and(|c| c.is_numeric() || "/^_×−–〜~".contains(c))
+            || end > 32
+        {
+            return None;
+        }
+        let amount = &number[..end];
+        let converted = shift(amount, exponent(symbol)? - exponent(target)?)?;
+        result = Some((amount, symbol, converted));
+    }
+    let (amount, symbol, converted) = result?;
+    (symbol != target).then(|| format!("{amount}{symbol}={converted}{target}"))
+}

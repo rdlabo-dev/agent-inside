@@ -58,10 +58,21 @@ pub extern "C" fn analyze(len: usize, level: usize) -> usize {
                     };
                     parse(text, mode).map(|g| g.json())
                 }
+                #[cfg(feature = "equation")]
+                6 => text
+                    .split_once('\0')
+                    .and_then(|(question, unit)| crate::length::equation(question, unit))
+                    .map(|equation| format!(r#""{equation}""#)),
                 _ => return 0,
             };
             *out = result.unwrap_or_else(|| "null".into());
             out.len()
         })
     })
+}
+
+#[cfg(feature = "equation")]
+#[unsafe(no_mangle)]
+pub extern "C" fn equations() -> bool {
+    true
 }

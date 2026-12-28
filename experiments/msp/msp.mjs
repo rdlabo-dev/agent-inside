@@ -25,5 +25,7 @@ export function createParser(bytes) {
   }
   parse.field = (key, label) => fields(4, [key, label]);
   parse.compareDecimal = (value, unit, condition) => fields(5, [value, unit, condition]);
+  if (WebAssembly.Module.exports(module).some(x => x.name === 'equations'))
+    parse.equation = (question, unit) => fields(6, [question, unit]);
   return parse;
 }

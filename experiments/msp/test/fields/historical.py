@@ -26,7 +26,9 @@ def modes(rows, key, latency):
 
 price = [r for r in load(base / "natural-trials.csv") if r["exposure"] == "labeled"]
 assert len(price) == 64
-all_sets = {"price": modes(price, "mode", "ms")}
+business = [r for r in load(base / "tasks-trials.csv") if r["exposure"] == "labeled"]
+assert len(business) == 288
+all_sets = {"price": modes(price, "mode", "ms"), "business": modes(business, "mode", "ms")}
 observed = {}
 for group in ["tasks", "natural"]:
     rows = load(base / "format" / f"{group}-trials.csv")

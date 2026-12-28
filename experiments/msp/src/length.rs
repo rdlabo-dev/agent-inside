@@ -96,3 +96,9 @@ pub fn compare(value: &str, unit: &str, rule: &str) -> Option<String> {
         r#"{{"operator":"{operator}","threshold":"{threshold}","matches":{matches}}}"#
     ))
 }
+
+#[cfg(feature = "equation")]
+#[path = "equation.rs"]
+mod conversion;
+#[cfg(feature = "equation")]
+pub use conversion::equation;

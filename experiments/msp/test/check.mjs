@@ -3,6 +3,16 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { bytes, parse, verify, rows } from './shared.mjs';
 
+const zeros = readFileSync('src/digits.rs', 'utf8')
+  .match(/0x[0-9a-f]+/gu)
+  .map(Number);
+assert.equal(zeros.length, 77);
+for (const cp of zeros) {
+  const digits = Array.from({ length: 10 }, (_, i) => String.fromCodePoint(cp + i)).join('');
+  const graph = parse(digits);
+  assert.deepEqual(verify(digits, graph), [digits]);
+  assert.equal(graph.nodes[0].value, '0123456789');
+}
 const pairs = [
   ['2 years of work', ['unit:2:years']],
   ['17年度の見積', ['unit:17:年度']],

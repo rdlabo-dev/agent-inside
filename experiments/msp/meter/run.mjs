@@ -24,7 +24,7 @@ const raw = [];
 const used = new Set();
 for (const sample of samples) {
   const { id, group } = sample;
-  const candidates = variants(sample, parse.field, reference);
+  const candidates = variants(sample, parse.field, reference, parse.equation);
   const get = (hash, rep) => {
     const key = [id, hash, rep].join('/');
     const data = lookup.get(key);

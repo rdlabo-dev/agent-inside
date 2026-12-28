@@ -5,16 +5,19 @@ import { load } from './tokens.mjs';
 import { parse } from '../shared.mjs';
 import { variants, sha } from '../../meter/variants.mjs';
 
-const order = x => sha(['msp-roles-1', x]);
+const followup = process.argv.includes('--equation');
+const order = x => sha([followup ? 'msp-length-2' : 'msp-roles-1', x]);
 const orderBy = (a, b) => order(a).localeCompare(order(b));
 const reference = load('test/fields/reference.json');
-const cases = load('dist/inputs.json');
+const cases = load(followup ? 'dist/equation-inputs.json' : 'dist/inputs.json');
 const jobs = [],
   requests = {};
 for (const sample of cases) {
   if (sample.group === 'extra') continue;
-  const candidates = variants(sample, parse.field, reference);
-  const methods = ['fields', 'full', 'object', 'compact', sample.group === 'fresh' ? 'main' : 'manual'];
+  const candidates = variants(sample, parse.field, reference, followup ? parse.equation : undefined);
+  const methods = followup
+    ? ['main', 'fields', 'full', 'convert', 'short', 'flat', 'lean']
+    : ['fields', 'full', 'object', 'compact', sample.group === 'fresh' ? 'main' : 'manual'];
   const hashes = Map.groupBy(methods, k => candidates[k].hash);
   for (const [hash, labels] of hashes) {
     const request = candidates[labels[0]].request;
@@ -41,7 +44,7 @@ const counts = Object.fromEntries(
   [...Map.groupBy(plan, x => x.group)].map(([k, v]) => [k, v.reduce((s, a) => s + a.seq.length, 0)]),
 );
 const trial = { plan, requests };
-writeFileSync('dist/plan.json', JSON.stringify(trial) + '\n');
+writeFileSync(followup ? 'dist/equation-plan.json' : 'dist/plan.json', JSON.stringify(trial) + '\n');
 console.log(
   JSON.stringify({
     counts,

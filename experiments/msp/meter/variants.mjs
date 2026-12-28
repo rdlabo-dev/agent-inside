@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { descriptions, render } from '../field-hints.mjs';
+import { conversionLines } from '../measurement.mjs';
 import { tokens } from './tokenizer.mjs';
 
 export const sha = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
@@ -32,7 +33,7 @@ export function receipts(request) {
   return reads;
 }
 
-export function variants(sample, project, reference) {
+export function variants(sample, project, reference, equation) {
   const { id, group, base, visible, full, words, hashes } = sample;
   const reads = receipts(base);
   const notes = descriptions(new Map(Object.entries(visible)), reads);
@@ -54,6 +55,7 @@ export function variants(sample, project, reference) {
     );
   }
   const question = last(base).text;
+  if (equation) Object.assign(lines, conversionLines(notes, reads, question, { field: project, equation }));
   const without = tokens(question),
     original = tokens(lines.fields + question);
   const rows = {};

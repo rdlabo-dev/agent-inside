@@ -9,7 +9,8 @@ import { insert, render } from '../../field-hints.mjs';
 import { fresh } from './fresh.mjs';
 import { parse } from '../shared.mjs';
 const digest = x => createHash('sha256').update(JSON.stringify(x)).digest('hex');
-const base = process.argv[2];
+const followup = process.argv[2] === '--equation';
+const base = followup ? undefined : process.argv[2];
 const model = 'gpt-6-luna';
 const initial = base ? load(base + '/checks/wire.json') : {};
 const labels = base ? load(base + '/checks/labels.json') : {};
@@ -78,8 +79,15 @@ if (base) {
     }
   }
 }
-for (const t of fresh) await capture(t, 'fresh', t.gold);
-writeFileSync('dist/inputs.json', JSON.stringify(cases) + '\n');
+if (followup) {
+  for (const x of load('dist/inputs.json')) {
+    if (x.group === 'fresh' || x.gold.family === 'workshop')
+      cases.push({ ...x, group: x.group === 'fresh' ? 'repeat' : 'cord' });
+  }
+  const { additional } = await import('./next.mjs');
+  for (const t of additional) await capture(t, t.group, t.gold);
+} else for (const t of fresh) await capture(t, 'fresh', t.gold);
+writeFileSync(followup ? 'dist/equation-inputs.json' : 'dist/inputs.json', JSON.stringify(cases) + '\n');
 console.log({
   cases: cases.length,
   reads: cases.reduce((s, c) => s + c.base.input.filter(t => t.type === 'function_call_output').length, 0),

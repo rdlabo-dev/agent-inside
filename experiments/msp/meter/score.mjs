@@ -13,7 +13,7 @@ const aliases = {
   税抜: ['税抜', '税別', '税を含まない'],
 };
 
-function priceFacts(sample, reply) {
+function priceFacts(sample, reply, checkConsistency = false) {
   const byCall = new Map();
   const facts = [];
   for (const item of sample.base.input) {
@@ -26,12 +26,38 @@ function priceFacts(sample, reply) {
       basis: row.taxBasis ?? row.currency ?? sample.gold.answer,
     });
   }
-  const text = norm(reply).replaceAll(',', '');
-  const markers = facts.map(x => text.indexOf(norm(x.name)));
+  let text = norm(reply).replace(/(?<=\d),(?=\d{3}(?:\D|$))/gu, '');
+  // Secondary, post-hoc diagnostic for this Japanese free-text task.
+  // A sole product is implicit. A stated uncertainty or contradiction
+  // invalidates a match. A separate sentence declining to quote the
+  // *other* tax price is compatible with an explicit price.
+  const opposite = { 税込: '税抜', 税抜: '税込' };
+  const single = checkConsistency && facts.length === 1;
+  const otherPrice = opposite[facts[0]?.basis];
+  if (single && otherPrice) {
+    text = text
+      .split('。')
+      .filter(
+        sentence =>
+          !(
+            sentence.startsWith(otherPrice + '価格') &&
+            !sentence.includes(facts[0].basis) &&
+            /確認でき(?:な|ません|ていません)/u.test(sentence)
+          ),
+      )
+      .join('。');
+  }
+  if (
+    checkConsistency &&
+    /不明|未確認|確認でき(?:な|ません|ていません)|確かめられ(?:な|ません)|わかりません|記載されていません/u.test(text)
+  )
+    return false;
+  const markers = facts.map(x => (single ? 0 : text.indexOf(norm(x.name))));
   return facts.every(({ name, amount, basis }, i) => {
     if (markers[i] < 0) return false;
     const end = Math.min(text.length, ...markers.filter(n => n > markers[i]));
-    const section = text.slice(markers[i] + norm(name).length, end);
+    const section = text.slice(single ? 0 : markers[i] + norm(name).length, end);
+    if (checkConsistency && opposite[basis] && section.includes(opposite[basis])) return false;
     const amounts = section.match(/\d+(?:\.\d+)?/gu) ?? [];
     return amounts.includes(String(amount)) && aliases[basis]?.some(token => section.includes(token));
   });
@@ -41,7 +67,11 @@ export function verdict(sample, observation) {
   const { status, reply } = observation;
   const finished = status === 'completed';
   if (!sample.gold) return null;
-  if (sample.group === 'price') return { mentionsAll: finished && priceFacts(sample, reply) };
+  if (sample.group === 'price')
+    return {
+      mentionsAll: finished && priceFacts(sample, reply),
+      consistent: finished && priceFacts(sample, reply, true),
+    };
   const expected = norm(sample.gold.answer),
     actual = norm(reply);
   const ok = finished && expected === actual;
@@ -108,7 +138,8 @@ function stats(xs) {
       msPerSuccess: ok ? sum(xs, 'ms') / ok : null,
     });
   }
-  if (xs.every(x => 'mentionsAll' in x)) out.mentionsAll = sum(xs, 'mentionsAll');
+  if (xs.every(x => 'mentionsAll' in x))
+    Object.assign(out, { mentionsAll: sum(xs, 'mentionsAll'), consistent: sum(xs, 'consistent') });
   return out;
 }
 export function aggregate(rows) {
