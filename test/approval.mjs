@@ -62,8 +62,10 @@ const options = { model, tools: { change }, version: '1' };
 const agent = createAgent({ ...options, limits: { maxSteps: 1 } });
 
 // A model proposal and a human decision must both respect business checks.
+await assert.rejects(change({ guests: 4 }, { storage }), /Not enough seats/);
 await assert.rejects(agent.run('Reserve four', { storage }), /Not enough seats/);
 assert.equal(rows.size, 0);
+assert.deepEqual(writes, []);
 available = 4;
 const start = Date.now();
 const { expiresAt, changes, actionId, threadId } = await agent.run('Reserve four', {
