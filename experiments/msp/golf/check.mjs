@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { candidates, load } from './load.mjs';
+import { candidates, load, followup } from './load.mjs';
 import { open } from './wasm.mjs';
 import { score, verify } from './metric.mjs';
 import { sources } from './development.mjs';
@@ -57,7 +57,7 @@ const fuzz = Array.from({ length: 2200 }, () =>
 );
 const repeated = ['1%', '1 ', '1', '≥1', '「', 'a', ' ', 'a🛶'];
 for (const pat of repeated) fuzz.push(pat.repeat(Math.floor(16384 / Buffer.byteLength(pat))));
-for (const spec of candidates) {
+for (const spec of [...candidates, ...followup]) {
   const { name, parse, size } = await load(spec);
   const sets = {};
   for (const [title, rows] of Object.entries(sources)) sets[title] = score(rows, parse);

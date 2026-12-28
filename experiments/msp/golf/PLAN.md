@@ -120,3 +120,15 @@ first nearby symbol in isolation. Some choices are debatable, especially
 token boundaries in non-segmented languages. An ordinal, reference and
 decimal number are distinguished by use, not glyphs. The dataset contains
 460 labeled relationships and no example of an explicit upper bound.
+
+## New experiment after seeing the first sample
+
+Complete-expression Golf entries emitted no edges on the first sample.
+Try two independent 1,000-byte sentence scanners (window and inline).
+The first sample informed this change, so do not use it to estimate these
+two entries. Keep all nine prior candidates for context. Freeze both new
+ones before reading the corresponding FLORES-200 **dev** split. Use the
+same unmodified sampler, now with split string dev, taking all translations
+of 30 other English digit-bearing lines. Keep the same label definitions.
+Keep precision undefined for zero emitted edges. Never pool the samples
+for choosing a winner.

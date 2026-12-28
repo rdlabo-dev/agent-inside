@@ -1,6 +1,6 @@
 import { cpus, arch } from 'node:os';
 import assert from 'node:assert/strict';
-import { load, candidates } from './load.mjs';
+import { load, candidates, followup } from './load.mjs';
 const samples = 2000,
   warmup = 300;
 const seeds = {
@@ -13,7 +13,7 @@ const seeds = {
   longDigits: '０１２３４５６７８９',
 };
 const aggregate = {};
-for (const candidate of candidates) {
+for (const candidate of [...candidates, ...followup]) {
   const { name, parse } = await load(candidate);
   const profiles = {};
   for (const [key, pattern] of Object.entries(seeds)) {
