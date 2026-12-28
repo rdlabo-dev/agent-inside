@@ -684,23 +684,21 @@ for (const extra of ['', '!']) {
   }
   const stop = { type: 'finish', finishReason: { unified: 'stop' } };
   const finish = { type: 'finish', finishReason: { unified: 'tool-calls' } };
+  function streamBooking(parts, options) {
+    const model = scriptedStream([{ parts }]);
+    const agent = createAgent({ model, tools: { book }, version: '1' });
+    return agent.stream('Book a table for 4', { ...options, preview: false }).result;
+  }
+
   // A second stream-start cannot retract an earlier unsupported attachment warning.
-  const unsupported = scriptedStream([
-    {
-      parts: [
-        { type: 'stream-start', warnings: [{ type: 'unsupported', feature: 'image/png' }] },
-        { type: 'stream-start', warnings: [] },
-        call,
-        finish,
-      ],
-    },
-  ]);
-  const booking = createAgent({ model: unsupported, tools: { book }, version: '1' });
+  const unsupported = [
+    { type: 'stream-start', warnings: [{ type: 'unsupported', feature: 'image/png' }] },
+    { type: 'stream-start', warnings: [] },
+    call,
+    finish,
+  ];
   const files = [{ mediaType: 'image/png', data: Uint8Array.of(1) }];
-  await assert.rejects(
-    booking.stream('Book from this image', { files, storage: memoryStorage(), preview: false }).result,
-    { reason: 'error' },
-  );
+  await assert.rejects(streamBooking(unsupported, { files, storage: memoryStorage() }), { reason: 'error' });
   assert.equal(writes, 0);
   const start = { type: 'tool-input-start', id: 'c', toolName: 'book' };
   // Never wait for a final call before bounding an unfinished input.
@@ -732,11 +730,17 @@ for (const extra of ['', '!']) {
     assert.equal(cancelled, true);
     assert.equal(writes, 0);
   }
+  function raw(rawValue) {
+    return { type: 'raw', rawValue };
+  }
+  const orphan = { type: 'response.output_item.added', output_index: 0, item: { type: 'function_call', id: 'other' } };
   for (const parts of [
     [call],
     [call, stop, finish],
     [finish, call],
     [call, finish, call],
+    [call, finish, raw({ choices: [{ index: 0, delta: { refusal: 'Cannot book' } }] })],
+    [call, finish, raw(orphan)],
     [start, { ...call, toolCallId: 'other' }, finish],
     [{ ...start, toolName: 'lookup' }, call, finish],
     [start, call, { ...start, id: 'other' }, finish],
@@ -749,15 +753,18 @@ for (const extra of ['', '!']) {
       finish,
     ]),
   ]) {
-    const model = scriptedStream([{ parts }]);
-    const agent = createAgent({ model, tools: { book }, version: '1' });
     const storage = memoryStorage();
     const newThreadId = crypto.randomUUID();
-    const reply = agent.stream('Book a table for 4', { storage, newThreadId, preview: false });
-    await assert.rejects(reply.result, /Incomplete model stream/);
+    await assert.rejects(streamBooking(parts, { storage, newThreadId }), /Incomplete model stream/);
     assert.equal(writes, 0);
     assert.equal(await storage.load(newThreadId), undefined);
   }
+
+  // Usage alone can still follow a completed call.
+  const usage = raw({ choices: [], usage: { total_tokens: 3 } });
+  const result = await streamBooking([call, finish, usage], { storage: memoryStorage() });
+  assert.equal(result.status, 'executed');
+  assert.equal(writes, 1);
 }
 
 // Cancellation can arrive before the provider returns the stream.

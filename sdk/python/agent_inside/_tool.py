@@ -298,6 +298,7 @@ def tool(*, id=None, enabled=None, preview=None):
             return wire(result, context)
 
         call = direct_call(call, "read", fn.__name__)
+        call._output_validator = validator
         call._invoke = invoke
         return register(call)
 

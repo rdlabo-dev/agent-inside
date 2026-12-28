@@ -862,7 +862,7 @@ class Agent:
             if fn._output_names and isinstance(saved, dict):
                 # Model fields were saved with their serialization aliases.
                 saved = {fn._output_names.get(key, key): value for key, value in saved.items()}
-            output = validate_output(fn.outputs, json.dumps(saved, allow_nan=False))
+            output = fn._output_validator.validate_json(json.dumps(saved, allow_nan=False), strict=True)
             data = json.loads(dump_result(fn.outputs, output, by_alias=True))
             return _unchanged(args, entry["input"]) and _unchanged(data, entry["output"], output, by_alias=True)
         except Exception:
