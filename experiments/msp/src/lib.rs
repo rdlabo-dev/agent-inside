@@ -1,5 +1,7 @@
 mod digits;
+pub mod field;
 mod graph;
+pub mod length;
 mod lexicon;
 mod rules;
 mod scan;

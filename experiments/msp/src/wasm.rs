@@ -1,6 +1,8 @@
 // Single-threaded synchronous ABI. JS writes to the fixed input area, then
 // copies the result before the next call. No allocator or imports in the host.
-use crate::{LIMIT, Mode, parse};
+use crate::LIMIT;
+#[cfg(feature = "graph")]
+use crate::{Mode, parse};
 use std::cell::RefCell;
 
 thread_local! {
@@ -27,12 +29,6 @@ pub extern "C" fn output() -> *const u8 {
 pub extern "C" fn analyze(len: usize, level: usize) -> usize {
     RESULT.with_borrow_mut(|out| {
         out.clear();
-        let mode = match level {
-            1 => Mode::Numbers,
-            2 => Mode::Anchors,
-            3 => Mode::Graph,
-            _ => return 0,
-        };
         INPUT.with_borrow(|input| {
             let Some(bytes) = input.get(..len) else {
                 return 0;
@@ -40,10 +36,31 @@ pub extern "C" fn analyze(len: usize, level: usize) -> usize {
             let Ok(text) = str::from_utf8(bytes) else {
                 return 0;
             };
-            let Some(graph) = parse(text, mode) else {
-                return 0;
+            let result = match level {
+                4 => text
+                    .split_once('\0')
+                    .and_then(|(key, label)| crate::field::project(key, label)),
+                5 => {
+                    let mut args = text.splitn(3, '\0');
+                    match (args.next(), args.next(), args.next()) {
+                        (Some(value), Some(unit), Some(rule)) => {
+                            crate::length::compare(value, unit, rule)
+                        }
+                        _ => None,
+                    }
+                }
+                #[cfg(feature = "graph")]
+                1..=3 => {
+                    let mode = match level {
+                        1 => Mode::Numbers,
+                        2 => Mode::Anchors,
+                        _ => Mode::Graph,
+                    };
+                    parse(text, mode).map(|g| g.json())
+                }
+                _ => return 0,
             };
-            *out = graph.json();
+            *out = result.unwrap_or_else(|| "null".into());
             out.len()
         })
     })

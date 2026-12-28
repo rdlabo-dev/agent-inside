@@ -1,8 +1,8 @@
 """Optional evaluation data only. Run from experiments/msp with Homebrew gh."""
 
 import hashlib
-import sys
 import subprocess
+import sys
 from pathlib import Path
 
 group = "blind" if "--blind" in sys.argv else "ud"

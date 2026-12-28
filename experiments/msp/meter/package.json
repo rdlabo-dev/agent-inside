@@ -1,0 +1,8 @@
+{
+  "name": "msp-meter",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "dependencies": { "js-tiktoken": "1.0.21" },
+  "devDependencies": { "esbuild": "0.28.2" }
+}

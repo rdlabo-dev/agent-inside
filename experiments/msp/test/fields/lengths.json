@@ -1,0 +1,231 @@
+[
+ {
+  "case": "cord-cm",
+  "source": "length は巻きに残っているひもの全長をセンチメートルで記録した値です。",
+  "condition": "120cm以上",
+  "values": [
+   115,
+   150,
+   95,
+   1200,
+   120
+  ],
+  "expected": [
+   1,
+   3,
+   4
+  ]
+ },
+ {
+  "case": "cord-mm",
+  "source": "length は巻きに残っているひもの全長をミリメートルで記録した値です。",
+  "condition": "120cm以上",
+  "values": [
+   115,
+   150,
+   95,
+   1200,
+   120
+  ],
+  "expected": [
+   3
+  ]
+ },
+ {
+  "case": "inclusive-cm",
+  "lang": "en",
+  "source": "Total length of the cable in centimeters.",
+  "condition": "at least 1.25 m",
+  "values": [
+   125,
+   124,
+   126,
+   125,
+   9
+  ],
+  "expected": [
+   0,
+   2,
+   3
+  ]
+ },
+ {
+  "case": "strict-cm",
+  "lang": "en",
+  "source": "Total length of the cable in centimeters.",
+  "condition": "over 1.25 m",
+  "values": [
+   125,
+   124,
+   126,
+   125,
+   9
+  ],
+  "expected": [
+   2
+  ]
+ },
+ {
+  "case": "inclusive-mm",
+  "lang": "ja",
+  "source": "パイプの全長をミリメートルで表します。",
+  "condition": "7.5cm以上",
+  "values": [
+   75,
+   74,
+   78,
+   150,
+   75
+  ],
+  "expected": [
+   0,
+   2,
+   3,
+   4
+  ]
+ },
+ {
+  "case": "strict-mm",
+  "lang": "ja",
+  "source": "パイプの全長をミリメートルで表します。",
+  "condition": "7.5cm超",
+  "values": [
+   75,
+   74,
+   78,
+   150,
+   75
+  ],
+  "expected": [
+   2,
+   3
+  ]
+ },
+ {
+  "case": "max-m",
+  "lang": "en",
+  "source": "Usable length of the fabric in metres.",
+  "condition": "at most 90 cm",
+  "values": [
+   0.9,
+   0.09,
+   0.901,
+   1.1,
+   0.899
+  ],
+  "expected": [
+   0,
+   1,
+   4
+  ]
+ },
+ {
+  "case": "under-m",
+  "lang": "en",
+  "source": "Usable length of the fabric in metres.",
+  "condition": "under 90 cm",
+  "values": [
+   0.9,
+   0.09,
+   0.901,
+   1.1,
+   0.899
+  ],
+  "expected": [
+   1,
+   4
+  ]
+ },
+ {
+  "case": "max-cm",
+  "lang": "ja",
+  "source": "テープの有効長をcmで表した値です。",
+  "condition": "800mm以下",
+  "values": [
+   80,
+   79,
+   79,
+   80,
+   81
+  ],
+  "expected": [
+   0,
+   1,
+   2,
+   3
+  ]
+ },
+ {
+  "case": "under-cm",
+  "lang": "ja",
+  "source": "テープの有効長をcmで表した値です。",
+  "condition": "800mm未満",
+  "values": [
+   80,
+   79,
+   79,
+   80,
+   81
+  ],
+  "expected": [
+   1,
+   2
+  ]
+ },
+ {
+  "case": "absent",
+  "lang": "ja",
+  "source": null,
+  "condition": "2m以上",
+  "values": [
+   3,
+   2,
+   0.5,
+   1,
+   7
+  ],
+  "expected": null
+ },
+ {
+  "case": "contradictory",
+  "lang": "ja",
+  "source": "袋の長さをcmで表します。単位はmmです。",
+  "condition": "0.1m以下",
+  "values": [
+   9,
+   20,
+   120,
+   8,
+   1
+  ],
+  "expected": null
+ },
+ {
+  "case": "undefined-unit",
+  "lang": "en",
+  "source": "Length of the product.",
+  "condition": "over 12 cm",
+  "values": [
+   7,
+   13,
+   19,
+   90,
+   12
+  ],
+  "expected": null
+ },
+ {
+  "case": "ambiguous",
+  "lang": "en",
+  "source": "Total length of the hose in inches or centimeters.",
+  "condition": "at least 50 cm",
+  "values": [
+   20,
+   85,
+   1,
+   32,
+   4
+  ],
+  "expected": null
+ }
+]

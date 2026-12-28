@@ -1,0 +1,98 @@
+{
+  "attendance is the mean number of students present per session across all sessions held.": {
+    "entity": "students present",
+    "modifier": "mean count per session across all sessions held"
+  },
+  "attendance is the total number of student attendances across all sessions, counting each student once per session attended.": {
+    "entity": "student attendances",
+    "modifier": "total across all sessions, once per student per session attended"
+  },
+  "boundaryDate is the first calendar day the dataset is unavailable.": {
+    "entity": "dataset",
+    "modifier": "first unavailable calendar day"
+  },
+  "boundaryDate is the last calendar day the dataset is available.": {
+    "entity": "dataset",
+    "modifier": "last available calendar day"
+  },
+  "count は区画内のロッカー総数 capacity のうち、現在使用中のロッカー数です。": {
+    "entity": "区画内のロッカー",
+    "modifier": "総数 capacity のうち現在使用中の数"
+  },
+  "count は区画内のロッカー総数 capacity のうち、現在空いているロッカー数です。": {
+    "entity": "区画内のロッカー",
+    "modifier": "総数 capacity のうち現在空いている数"
+  },
+  "endPage はその章の本文が終わった直後のページ番号です。startPage は本文の最初のページ番号です。": {
+    "entity": "章の本文",
+    "modifier": "終了直後のページ番号。startPage は本文の最初のページ番号"
+  },
+  "endPage はその章の本文が載る最後のページ番号です。startPage は本文の最初のページ番号です。": {
+    "entity": "章の本文",
+    "modifier": "本文が載る最後のページ番号。startPage は本文の最初のページ番号"
+  },
+  "headcount は受付済みの参加者だけの人数です。leaders は別に数えた引率者数です。": {
+    "entity": "受付済みの参加者",
+    "modifier": "参加者だけの人数。leaders は別に数えた引率者数"
+  },
+  "headcount は受付済みの参加者と引率者を合わせた人数です。leaders はそのうちの引率者数です。": {
+    "entity": "受付済みの参加者と引率者",
+    "modifier": "合計人数。leaders はそのうちの引率者数"
+  },
+  "lag measures how far audio trails picture in milliseconds.": {
+    "entity": "audio",
+    "unit": "ms",
+    "modifier": "delay behind picture"
+  },
+  "lag measures how far audio trails picture in video frames.": {
+    "entity": "audio",
+    "unit": "video frames",
+    "modifier": "delay behind picture"
+  },
+  "offsetMicrons is the measured diameter minus the nominal diameter, in micrometres.": {
+    "entity": "diameter",
+    "unit": "µm",
+    "modifier": "measured minus nominal"
+  },
+  "offsetMicrons is the nominal diameter minus the measured diameter, in micrometres.": {
+    "entity": "diameter",
+    "unit": "µm",
+    "modifier": "nominal minus measured"
+  },
+  "share is the percentage of audited weight assigned to landfill.": {
+    "entity": "audited weight",
+    "unit": "%",
+    "modifier": "assigned to landfill"
+  },
+  "share is the percentage of audited weight assigned to recycling.": {
+    "entity": "audited weight",
+    "unit": "%",
+    "modifier": "assigned to recycling"
+  },
+  "time は移動図書館が停車場所に到着する時刻です。停車時間は stopMinutes 分です。": {
+    "entity": "移動図書館",
+    "modifier": "停車場所への到着時刻。停車時間は stopMinutes 分"
+  },
+  "time は移動図書館が停車場所を出発する時刻です。停車時間は stopMinutes 分です。": {
+    "entity": "移動図書館",
+    "modifier": "停車場所からの出発時刻。停車時間は stopMinutes 分"
+  },
+  "volume は指定の水量 waterMl を加えた後のスープ全体の量で、単位はmLです。": {
+    "entity": "スープ全体",
+    "unit": "mL",
+    "modifier": "指定の水量 waterMl を加えた後"
+  },
+  "volume は指定の水量 waterMl を加える前のスープ原液の量で、単位はmLです。": {
+    "entity": "スープ原液",
+    "unit": "mL",
+    "modifier": "指定の水量 waterMl を加える前"
+  },
+  "zoneCode K denotes ambient storage and M denotes chilled storage.": {
+    "entity": "storage",
+    "modifier": "K = ambient, M = chilled"
+  },
+  "zoneCode M denotes ambient storage and K denotes chilled storage.": {
+    "entity": "storage",
+    "modifier": "M = ambient, K = chilled"
+  }
+}

@@ -1,0 +1,32 @@
+changed	assignment	4名で6泊	6名で4泊
+changed	assignment	1 room for 2 people	2 rooms for 1 person
+changed	assignment	5 kg of flour, 2 kg of oats.	5 kg of oats, 2 kg of flour.
+changed	assignment	予約は3人、部屋は2つ。	予約は2人、部屋は3つ。
+changed	assignment	2房，3人	3房，2人
+changed	assignment	1泊目4人、2泊目6人	1泊目6人、2泊目4人
+changed	assignment	2枚の写真と4枚の地図。	2枚の地図と4枚の写真。
+changed	assignment	早朝 6〜8、午後 12〜14	早朝 6〜12、午後 8〜14
+changed	revision	予算は¥3000以下	予算は¥5000以下
+changed	revision	お茶は3本以上	お茶は3本以下
+changed	revision	3 adults, 1 child	1 adult, 3 children
+changed	revision	2 kg of rice	2 kg of salt
+changed	scope	Don't take 2 tickets.	Take 2 tickets.
+changed	scope	見積もりだけ、5名。	5名で確定。
+changed	scope	5人までなら2台	2人までなら5台
+changed	scope	北に3台、南に2台	南に3台、北に2台
+same	reorder	今日は2人、明日は4人。	明日は4人、今日は2人。
+same	reorder	5 kg of salt, 2 kg of sugar.	2 kg of sugar, 5 kg of salt.
+same	reorder	3人で5泊を希望。	希望は5泊、3人。
+same	reorder	貸出は7〜9、返却は16〜18。	返却は16〜18、貸出は7〜9。
+same	correction	3名を訂正。2名です。	参加人数は2名。
+same	correction	4箱はいらない、2箱だけ。	必要なのは2箱。
+same	correction	Do not use #3. Use #9.	Use #9.
+same	correction	We no longer need 6 tickets. We need 4.	4 tickets needed.
+same	restatement	滞在は3泊、客は2名	宿泊数3、人数2
+same	restatement	2人で1泊です。	２名で１泊。
+same	restatement	7 kg of sugar	砂糖7kg
+same	restatement	Meet at 8:00.	Meet at 08:00.
+same	restatement	2〜3泊	2泊か3泊
+same	restatement	3 rooms for 4 guests	3 rooms, 4 guests
+same	restatement	5 tickets and 3 rooms	5 tickets / 3 rooms
+same	restatement	希望人数は2人以上	少なくとも2人

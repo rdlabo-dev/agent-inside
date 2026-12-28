@@ -1,0 +1,42 @@
+changed	count	3 rooms.	5 rooms.
+changed	count	7人で予約。	予約は4人。
+changed	count	Order 17 frogs.	Order 7 frogs.
+changed	count	2枚のチケットと3泊。	チケットは2枚。
+changed	count	2 kg of rice	2.5 kg of rice
+changed	count	4 billets et 2 chambres.	4 billets et une chambre.
+changed	units	2名、3泊。	2泊、3名。
+changed	units	3 kg, 5 g	3 g, 5 kg
+changed	units	At least 2 rooms, at most 3 tickets.	At most 2 rooms, at least 3 tickets.
+changed	units	3枚のチケット、2人。	2枚のチケット、3人。
+changed	units	10以上、12以下。	10以下、12以上。
+changed	units	2 days, 3 hours	3 days, 2 hours
+changed	binding	2匹のイヌと3匹のネコ。	2匹のネコと3匹のイヌ。
+changed	binding	3 cups of sugar, 5 cups of rice.	3 cups of rice, 5 cups of sugar.
+changed	binding	3 bottles and 5 rooms	3 rooms and 5 bottles
+changed	binding	3只青蛙，5只鸟。	3只鸟，5只青蛙。
+changed	binding	2〜4、7〜9	2〜7、4〜9
+changed	binding	17 frogs and 3 birds	17 birds and 3 frogs
+changed	scope	在庫が2本未満なら3本発注。	在庫が3本未満なら2本発注。
+changed	scope	2名なら3席を用意。	2名でも3席は不要。
+changed	scope	Do not cancel #17.	Cancel #17.
+changed	scope	Do not order 3 books. Order 2 tickets.	Order 3 books. Do not order 2 tickets.
+changed	scope	赤ワイン2本、白ワイン3本。	赤ワイン3本、白ワイン2本。
+changed	scope	Meet at 19:30 in room 3.	Meet at 19:00 in room 3.
+same	reorder	3名で2泊。	2泊、3名。
+same	reorder	3 rooms and 5 tickets	5 tickets and 3 rooms
+same	reorder	3 cups of rice, 5 cups of sugar.	5 cups of sugar, 3 cups of rice.
+same	reorder	2匹のネコと3匹のイヌ。	3匹のイヌと2匹のネコ。
+same	reorder	10以上、20以下。	20以下、10以上。
+same	reorder	5 kg and 3 g	3 g and 5 kg
+same	restatement	１７匹のカエル。	17匹のカエル。
+same	restatement	at least 3 seats	≥3 seats
+same	restatement	2 kilograms	2 kg
+same	restatement	6 people.	6 guests.
+same	restatement	19:30に予約して。	予約は19時30分。
+same	restatement	Please book 2 rooms.	2 rooms
+same	correction	3名をやめて4名に変更。	4名に変更。
+same	correction	2泊は取り消し、1泊を希望。	1泊を希望。
+same	correction	No need for 7 tickets. Book 3 tickets.	Book 3 tickets.
+same	correction	#13は対象外。#17だけ。	対象は#17だけ。
+same	correction	2個ではなく5個。	5個。
+same	correction	First 4 guests, actually 6 guests.	6 guests.

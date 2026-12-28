@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { parse, rows, verify } from './shared.mjs';
+import { rows } from './shared.mjs';
+import { summarize } from './metrics.mjs';
 
 const controlled = [];
 for (const [lang, frog, animal, unit, lo, hi, umbrella, object, ticket, pass, ref] of rows('languages')) {
@@ -52,63 +53,14 @@ function locate(text, term, after) {
   return [a, a + Buffer.byteLength(term)];
 }
 
-function metrics(total) {
-  const [tp, fp, fn] = total;
-  return { tp, fp, fn, precision: tp + fp ? tp / (tp + fp) : null, recall: tp + fn ? tp / (tp + fn) : null };
-}
-
-function summarize(cases) {
-  const byLanguage = {},
-    byRelation = {},
-    total = [0, 0, 0],
-    errors = [];
-  let exact = 0,
-    nodes = 0;
-  for (const [lang, text, facts] of cases) {
-    const graph = parse(text);
-    const parts = verify(text, graph);
-    assert.deepEqual(parse(text), graph);
-    nodes += graph.nodes.length;
-    const expected = new Map(
-      facts.map(([label, from, to]) => [
-        JSON.stringify([
-          label,
-          locate(text, from),
-          locate(text, to, label === 'unit' ? text.indexOf(from) + from.length : undefined),
-        ]),
-        [label, from, to],
-      ]),
-    );
-    assert.equal(expected.size, facts.length);
-    const extra = [];
-    function count(rel, i) {
-      (byLanguage[lang] ??= [0, 0, 0])[i]++;
-      (byRelation[rel] ??= [0, 0, 0])[i]++;
-      total[i]++;
-    }
-    byLanguage[lang] ??= [0, 0, 0];
-    for (const { relation, from, to } of graph.edges) {
-      const key = JSON.stringify([relation, graph.nodes[from].span, graph.nodes[to].span]);
-      if (expected.delete(key)) count(relation, 0);
-      else {
-        count(relation, 1);
-        extra.push([relation, parts[from], parts[to]]);
-      }
-    }
-    for (const [rel] of expected.values()) count(rel, 2);
-    if (extra.length || expected.size) errors.push({ lang, text, extra, missing: [...expected.values()] });
-    else exact++;
-  }
-  const scores = grouped => Object.fromEntries(Object.entries(grouped).map(([k, v]) => [k, metrics(v)]));
-  return {
-    cases: cases.length,
-    nodes,
-    exact,
-    total: metrics(total),
-    byLanguage: scores(byLanguage),
-    byRelation: scores(byRelation),
-    errors,
-  };
+for (const [i, row] of [...controlled, ...challenge].entries()) {
+  const [, text, labels] = row;
+  row[2] = labels.map(([label, from, to]) => [
+    label,
+    locate(text, from),
+    locate(text, to, label === 'unit' ? text.indexOf(from) + from.length : undefined),
+  ]);
+  row[3] = i + 1;
 }
 const all = [...controlled, ...challenge];
 const unique = new Map();
@@ -116,15 +68,18 @@ for (const row of all) {
   if (unique.has(row[1])) assert.deepEqual(row[2], unique.get(row[1])[2]);
   else unique.set(row[1], row);
 }
-console.log(
-  JSON.stringify(
-    {
-      controlled: summarize(controlled),
-      challenge: summarize(challenge),
-      combined: summarize(all),
-      unique: summarize([...unique.values()]),
-    },
-    null,
-    2,
-  ),
-);
+if (import.meta.main)
+  console.log(
+    JSON.stringify(
+      {
+        controlled: summarize(controlled),
+        challenge: summarize(challenge),
+        combined: summarize(all),
+        unique: summarize([...unique.values()]),
+      },
+      null,
+      2,
+    ),
+  );
+
+export { all as development };

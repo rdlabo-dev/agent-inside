@@ -1,0 +1,34 @@
+un ([¥￥$€£₩₹฿₪৳₺])\s?@(?!\p{Nd}|[.,]\p{Nd})
+nu ~@\s?(%|％|‰|℃|°C|°F|kg/m²|kg/m³)§
+nu ~@\s?(km|cm|mm|m|mL|ml|mg|g|kg|L|kWh|kW|W|ms|km/h|km²|m²|m³)§
+nu ~@\s?(USD|EUR|JPY|GBP|CNY|CAD|INR|AUD|CHF|KRW|THB|ILS|BDT|TRY)§
+nu ~@\s?(grams?|kilograms?|litres?|liters?|meters?|metres?|centimeters?|centimetres?|millimetres?|miles?|feet|inches)§
+nu ~@\s+(minutes?|hours?|days?|weeks?|months?|years?|seconds?|percent)§
+nu ~@\s+(Minuten|Stunden|Tage|Tagen|Jahre|Jahren|jours?|heures?|ans?|años?|horas?|días?|meses|minutos?)§
+nu ~@\s?(公斤|公分|公里|リットル|キロ|시간|분|دقائق|ساعات|كغ|किलो|কেজি|ลิตร|kilo|litraa)§
+nu ~@\s?(年度|年間|年|か月|ヶ月|月|日|時間|時|分|円|秒|元|岁|歳|%|％|℃|キロメートル|公里)(?!\p{sc=Han})
+nu ~@\s?(匹|羽|個|本|名|人|枚|泊|台|冊|杯|席|件|組|つ)(?=$|[のをがはにでとか、。\s])
+nuq ~@([匹羽個本名人枚台冊杯席件組つ])の([\p{sc=Han}\p{sc=Katakana}ー]+)(?=$|[をはにがでと、。\s])
+nuq ^@([匹羽個本名人枚台冊杯席件組つ])の([ぁ-ゖ]+?)(?:がいる|がある)?$
+nuq ~@([只个张头把位瓶间])([\p{sc=Han}]{1,3})(?=$|[，。！？\s])
+nu ~@([只个张头把位瓶间])§
+qnu ^([\p{sc=Han}\p{sc=Katakana}ー]+)@([匹羽枚個つ台頭本冊名人])$
+qnu ^&\s*@\s?(개|마리|장|ตัว|ใบ|คัน)$
+nu ~@\s?(개|마리|장|ตัว|ใบ|คัน)(?=$|[를이은가\s])
+nuq ^@(টি|জন)\s?&$
+nuq ^@\s+(con|quả|chiếc)\s+&$
+nuq ~@\s+(cups?|bags?|bottles?|litres?|liters?) of &§
+nuq ~@\s+(litros?|kilos?) de &§
+nq ~@\s+(frogs|birds|people|guests|tickets|seats|rooms|bottles|tables|books|items)§
+nq ~@\s+(grenouilles|personnes|chambres|tables|places|billets|oiseaux|Frösche|Personen|Zimmer|Sitzplätze|Tickets|Bücher|Vögel|ranas|personas|habitaciones|botellas|entradas|mesas|pájaros)§
+nq ~@\s+(vé|phòng|người|khách|chai|ếch|ضفدعًا|ضفادع|غرف|أشخاص|تذاكر|צפרדעים|אנשים|חדרים|כרטיסים|מקומות|मेंढक|लोग|कमरे|टिकट|ব্যাঙ|ঘর|টিকিট|kurbağa|kişi|oda|bilet|sammakkoa|henkilöä|huonetta|lippua|ที่นั่ง|คน)§
+qn ^&\s?[×:：]\s?@(?:\s?(?:kg|g|cm|mm|m|mL|%))?$
+ln (≥|>=|≧)\s?@
+hn (≤|<=|≦)\s?@
+ln (?<!\p{L})(at least|au moins|al menos|mindestens|ít nhất|לפחות|कम से कम|অন্তত|en az|vähintään)\s+@
+hn (?<!\p{L})(at most|no more than|No more than|au plus|como máximo|höchstens|tối đa|לכל היותר|अधिकतम|সর্বোচ্চ|en fazla|enintään)\s+@
+ln (最低|至少|最少|최소|อย่างน้อย)\s?@
+hn (最大|至多|最多|최대|ไม่เกิน)\s?@
+nl ~@\s?(?:kg|g|cm|mm|m|人|個|円)?(以上|이상|على الأقل)
+nh ~@\s?(?:kg|g|cm|mm|m|人|個|円)?(以下|이하|على الأكثر)
+nr ~@\s?[〜～]\s?@(?!\p{Nd})
