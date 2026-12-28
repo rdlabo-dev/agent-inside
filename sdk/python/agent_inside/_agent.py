@@ -825,12 +825,12 @@ class Agent:
         value = await infer(cmd, specs)
         if isinstance(value, dict) and "calls" in value:
             calls, proposed = [], {}
-            for call in value["calls"]:
-                try:
-                    name, args = call["name"], call["args"]
-                    fn = visible[name]
-                except (TypeError, KeyError):
-                    return None, {}
+            try:
+                requested = [(call["name"], call["args"]) for call in value["calls"]]
+                requested = [(name, args, visible[name]) for name, args in requested]
+            except (TypeError, KeyError):
+                return None, {}
+            for name, args, fn in requested:
                 try:
                     parsed = validate_arguments(fn.inputs, args)
                 except ValueError:

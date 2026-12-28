@@ -8,10 +8,11 @@ from types import SimpleNamespace as Item
 from typing import Annotated, TypedDict
 from unittest import TestCase
 from unittest.mock import patch
+from uuid import uuid4
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat
-from pydantic import Field
+from pydantic import AfterValidator, Field
 from tools import booking, calls, tables
 from turn import capture
 
@@ -337,3 +338,83 @@ async def observation():
 
 
 asyncio.run(observation())
+
+
+async def batched_change():
+    """A change batched with a lookup waits for the evidence, then still asks for approval."""
+    for preview in (True, False):
+        made = []
+
+        def describe(guests: int, **kwargs):
+            return {"revision": "1", "summary": f"Table for {guests}", "changes": {"guests": guests}}
+
+        @tool(id="booking.create", preview=describe)
+        def reserve(guests: int) -> str:
+            """Reserve a table"""
+            made.append(guests)
+            return "Reserved"
+
+        replies = [
+            [{"name": "reserve", "args": {"guests": 9}}, {"name": "tables", "args": {"guests": 4}}],
+            [{"name": "reserve", "args": {"guests": 4}}],
+        ]
+        calls.clear()
+        agent = Agent(
+            Item(generate=lambda *args, **kwargs: {"calls": replies.pop(0)}), tools=[tables, reserve], version="1"
+        )
+        result = await agent.run(
+            "Reserve for four if possible",
+            storage=memory_storage(),
+            new_thread_id=str(uuid4()),
+            preview=preview,
+        )
+        assert result.status == ("pending" if preview else "executed"), result
+        assert calls == [4] and made == ([] if preview else [4]) and not replies
+
+
+asyncio.run(batched_change())
+
+
+async def revoke_within_batch():
+    """Access revoked by one lookup stops the rest of its batch."""
+    context = Item(allowed=True)
+
+    @tool()
+    def revoke(*, context) -> str:
+        """End access"""
+        context.allowed = False
+        return "Ended"
+
+    @tool(enabled=lambda context: context.allowed)
+    def secret() -> str:
+        """Read private data"""
+        raise AssertionError("Dispatched after revocation")
+
+    def model(*args, **kwargs):
+        return {"calls": [{"name": name, "args": {}} for name in ("revoke", "secret")]}
+
+    with TestCase().assertRaisesRegex(PermissionError, "Access denied"):
+        await Agent(Item(generate=model), tools=[revoke, secret]).run("Go", context=context)
+
+
+asyncio.run(revoke_within_batch())
+
+
+async def unoffered_in_batch():
+    """A batch naming an unoffered tool is rejected before any argument validator runs."""
+    validated = []
+
+    @tool()
+    def count(guests: Annotated[int, AfterValidator(lambda value: validated.append(value) or value)]) -> str:
+        """Count guests"""
+        raise AssertionError("Dispatched from a rejected batch")
+
+    replies = [
+        {"calls": [{"name": "count", "args": {"guests": 4}}, {"name": "unknown", "args": {}}]},
+        {"text": "Done"},
+    ]
+    result = await Agent(Item(generate=lambda *args, **kwargs: replies.pop(0)), tools=[count]).run("Count")
+    assert result.output == "Done" and not validated
+
+
+asyncio.run(unoffered_in_batch())

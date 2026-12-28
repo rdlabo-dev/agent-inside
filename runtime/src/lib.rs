@@ -396,9 +396,6 @@ impl Turn {
             return self.generate("invalid input");
         }
         let batch = calls.len() > 1;
-        if batch && calls.iter().all(|call| self.is_action(call)) {
-            return self.generate(INVALID_CALL);
-        }
         let mut pending: Vec<Value> = vec![];
         for call in calls {
             if !(batch && self.is_action(call))
@@ -411,6 +408,10 @@ impl Turn {
         pending.truncate(usize::from(self.remaining) + 1);
         let mut pending = VecDeque::from(pending);
         let Some(first) = pending.pop_front() else {
+            // Nothing left to look up, so a change in the batch has to be proposed again by itself.
+            if batch && calls.iter().any(|call| self.is_action(call)) {
+                return self.generate(INVALID_CALL);
+            }
             return self.after_tool(
                 "Already answered. Use the result or request only missing information.",
             );
@@ -741,6 +742,82 @@ mod tests {
         assert!(cmd.get("generate").is_some());
         let cmd = turn.advance(json!({"calls":[book, book]}));
         assert!(cmd["generate"].as_str().unwrap().ends_with(INVALID_CALL));
+    }
+
+    fn open_with_change(max_steps: u8) -> Turn {
+        let open = json!({
+            "id":"00000000-0000-4000-8000-000000000001","fresh":true,"version":"1",
+            "op":"run","question":"Hi","tools":["tables","book"],
+            "actions":{"book":{"id":"booking.update"}},"now":1,
+            "nextId":"00000000-0000-4000-8000-000000000002"
+        });
+        let mut turn = Turn::new();
+        turn.advance(json!({"open":open,"guidance":{},"maxSteps":max_steps}));
+        turn
+    }
+
+    #[test]
+    fn a_change_beside_answered_lookups_is_requested_again() {
+        let book = json!({"name":"book","args":{}});
+        let mut turn = open_with_change(5);
+        turn.advance(json!({"calls":[lookup(4)]}));
+        turn.advance(json!({"result":1,"readOK":true}));
+        let cmd = turn.advance(json!({"calls":[lookup(4), book]}));
+        assert!(cmd["generate"].as_str().unwrap().ends_with(INVALID_CALL));
+        assert_eq!(turn.advance(json!({"calls":[book]}))["preview"], book);
+    }
+
+    #[test]
+    fn a_mixed_batch_at_the_step_limit_reads_without_changing() {
+        let book = json!({"name":"book","args":{}});
+        for max_steps in [1, 2] {
+            let mut turn = open_with_change(max_steps);
+            let calls: Vec<_> = [book.clone()]
+                .into_iter()
+                .chain((0..usize::from(max_steps)).map(lookup))
+                .collect();
+            let mut cmd = turn.advance(json!({"calls":calls}));
+            for guests in 0..usize::from(max_steps) {
+                assert_eq!(cmd, json!({"read":lookup(guests)}));
+                cmd = turn.advance(json!({"result":1,"readOK":true}));
+            }
+            assert_eq!(cmd["answerOnly"], true);
+            assert_eq!(turn.advance(json!({"calls":[book]}))["stop"], "max_steps");
+        }
+    }
+
+    // A batch reaches the evidence limit where the same lookups made one by one would.
+    #[test]
+    fn the_evidence_limit_stops_batched_and_single_lookups_alike() {
+        for size in [LIMIT / 3, LIMIT / 2, LIMIT] {
+            let result = json!({"result":"x".repeat(size)}).to_string();
+            let run = |batch: bool| {
+                let mut turn = Turn::new();
+                turn.step("null");
+                let calls: Vec<_> = (0..4).map(lookup).collect();
+                let mut next = calls.iter();
+                let mut reply = if batch {
+                    json!({"calls":calls})
+                } else {
+                    json!({"calls":[next.next()]})
+                };
+                loop {
+                    let cmd: Value = serde_json::from_str(&turn.step(&reply.to_string())).unwrap();
+                    if cmd.get("read").is_some() {
+                        reply = serde_json::from_str(&result).unwrap();
+                    } else if cmd.get("generate").is_some() {
+                        reply = match next.next() {
+                            Some(call) if !batch => json!({"calls":[call]}),
+                            _ => return cmd["history"].clone(),
+                        };
+                    } else {
+                        return cmd;
+                    }
+                }
+            };
+            assert_eq!(run(true), json!({"stop":"limit"}));
+            assert_eq!(run(false), json!({"stop":"limit"}));
+        }
     }
 
     #[test]

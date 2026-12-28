@@ -414,3 +414,70 @@ for (const [query, size, expected, reason] of [
   };
   assert.equal((await createAgent({ model, tools: { lookup } }).run('Read')).output, 'done');
 }
+
+// A change batched with a lookup waits for the evidence, then still asks for approval.
+for (const preview of [true, false]) {
+  const made = [];
+  const reserve = tool({
+    id: 'booking.create',
+    description: 'Reserve a table',
+    inputSchema: z.object({ guests: z.int() }),
+    outputSchema: z.string(),
+    preview: ({ guests }) => ({ revision: '1', summary: 'Table for ' + guests, changes: { guests } }),
+    execute({ guests }) {
+      made.push(guests);
+      return 'Reserved';
+    },
+  });
+  const call = (toolName, guests) => ({
+    type: 'tool-call',
+    toolCallId: toolName + guests,
+    toolName,
+    input: JSON.stringify({ guests }),
+  });
+  const replies = [[call('reserve', 9), call('tables', 4)], [call('reserve', 4)]];
+  const model = { doGenerate: () => ({ content: replies.shift() }) };
+  calls.length = 0;
+  const agent = createAgent({ model, tools: { tables, reserve }, version: '1' });
+  const result = await agent.run('Reserve for four if possible', {
+    storage: memoryStorage(),
+    newThreadId: crypto.randomUUID(),
+    preview,
+  });
+  assert.equal(result.status, preview ? 'pending' : 'executed');
+  assert.deepEqual(calls, [4]);
+  assert.deepEqual(made, preview ? [] : [4]);
+  assert.equal(replies.length, 0);
+}
+
+// Access revoked by one lookup stops the rest of its batch.
+{
+  const context = { allowed: true };
+  const revoke = tool({
+    description: 'End access',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    execute() {
+      context.allowed = false;
+      return 'Ended';
+    },
+  });
+  const secret = tool({
+    description: 'Read private data',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    enabled: context => context.allowed,
+    execute: assert.fail,
+  });
+  const model = {
+    doGenerate: () => ({
+      content: ['revoke', 'secret'].map(toolName => ({
+        type: 'tool-call',
+        toolCallId: toolName,
+        toolName,
+        input: '{}',
+      })),
+    }),
+  };
+  await assert.rejects(createAgent({ model, tools: { revoke, secret } }).run('Go', { context }), /Access denied/);
+}
