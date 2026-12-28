@@ -401,21 +401,6 @@ def _choices(schema):
     return [choice[0] if isinstance(choice, tuple) else choice for choice in schema["choices"]]
 
 
-def _numeric(schema):
-    kind = schema.get("type")
-    if kind in ("float", "int", "decimal"):
-        return True
-    if kind == "union":
-        return all("serialization" not in choice and _numeric(choice) for choice in _choices(schema))
-    if kind == "literal":
-        values = schema["expected"]
-    elif kind == "enum":
-        values = [member.value for member in schema["members"]]
-    else:
-        return False
-    return all(type(value) in (int, float, Decimal) for value in values)
-
-
 @lru_cache
 def _serializer(adapter):
     # Keep NaN and infinities distinct from legitimate nulls until the JSON check.
@@ -425,6 +410,30 @@ def _serializer(adapter):
 
     definitions = {item["ref"]: item for item in adapter.core_schema.get("definitions", ())}
     candidates = {}
+    numbers = {}
+
+    def numeric(schema):
+        if "serialization" in schema:
+            return False
+        kind = schema.get("type")
+        if kind == "definition-ref":
+            ref = schema["schema_ref"]
+            # Resolve each shared alias once. A cycle cannot prove a number.
+            if ref in definitions and ref not in numbers:
+                numbers[ref] = False
+                numbers[ref] = numeric(definitions[ref])
+            return numbers.get(ref, False)
+        if kind in ("float", "int", "decimal"):
+            return True
+        if kind == "union":
+            return all(numeric(choice) for choice in _choices(schema))
+        if kind == "literal":
+            values = schema["expected"]
+        elif kind == "enum":
+            values = [member.value for member in schema["members"]]
+        else:
+            return False
+        return all(type(value) in (int, float, Decimal) for value in values)
 
     def configure(node, required=True, *, candidate=False):
         if isinstance(node, (list, tuple)):
@@ -467,13 +476,13 @@ def _serializer(adapter):
         # The same definition can be required in one field and tentative in
         # a union. Keep the tentative version separate, including recursive refs.
         ref = node.get("schema_ref") if kind == "definition-ref" else None
-        if ref in definitions and (not required or (candidate and _numeric(definitions[ref]))):
+        if ref in definitions and (not required or (candidate and numeric(node))):
             key = "candidate:" + ref
             if key not in candidates:
                 candidates[key] = None
                 candidates[key] = {**configure(definitions[ref], False), "ref": key}
             schema["schema_ref"] = key
-        if required and not candidate and serializer is None and _numeric(schema):
+        if required and not candidate and kind != "definition-ref" and numeric(node):
             schema["serialization"] = core_schema.wrap_serializer_function_ser_schema(_require_number)
         if kind in ("model", "dataclass", "typed-dict"):
             schema["config"] = {**(node.get("config") or {}), **config}

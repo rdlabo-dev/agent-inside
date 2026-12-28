@@ -1069,6 +1069,11 @@ async def invalid_results():
         nullable_pair = TypeAdapter(tuple[number, number] | tuple[None, None])
         assert dump_result(nullable_pair, (None, None)) == "[null,null]"
 
+    numeric_pair = tuple[shared_int, shared_int | float]
+    missing_second = Annotated[int, PlainSerializer(lambda _: (1, None), return_type=numeric_pair)]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_second), 1)
+
     prices = TypeAliasType("Prices", list[float])
     pair = tuple[prices, prices]
     missing_prices = Annotated[int, PlainSerializer(lambda _: ([None], [2.0]), return_type=pair)]
