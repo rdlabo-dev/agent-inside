@@ -91,7 +91,8 @@ def _unchanged(value, raw, typed=None, *, by_alias=False, schema=None):
         children = {}
         if isinstance(typed, BaseModel):
             model = type(typed)
-            fields_by_name = _unwrap(schema.get("schema")).get("fields", {})
+            inner = _unwrap(schema.get("schema"))
+            fields_by_name = inner["fields"] if inner.get("type") == "model-fields" else {}
             aliases = by_alias or model.model_config.get("serialize_by_alias")
             record = {}
             computed = {

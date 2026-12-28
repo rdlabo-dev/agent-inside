@@ -20,6 +20,7 @@ from pydantic import (
     ConfigDict,
     Field,
     PlainSerializer,
+    RootModel,
     WithJsonSchema,
     computed_field,
     field_serializer,
@@ -330,6 +331,10 @@ async def restore_seats():
         with TestCase().assertRaises(AgentError) as error:
             await agent.restore(thread, storage=store, output=schema)
         assert error.exception.reason == "thread_conflict"
+
+    nested = await save({"booking": {"seats": ["A"]}})
+    booking = await agent.restore(nested, storage=store, output=dict[str, RootModel[Reservation]])
+    assert booking.output["booking"].root.seats == {"A"}
 
     for seats in (["B", "A"], ["A", "B"], ["A", "A"]):
         thread = await save({"seats": seats})
