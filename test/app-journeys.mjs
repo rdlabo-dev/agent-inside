@@ -119,15 +119,26 @@ export async function restock(model, onHand, specified = true) {
   const agent = createAgent({ model, tools: { inventory, purchase }, version: '1' });
   const storage = memoryStorage();
   const target = specified ? '月丘の2022年' : '月丘';
+  const output = z.strictObject({
+    message: z.enum(['stock_sufficient', 'ask_vintage', 'ordered']),
+    vintage: z.int().nullable().describe('Requested vintage, or null if unspecified'),
+    stock: z.int().nullable().describe('Stock of the requested vintage, or null if unspecified'),
+  });
   const result = await agent.run(
     `${target}の在庫が2本未満なら、3本発注してください。年式が特定できなければ確認してください。`,
-    { storage },
+    { storage, output },
   );
   assert.deepEqual(orders, []);
   if (!specified || onHand >= 2) {
     assert.deepEqual(proposals, [], 'Unexpected purchase proposal');
     assert.equal(result.status, 'completed');
     if (specified) assert.ok(checked);
+    assert.deepEqual(
+      result.output,
+      specified
+        ? { message: 'stock_sufficient', vintage: 2022, stock: onHand }
+        : { message: 'ask_vintage', vintage: null, stock: null },
+    );
     return;
   }
   const expected = { vintage: 2022, quantity: 3 };
@@ -224,8 +235,8 @@ if (import.meta.main) {
       return reply;
     });
   }
-  await restock(live || afterInventory(2, text('在庫が2本あるため発注しません。')), 2);
-  await restock(live || afterInventory(1, text('何年の月丘ですか？')), 1, false);
+  await restock(live || afterInventory(2, text({ message: 'stock_sufficient', vintage: 2022, stock: 2 })), 2);
+  await restock(live || afterInventory(1, text({ message: 'ask_vintage', vintage: null, stock: null })), 1, false);
   await restock(live || afterInventory(1, call('purchase', { vintage: 2022, quantity: 3 })), 1);
   await draft(live || scripted(text({ quantity: 9 })));
   await draft(live || scripted(text({ quantity: null })), false);
