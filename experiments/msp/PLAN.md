@@ -17,3 +17,20 @@ Exclude corpora, tools and generated artifacts from the source commit.
 * For scoring only, remove whitespace to align complete surface token sequences with the text. If the strings disagree, exclude the sentence from alignment-based scores. Do not label component words of a multiword token unless their concatenation matches its spelling. Preserve exact source byte offsets across spaces. Do not use gold data when running MSP.
 * UD gold is a decimal-digit-only nummod dependent paired with its head. Separately add the inverse of clf when the classifier attaches to a decimal number. Collapse subtypes. Compare exact pairs to MSP unit or quantity with an all-decimal source. This measures dependency correspondence, not semantic accuracy. Count all other predictions separately. Report unaligned eligible gold and all emitted edges. No gold for comparisons/ranges is assumed.
 * Keep the original 15 language rows, count duplicated symbol probes only once in an additional deduplicated aggregate, and report the 55 free-form development cases separately.
+
+### Separate semantic spot check after freezing the parser
+
+Use an additional r2.19 partition in each language in test/blind-sources.tsv.
+Take the first 50 digit-bearing sentences in ascending SHA-256 order of the
+original text with the fixed prefix "msp-1|". Annotate all their decimal
+expressions from the text before inspecting predictions. Use one reviewer
+and store only offsets and IDs. No parser changes based on these samples.
+
+Include adjacent units and calendar markers, explicit numeric bounds,
+unambiguous ranges and counted noun heads. Attach number to a lexical noun
+head, excluding separate adjectives, not to labels, ordinals or verbs.
+For counters, count both a literal unit and a clear head. Calendar years
+do not count the following noun. Standalone years without units, timestamps,
+IDs, telephone numbers and index labels are not edges. For scaled amounts
+require the multiplier in the number span. Count every extra prediction.
+This is a small diagnostic on other text domains, not representative of apps.

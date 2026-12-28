@@ -1,12 +1,14 @@
 """Optional evaluation data only. Run from experiments/msp with Homebrew gh."""
 
 import hashlib
+import sys
 import subprocess
 from pathlib import Path
 
-ROOT = Path("dist/ud")
-SOURCES = Path("test/ud-sources.tsv")
-HASHES = Path("test/ud-sha256.txt")
+group = "blind" if "--blind" in sys.argv else "ud"
+ROOT = Path("dist") / group
+SOURCES = Path(f"test/{group}-sources.tsv")
+HASHES = Path(f"test/{group}-sha256.txt")
 
 
 def download(repo, name):
