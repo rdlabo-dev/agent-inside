@@ -1,6 +1,6 @@
 # How much of a quantity can a tiny parser recover?
 
-**[100 KB follow-up](FOLLOWUP.md)**. Stage 20 reaches 98.71% precision and 41.58% recall on the previously evaluated 17-language split. It misses both targets on new transfer data. See the [earlier study](MULTILINGUAL.md) for stage 18. The original results below describe c45e303.
+**[Confidence and abstention](CONFIDENCE.md)**. Stage 22 reaches 99.54% precision and 52.56% recall on 11 new development sets. German accounts for 71% of eligible links. Excluding it gives 97.60% and 33.89%. See [stage 20](FOLLOWUP.md) and [stage 18](MULTILINGUAL.md) for earlier comparisons. The original results below describe c45e303.
 
 This isolated experiment emits directed relations between slices of the original UTF-8 text. It accepts mixed scripts without a language flag. No network, learned weights, domain dictionary, SDK dependency or heap allocation is required by the parser. It knows a few counters, units and grammatical markers. It cannot infer arbitrary syntax.
 
