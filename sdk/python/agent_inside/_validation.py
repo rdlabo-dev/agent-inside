@@ -148,10 +148,6 @@ class _InputSchema(GenerateJsonSchema):
 
 
 class _ModelSchema(GenerateJsonSchema):
-    # Pydantic already preserves explicit field titles before calling this hook.
-    def field_title_should_be_set(self, schema):
-        return False
-
     def generate(self, schema, mode="validation"):
         result = super().generate(schema, mode)
         for name, definition in result.get("$defs", {}).items():

@@ -69,6 +69,15 @@ const page = tool({
   },
 });
 
+function toolCall([toolName, input], i) {
+  return {
+    type: 'tool-call',
+    toolCallId: 't' + i,
+    toolName,
+    input: typeof input === 'string' ? input : JSON.stringify(input),
+  };
+}
+
 for (const scenario of cases) {
   const clock = scenario.instant && mock.method(Date, 'now', () => Date.parse(scenario.instant));
   const { question, steps, text, stop, allowed = true, calls: expected, events: expectedEvents } = scenario;
@@ -110,25 +119,21 @@ for (const scenario of cases) {
         context.allowed = false;
         step = ['booking', {}];
       }
-      if (step === '$next' || step === '$items') {
-        const pages = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
-        step = step === '$next' ? ['page', { cursor: pages.at(-1).nextCursor }] : pages.flatMap(p => p.items).join(',');
+      if (step === '$results' || step === '$next' || step === '$items') {
+        const results = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
+        if (step === '$next') step = ['page', { cursor: results.at(-1).nextCursor }];
+        else step = results.flatMap(r => (step === '$items' ? r.items : r.totalJPY)).join(',');
       }
       if (step === '$party') step = ['tables', { guests: prompt.at(-1).content[0].output.value[0].guests }];
       if (step === '$result') {
         const result = prompt.at(-1).content[0].output.value;
         step = String(result.totalJPY ?? result[0]);
       }
-      const part = Array.isArray(step)
-        ? {
-            type: 'tool-call',
-            toolCallId: 't',
-            toolName: step[0],
-            input: typeof step[1] === 'string' ? step[1] : JSON.stringify(step[1]),
-          }
-        : { type: 'text', text: step };
+      const content = Array.isArray(step)
+        ? (Array.isArray(step[0]) ? step : [step]).map(toolCall)
+        : [{ type: 'text', text: step }];
       return {
-        content: [part],
+        content,
         finishReason: { unified: Array.isArray(step) ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],
@@ -408,4 +413,69 @@ for (const [query, size, expected, reason] of [
     },
   };
   assert.equal((await createAgent({ model, tools: { lookup } }).run('Read')).output, 'done');
+}
+
+// A change batched with a lookup waits for the evidence, then still asks for approval.
+for (const preview of [true, false]) {
+  const made = [];
+  const reserve = tool({
+    id: 'booking.create',
+    description: 'Reserve a table',
+    inputSchema: z.object({ guests: z.int() }),
+    outputSchema: z.string(),
+    preview: ({ guests }) => ({ revision: '1', summary: 'Table for ' + guests, changes: { guests } }),
+    execute({ guests }) {
+      made.push(guests);
+      return 'Reserved';
+    },
+  });
+  const replies = [
+    [
+      ['reserve', { guests: 9 }],
+      ['tables', { guests: 4 }],
+    ],
+    [['reserve', { guests: 4 }]],
+  ];
+  const model = { doGenerate: () => ({ content: replies.shift().map(toolCall) }) };
+  calls.length = 0;
+  const agent = createAgent({ model, tools: { tables, reserve }, version: '1' });
+  const result = await agent.run('Reserve for four if possible', {
+    storage: memoryStorage(),
+    newThreadId: crypto.randomUUID(),
+    preview,
+  });
+  assert.equal(result.status, preview ? 'pending' : 'executed');
+  assert.deepEqual(calls, [4]);
+  assert.deepEqual(made, preview ? [] : [4]);
+  assert.equal(replies.length, 0);
+}
+
+// Access revoked by one lookup stops the rest of its batch.
+{
+  const context = { allowed: true };
+  const revoke = tool({
+    description: 'End access',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    execute() {
+      context.allowed = false;
+      return 'Ended';
+    },
+  });
+  const secret = tool({
+    description: 'Read private data',
+    inputSchema: z.object({}),
+    outputSchema: z.string(),
+    enabled: context => context.allowed,
+    execute: assert.fail,
+  });
+  const model = {
+    doGenerate: () => ({
+      content: [
+        ['revoke', {}],
+        ['secret', {}],
+      ].map(toolCall),
+    }),
+  };
+  await assert.rejects(createAgent({ model, tools: { revoke, secret } }).run('Go', { context }), /Access denied/);
 }

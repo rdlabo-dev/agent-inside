@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
-from ._limits import check_request
+from ._limits import check_request, usage
 from ._types import Usage, _Chat, _Provider
 
 
@@ -26,6 +26,7 @@ class _StreamBuffer:
         self._observer = observer
         self.parts: list[str] = []
         self.bytes = 0
+        self.input_bytes = 0
         self.saw_tool = False
         self.notified_tool = False
         self.response_id = None
@@ -71,6 +72,16 @@ class _StreamBuffer:
             with contextlib.suppress(Exception):
                 await aclose()
 
+    def add_input(self, call_id, name, arguments):
+        # Bound tool names, IDs and arguments even if the provider never finishes.
+        for part in (call_id, name, arguments):
+            if part is not None:
+                self.input_bytes += len(str(part).encode("utf-8", "surrogatepass"))
+        if self.input_bytes <= self._text_limit:
+            return False
+        self.reset()
+        return True
+
     def add_text(self, chunk):
         if self.saw_tool or self.bytes > self._text_limit:
             return False
@@ -94,13 +105,17 @@ class _StreamBuffer:
         return {"text": text}
 
 
+def _compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 def _description(spec):
     from ._turn import Turn
 
     description = spec["description"] or ""
     if "outputSchema" not in spec:
         return description
-    return Turn.describe(description, json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":")))
+    return Turn.describe(description, _compact_json(spec["outputSchema"]))
 
 
 def _chat_file(index, *, media_type, data, filename=None):
@@ -121,34 +136,50 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
-def _chat_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_tokens", None),
-        getattr(report, "completion_tokens", None),
-        getattr(report, "total_tokens", None),
+def _usage(reported, report, inputs, outputs, total):
+    from ._turn import Turn
+
+    # Each report is cumulative. Keep earlier components, including the largest total.
+    # Only an omitted total can be inferred from the component counts.
+    current = getattr(report, total, None)
+    if current is not None:
+        reported["invalid_total"] = usage(0, current) is None
+    for key in (*inputs, *outputs, total):
+        value = getattr(report, key, None)
+        if type(value) is not int or value < reported.get(key, 0):
+            continue
+        if key != total and value == reported.get(key):
+            continue
+        reported[key] = value
+        reported["partial"] = key != total
+
+    def count(base, extra=None):
+        # An extra count alone cannot establish the sum.
+        return usage(reported.get(base), reported.get(extra, 0))
+
+    incoming, outgoing = count(*inputs), count(*outputs)
+    known = usage(0, reported.get(total))
+    if incoming is None or outgoing is None:
+        # Gemini may report extra work without the corresponding base count.
+        minimum = sum(reported.get(key, 0) for key in (*inputs, *outputs))
+        if reported.get("partial") or minimum > (known or 0):
+            known = None
+    known = None if reported.get("invalid_total") else Turn.reported_tokens(incoming, outgoing, known)
+    return Usage(1, incoming, outgoing, known)
+
+
+def _chat_usage(reported, report):
+    return _usage(reported, report, ("prompt_tokens",), ("completion_tokens",), "total_tokens")
+
+
+def _gemini_usage(reported, report):
+    return _usage(
+        reported,
+        report,
+        ("prompt_token_count", "tool_use_prompt_token_count"),
+        ("candidates_token_count", "thoughts_token_count"),
+        "total_token_count",
     )
-
-
-def _gemini_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_token_count", None),
-        getattr(report, "candidates_token_count", None),
-        getattr(report, "total_token_count", None),
-    )
-
-
-def _stream_usage(previous, current):
-    # Reports are cumulative. A trailing empty usage block does not revoke a reported count.
-    if previous is not None:
-        if current.input_tokens is None:
-            current.input_tokens = previous.input_tokens
-        if current.output_tokens is None:
-            current.output_tokens = previous.output_tokens
-        if current.total_tokens is None:
-            current.total_tokens = previous.total_tokens
-    return current
 
 
 def _incomplete(stream, usage):
@@ -169,6 +200,11 @@ def _gemini_call(call, *, stream=False, usage=None):
     if getattr(call, "partial_args", None) or getattr(call, "will_continue", False):
         raise _incomplete(stream, usage)
     return dict(name=call.name, args={} if call.args is None else call.args)
+
+
+def _blocked(feedback):
+    reason = getattr(feedback, "block_reason", None)
+    return bool(reason) and reason not in ("BLOCK_REASON_UNSPECIFIED", "BLOCKED_REASON_UNSPECIFIED")
 
 
 def _parse_calls(calls):
@@ -195,11 +231,11 @@ def _chat(create, model, *, openai):
         rows = [{"role": "system", "content": system}]
 
         def pair(entry, ref):
-            fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"], ensure_ascii=False)}
+            fn = {"name": entry["call"]["name"], "arguments": _compact_json(entry["call"]["args"])}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             result = entry["result"]
             # Chat flattens both text and JSON results into one string.
-            content = f"'{result}'" if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+            content = f"'{result}'" if isinstance(result, str) else _compact_json(result)
             rows.append({"role": "tool", "tool_call_id": ref, "content": content})
 
         prior = 0
@@ -233,8 +269,11 @@ def _chat(create, model, *, openai):
             return True
         return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
+    def _finished(reason, options):
+        return reason == "stop" or (reason == "tool_calls" and bool(options.get("tools")))
+
     def _parse_message(response, options):
-        tokens = _chat_usage(getattr(response, "usage", None))
+        tokens = _chat_usage({}, getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = _single_choice(response.choices, usage=tokens)
@@ -242,11 +281,11 @@ def _chat(create, model, *, openai):
         message = getattr(choice, "message", None)
         calls = getattr(message, "tool_calls", None)
         # The OpenAI client can distinguish an explicit null from an omitted finish reason.
-        if calls and reason is None and "finish_reason" in getattr(choice, "model_fields_set", ()):
+        if reason is None and "finish_reason" in getattr(choice, "model_fields_set", ()):
             raise _IncompleteResponse(tokens)
         if _inconsistent(reason, calls, message):
             raise _IncompleteResponse(tokens)
-        if reason not in (None, "stop") and not (options.get("tools") and reason == "tool_calls"):
+        if reason is not None and not _finished(reason, options):
             return None, tokens
         if message is None or getattr(message, "refusal", None):
             return None, tokens
@@ -267,8 +306,6 @@ def _chat(create, model, *, openai):
             for name, spec in tools.items()
         ]
         options = {"tools": functions} if functions else {}
-        if functions and openai:
-            options["parallel_tool_calls"] = False
         if output:
             options["response_format"] = {
                 "type": "json_schema",
@@ -322,6 +359,7 @@ def _chat(create, model, *, openai):
             if not hasattr(response, "__aiter__"):
                 return _parse_message(response, options)
             tokens = None
+            reported = {}
             refusal = False
             tool_calls = {}
             buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
@@ -330,7 +368,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        tokens = _stream_usage(tokens, _chat_usage(usage_obj))
+                        tokens = _chat_usage(reported, usage_obj)
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
@@ -349,14 +387,16 @@ def _chat(create, model, *, openai):
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
                             # Later deltas can omit the ID but cannot switch to another call.
                             call_id = getattr(tc, "id", None)
+                            opening = None if "id" in entry else call_id
                             if call_id is not None and entry.setdefault("id", call_id) != call_id:
                                 raise RuntimeError("Incomplete model stream")
                             fn = getattr(tc, "function", None)
-                            if fn is not None:
-                                if getattr(fn, "name", None):
-                                    entry["name"] += fn.name
-                                if getattr(fn, "arguments", None):
-                                    entry["arguments"] += fn.arguments
+                            name = getattr(fn, "name", None) or ""
+                            arguments = getattr(fn, "arguments", None) or ""
+                            if buf.add_input(opening, name, arguments):
+                                return {"textOverflow": True}, None
+                            entry["name"] += name
+                            entry["arguments"] += arguments
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
@@ -376,9 +416,7 @@ def _chat(create, model, *, openai):
                 buf.reset()
                 raise RuntimeError("Incomplete model stream")
             buf.flush_tool_progress()
-            if refusal or (
-                buf.finish_reason != "stop" and not (options.get("tools") and buf.finish_reason == "tool_calls")
-            ):
+            if refusal or not _finished(buf.finish_reason, options):
                 buf.reset()
                 return None, tokens
             if tool_calls:
@@ -417,14 +455,14 @@ class _Gemini(ChatAdapter):
             if "user" in row:
                 before = [dict(text=row["user"])]
                 for pair in row.get("previousReads", []):
-                    before.append(dict(text=json.dumps({"previousRead": pair}, ensure_ascii=False)))
+                    before.append(dict(text=_compact_json({"previousRead": pair})))
                 contents.append(dict(role="user", parts=before))
                 contents.append(dict(role="model", parts=[dict(text=row["assistant"])]))
         parts = [dict(text=question)]
         # Supply verified tool results without fabricating signed model turns.
         for row in history:
             if "call" in row:
-                parts.append(dict(text=json.dumps(row, ensure_ascii=False)))
+                parts.append(dict(text=_compact_json(row)))
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
@@ -455,8 +493,8 @@ class _Gemini(ChatAdapter):
     async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
-        tokens = _gemini_usage(getattr(result, "usage_metadata", None))
-        if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
+        tokens = _gemini_usage({}, getattr(result, "usage_metadata", None))
+        if _blocked(result.prompt_feedback) or not result.candidates:
             return None, tokens
         candidate = _single_choice(result.candidates, usage=tokens)
         if candidate.finish_reason != "STOP" or not candidate.content:
@@ -478,6 +516,7 @@ class _Gemini(ChatAdapter):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         stream = await resolve(stream_fn(**payload))
         tokens = None
+        reported = {}
         blocked = False
         calls = []
         buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
@@ -486,8 +525,8 @@ class _Gemini(ChatAdapter):
             async for chunk in stream:
                 report = getattr(chunk, "usage_metadata", None)
                 if report is not None:
-                    tokens = _stream_usage(tokens, _gemini_usage(report))
-                if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
+                    tokens = _gemini_usage(reported, report)
+                if _blocked(getattr(chunk, "prompt_feedback", None)):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
                 if not candidates:
@@ -498,8 +537,13 @@ class _Gemini(ChatAdapter):
                     if getattr(p, "thought", False):
                         continue
                     if getattr(p, "function_call", None):
-                        calls.append(_gemini_call(p.function_call, stream=True))
-                        buf.mark_tool(p.function_call.name)
+                        call = _gemini_call(p.function_call, stream=True)
+                        call_id = getattr(p.function_call, "id", None)
+                        args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
+                        if buf.add_input(call_id, call["name"], args):
+                            return {"textOverflow": True}, None
+                        calls.append(call)
+                        buf.mark_tool(call["name"])
                     elif getattr(p, "text", None) and buf.add_text(p.text):
                         if blocked or buf.finish_reason not in (None, "STOP"):
                             return None, tokens

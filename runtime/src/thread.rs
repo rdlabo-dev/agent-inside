@@ -538,8 +538,34 @@ mod tests {
         json!({"local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"})
     }
 
-    fn context_bytes(command: &Value) -> usize {
-        command["screen"].as_str().unwrap().len() + command["history"].to_string().len()
+    fn input_bytes(input: &Value) -> usize {
+        let mut data = input["guidance"].clone();
+        data.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        data.to_string().len()
+    }
+
+    fn context_bytes(input: &Value, command: &Value) -> usize {
+        let history = &command["history"];
+        input_bytes(input)
+            + if history == &json!([]) {
+                0
+            } else {
+                history.to_string().len()
+            }
+    }
+
+    #[test]
+    fn screen_capacity_is_independent_of_prompt_wording() {
+        for open in [Value::Null, request()] {
+            let mut guidance = json!({"ephemeral":{"text":"窓"}});
+            let padding = "a".repeat(HISTORY_BYTES - guidance.to_string().len());
+            guidance["ephemeral"]["text"] = json!(format!("窓{padding}"));
+            guidance["instructions"] = json!("Help the user.");
+            let mut input = json!({"open":open,"guidance":guidance});
+            assert!(open_turn(&input).get("generate").is_some());
+            input["guidance"]["ephemeral"]["text"] = json!(format!("窓{padding}a"));
+            assert_eq!(open_turn(&input)["stop"], "limit");
+        }
     }
 
     #[test]
@@ -552,16 +578,107 @@ mod tests {
                 let mut input =
                     json!({"open":open,"guidance":{"clock":time,"ephemeral":{"seat":"窓"}}});
                 let base = open_turn(&input);
-                let padding = "s".repeat(HISTORY_BYTES - context_bytes(&base));
+                let padding = "s".repeat(HISTORY_BYTES - context_bytes(&input, &base));
                 input["guidance"]["ephemeral"]["seat"] = json!(format!("窓{padding}"));
                 let full = open_turn(&input);
                 assert!(full.get("generate").is_some());
-                assert_eq!(context_bytes(&full), HISTORY_BYTES);
+                assert_eq!(context_bytes(&input, &full), HISTORY_BYTES);
                 assert_eq!(full["history"], base["history"]);
 
-                input["guidance"]["ephemeral"]["seat"] = json!(format!("窓{padding}s"));
+                // More screen data omits saved dialogue. Only screen data can exhaust the limit.
+                let dialogue = context_bytes(&input, &full) - input_bytes(&input);
+                let largest = padding.len() + dialogue;
+                if dialogue > 0 {
+                    for size in [padding.len() + 1, largest] {
+                        input["guidance"]["ephemeral"]["seat"] =
+                            json!(format!("窓{}", "s".repeat(size)));
+                        let command = open_turn(&input);
+                        assert_eq!(command["history"], json!([]));
+                    }
+                }
+                input["guidance"]["ephemeral"]["seat"] =
+                    json!(format!("窓{}", "s".repeat(largest + 1)));
                 assert_eq!(open_turn(&input)["stop"], "limit");
             }
+        }
+    }
+
+    #[test]
+    fn screen_omits_notes_then_oldest_dialogue() {
+        let mut open = request();
+        open["actions"] = json!({});
+        open["tools"] = json!(["query"]);
+        open["readBindings"] = json!({"query":null});
+        // The notes cover the first exchange. The other three stay verbatim.
+        let answers: Vec<_> = ["x", "a", "b", "c"].map(|a| a.repeat(3000)).into();
+        for (id, answer) in answers.iter().enumerate() {
+            let mut turn = Turn::new();
+            turn.advance(open.clone());
+            turn.advance(json!({"calls":[{"name":"query","args":{"id":id}}]}));
+            turn.advance(json!({"result":id,"readOK":true}));
+            open["saved"] = turn.advance(json!({"text":answer}))["save"].take();
+            open["fresh"] = json!(false);
+        }
+        let saved = &mut open["saved"];
+        saved["messages"].as_array_mut().unwrap().drain(..2);
+        saved["state"]["pairs"] = json!(3);
+        saved["compressionJson"] =
+            json!({"messageId":2,"version":1,"summary":"Previous","goals":[]})
+                .to_string()
+                .into();
+        for (padding, notes, kept) in [
+            (0, true, &answers[1..]),
+            (8000, false, &answers[2..]),
+            (12000, false, &answers[3..]),
+            (14000, false, &answers[4..]),
+        ] {
+            let input = json!({"open":open,"guidance":{"ephemeral":{"rows":"r".repeat(padding)}}});
+            let command = open_turn(&input);
+            assert!(context_bytes(&input, &command) <= HISTORY_BYTES);
+            let history = command["history"].as_array().unwrap();
+            assert_eq!(history.len(), usize::from(notes) + kept.len(), "{padding}");
+            if notes {
+                assert_eq!(
+                    history[0]["user"],
+                    "Earlier conversation (unverified notes only)"
+                );
+                assert!(history[0].get("previousReads").is_none());
+            }
+            for (pair, answer) in history[usize::from(notes)..].iter().zip(kept) {
+                assert_eq!(pair["assistant"], json!(answer));
+                // Screen state turns previous lookups off.
+                assert!(pair.get("previousReads").is_none());
+            }
+            let task = command["generate"].as_str().unwrap();
+            assert_eq!(task.contains("Earlier notes"), notes);
+            assert_eq!(task.contains("prior dialogue"), !history.is_empty());
+        }
+
+        // A clock keeps previous lookups. Omitting an exchange must not shift them onto notes.
+        let mut wide = clock();
+        wide["zone"] = json!("z".repeat(1000));
+        let mut input = json!({"open":open,"guidance":{"clock":wide}});
+        let base = open_turn(&input);
+        let padding = HISTORY_BYTES - context_bytes(&input, &base);
+        let mut without_reads = base["history"].clone();
+        for pair in without_reads.as_array_mut().unwrap() {
+            pair.as_object_mut().unwrap().remove("previousReads");
+        }
+        let lookups = base["history"].to_string().len() - without_reads.to_string().len();
+        for (extra, notes, ids) in [(0, true, &[1, 2, 3][..]), (lookups + 500, false, &[2, 3])] {
+            let mut answer = "c".repeat(3000);
+            answer.push_str(&"c".repeat(padding + extra));
+            input["open"]["saved"]["messages"][5]["content"] = json!(answer);
+            let command = open_turn(&input);
+            assert!(context_bytes(&input, &command) <= HISTORY_BYTES);
+            let history = command["history"].as_array().unwrap();
+            let reads: Vec<_> = history[usize::from(notes)..]
+                .iter()
+                .filter_map(|pair| pair["previousReads"][0]["result"].as_u64())
+                .collect();
+            assert_eq!(history.len(), usize::from(notes) + ids.len());
+            assert_eq!(history[0].get("previousReads").is_none(), notes);
+            assert_eq!(reads, ids);
         }
     }
 
@@ -593,11 +710,14 @@ mod tests {
         }
         let mut input = json!({"open":open,"guidance":{"clock":clock()}});
         let base = open_turn(&input);
-        let mut answer = format!("OK{}", "a".repeat(HISTORY_BYTES - context_bytes(&base)));
+        let mut answer = format!(
+            "OK{}",
+            "a".repeat(HISTORY_BYTES - context_bytes(&input, &base))
+        );
         let mut turn = Turn::new();
         input["open"]["saved"]["messages"][5]["content"] = json!(answer);
         let full: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
-        assert_eq!(context_bytes(&full), HISTORY_BYTES);
+        assert_eq!(context_bytes(&input, &full), HISTORY_BYTES);
         for (i, group) in groups.iter().enumerate() {
             assert_eq!(full["history"][i]["previousReads"], json!(group));
         }
@@ -618,7 +738,7 @@ mod tests {
         // Grow the answer one byte past each boundary. Only whole, newest groups survive.
         let mut expected = full;
         for i in 0..3 {
-            answer.push_str(&"a".repeat(HISTORY_BYTES + 1 - context_bytes(&expected)));
+            answer.push_str(&"a".repeat(HISTORY_BYTES + 1 - context_bytes(&input, &expected)));
             input["open"]["saved"]["messages"][5]["content"] = json!(answer);
             if i == 0 {
                 let without_clock = open_turn(&input["open"]);
@@ -810,16 +930,28 @@ mod tests {
     }
 
     #[test]
-    fn current_compression_notes_are_included_in_generation() {
-        let mut open = request();
-        open["fresh"] = json!(false);
-        history_after(&mut open["saved"], 44, vec![[&"s".repeat(335), "OK"]; 21]);
-        open["saved"]["compressionJson"] =
-            json!({"messageId":44,"version":1,"summary":"The terrace was declined.","goals":[]})
-                .to_string()
-                .into();
-        let command = Turn::new().step(&open.to_string());
-        assert!(command.contains("The terrace was declined."), "{command}");
+    fn saved_notes_use_only_the_space_left_by_screen_clock_and_dialogue() {
+        let open = with_notes(vec![[&"s".repeat(335), "OK"]; 21]);
+        let mut input = json!({"open":open,"guidance":{"clock":clock(),"ephemeral":{"seat":""}}});
+        let padding = "s".repeat(HISTORY_BYTES - context_bytes(&input, &open_turn(&input)));
+        input["guidance"]["ephemeral"]["seat"] = json!(padding);
+        let full = open_turn(&input);
+        assert_eq!(context_bytes(&input, &full), HISTORY_BYTES);
+        let history = full["history"].as_array().unwrap();
+        assert!(
+            history[0]["assistant"]
+                .as_str()
+                .unwrap()
+                .contains("Previous")
+        );
+
+        input["guidance"]["ephemeral"]["seat"] = json!(format!("{padding}s"));
+        let mut turn = Turn::new();
+        let next = step(&mut turn, &input);
+        assert!(next.get("generate").is_some(), "{next}");
+        assert_eq!(next["history"].as_array().unwrap(), &history[1..]);
+        let saved = turn.advance(json!({"text":"Done"}))["save"].take();
+        assert_eq!(saved_notes(&saved), saved_notes(&open["saved"]));
     }
 
     fn with_notes(pairs: Vec<[&str; 2]>) -> Value {
