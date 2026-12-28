@@ -1051,6 +1051,15 @@ async def invalid_results():
         with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
             dump_result(TypeAdapter(kind), 1)
 
+    class RenderPrice(BaseModel):
+        price: missing_number
+
+        @model_serializer(mode="wrap")
+        def render(self, handler) -> str:
+            return str(handler(self)["price"])
+
+    assert dump_result(TypeAdapter(RenderPrice), RenderPrice(price=1)) == '"None"'
+
     class DefaultedNullable(BaseModel):
         price: nullable_number = 1.0
 

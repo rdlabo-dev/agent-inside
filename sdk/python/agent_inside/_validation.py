@@ -1,5 +1,6 @@
 import json
 from collections.abc import Mapping
+from contextvars import ContextVar
 from dataclasses import fields, is_dataclass
 from decimal import Decimal
 from enum import Enum
@@ -367,10 +368,23 @@ def validate_arguments(inputs, args, *, direct=False, proposal=False):
     return parsed
 
 
+_in_wrap_serializer = ContextVar("in_wrap_serializer", default=False)
+
+
+def _wrap_serializer(function, *args):
+    # An application's handler can inspect or replace intermediate values.
+    # Only its declared return value is output, even for shared model references.
+    token = _in_wrap_serializer.set(True)
+    try:
+        return function(*args)
+    finally:
+        _in_wrap_serializer.reset(token)
+
+
 def _require_number(value, handler):
     # Raising here lets a union retry another serializer. Keep invalid nulls
     # visible to the same JSON check that rejects NaN and infinities.
-    if value is None:
+    if value is None and not _in_wrap_serializer.get():
         return float("nan")
     return handler(value)
 
@@ -417,7 +431,10 @@ def _serializer(adapter):
             else configure(v, k == "return_schema" or (required and k != "choices"))
             for k, v in node.items()
         }
-        if required and "serialization" not in schema and _numeric(schema):
+        serializer = schema.get("serialization")
+        if isinstance(serializer, dict) and serializer.get("type") == "function-wrap" and "schema" not in serializer:
+            serializer["function"] = partial(_wrap_serializer, serializer["function"])
+        if required and serializer is None and _numeric(schema):
             schema["serialization"] = core_schema.wrap_serializer_function_ser_schema(_require_number)
         if kind in ("model", "dataclass", "typed-dict"):
             schema["config"] = {**(node.get("config") or {}), **config}
