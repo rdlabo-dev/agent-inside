@@ -16,14 +16,23 @@ import cases from './cases.json' with { type: 'json' };
     outputSchema: z.int(),
     execute: assert.fail,
   });
+  const text = z.string();
+  const range = tool({
+    description: 'Look up a date range',
+    inputSchema: z.object({ from: text, to: text }),
+    outputSchema: z.int(),
+    execute: assert.fail,
+  });
   const model = {
     async doGenerate({ tools }) {
       const { first, second } = tools[0].inputSchema.properties;
       assert.ok(first.$ref && first.$ref === second.$ref);
-      return { content: [{ type: 'text', text: 'Ready' }] };
+      assert.deepEqual(tools[1].inputSchema.properties, { from: { type: 'string' }, to: { type: 'string' } });
+      return { content: [{ type: 'text', text: '{}' }] };
     },
   };
-  assert.equal((await createAgent({ model, tools: { lookup } }).run('Hello')).output, 'Ready');
+  const output = z.object({}).catchall(lookup.inputSchema);
+  assert.deepEqual((await createAgent({ model, tools: { lookup, range } }).run('Hello', { output })).output, {});
 }
 
 const deposit = tool({

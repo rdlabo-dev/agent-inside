@@ -28,12 +28,28 @@ export function modelNumber(key: string, value: unknown) {
   return value;
 }
 
+// For flat, unannotated scalars, a definition and its references cost more than the fields.
+function plainFields(schema: ZodType) {
+  const def = schema.def as core.$ZodTypes['_zod']['def'];
+  if (def?.type !== 'object' || (def.catchall && def.catchall._zod.def.type !== 'never')) return false;
+  return Object.values(def.shape).every(node => {
+    const field = node as ZodType;
+    return (
+      ['string', 'number', 'boolean'].includes(field.type) &&
+      !field.def.checks?.length &&
+      !('format' in field.def) &&
+      typeof field.meta === 'function' &&
+      !field.meta()
+    );
+  });
+}
+
 export function jsonSchema(schema: Schema, io: 'input' | 'output') {
   const converter = schema['~standard'].jsonSchema;
   if (!converter) throw new TypeError('Model calls require Standard JSON Schema');
   const target = io === 'input' ? 'draft-07' : 'draft-2020-12';
-  const libraryOptions = io === 'input' && schema['~standard'].vendor === 'zod' ? { reused: 'ref' } : undefined;
-  const result = converter[io]({ target, libraryOptions });
+  const refs = io === 'input' && schema['~standard'].vendor === 'zod' && !plainFields(schema as ZodType);
+  const result = converter[io]({ target, libraryOptions: refs ? { reused: 'ref' } : undefined });
   // Zod repeats the requested dialect in the model's output description.
   if (
     io === 'output' &&

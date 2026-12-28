@@ -594,7 +594,8 @@ async def usage_without_total():
         reads += 1
         return "B42"
 
-    agent = Agent(chat(create, model="local"), tools=[lookup])
+    logger, _ = capture()
+    agent = Agent(chat(create, model="local"), tools=[lookup], logger=logger)
     result = await agent.run("Find it", token_budget=100)
     assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 6, "total_tokens": 10}
     reads = 0
@@ -605,9 +606,11 @@ async def usage_without_total():
 
     reads = 0
     report = Item(prompt_tokens=-1, completion_tokens=2, total_tokens=4)
-    with TestCase().assertRaises(AgentError) as stopped:
+    with TestCase().assertLogs(logger, logging.DEBUG) as logs, TestCase().assertRaises(AgentError) as stopped:
         await agent.run("Find it", token_budget=100)
     assert stopped.exception.limit_reason == "token_budget" and reads == 0
+    assert [entry.agent_inside["event"] for entry in logs.records] == ["generate", "turn"]
+    assert "tokens" not in logs.records[0].agent_inside
 
 
 asyncio.run(usage_without_total())
