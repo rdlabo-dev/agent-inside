@@ -518,6 +518,106 @@ async def partial_usage():
 asyncio.run(partial_usage())
 
 
+async def usage_without_total():
+    call = Item(function=Item(name="lookup", arguments="{}"))
+    report = Item(prompt_tokens=2, completion_tokens=3)
+
+    async def create(**kwargs):
+        message = Item(content=None, tool_calls=[call]) if len(kwargs["messages"]) < 3 else Item(content="OK")
+        return Item(choices=[Item(message=message)], usage=report)
+
+    @tool()
+    def lookup() -> str:
+        """Look up a booking."""
+        return "B42"
+
+    agent = Agent(chat(create, model="local"), tools=[lookup])
+    result = await agent.run("Find it", token_budget=100)
+    assert vars(result.usage) == {"requests": 2, "input_tokens": 4, "output_tokens": 6, "total_tokens": 10}
+    report = Item(prompt_tokens=2)
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.run("Find it", token_budget=100)
+    assert stopped.exception.limit_reason == "token_budget"
+
+
+asyncio.run(usage_without_total())
+
+
+async def gemini_usage_reports():
+    requests = []
+
+    @tool()
+    def lookup() -> str:
+        """Look up a booking."""
+        return "B42"
+
+    def agent(*reports):
+        def response(part, report, finish_reason=None):
+            candidate = Item(content=Item(parts=[part]), finish_reason=finish_reason)
+            return Item(candidates=[candidate], prompt_feedback=None, usage_metadata=report)
+
+        async def stream(**kwargs):
+            requests.append(kwargs)
+            call = Item(thought=False, text=None, function_call=None)
+            if len(requests) == 1:
+                call.function_call = Item(name="lookup", args={}, id=None, partial_args=None, will_continue=None)
+            else:
+                call.text = "OK"
+            empty = Item(thought=False, text=None, function_call=None)
+
+            async def chunks():
+                for report in reports[:-1]:
+                    yield response(empty, report)
+                yield response(call, reports[-1], "STOP")
+
+            return chunks()
+
+        return Agent(create_google(Item(models=Item(generate_content_stream=stream)))("local"), tools=[lookup])
+
+    first = Item(prompt_token_count=90, candidates_token_count=15)
+    extra = Item(tool_use_prompt_token_count=3, thoughts_token_count=4)
+    total = Item(prompt_token_count=90, candidates_token_count=1, total_token_count=91)
+    grown = Item(candidates_token_count=15)
+    # Spent budgets and unknown totals both stop before another request.
+    for reports in [(first, extra), (extra,), (total, grown)]:
+        requests.clear()
+        with TestCase().assertRaises(AgentError) as stopped:
+            await agent(*reports).stream("Find it", token_budget=100).result
+        assert stopped.exception.limit_reason == "token_budget" and len(requests) == 1, reports
+
+    for reports, expected in [
+        ((first, extra), (93, 19, 112)),
+        ((extra,), (None, None, None)),
+        ((total, grown), (90, 15, 105)),
+        ((total, Item()), (90, 1, 91)),
+    ]:
+        requests.clear()
+        result = await agent(*reports).stream("Find it").result
+        usage = (result.usage.input_tokens, result.usage.output_tokens, result.usage.total_tokens)
+        assert usage == tuple(None if count is None else count * 2 for count in expected), (reports, usage)
+
+
+asyncio.run(gemini_usage_reports())
+
+
+async def gemini_usage_parts():
+    report = Item(
+        prompt_token_count=5,
+        tool_use_prompt_token_count=3,
+        candidates_token_count=2,
+        thoughts_token_count=4,
+        total_token_count=14,
+    )
+    candidate = Item(content=Item(parts=[Item(thought=False, function_call=None, text="OK")]), finish_reason="STOP")
+    response = Item(candidates=[candidate], prompt_feedback=None, usage_metadata=report)
+    model = create_google(Item(models=Item(generate_content=AsyncMock(return_value=response))))("local")
+    result = await Agent(model).run("Hello")
+    assert vars(result.usage) == {"requests": 1, "input_tokens": 8, "output_tokens": 6, "total_tokens": 14}
+
+
+asyncio.run(gemini_usage_parts())
+
+
 async def guidance():
     seen = []
 

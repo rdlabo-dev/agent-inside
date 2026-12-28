@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
-from ._limits import check_request
+from ._limits import check_request, usage
 from ._types import Usage, _Chat, _Provider
 
 
@@ -130,12 +130,36 @@ def _chat_usage(report):
     )
 
 
-def _gemini_usage(report):
+def _gemini_counts(reported, report):
+    """Merge one cumulative report into the counts so far. An omitted count keeps its value."""
+    current = {
+        key: value
+        for key in (
+            "prompt_token_count",
+            "tool_use_prompt_token_count",
+            "candidates_token_count",
+            "thoughts_token_count",
+            "total_token_count",
+        )
+        if (value := getattr(report, key, None)) is not None
+    }
+    if "total_token_count" not in current and any(reported.get(key) != value for key, value in current.items()):
+        # An earlier total does not cover changed counts.
+        reported.pop("total_token_count", None)
+    reported.update(current)
+    return reported
+
+
+def _gemini_usage(counts):
+    def count(base, extra):
+        # The extra count alone cannot establish the sum.
+        return usage(counts[base], counts.get(extra, 0)) if base in counts else None
+
     return Usage(
         1,
-        getattr(report, "prompt_token_count", None),
-        getattr(report, "candidates_token_count", None),
-        getattr(report, "total_token_count", None),
+        count("prompt_token_count", "tool_use_prompt_token_count"),
+        count("candidates_token_count", "thoughts_token_count"),
+        counts.get("total_token_count"),
     )
 
 
@@ -455,7 +479,7 @@ class _Gemini(ChatAdapter):
     async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
-        tokens = _gemini_usage(getattr(result, "usage_metadata", None))
+        tokens = _gemini_usage(_gemini_counts({}, getattr(result, "usage_metadata", None)))
         if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
             return None, tokens
         candidate = _single_choice(result.candidates, usage=tokens)
@@ -478,6 +502,7 @@ class _Gemini(ChatAdapter):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         stream = await resolve(stream_fn(**payload))
         tokens = None
+        reported = {}
         blocked = False
         calls = []
         buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
@@ -486,7 +511,7 @@ class _Gemini(ChatAdapter):
             async for chunk in stream:
                 report = getattr(chunk, "usage_metadata", None)
                 if report is not None:
-                    tokens = _stream_usage(tokens, _gemini_usage(report))
+                    tokens = _gemini_usage(_gemini_counts(reported, report))
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
