@@ -239,10 +239,7 @@ impl Turn {
             return json!({"stop":"limit"}).to_string();
         }
         self.attach_screen(&mut cmd);
-        if !self.attach_dialogue(&mut cmd) {
-            self.phase = Phase::Done;
-            return json!({"stop":"limit"}).to_string();
-        }
+        self.attach_dialogue(&mut cmd);
         if let Some(rule) = &self.guidance.instructions {
             let task = cmd["generate"].as_str().unwrap();
             cmd["generate"] = Value::String(format!("{task}\nApplication instructions: {rule}"));
@@ -261,9 +258,9 @@ impl Default for Turn {
 }
 
 impl Turn {
-    fn attach_dialogue(&self, cmd: &mut Value) -> bool {
+    fn attach_dialogue(&self, cmd: &mut Value) {
         let Some(session) = self.session.as_ref().filter(|s| !s.row.history.is_empty()) else {
-            return true;
+            return;
         };
         let row = &session.row;
         let mut notes = row.notes();
@@ -272,16 +269,22 @@ impl Turn {
             .chain(&row.history)
             .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
             .collect();
+        // Screen state can leave less room than the thread retains. Omit notes, then the oldest
+        // exchanges, from this request only.
         let mut bytes = serde_json::to_string(&history).unwrap().len();
-        if bytes > self.dialogue_budget && notes.take().is_some() {
-            // Omit only the leading notes and their comma, leaving the saved notes intact.
-            bytes -= history.remove(0).to_string().len() + 1;
+        while bytes > self.dialogue_budget && !history.is_empty() {
+            notes = None;
+            // A separator leaves with every entry except the last.
+            bytes -= history.remove(0).to_string().len() + usize::from(!history.is_empty());
         }
-        let Some(remaining) = self.dialogue_budget.checked_sub(bytes) else {
-            return false;
-        };
+        if history.is_empty() {
+            return;
+        }
         if let Some(reads) = &session.reads {
-            reads.attach(&mut history, &row.replies, &self.history, remaining);
+            let ids =
+                &row.replies[row.replies.len() - (history.len() - usize::from(notes.is_some()))..];
+            let remaining = self.dialogue_budget - bytes;
+            reads.attach(&mut history, ids, &self.history, remaining);
         }
         history.append(cmd["history"].as_array_mut().unwrap());
         cmd["history"] = Value::Array(history);
@@ -292,7 +295,6 @@ impl Turn {
             ""
         };
         cmd["generate"] = Value::String(format!("{task}{warning}\n{DIALOGUE_RULES}"));
-        true
     }
 
     fn attach_screen(&self, cmd: &mut Value) {
