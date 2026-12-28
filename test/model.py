@@ -1045,6 +1045,12 @@ async def invalid_results():
     with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
         dump_result(TypeAdapter(tuple[int, missing_number] | tuple[str, None]), (1, 1.0))
 
+    missing_list = Annotated[int, PlainSerializer(lambda _: [None], return_type=list[float])]
+    missing_union = Annotated[int, PlainSerializer(lambda _: None, return_type=int | float)]
+    for kind in (missing_list, missing_union):
+        with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+            dump_result(TypeAdapter(kind), 1)
+
     class DefaultedNullable(BaseModel):
         price: nullable_number = 1.0
 
@@ -1467,6 +1473,9 @@ async def invalid_results():
         == '{"1,2":null}'
     )
 
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[int, missing_number] | tuple[Literal[True], None]), (1, 1.0))
+
     class MillisecondTemporal(BaseModel):
         model_config = ConfigDict(ser_json_temporal="milliseconds")
         moment: time
@@ -1474,6 +1483,17 @@ async def invalid_results():
 
     assert (
         dump_result(TypeAdapter(MillisecondTemporal), MillisecondTemporal(moment=time(12, 0), price=None))
+        == '{"moment":43200000.0,"price":null}'
+    )
+
+    class NumericTemporal(BaseModel):
+        moment: float
+        price: float
+
+    assert (
+        dump_result(
+            TypeAdapter(MillisecondTemporal | NumericTemporal), MillisecondTemporal(moment=time(12), price=None)
+        )
         == '{"moment":43200000.0,"price":null}'
     )
 
