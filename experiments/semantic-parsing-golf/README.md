@@ -126,6 +126,20 @@ derived metrics are in [benchmarks/results.json](benchmarks/results.json).
   are opt-in benchmark experiments, not part of the shipped default. Reported
   precision is measured on these fixtures, not a production guarantee.
 
+### Public test data
+
+```sh
+python3 scripts/fetch_ud.py
+cargo run --release --bin ud_eval
+```
+
+On **29,046 official Universal Dependencies v2.16 test sentences** across 21
+languages, no candidate emitted a scorable quantity or negation edge against
+6,540 numeric modifiers and 2,626 negation annotations. This is zero recall,
+not evidence of high public-data precision. The [public evaluation
+report](docs/ud_evaluation.md) explains the strict span projection and its
+limitations; it does not replace the semantic fixtures above.
+
 ## Final Goal
 
 > How much semantic structure can we reliably extract from arbitrary natural
@@ -157,6 +171,7 @@ certain known patterns on the fixtures, not broad semantics on unseen text.
 
 - [Architecture](docs/architecture.md): Variants A–F, SAIC, spans, and when the parser abstains.
 - [Research](docs/research.md): related work and existing implementations.
+- [Brief audit](docs/brief_audit.md): completed sections, latency follow-up and remaining gaps.
 - [Agent Inside integration study](docs/integration.md): offline schema-description
   measurements and an opt-in live evaluation protocol. Run the offline table
   with `cargo run --release --bin schema_compress_eval`.

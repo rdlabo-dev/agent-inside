@@ -73,19 +73,23 @@ class Svg:
         (CHARTS / name).write_text("\n".join([*self.parts, "</svg>"]) + "\n", encoding="utf-8")
 
 
-def pareto(names, candidates, sizes, min_precision=0.0, split="dev"):
+def pareto(names, candidates, sizes, min_precision=0.0, split="dev", include_latency=False):
     points = {
-        name: (sizes[name]["source_gzip"], candidates[name][split]["micro"]["relations"]["f1"])
+        name: (
+            sizes[name]["source_gzip"],
+            -candidates[name][split]["micro"]["relations"]["f1"],
+            candidates[name][split]["latency_256"]["p95_us"] if include_latency else 0,
+        )
         for name in names
         if candidates[name][split]["micro"]["relations"]["precision"] >= min_precision
     }
     return sorted(
         (
             name
-            for name, (x, y) in points.items()
-            if not any(a <= x and b >= y and (a < x or b > y) for a, b in points.values())
+            for name, point in points.items()
+            if not any(other != point and all(a <= b for a, b in zip(other, point)) for other in points.values())
         ),
-        key=lambda n: points[n],
+        key=lambda n: (points[n][0], -points[n][1], points[n][2]),
     )
 
 
@@ -250,11 +254,15 @@ def iteration_log(dev_candidates, report, sizes):
     names = [name for name, _, _ in ITERATIONS]
     unconstrained = pareto(names, dev_candidates, sizes)
     qualified = pareto(names, dev_candidates, sizes, min_precision=0.99)
+    with_latency = pareto(names, dev_candidates, sizes, include_latency=True)
+    qualified_with_latency = pareto(names, dev_candidates, sizes, min_precision=0.99, include_latency=True)
     lines.extend(
         [
             "",
             f"**Dev Pareto frontier (minimize gzip source, maximize relation F1):** {', '.join(unconstrained)}.",
             f"**Same frontier with at least 99% relation precision:** {', '.join(qualified) or 'none'}.",
+            f"**Three-axis dev frontier (also minimize 256-character P95):** {', '.join(with_latency)}.",
+            f"**Three-axis frontier with at least 99% relation precision:** {', '.join(qualified_with_latency) or 'none'}.",
             "Exact ties remain on the frontier. The unconstrained algorithm with highest F1 is not necessarily the safest.",
             "",
             "The proximity and identifier ablations quantify the safety/recall trade-off. The early bound checks, "
@@ -263,7 +271,14 @@ def iteration_log(dev_candidates, report, sizes):
     )
     (ROOT / "docs" / "optimization.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     report["optimization_iterations"] = entries
-    report["dev_pareto"] = {"all": unconstrained, "precision_at_least_99_percent": qualified}
+    report["dev_pareto"] = {
+        "all": unconstrained,
+        "precision_at_least_99_percent": qualified,
+        "including_latency": {
+            "all": with_latency,
+            "precision_at_least_99_percent": qualified_with_latency,
+        },
+    }
 
 
 def main():

@@ -21,6 +21,8 @@ All iteration metrics below come from the **dev-only** run. Experiments never re
 
 **Dev Pareto frontier (minimize gzip source, maximize relation F1):** Golf, Tiny, Small, Proximity.
 **Same frontier with at least 99% relation precision:** Small.
+**Three-axis dev frontier (also minimize 256-character P95):** Golf, Tiny, NoStructural, NoIdentifiers, Small, Maximum, Proximity.
+**Three-axis frontier with at least 99% relation precision:** NoStructural, Small, Maximum.
 Exact ties remain on the frontier. The unconstrained algorithm with highest F1 is not necessarily the safest.
 
 The proximity and identifier ablations quantify the safety/recall trade-off. The early bound checks, streaming scanner and direct entity path avoid syntax-independent work; the dev benchmark was rerun after those changes.
