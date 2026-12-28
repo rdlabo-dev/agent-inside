@@ -94,13 +94,17 @@ class _StreamBuffer:
         return {"text": text}
 
 
+def _compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 def _description(spec):
     from ._turn import Turn
 
     description = spec["description"] or ""
     if "outputSchema" not in spec:
         return description
-    return Turn.describe(description, json.dumps(spec["outputSchema"], ensure_ascii=False, separators=(",", ":")))
+    return Turn.describe(description, _compact_json(spec["outputSchema"]))
 
 
 def _chat_file(index, *, media_type, data, filename=None):
@@ -195,11 +199,11 @@ def _chat(create, model, *, openai):
         rows = [{"role": "system", "content": system}]
 
         def pair(entry, ref):
-            fn = {"name": entry["call"]["name"], "arguments": json.dumps(entry["call"]["args"], ensure_ascii=False)}
+            fn = {"name": entry["call"]["name"], "arguments": _compact_json(entry["call"]["args"])}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             result = entry["result"]
             # Chat flattens both text and JSON results into one string.
-            content = f"'{result}'" if isinstance(result, str) else json.dumps(result, ensure_ascii=False)
+            content = f"'{result}'" if isinstance(result, str) else _compact_json(result)
             rows.append({"role": "tool", "tool_call_id": ref, "content": content})
 
         prior = 0
@@ -417,14 +421,14 @@ class _Gemini(ChatAdapter):
             if "user" in row:
                 before = [dict(text=row["user"])]
                 for pair in row.get("previousReads", []):
-                    before.append(dict(text=json.dumps({"previousRead": pair}, ensure_ascii=False)))
+                    before.append(dict(text=_compact_json({"previousRead": pair})))
                 contents.append(dict(role="user", parts=before))
                 contents.append(dict(role="model", parts=[dict(text=row["assistant"])]))
         parts = [dict(text=question)]
         # Supply verified tool results without fabricating signed model turns.
         for row in history:
             if "call" in row:
-                parts.append(dict(text=json.dumps(row, ensure_ascii=False)))
+                parts.append(dict(text=_compact_json(row)))
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
