@@ -34,11 +34,18 @@ pub(super) fn unconstrained(output: &str) -> bool {
         return true;
     }
     // The recursive union accepts every JSON value. Preserve any extra constraints or annotations.
-    fields.len() == 1 && fields.get("anyOf").is_some_and(|union| {
-        *union == json!([
-            {"type":"string"}, {"type":"number"}, {"type":"boolean"}, {"type":"null"},
-            {"type":"array","items":{"$ref":"#"}},
-            {"type":"object","propertyNames":{"type":"string"},"additionalProperties":{"$ref":"#"}}
-        ])
-    })
+    let Some(Value::Array(union)) = fields.get("anyOf") else {
+        return false;
+    };
+    let branches = [
+        json!({"type":"string"}),
+        json!({"type":"number"}),
+        json!({"type":"boolean"}),
+        json!({"type":"null"}),
+        json!({"type":"array","items":{"$ref":"#"}}),
+        json!({"type":"object","propertyNames":{"type":"string"},"additionalProperties":{"$ref":"#"}}),
+    ];
+    fields.len() == 1
+        && union.len() == branches.len()
+        && branches.iter().all(|branch| union.contains(branch))
 }
