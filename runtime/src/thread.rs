@@ -529,8 +529,16 @@ mod tests {
 
         let mut open = request();
         open["question"] = parsed["question"].clone();
-        let command: Value = serde_json::from_str(&Turn::new().step(&open.to_string())).unwrap();
-        assert!(command.get("generate").is_some(), "{command}");
+        let mut turn = Turn::new();
+        assert!(turn.advance(open.clone()).get("generate").is_some());
+        open["saved"] = turn.advance(json!({"text":"Which booking?"}))["save"].take();
+        open["fresh"] = json!(false);
+        open["question"] = json!("Tonight");
+        for prior in ["\u{85}", "\u{feff}"] {
+            open["saved"]["messages"][0]["content"] = json!(prior);
+            let resumed = Turn::new().advance(open.clone());
+            assert_eq!(resumed["history"][0]["user"], prior, "{resumed}");
+        }
 
         let empty = json!({"question":"\u{feff}\u{a0}\t"}).to_string();
         assert!(Turn::chat_request(empty.as_bytes(), true, false, false).is_none());
