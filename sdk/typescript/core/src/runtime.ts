@@ -370,6 +370,8 @@ export function runtime<C extends object>({
             input = { result, readOK };
             continue;
           }
+          // A new generation supersedes the draft the turn declined.
+          reset();
           if (!connection) throw new Error('Unexpected inference');
           const { compress, classify, tier } = cmd;
           const visible = new Map(compress || classify ? [] : visibleTools(context));
@@ -450,7 +452,10 @@ export function runtime<C extends object>({
             }
             checked.push(new CheckedInput(schema, parsed.value));
           }
-          if (response === undefined) return { stop: 'error' };
+          if (response === undefined) {
+            reset();
+            return { stop: 'error' };
+          }
           if (answer && typeof response?.text === 'string') {
             let raw: unknown;
             try {

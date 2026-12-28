@@ -1,4 +1,10 @@
 {
+  "drafts": [
+    { "text": "   ", "retry": true },
+    { "text": "\u0085", "retry": true },
+    { "text": "\uFEFF", "retry": false },
+    { "text": "\u001C", "retry": false }
+  ],
   "invalidReplies": [
     { "text": "Draft", "finish": "tool_calls", "tokens": 5, "logged": 5 },
     { "text": "Draft", "finish": "tool_calls", "tokens": null, "logged": null },

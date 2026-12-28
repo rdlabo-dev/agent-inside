@@ -700,9 +700,7 @@ async function consumeStream(
   if (unsupported) return { counts, response: undefined };
   if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
-  const response = modelResponse(cmd, { content, finishReason }, visible);
-  if (onText && !calls.length && !(response instanceof Error) && !response?.text?.trim()) observer.onReset?.();
-  return { counts, response };
+  return { counts, response: modelResponse(cmd, { content, finishReason }, visible) };
 }
 
 function modelResponse(

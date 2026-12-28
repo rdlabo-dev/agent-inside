@@ -824,24 +824,18 @@ async def main():
         {"type": "text", "text": "Not allowed."},
     ]
 
-    ws_model = _scripted_openai(
-        [
-            _aiter([_openai_chunk(content="   ", finish_reason="stop")]),
-            _aiter([_openai_chunk(content="Recovered.", finish_reason="stop")]),
-        ]
-    )
-    ws_reply = Agent(ws_model).stream("Hello")
-    ws_events = [event async for event in ws_reply.stream]
-    ws_res = await ws_reply.result
-    assert ws_res.status == "completed"
-    assert ws_res.output == "Recovered."
-    assert ws_events == [
-        {"type": "progress", "stage": "generate"},
-        {"type": "text", "text": "   "},
-        {"type": "reset"},
-        {"type": "progress", "stage": "generate"},
-        {"type": "text", "text": "Recovered."},
-    ]
+    for case in failures["drafts"]:
+        text = case["text"]
+        model = _scripted_openai(
+            [_aiter([_openai_chunk(content=t, finish_reason="stop")]) for t in (text, "Recovered.")]
+        )
+        reply = Agent(model).stream("Hello")
+        progress = {"type": "progress", "stage": "generate"}
+        expected = [progress, {"type": "text", "text": text}]
+        if case["retry"]:
+            expected.extend([{"type": "reset"}, progress, {"type": "text", "text": "Recovered."}])
+        assert [event async for event in reply.stream] == expected
+        assert (await reply.result).output == ("Recovered." if case["retry"] else text)
 
     # 8c. Mid-stream provider error resets streamed text, raises, and does not persist
     fail = asyncio.Event()
