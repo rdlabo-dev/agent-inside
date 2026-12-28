@@ -419,6 +419,10 @@ export function runtime<C extends object>({
             });
           }
           signal?.throwIfAborted();
+          if (tokenBudget !== undefined && reply?.counts?.invalid) {
+            reset();
+            return { stop: 'limit', limitReason: 'token_budget' };
+          }
           if (compress || classify) {
             input = reply ? (response ?? { invalid: true }) : null;
             continue;

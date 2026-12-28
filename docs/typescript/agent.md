@@ -414,6 +414,8 @@ const limited = await agent.run('Can you seat four tonight?', {
 
 The SDK checks usage before each model call. If you’ve used 3,900 tokens and the next call uses 200, the total reaches 4,100. If the agent needs another call, the SDK stops the turn and raises `AgentError` with `reason` set to `limit` and `limitReason` set to `token_budget`.
 
+With a budget, a malformed token count (such as a negative number) stops the turn with the same error before the SDK uses that response to call a tool or save an answer. Discard any streamed draft on `reset`. If the provider omits usage and the total cannot be determined, the current response can still be used, but the SDK blocks another model call. Without a budget, an invalid count makes the total unknown and the turn can continue.
+
 ### Set a timeout
 
 Stop the lookup and notify the user if the agent hasn’t responded within 15 seconds.

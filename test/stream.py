@@ -923,6 +923,15 @@ async def main():
         assert err.reason == "limit"
         assert err.limit_reason == "token_budget"
 
+    model = _scripted_openai([_aiter([_openai_chunk(content="Draft", finish_reason="stop", total_tokens=-1)])])
+    reply = Agent(model).stream("Hello", token_budget=10)
+    assert [event["type"] async for event in reply.stream] == ["progress", "text", "reset"]
+    try:
+        await reply.result
+        raise AssertionError("Expected AgentError")
+    except AgentError as err:
+        assert err.limit_reason == "token_budget"
+
     # 10. Gemini provider streaming excludes thought parts and streams text
     def _gemini_chunk(parts, *, finish_reason=None, total_tokens=None, response_id=None):
         cand = SimpleNamespace(content=SimpleNamespace(parts=parts), finish_reason=finish_reason)

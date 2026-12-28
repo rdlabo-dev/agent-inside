@@ -118,6 +118,23 @@ function parseSse(body) {
   assert.deepEqual(events, ['progress', 'text', 'reset']);
 }
 
+// Invalid final usage must retract a draft in a budgeted turn.
+{
+  const model = scriptedStream([
+    {
+      parts: [
+        { type: 'text-delta', id: '1', delta: 'Draft' },
+        { type: 'finish', finishReason: { unified: 'stop' }, usage: { raw: { total_tokens: -1 } } },
+      ],
+    },
+  ]);
+  const reply = createAgent({ model }).stream('Hello', { tokenBudget: 10 });
+  const events = [];
+  for await (const event of reply.stream) events.push(event.type);
+  await assert.rejects(reply.result, { reason: 'limit', limitReason: 'token_budget' });
+  assert.deepEqual(events, ['progress', 'text', 'reset']);
+}
+
 // 2. Tool selection progress + preamble reset -> read -> final live text
 {
   const model = scriptedStream([

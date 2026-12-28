@@ -56,7 +56,12 @@ function tokenCounts(report?: LanguageModelV4Usage) {
   const total = report?.raw?.total_tokens ?? report?.raw?.totalTokenCount ?? undefined;
   const count = (value: unknown) => (value === undefined || typeof value === 'number' ? value : NaN);
   const totalTokens = loadTurn().reported_tokens(count(inputTokens), count(outputTokens), count(total));
-  return { inputTokens, outputTokens, totalTokens };
+  const invalid =
+    totalTokens === undefined &&
+    [inputTokens, outputTokens, total].some(
+      value => value !== undefined && loadTurn().usage(0, count(value)) === undefined,
+    );
+  return { inputTokens, outputTokens, totalTokens, invalid };
 }
 
 export function connect(model: ModelOptions['model'], router?: ModelOptions['router']) {

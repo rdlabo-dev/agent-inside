@@ -587,7 +587,7 @@ class Agent:
                     record(totals, None)
                     raise
                 value, tokens = _UNAVAILABLE, None
-            count = record(totals, tokens)
+            count = record(totals, tokens, budget=token_budget)
             if self._logger is not None:
                 emit(self._logger, logging.DEBUG, start, "generate", tokens=count, purpose=purpose, tier=tier)
             return value
