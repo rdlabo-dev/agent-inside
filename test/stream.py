@@ -447,6 +447,17 @@ async def main():
         assert err.reason == "limit"
     assert [event async for event in reply.stream] == [{"type": "progress", "stage": "generate"}]
 
+    async def oversized_call():
+        first = _openai_tc(0, name="tables", arguments=big)
+        first.id = 1234
+        yield _openai_chunk(tool_calls=[first])
+        yield _openai_chunk(tool_calls=[_openai_tc(0, arguments=big)])
+        raise AssertionError("Kept reading oversized tool arguments")
+
+    with TestCase().assertRaises(AgentError) as stopped:
+        await Agent(_scripted_openai([oversized_call()]), tools=[tables]).stream("Tables?").result
+    assert stopped.exception.reason == "limit"
+
     # 7. ASGI SSE emits progress, text, reset, result
     model = _scripted_openai(
         [
@@ -994,6 +1005,17 @@ async def main():
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
             await agent.run("Book a table for 4", storage=store, preview=False)
         assert store.saves == writes == 0
+
+    chunks = [_gemini_chunk([booking_part({"note": big * 2})], finish_reason="STOP")]
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.stream("Book", storage=memory_storage(), preview=False).result
+    assert stopped.exception.reason == "limit" and writes == 0
+
+    response = _gemini_chunk([SimpleNamespace(text="Hello", thought=False, function_call=None)], finish_reason="STOP")
+    response.prompt_feedback = SimpleNamespace(block_reason="BLOCKED_REASON_UNSPECIFIED")
+    chunks = [response]
+    assert (await g_agent.stream("Hi").result).output == "Hello"
+    assert (await g_agent.run("Hi")).output == "Hello"
 
     # An omitted argument in a complete call can still use the declared default.
     chunks = [

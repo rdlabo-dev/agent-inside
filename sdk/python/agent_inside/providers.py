@@ -26,6 +26,7 @@ class _StreamBuffer:
         self._observer = observer
         self.parts: list[str] = []
         self.bytes = 0
+        self.input_bytes = 0
         self.saw_tool = False
         self.notified_tool = False
         self.response_id = None
@@ -70,6 +71,16 @@ class _StreamBuffer:
         if callable(aclose):
             with contextlib.suppress(Exception):
                 await aclose()
+
+    def add_input(self, call_id, name, arguments):
+        # Bound tool names, IDs and arguments even if the provider never finishes.
+        for part in (call_id, name, arguments):
+            if part is not None:
+                self.input_bytes += len(str(part).encode("utf-8", "surrogatepass"))
+        if self.input_bytes <= self._text_limit:
+            return False
+        self.reset()
+        return True
 
     def add_text(self, chunk):
         if self.saw_tool or self.bytes > self._text_limit:
@@ -188,6 +199,11 @@ def _gemini_call(call, *, stream=False, usage=None):
     if getattr(call, "partial_args", None) or getattr(call, "will_continue", False):
         raise _incomplete(stream, usage)
     return dict(name=call.name, args={} if call.args is None else call.args)
+
+
+def _blocked(feedback):
+    reason = getattr(feedback, "block_reason", None)
+    return bool(reason) and reason not in ("BLOCK_REASON_UNSPECIFIED", "BLOCKED_REASON_UNSPECIFIED")
 
 
 def _parse_calls(calls):
@@ -367,14 +383,16 @@ def _chat(create, model, *, openai):
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
                             # Later deltas can omit the ID but cannot switch to another call.
                             call_id = getattr(tc, "id", None)
+                            opening = None if "id" in entry else call_id
                             if call_id is not None and entry.setdefault("id", call_id) != call_id:
                                 raise RuntimeError("Incomplete model stream")
                             fn = getattr(tc, "function", None)
-                            if fn is not None:
-                                if getattr(fn, "name", None):
-                                    entry["name"] += fn.name
-                                if getattr(fn, "arguments", None):
-                                    entry["arguments"] += fn.arguments
+                            name = getattr(fn, "name", None) or ""
+                            arguments = getattr(fn, "arguments", None) or ""
+                            if buf.add_input(opening, name, arguments):
+                                return {"textOverflow": True}, None
+                            entry["name"] += name
+                            entry["arguments"] += arguments
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
@@ -474,7 +492,7 @@ class _Gemini(ChatAdapter):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
         tokens = _gemini_usage({}, getattr(result, "usage_metadata", None))
-        if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
+        if _blocked(result.prompt_feedback) or not result.candidates:
             return None, tokens
         candidate = _single_choice(result.candidates, usage=tokens)
         if candidate.finish_reason != "STOP" or not candidate.content:
@@ -506,7 +524,7 @@ class _Gemini(ChatAdapter):
                 report = getattr(chunk, "usage_metadata", None)
                 if report is not None:
                     tokens = _gemini_usage(reported, report)
-                if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
+                if _blocked(getattr(chunk, "prompt_feedback", None)):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []
                 if not candidates:
@@ -517,8 +535,13 @@ class _Gemini(ChatAdapter):
                     if getattr(p, "thought", False):
                         continue
                     if getattr(p, "function_call", None):
-                        calls.append(_gemini_call(p.function_call, stream=True))
-                        buf.mark_tool(p.function_call.name)
+                        call = _gemini_call(p.function_call, stream=True)
+                        call_id = getattr(p.function_call, "id", None)
+                        args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
+                        if buf.add_input(call_id, call["name"], args):
+                            return {"textOverflow": True}, None
+                        calls.append(call)
+                        buf.mark_tool(call["name"])
                     elif getattr(p, "text", None) and buf.add_text(p.text):
                         if blocked or buf.finish_reason not in (None, "STOP"):
                             return None, tokens

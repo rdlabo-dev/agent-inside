@@ -13,14 +13,24 @@ def _tools(message, src, dst):
     return {"tools": [{(dst if key == src else key): val for key, val in t.items()} for t in items]}
 
 
+def _messages(messages, src_id, dst_id, src_tool, dst_tool):
+    # Leave malformed rows incomplete so the runtime reports thread_conflict.
+    if not isinstance(messages, list):
+        return messages
+    keys = ((src_id, dst_id), ("role", "role"), ("content", "content"))
+    return [
+        {**{dst: m[src] for src, dst in keys if src in m}, **_tools(m, src_tool, dst_tool)}
+        if isinstance(m, dict)
+        else {}
+        for m in messages
+    ]
+
+
 def to_wire(thread: Thread):
     row = {
         "version": thread["version"],
         "state": thread["state"],
-        "messages": [
-            {"messageId": m["message_id"], "role": m["role"], "content": m["content"], **_tools(m, "tool_id", "toolId")}
-            for m in thread["messages"]
-        ],
+        "messages": _messages(thread.get("messages"), "message_id", "messageId", "tool_id", "toolId"),
     }
     if compression := thread.get("compression"):
         if isinstance(compression, dict):
@@ -35,10 +45,7 @@ def from_wire(row) -> Thread:
     thread: Thread = {
         "version": row["version"],
         "state": row["state"],
-        "messages": [
-            {"message_id": m["messageId"], "role": m["role"], "content": m["content"], **_tools(m, "toolId", "tool_id")}
-            for m in row["messages"]
-        ],
+        "messages": _messages(row.get("messages"), "messageId", "message_id", "toolId", "tool_id"),
     }
     compression = row.get("compression")
     if isinstance(compression, dict) and "messageId" in compression and "message_id" not in compression:

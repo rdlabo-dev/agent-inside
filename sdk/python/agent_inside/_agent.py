@@ -871,7 +871,7 @@ class Agent:
         bindings = {}
         if Turn.use_read_history(operation["op"], bool(controls.get("files")), controls.get("ephemeral") is not None):
             bindings = {n: self._tools[n].id for n in names if n not in self._actions}
-        if saved:
+        if saved and isinstance(saved["messages"], list):
             for message in saved["messages"]:
                 entries = message.pop("tools", None)
                 if entries is not None and all(self._compatible_read(t, bindings) for t in entries):
