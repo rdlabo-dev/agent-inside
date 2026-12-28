@@ -69,6 +69,13 @@ impl Row {
         if messages.next().is_some() {
             return None;
         }
+        let first_uncovered = row.replies.first().map(|id| id - 1).or_else(|| {
+            matches!(
+                row.action,
+                Some(Action::Pending { .. } | Action::Claimed { .. })
+            )
+            .then_some(row.last)
+        });
         // Invalid or unsupported notes must never prevent receipt recovery.
         row.compression = input
             .get("compressionJson")
@@ -77,7 +84,7 @@ impl Row {
             .filter(|c| {
                 c.version == COMPRESSION_FORMAT_VERSION
                     && c.through > 0
-                    && row.replies.first().is_some_and(|id| c.through < id - 1)
+                    && first_uncovered.is_some_and(|id| c.through < id)
                     && c.valid()
             });
         Some(row)

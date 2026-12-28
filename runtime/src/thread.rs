@@ -760,10 +760,70 @@ mod tests {
                     .contains("The terrace was declined."),
                 "{outcome}"
             );
-            let saved = turn.advance(json!({"text":"Done"}))["save"].clone();
+            let saved = turn.advance(json!({"text":"d".repeat(6000)}))["save"].clone();
             assert_eq!(saved_notes(&saved), notes, "{outcome}");
-            assert_eq!(Row::unpack(saved).unwrap().compression.unwrap().through, 32);
+            assert_eq!(
+                Row::unpack(saved.clone())
+                    .unwrap()
+                    .compression
+                    .unwrap()
+                    .through,
+                32
+            );
+            open["saved"] = saved;
         }
+        open["budgeted"] = json!(false);
+        let mut turn = Turn::new();
+        let retry = turn.advance(open);
+        let data: Value = serde_json::from_str(retry["compress"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            data["previous"],
+            json!({"summary":"The terrace was declined.","goals":[]})
+        );
+        let generation =
+            turn.step(&json!({"text":r#"{"summary":"Merged notes","goals":[]}"#}).to_string());
+        assert!(generation.contains(r#""compressionOutcome":"accepted""#));
+        let saved = turn.advance(json!({"text":"Done"}))["save"].take();
+        let row = Row::unpack(saved).unwrap();
+        let replacement = row.compression.unwrap();
+        assert!(replacement.through > 32 && replacement.through < row.replies[0] - 1);
+        assert_eq!(replacement.notes.summary, "Merged notes");
+    }
+
+    #[test]
+    fn notes_survive_an_approval_snapshot_without_completed_pairs() {
+        let mut open = request();
+        open["fresh"] = json!(false);
+        history_after(
+            &mut open["saved"],
+            32,
+            vec![[&"a".repeat(9000), &"b".repeat(9000)]],
+        );
+        let notes = json!({"messageId":32,"version":1,"summary":"Previous","goals":[]});
+        open["saved"]["compressionJson"] = json!(notes.to_string());
+        let mut turn = Turn::new();
+        let generation: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
+        assert_eq!(generation["history"], json!([]));
+        let call = json!({"name":"book","args":{"guests":4}});
+        assert_eq!(
+            turn.advance(json!({"calls":[call]})),
+            json!({"preview":call})
+        );
+        let mut offer = turn.advance(json!({"terms":terms(),"now":10}));
+        assert_eq!(offer["save"]["state"]["pairs"], 0);
+        assert_eq!(saved_notes(&offer["save"]), notes);
+        open["saved"] = offer["save"].take();
+        open["actionId"] = offer["actionId"].take();
+        open["op"] = json!("reject");
+        let saved = Turn::new().advance(open.clone())["save"].take();
+        assert_eq!(saved_notes(&saved), notes);
+
+        let mut overlapping = notes;
+        overlapping["messageId"] = open["saved"]["state"]["last"].clone();
+        open["saved"]["compressionJson"] = json!(overlapping.to_string());
+        let decision = Turn::new().advance(open);
+        assert_eq!(decision["status"], "rejected");
+        assert!(decision["save"].get("compressionJson").is_none());
     }
 
     #[test]
@@ -891,6 +951,44 @@ mod tests {
         assert_eq!(command["history"].as_array().unwrap().len(), 1);
         let saved = turn.advance(json!({"text":"Done"}))["save"].clone();
         assert_eq!(saved_notes(&saved), notes);
+        open["saved"] = saved;
+        let retry = Turn::new().advance(open);
+        let data: Value = serde_json::from_str(retry["compress"].as_str().unwrap()).unwrap();
+        assert_eq!(data["previous"], json!({"summary":"Previous","goals":[]}));
+    }
+
+    #[test]
+    fn minimal_compression_notes_fit_at_the_exact_byte_boundary() {
+        let text = r#"{"summary":"x","goals":[]}"#;
+        let notes = [
+            "Earlier conversation (unverified notes only)".into(),
+            text.into(),
+        ];
+        let pair = ["q".into(), "OK".into()];
+        let overhead = json!(messages(&notes).chain(messages(&pair)).collect::<Vec<_>>())
+            .to_string()
+            .len();
+        for extra in [0, 1] {
+            let newest = "q".repeat(1 + crate::policy::HISTORY_BYTES - overhead + extra);
+            let mut open = request();
+            open["fresh"] = json!(false);
+            history(
+                &mut open["saved"],
+                vec![[&"a".repeat(250), "OK"], [&newest, "OK"]],
+            );
+            let mut turn = Turn::new();
+            let mut command: Value = serde_json::from_str(&turn.step(&open.to_string())).unwrap();
+            if extra == 0 {
+                assert!(command.get("compress").is_some());
+                command =
+                    serde_json::from_str(&turn.step(&json!({"text":text}).to_string())).unwrap();
+                assert_eq!(command["compressionOutcome"], "accepted");
+            } else {
+                assert!(command.get("compress").is_none());
+                assert_eq!(command["compressionOutcome"], "skipped_oversized_pair");
+            }
+            assert!(command.get("generate").is_some());
+        }
     }
 
     #[test]
