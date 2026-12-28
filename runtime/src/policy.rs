@@ -18,10 +18,11 @@ pub(super) fn compression_instructions() -> String {
 }
 
 pub(super) fn strip_json_fence(text: &str) -> &str {
-    let text = text.trim();
-    text.strip_prefix("```")
+    text.trim()
+        .strip_prefix("```")
         .and_then(|rest| rest.split_once('\n'))
-        .and_then(|(_, body)| body.strip_suffix("```"))
+        .filter(|(tag, _)| tag.trim().is_empty() || tag.trim().eq_ignore_ascii_case("json"))
+        .and_then(|(_, body)| body.strip_suffix("\n```"))
         .map_or(text, str::trim)
 }
 
