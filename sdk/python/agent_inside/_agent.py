@@ -659,22 +659,27 @@ class Agent:
 
         turn = Turn()
         output = None
-        checked = None
+        proposed = {}
+        unverified = []
 
         while True:
             if not has_access():
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
-            if checked is not None and isinstance(value, dict) and "calls" in value:
+            checked = None
+            if proposed:
                 # JSON transport can round a large integer. Python equality alone accepts 2**64 == float(2**64).
                 for key in ("read", "preview", "prepare"):
-                    if key in cmd and json.dumps(value["calls"][0], sort_keys=True) != json.dumps(
-                        cmd[key], sort_keys=True
-                    ):
+                    if key in cmd:
+                        call = json.dumps(cmd[key], sort_keys=True)
+                        if call not in proposed:
+                            return _Stop("error")
+                        checked = proposed[call]
+            if unverified and "history" in cmd:
+                for result, entry in zip(unverified, cmd["history"][-len(unverified) :], strict=True):
+                    if not _unchanged(result, entry["result"]):
                         return _Stop("error")
-            if isinstance(value, dict) and "readOK" in value and "history" in cmd:
-                if not _unchanged(value["result"], cmd["history"][-1]["result"]):
-                    return _Stop("error")
+                unverified.clear()
             if self._logger is not None and ("routing" in cmd or "compressionOutcome" in cmd):
                 start = time.perf_counter()
                 if "routing" in cmd:
@@ -779,6 +784,7 @@ class Agent:
                 )
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
+                unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
                 try:
@@ -800,7 +806,7 @@ class Agent:
             if cmd.get("answerOnly"):
                 visible.clear()
             disclosed_tools.update(visible)
-            value, checked = await self._model_step(cmd, visible, infer)
+            value, proposed = await self._model_step(cmd, visible, infer)
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:
@@ -818,18 +824,21 @@ class Agent:
         specs = {name: self._spec(name, fn) for name, fn in visible.items()}
         value = await infer(cmd, specs)
         if isinstance(value, dict) and "calls" in value:
-            try:
-                (call,) = value["calls"]
-                name, args = call["name"], call["args"]
-                fn = visible[name]
-            except (ValueError, TypeError, KeyError):
-                return None, None
-            try:
-                parsed = validate_arguments(fn.inputs, args)
-            except ValueError:
-                return None, None
-            return {"calls": [{"name": name, "args": args}]}, parsed
-        return value, None
+            calls, proposed = [], {}
+            for call in value["calls"]:
+                try:
+                    name, args = call["name"], call["args"]
+                    fn = visible[name]
+                except (TypeError, KeyError):
+                    return None, {}
+                try:
+                    parsed = validate_arguments(fn.inputs, args)
+                except ValueError:
+                    return None, {}
+                calls.append({"name": name, "args": args})
+                proposed[json.dumps(calls[-1], sort_keys=True)] = parsed
+            return {"calls": calls}, proposed
+        return value, {}
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
         from ._turn import Turn

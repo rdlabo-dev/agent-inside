@@ -385,7 +385,7 @@ The `tokens` field counts tokens for one model call. The `totalTokens` field cov
 
 ### Limit steps per question
 
-By default, the agent can take up to five steps per question. At each step the model can answer or choose one tool. If your agent often needs to [read several pages](../reference/context.md#pagination), set `limits.maxSteps` to an integer from 1 to 255 when you create it.
+By default, the agent can take up to five steps per question. At each step the model can answer or call tools. Lookups requested together run one at a time and need one model request for their results. Each counts as a step, and lookups beyond the limit do not run. If your agent often needs to [read several pages](../reference/context.md#pagination), set `limits.maxSteps` to an integer from 1 to 255 when you create it.
 
 ```ts id=agent-step-limit
 const search = createAgent({

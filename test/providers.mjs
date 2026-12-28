@@ -128,7 +128,7 @@ const answer = {
   content: [{ type: 'output_text', text: '20000', annotations: [] }],
 };
 function generate(body) {
-  assert.equal(body.parallel_tool_calls, false);
+  assert.equal(body.parallel_tool_calls, undefined);
   assert.ok(body.tools.some(t => t.name === 'tables'));
   const complete = body.input.some(x => x.type === 'function_call_output');
   return { output: [complete ? answer : request], usage };
@@ -154,6 +154,24 @@ const model = createOpenAI({
   },
 })('gpt-4.1');
 await lookup(model);
+
+// Independent lookups in one response need one more request, carrying each result once.
+{
+  calls.length = 0;
+  const sent = [];
+  const batched = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      sent.push(JSON.parse(init.body));
+      const second = { ...request, id: 'fc_second', call_id: 'd', arguments: '{"guests":6}' };
+      return Response.json({ output: sent.length === 1 ? [request, second] : [answer], usage });
+    },
+  })('gpt-4.1');
+  await createAgent({ model: batched, tools: { tables } }).run('Tables for four and six?');
+  assert.deepEqual(calls, [4, 6]);
+  assert.equal(sent.length, 2);
+  assert.equal(sent[1].input.filter(i => i.type === 'function_call_output').length, 2);
+}
 
 // Text-only transports must distinguish a literal string from the value it resembles.
 for (const [value, next] of [
@@ -594,6 +612,7 @@ await lookup(workers);
     [first, frame({ partialArgs: [...partial.functionCall.partialArgs, { jsonPath: '$.guests[]' }] })],
     [first, frame({ partialArgs: seats(2) })],
     [start, last('c')],
+    [first, last('c'), frame({ ...part.functionCall, id: 'd' })],
     [start, frame({ id: 'c', willContinue: true })],
     [first, last('other')],
     [frame({ ...part.functionCall, partialArgs: partial.functionCall.partialArgs })],

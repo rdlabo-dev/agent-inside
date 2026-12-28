@@ -267,8 +267,6 @@ def _chat(create, model, *, openai):
             for name, spec in tools.items()
         ]
         options = {"tools": functions} if functions else {}
-        if functions and openai:
-            options["parallel_tool_calls"] = False
         if output:
             options["response_format"] = {
                 "type": "json_schema",

@@ -110,6 +110,11 @@ for (const scenario of cases) {
         context.allowed = false;
         step = ['booking', {}];
       }
+      if (step === '$results')
+        step = prompt
+          .filter(m => m.role === 'tool')
+          .map(m => m.content[0].output.value.totalJPY)
+          .join(',');
       if (step === '$next' || step === '$items') {
         const pages = prompt.filter(m => m.role === 'tool').map(m => m.content[0].output.value);
         step = step === '$next' ? ['page', { cursor: pages.at(-1).nextCursor }] : pages.flatMap(p => p.items).join(',');
@@ -119,16 +124,16 @@ for (const scenario of cases) {
         const result = prompt.at(-1).content[0].output.value;
         step = String(result.totalJPY ?? result[0]);
       }
-      const part = Array.isArray(step)
-        ? {
+      const content = Array.isArray(step)
+        ? (Array.isArray(step[0]) ? step : [step]).map(([toolName, input], i) => ({
             type: 'tool-call',
-            toolCallId: 't',
-            toolName: step[0],
-            input: typeof step[1] === 'string' ? step[1] : JSON.stringify(step[1]),
-          }
-        : { type: 'text', text: step };
+            toolCallId: 't' + i,
+            toolName,
+            input: typeof input === 'string' ? input : JSON.stringify(input),
+          }))
+        : [{ type: 'text', text: step }];
       return {
-        content: [part],
+        content,
         finishReason: { unified: Array.isArray(step) ? 'tool-calls' : 'stop' },
         usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
         warnings: [],

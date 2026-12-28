@@ -129,7 +129,7 @@ For changes, [define an action](docs/typescript/approval.md). If the terms chang
 
 ## How a turn works
 
-In chat, the model proposes one step at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
+In chat, the model requests independent lookups together and proposes one change at a time. The [shared Rust runtime](runtime/BOUNDARIES.md)
 selects a model when routing is configured and decides when to retry or pause for approval, while your SDK checks permissions and runs your tools.
 MCP clients run their own loop.
 

@@ -244,7 +244,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      let checked: CheckedInput | undefined;
+      let checked: { name: string; args: unknown; input: CheckedInput }[] = [];
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
@@ -305,11 +305,11 @@ export function runtime<C extends object>({
             if ('preview' in cmd) {
               toolProgress('preview', call.name);
               prepared = await observe(logger, 'preview', call.name, () =>
-                handler.prepare(checked ?? call.args, context, signal),
+                handler.prepare(checked[0]?.input ?? call.args, context, signal),
               );
               input = { terms: prepared.terms, now: Date.now() };
             } else {
-              prepared = await handler.prepare(checked ?? call.args, context, signal, false);
+              prepared = await handler.prepare(checked[0]?.input ?? call.args, context, signal, false);
               input = { prepared: true };
             }
             continue;
@@ -354,8 +354,12 @@ export function runtime<C extends object>({
             signal?.throwIfAborted();
             const handler = catalog.get(cmd.read.name)!.tool[handlers];
             if (!('invoke' in handler)) throw new Error('Expected a read');
-            const readOK = checked !== undefined && unchanged(cmd.read.args, checked.value);
-            const result = await handler.invoke(checked ?? cmd.read.args, context, cmd.read.name, logger, signal);
+            const { name, args } = cmd.read;
+            const proposed = checked.find(
+              call => call.name === name && unchanged(JSON.parse(JSON.stringify(call.args)), args),
+            )?.input;
+            const readOK = proposed !== undefined && unchanged(args, proposed.value);
+            const result = await handler.invoke(proposed ?? args, context, name, logger, signal);
             input = { result, readOK };
             continue;
           }
@@ -415,13 +419,15 @@ export function runtime<C extends object>({
             continue;
           }
           let response = reply?.response;
-          checked = undefined;
-          const call = response?.calls?.[0];
-          if (call) {
+          checked = [];
+          for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
             const parsed = await check(schema, structuredClone(call.args));
-            if (parsed.issues) response = null;
-            else checked = new CheckedInput(schema, parsed.value);
+            if (parsed.issues) {
+              response = null;
+              break;
+            }
+            checked.push({ ...call, input: new CheckedInput(schema, parsed.value) });
           }
           if (response === undefined) return { stop: 'error' };
           if (answer && typeof response?.text === 'string') {

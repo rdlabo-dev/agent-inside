@@ -96,6 +96,8 @@ async def check(case, clock=None):
         if step == "$revokeBooking":
             context.allowed = False
             step = ["booking", {}]
+        if step == "$results":
+            step = ",".join(str(json.loads(m["content"])["totalJPY"]) for m in messages if m["role"] == "tool")
         if step in ("$next", "$items"):
             pages = [json.loads(m["content"]) for m in messages if m["role"] == "tool"]
             step = (
@@ -109,8 +111,13 @@ async def check(case, clock=None):
             result = json.loads(messages[-1]["content"])
             step = str(result["totalJPY"] if isinstance(result, dict) else result[0])
         if isinstance(step, list):
-            args = step[1] if isinstance(step[1], str) else json.dumps(step[1])
-            reply = Item(tool_calls=[Item(function=Item(name=step[0], arguments=args))])
+            proposed = step if isinstance(step[0], list) else [step]
+            reply = Item(
+                tool_calls=[
+                    Item(function=Item(name=name, arguments=args if isinstance(args, str) else json.dumps(args)))
+                    for name, args in proposed
+                ]
+            )
         else:
             reply = Item(content=step, tool_calls=[])
         return Item(choices=[Item(message=reply)], usage=Item(prompt_tokens=1, completion_tokens=1, total_tokens=2))
