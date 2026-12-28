@@ -808,6 +808,8 @@ class Agent:
                 visible.clear()
             disclosed_tools.update(visible)
             value, proposed = await self._model_step(cmd, visible, infer)
+            if isinstance(value, _Stop):
+                return value
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:
@@ -832,7 +834,9 @@ class Agent:
                 return None, []
             for name, args, fn in requested:
                 try:
-                    parsed = validate_arguments(fn.inputs, args)
+                    parsed = validate_arguments(fn.inputs, args, proposal=True)
+                except OverflowError:
+                    return _Stop("error"), []
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})

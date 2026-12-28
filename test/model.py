@@ -1295,19 +1295,30 @@ asyncio.run(broken_validator())
 
 
 async def changed_proposal():
+    seen = []
+
     @tool()
     def lookup(ids: list[int | float]) -> int:
         """Look up the selected records."""
-        raise AssertionError("A different proposal must not run")
+        seen.extend(ids)
+        return len(ids)
 
-    def generate(*args, **kwargs):
+    def generate(*args, history, **kwargs):
+        if history:
+            return {"text": "Done"}
         return {"calls": [{"name": "lookup", "args": {"ids": [item]}} for item in ids]}
 
     agent = Agent(Item(generate=generate), tools=[lookup])
-    # A rounded integer must not match a different call in the same batch.
-    for ids in ([2**64], [2**64 + 1], [2**64 + 1, float(2**64)]):
-        with TestCase().assertRaises(RuntimeError):
+    # Reject the entire batch before dispatch, even if the lossy call comes last.
+    for ids in ([2**64], [2**64 + 1], [2**64 + 1, float(2**64)], [1, 2**64 + 1], [1, -(2**63) - 1]):
+        with TestCase().assertRaises(AgentError) as error:
             await agent.run("Check these records")
+        assert error.exception.reason == "error"
+        assert not seen
+
+    ids = [-(2**63), 2**64 - 1]
+    await agent.run("Check these records")
+    assert seen == ids
 
     @tool()
     def labels(names: dict[str, str]) -> int:
