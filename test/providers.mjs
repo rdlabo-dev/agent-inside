@@ -215,6 +215,77 @@ for (const [value, next] of [
   assert.match(sent[0].tools.find(t => t.name === 'tables').description, /totalJPY/);
 }
 
+// A draft is private even when the provider returns it alongside the final answer.
+function message(phase, text) {
+  return { ...answer, id: phase, phase, status: 'completed', content: [{ ...answer.content[0], text }] };
+}
+
+const responseModels = [undefined, 'azure'].map(name => opts => createOpenAI({ ...opts, name }).responses('gpt-4.1'));
+for (const connect of responseModels) {
+  const output = [message('commentary', '{"guests":4}'), message('final_answer', 'How many?')];
+  const response = { status: 'completed', output, usage };
+  const model = connect({
+    apiKey: 'local',
+    async fetch(_, init) {
+      if (!JSON.parse(init.body).stream) return Response.json(response);
+      // Responses can identify commentary only when the output item closes.
+      const frames = [];
+      for (const [output_index, item] of output.entries()) {
+        const { id, content } = item;
+        frames.push(
+          { type: 'response.output_item.added', output_index, item: { type: 'message', id } },
+          { type: 'response.output_text.delta', output_index, item_id: id, delta: content[0].text },
+          { type: 'response.output_item.done', output_index, item },
+        );
+      }
+      frames.push({ type: 'response.completed', response });
+      return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      });
+    },
+  });
+  const agent = createAgent({ model });
+  const storage = memoryStorage();
+  const reply = await agent.run('Find a table.', { storage });
+  assert.equal(reply.output, 'How many?', model.provider);
+  assert.equal((await storage.load(reply.threadId)).messages.at(-1).content, 'How many?');
+  const streamed = agent.stream('Find a table.', { storage });
+  assert.deepEqual(await Array.fromAsync(streamed.stream), [
+    { type: 'progress', stage: 'generate' },
+    { type: 'text', text: 'How many?' },
+  ]);
+  const result = await streamed.result;
+  assert.equal(result.output, 'How many?');
+  assert.equal((await storage.load(result.threadId)).messages.at(-1).content, 'How many?');
+}
+
+const workers = workersProvider(
+  {
+    async run(id, body, { gateway }) {
+      assert.equal(gateway.id, 'demo');
+      assert.ok(gateway.skipCache && !gateway.collectLog);
+      assert.equal(id, 'openai/gpt-4.1');
+      assert.equal(body.store, false);
+      return Response.json(generate(body));
+    },
+  },
+  'demo',
+  'gpt-4.1',
+);
+// A transient import failure must not poison this provider for later requests.
+const hook = registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier === '@ai-sdk/openai') throw new Error('Unavailable provider');
+    return next(specifier, context);
+  },
+});
+try {
+  await assert.rejects(workers.doGenerate({ prompt: [] }), /Unavailable provider/);
+} finally {
+  hook.deregister();
+}
+await lookup(workers);
+
 // Each provider's parallel calls must all run, buffered or streamed, and return every result.
 {
   const frames = list =>
@@ -318,77 +389,6 @@ for (const [value, next] of [
       assert.deepEqual(calls, guests, name + ' ' + stream);
     }
 }
-
-// A draft is private even when the provider returns it alongside the final answer.
-function message(phase, text) {
-  return { ...answer, id: phase, phase, status: 'completed', content: [{ ...answer.content[0], text }] };
-}
-
-const responseModels = [undefined, 'azure'].map(name => opts => createOpenAI({ ...opts, name }).responses('gpt-4.1'));
-for (const connect of responseModels) {
-  const output = [message('commentary', '{"guests":4}'), message('final_answer', 'How many?')];
-  const response = { status: 'completed', output, usage };
-  const model = connect({
-    apiKey: 'local',
-    async fetch(_, init) {
-      if (!JSON.parse(init.body).stream) return Response.json(response);
-      // Responses can identify commentary only when the output item closes.
-      const frames = [];
-      for (const [output_index, item] of output.entries()) {
-        const { id, content } = item;
-        frames.push(
-          { type: 'response.output_item.added', output_index, item: { type: 'message', id } },
-          { type: 'response.output_text.delta', output_index, item_id: id, delta: content[0].text },
-          { type: 'response.output_item.done', output_index, item },
-        );
-      }
-      frames.push({ type: 'response.completed', response });
-      return new Response(frames.map(frame => 'data: ' + JSON.stringify(frame) + '\n\n').join(''), {
-        headers: { 'Content-Type': 'text/event-stream' },
-      });
-    },
-  });
-  const agent = createAgent({ model });
-  const storage = memoryStorage();
-  const reply = await agent.run('Find a table.', { storage });
-  assert.equal(reply.output, 'How many?', model.provider);
-  assert.equal((await storage.load(reply.threadId)).messages.at(-1).content, 'How many?');
-  const streamed = agent.stream('Find a table.', { storage });
-  assert.deepEqual(await Array.fromAsync(streamed.stream), [
-    { type: 'progress', stage: 'generate' },
-    { type: 'text', text: 'How many?' },
-  ]);
-  const result = await streamed.result;
-  assert.equal(result.output, 'How many?');
-  assert.equal((await storage.load(result.threadId)).messages.at(-1).content, 'How many?');
-}
-
-const workers = workersProvider(
-  {
-    async run(id, body, { gateway }) {
-      assert.equal(gateway.id, 'demo');
-      assert.ok(gateway.skipCache && !gateway.collectLog);
-      assert.equal(id, 'openai/gpt-4.1');
-      assert.equal(body.store, false);
-      return Response.json(generate(body));
-    },
-  },
-  'demo',
-  'gpt-4.1',
-);
-// A transient import failure must not poison this provider for later requests.
-const hook = registerHooks({
-  resolve(specifier, context, next) {
-    if (specifier === '@ai-sdk/openai') throw new Error('Unavailable provider');
-    return next(specifier, context);
-  },
-});
-try {
-  await assert.rejects(workers.doGenerate({ prompt: [] }), /Unavailable provider/);
-} finally {
-  hook.deregister();
-}
-await lookup(workers);
 
 // Verify conflicting evidence even when an adapter returns a single, well-formed V4 call.
 {
