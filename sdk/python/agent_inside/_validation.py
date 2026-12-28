@@ -29,10 +29,18 @@ def _number_checks(model):
     return checks
 
 
-def _check_values(value, *, raw=False, output=False):
+class _ProposalOverflow(OverflowError):
+    """A proposed integer would change type in transit."""
+
+
+def _check_values(value, *, raw=None, output=False):
     # A default or a validator can introduce a non-finite number even for valid JSON.
     if (isinstance(value, float) and not isfinite(value)) or (isinstance(value, Decimal) and not value.is_finite()):
         raise ValueError("Expected a finite number")
+    # Check every proposal before the first dispatch. serde_json stores larger
+    # integer tokens as floats, even when the rounded value compares equal.
+    if raw == "proposal" and isinstance(value, int) and not -(2**63) <= value < 2**64:
+        raise _ProposalOverflow("Use a string for large identifiers")
     if raw and isinstance(value, float):
         # MCP and custom models can supply decoded numbers directly. Pydantic
         # can round a midpoint differently when it builds a Decimal from JSON.
@@ -369,7 +377,7 @@ def validate_arguments(inputs, args, *, direct=False, proposal=False):
         # A direct approval can resume an MCP proposal. Both receive JSON dates, enums and tuples.
         # Parsing fresh isolates the original proposal from mutating validators.
         try:
-            _check_values(args, raw=True)
+            _check_values(args, raw="proposal" if proposal else "input")
             # Match the key order of saved proposals when an approval revalidates the input.
             raw = json.dumps(args, allow_nan=False, sort_keys=True)
         except (TypeError, RecursionError) as exc:

@@ -46,7 +46,14 @@ from ._types import (
     _TypedRestoredReply,
     _Unknown,
 )
-from ._validation import _ModelInputSchema, _ModelSchema, dump_result, validate_arguments, validate_output
+from ._validation import (
+    _ModelInputSchema,
+    _ModelSchema,
+    _ProposalOverflow,
+    dump_result,
+    validate_arguments,
+    validate_output,
+)
 
 T = TypeVar("T", default=str)
 
@@ -808,6 +815,8 @@ class Agent:
                 visible.clear()
             disclosed_tools.update(visible)
             value, proposed = await self._model_step(cmd, visible, infer)
+            if isinstance(value, _Stop):
+                return value
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:
@@ -832,7 +841,9 @@ class Agent:
                 return None, []
             for name, args, fn in requested:
                 try:
-                    parsed = validate_arguments(fn.inputs, args)
+                    parsed = validate_arguments(fn.inputs, args, proposal=True)
+                except _ProposalOverflow:
+                    return _Stop("error"), []
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})
