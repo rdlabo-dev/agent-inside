@@ -291,6 +291,22 @@ def snapshot(state, version):
     return dict(state=state, version=version, messages=[])
 
 
+async def check_malformed_messages(agent, storage, thread_id):
+    row = await storage.load(thread_id)
+    user, assistant = row["messages"][:2]
+    malformed = [[{k: v for k, v in user.items() if k != key}, assistant] for key in ("message_id", "role", "content")]
+    for messages in (*malformed, [None, assistant], None):
+        broken = SimpleNamespace(load=AsyncMock(return_value={**row, "messages": messages}), save=AsyncMock())
+        for request in (
+            agent.restore(thread_id, storage=broken),
+            agent.run("Next", thread_id=thread_id, storage=broken),
+        ):
+            with TestCase().assertRaises(AgentError) as conflict:
+                await request
+            assert conflict.exception.reason == "thread_conflict"
+        broken.save.assert_not_awaited()
+
+
 async def check_redis():
     class Client:
         async def eval(self, script, count, key, *args):
@@ -824,6 +840,7 @@ async def main():
         "How many did I ask for first?",
         recall.output,
     ]
+    await check_malformed_messages(agent, a, first.thread_id)
     assert await a.save(first.thread_id, snapshot("", 2), [])
     with TestCase().assertRaises(ValueError):
         await agent.run("Again", thread_id=first.thread_id, storage=a)
