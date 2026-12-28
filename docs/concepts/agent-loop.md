@@ -10,6 +10,8 @@ Start with one model. For requests that vary in difficulty, configure three tier
 
 For a price question, offer a lookup that calculates the total without changing the booking. The SDK checks tool availability and validates the arguments. It can return an invalid proposal to the model for correction. A valid guest count can still be the wrong number, and a valid change can still be the wrong operation.
 
+For “Change my booking to four only if we can keep our window table,” the SDK asks the model to check whether the same table is available for four. If the model cannot confirm this, it should explain why and skip the proposal. Your booking service must verify the same condition again before saving.
+
 ## Asking for user approval
 
 For “Change my booking to four guests”, show the booking, guest count and new price. The harness saves the proposal and waits for the user's decision when approval is required.

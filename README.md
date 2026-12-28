@@ -20,8 +20,6 @@ and permissions you already have.
 
 The same `tables` function works in your **app**, in **chat** and over **MCP**. Only chat needs a configured `model`.
 
-> On 0.6.1, omit `storage` from the direct lookup. Keep it for chat.
-
 ### TypeScript
 
 **1. Call `tables` directly in your app**
