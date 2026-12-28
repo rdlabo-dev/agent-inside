@@ -98,3 +98,25 @@ Count the actual raw module read by the host and show the linker output too.
 Hash candidate bytes before reading the FLORES sample. Attribute gzip to
 each file alone. If the target machine, compiler or minifier changes, record
 the new hashes separately.
+
+## Annotation details before running candidates
+
+The file gold.tsv stores only line numbers, languages, text digests and
+byte positions, in the same order as the sample. This is a provisional
+annotation by one reviewer. No independent adjudication. Named month and
+clock expressions are not counted. Count an explicitly written year, month
+or day suffix, including a spaced suffix, and number-classifier pairs.
+Ordinal century labels have no independent count edge. An explicit range
+of two century numbers may have a range edge. A score in a game is not a
+range. Count only a locally expressed unit or counted noun head, excluding
+ellipses or distant references. For an interval with a unit after its
+second endpoint, count that endpoint's unit and a range edge. For two
+alternative units written together preserve the complete paired spelling.
+A measured race duration followed by its unit includes the whole timecode.
+For East Asian duration components, count each explicitly suffixed component.
+Include an adjacent written scale or fraction in a number when contiguous.
+For a currency with a scale, match the actual currency phrase, not the
+first nearby symbol in isolation. Some choices are debatable, especially
+token boundaries in non-segmented languages. An ordinal, reference and
+decimal number are distinguished by use, not glyphs. The dataset contains
+460 labeled relationships and no example of an explicit upper bound.
