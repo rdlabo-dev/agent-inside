@@ -710,6 +710,7 @@ mod tests {
             assert_eq!(describe(&branches), "Lookup");
             branches.reverse();
             assert_eq!(describe(&branches), "Lookup");
+            branches.reverse();
         }
 
         assert_ne!(describe(&branches[1..]), "Lookup");
