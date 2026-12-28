@@ -29,6 +29,10 @@ def _number_checks(model):
     return checks
 
 
+class _ProposalOverflow(OverflowError):
+    """A proposed integer would change type in transit."""
+
+
 def _check_values(value, *, raw=None, output=False):
     # A default or a validator can introduce a non-finite number even for valid JSON.
     if (isinstance(value, float) and not isfinite(value)) or (isinstance(value, Decimal) and not value.is_finite()):
@@ -36,7 +40,7 @@ def _check_values(value, *, raw=None, output=False):
     # Check every proposal before the first dispatch. serde_json stores larger
     # integer tokens as floats, even when the rounded value compares equal.
     if raw == "proposal" and isinstance(value, int) and not -(2**63) <= value < 2**64:
-        raise OverflowError("Use a string for large identifiers")
+        raise _ProposalOverflow("Use a string for large identifiers")
     if raw and isinstance(value, float):
         # MCP and custom models can supply decoded numbers directly. Pydantic
         # can round a midpoint differently when it builds a Decimal from JSON.

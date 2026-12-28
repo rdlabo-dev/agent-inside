@@ -46,7 +46,14 @@ from ._types import (
     _TypedRestoredReply,
     _Unknown,
 )
-from ._validation import _ModelInputSchema, _ModelSchema, dump_result, validate_arguments, validate_output
+from ._validation import (
+    _ModelInputSchema,
+    _ModelSchema,
+    _ProposalOverflow,
+    dump_result,
+    validate_arguments,
+    validate_output,
+)
 
 T = TypeVar("T", default=str)
 
@@ -835,7 +842,7 @@ class Agent:
             for name, args, fn in requested:
                 try:
                     parsed = validate_arguments(fn.inputs, args, proposal=True)
-                except OverflowError:
+                except _ProposalOverflow:
                     return _Stop("error"), []
                 except ValueError:
                     return None, []

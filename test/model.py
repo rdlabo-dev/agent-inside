@@ -1277,7 +1277,7 @@ asyncio.run(invalid_results())
 
 async def broken_validator():
     def validate(value):
-        raise TypeError("validator failed")
+        raise error("validator failed")
 
     @tool()
     def lookup(guests: Annotated[int, AfterValidator(validate)]) -> int:
@@ -1285,10 +1285,11 @@ async def broken_validator():
         raise AssertionError("A failed validator must block dispatch")
 
     call = {"calls": [{"name": "lookup", "args": {"guests": 4}}]}
-    model = Item(generate=AsyncMock(side_effect=[call, {"text": "No tables"}]))
-    with TestCase().assertRaisesRegex(TypeError, "validator failed"):
-        await Agent(model, tools=[lookup]).run("Table for four?")
-    model.generate.assert_awaited_once()
+    for error in (TypeError, OverflowError):
+        model = Item(generate=AsyncMock(side_effect=[call, {"text": "No tables"}]))
+        with TestCase().assertRaisesRegex(error, "validator failed"):
+            await Agent(model, tools=[lookup]).run("Table for four?")
+        model.generate.assert_awaited_once()
 
 
 asyncio.run(broken_validator())
