@@ -103,12 +103,13 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
     const bytes = jsonBytes(options);
-    for (const { mediaType, data, filename } of files) {
-      user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
-    }
     return {
       bytes,
       async send(signal?: AbortSignal, observer?: StreamObserver) {
+        signal?.throwIfAborted();
+        for (const { mediaType, data, filename } of files) {
+          user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
+        }
         if (
           observer &&
           !cmd.compress &&
@@ -116,7 +117,6 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           'doStream' in provider &&
           typeof provider.doStream === 'function'
         ) {
-          signal?.throwIfAborted();
           const opened = await provider.doStream({
             ...options,
             // A text-only reply may also have an incomplete or conflicting final event.
@@ -125,7 +125,6 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           });
           return consumeStream(opened, cmd, visible, files.length > 0, !!output, observer, signal);
         }
-        signal?.throwIfAborted();
         const result = await provider.doGenerate({ ...options, abortSignal: signal });
         const counts = tokenCounts(result.usage);
         // Feature labels are free text. An unsupported request cannot prove the files were considered.
@@ -555,6 +554,10 @@ async function consumeStream(
     const pending = deferred.get(id);
     return pending === null ? undefined : (pending ?? text.slice(textStart));
   });
+  function bytes(value: string) {
+    return value.length > textLimit ? value.length : encoder.encode(value).length;
+  }
+
   let finishReason: LanguageModelV4FinishReason | undefined;
   let usageReport: LanguageModelV4Usage | undefined;
   let cancellation: Promise<void> | undefined;
@@ -580,15 +583,18 @@ async function consumeStream(
       }
       if (part.type === 'ping' || part.type === 'response-metadata') continue;
       if (finishReason) throw new Error('Incomplete model stream');
-      // Bound outstanding identifiers and fragments even if the provider never finishes.
-      if (part.type === 'tool-input-start' || part.type === 'tool-input-delta') {
-        const chunk = part.type === 'tool-input-start' ? part.id + part.toolName : part.delta;
-        inputBytes += chunk.length > textLimit ? chunk.length : encoder.encode(chunk).length;
-        if (inputBytes > textLimit) {
-          observer.onReset?.();
-          await cancelReader();
-          return { counts: undefined, response: unsupported ? undefined : overflow };
-        }
+      // Charge each call once, whether it arrives whole or in fragments.
+      if (part.type === 'tool-input-start') inputBytes += Math.max(1, bytes(part.id) + bytes(part.toolName));
+      if (part.type === 'tool-input-delta') inputBytes += bytes(part.delta);
+      if (part.type === 'tool-call') {
+        const input = inputs.get(part.toolCallId);
+        if (!input) inputBytes += Math.max(1, bytes(part.toolCallId) + bytes(part.toolName));
+        if (part.input !== input?.raw) inputBytes += Math.max(0, bytes(part.input) - bytes(input?.raw ?? ''));
+      }
+      if (inputBytes > textLimit) {
+        observer.onReset?.();
+        await cancelReader();
+        return { counts: undefined, response: unsupported ? undefined : overflow };
       }
       if ((part.type === 'tool-input-start' || part.type === 'tool-call') && !sawTool()) {
         observer.onReset?.();
@@ -659,6 +665,7 @@ async function consumeStream(
           break;
         }
         case 'finish': {
+          usageReport = part.usage;
           const reason = part.finishReason?.unified;
           if (
             !reason ||
@@ -671,7 +678,6 @@ async function consumeStream(
             throw new Error('Incomplete model stream');
           }
           finishReason = part.finishReason;
-          usageReport = part.usage;
           break;
         }
         case 'error':
@@ -683,6 +689,7 @@ async function consumeStream(
   } catch (error) {
     observer.onReset?.();
     await cancelReader();
+    if (usageReport && error instanceof Error) return { counts: tokenCounts(usageReport), response: error };
     throw error;
   } finally {
     if (cancellation) await cancellation;

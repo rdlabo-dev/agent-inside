@@ -15,7 +15,7 @@ from ._types import Usage, _Chat, _Provider
 class _StreamBuffer:
     """Shared stream text/tool/reset state across Python provider adapters."""
 
-    def __init__(self, stream, tools, *, output, allow_text, observer):
+    def __init__(self, stream, tools, parse_usage, *, output, allow_text, observer):
         from ._turn import Turn
 
         self._text_limit = Turn.text_limit()
@@ -31,18 +31,35 @@ class _StreamBuffer:
         self.notified_tool = False
         self.response_id = None
         self.finish_reason = None
+        self._parse_usage = parse_usage
+        self._reported = {}
+        self.final_usage = None
+        self.tokens = None
 
-    def choice(self, choices, response_id):
-        # Later chunks can omit the ID, but cannot complete another response.
-        if self.finish_reason is not None:
-            raise RuntimeError("Incomplete model stream")
+    def choice(self, choices, response_id, report):
+        # Never merge a late choice or another response into a completed call.
         if response_id is not None:
-            if self.response_id is not None and self.response_id != response_id:
-                raise RuntimeError("Incomplete model stream")
+            if self.response_id not in (None, response_id):
+                raise self.incomplete()
             self.response_id = response_id
-        choice = _single_choice(choices, stream=True)
-        self.finish_reason = getattr(choice, "finish_reason", None)
+        choice = None
+        if choices:
+            if self.finish_reason is not None:
+                raise self.incomplete()
+            choice = _single_choice(choices, stream=self)
+            self.finish_reason = getattr(choice, "finish_reason", None)
+        # Usage can also arrive on its own after the last choice.
+        if report is not None:
+            self.tokens = self._parse_usage(self._reported, report)
+            # Earlier partial reports alone cannot establish final usage on early exit.
+            if self.finish_reason is not None and (
+                self.final_usage is not None or self._parse_usage({}, report).total_tokens is not None
+            ):
+                self.final_usage = self.tokens
         return choice
+
+    def incomplete(self):
+        return _IncompleteResponse(self.final_usage, stream=True)
 
     def reset(self):
         if not self.parts:
@@ -72,20 +89,16 @@ class _StreamBuffer:
             with contextlib.suppress(Exception):
                 await aclose()
 
-    def add_input(self, call_id, name, arguments):
+    def add_input(self, call_id, name, arguments, count):
         # Bound tool names, IDs and arguments even if the provider never finishes.
         for part in (call_id, name, arguments):
             if part is not None:
                 self.input_bytes += len(str(part).encode("utf-8", "surrogatepass"))
-        if self.input_bytes <= self._text_limit:
+        # Empty fragments can still allocate one entry per distinct call index.
+        if max(self.input_bytes, count) <= self._text_limit:
             return False
         self.reset()
         return True
-
-    def input_overflow(self, tokens, report, parse):
-        # An early cutoff cannot establish final usage from an earlier chunk.
-        final = self.finish_reason is not None and parse({}, report).total_tokens is not None
-        return {"textOverflow": True}, tokens if final else None
 
     def add_text(self, chunk):
         if self.saw_tool or self.bytes > self._text_limit:
@@ -198,23 +211,19 @@ def _gemini_usage(reported, report):
     )
 
 
-def _incomplete(stream, usage):
-    return RuntimeError("Incomplete model stream") if stream else _IncompleteResponse(usage)
-
-
-def _single_choice(choices, *, stream=False, usage=None):
+def _single_choice(choices, *, stream=None, usage=None):
     # Never complete a tool call with a finish signal from another candidate.
     if len(choices) == 1:
         index = getattr(choices[0], "index", None)
         if index is None or (type(index) is int and index == 0):
             return choices[0]
-    raise _incomplete(stream, usage)
+    raise stream.incomplete() if stream else _IncompleteResponse(usage)
 
 
-def _gemini_call(call, *, stream=False, usage=None):
+def _gemini_call(call, *, stream=None, usage=None):
     # Only complete calls can omit args and use the tool's defaults.
     if getattr(call, "partial_args", None) or getattr(call, "will_continue", False):
-        raise _incomplete(stream, usage)
+        raise stream.incomplete() if stream else _IncompleteResponse(usage)
     return dict(name=call.name, args={} if call.args is None else call.args)
 
 
@@ -374,21 +383,17 @@ def _chat(create, model, *, openai):
             response = await resolve(create(**payload))
             if not hasattr(response, "__aiter__"):
                 return _parse_message(response, options)
-            tokens = None
-            reported = {}
             refusal = False
             tool_calls = {}
-            buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
+            buf = _StreamBuffer(response, tools, _chat_usage, output=output, allow_text=allow_text, observer=observer)
 
             try:
                 async for chunk in response:
-                    usage_obj = getattr(chunk, "usage", None)
-                    if usage_obj is not None:
-                        tokens = _chat_usage(reported, usage_obj)
-                    choices = getattr(chunk, "choices", None)
-                    if not choices:
+                    choice = buf.choice(
+                        getattr(chunk, "choices", None), getattr(chunk, "id", None), getattr(chunk, "usage", None)
+                    )
+                    if choice is None:
                         continue
-                    choice = buf.choice(choices, getattr(chunk, "id", None))
                     delta = getattr(choice, "delta", None)
                     if getattr(delta, "refusal", None):
                         refusal = True
@@ -399,30 +404,30 @@ def _chat(create, model, *, openai):
                             raw_idx = getattr(tc, "index", None)
                             idx = 0 if raw_idx is None else raw_idx
                             if type(idx) is not int or idx < 0:
-                                raise RuntimeError("Incomplete model stream")
+                                raise buf.incomplete()
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
                             # Later deltas can omit the ID but cannot switch to another call.
                             call_id = getattr(tc, "id", None)
                             opening = None if "id" in entry else call_id
                             if call_id is not None and entry.setdefault("id", call_id) != call_id:
-                                raise RuntimeError("Incomplete model stream")
+                                raise buf.incomplete()
                             fn = getattr(tc, "function", None)
                             name = getattr(fn, "name", None) or ""
                             arguments = getattr(fn, "arguments", None) or ""
-                            if buf.add_input(opening, name, arguments):
-                                return buf.input_overflow(tokens, usage_obj, _chat_usage)
+                            if buf.add_input(opening, name, arguments, len(tool_calls)):
+                                return {"textOverflow": True}, buf.final_usage
                             entry["name"] += name
                             entry["arguments"] += arguments
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
                     if _inconsistent(buf.finish_reason, tool_calls, delta):
-                        raise RuntimeError("Incomplete model stream")
+                        raise buf.incomplete()
                     content = getattr(delta, "content", None)
                     if content and buf.add_text(content):
                         if refusal or buf.finish_reason not in (None, "stop"):
-                            return None, tokens
-                        return buf.finish_text(), None
+                            return None, buf.tokens
+                        return buf.finish_text(), buf.final_usage
             except BaseException:
                 buf.reset()
                 raise
@@ -430,14 +435,14 @@ def _chat(create, model, *, openai):
                 await buf.aclose()
             if buf.finish_reason is None:
                 buf.reset()
-                raise RuntimeError("Incomplete model stream")
+                raise buf.incomplete()
             buf.flush_tool_progress()
             if refusal or not _finished(buf.finish_reason, options):
                 buf.reset()
-                return None, tokens
+                return None, buf.tokens
             if tool_calls:
-                return _parse_calls(_stream_calls(tool_calls)), tokens
-            return buf.finish_text(), tokens
+                return _parse_calls(_stream_calls(tool_calls)), buf.tokens
+            return buf.finish_text(), buf.tokens
 
     return Chat()
 
@@ -531,39 +536,37 @@ class _Gemini(ChatAdapter):
             )
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         stream = await resolve(stream_fn(**payload))
-        tokens = None
-        reported = {}
         blocked = False
         calls = []
-        buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
+        buf = _StreamBuffer(stream, tools, _gemini_usage, output=output, allow_text=allow_text, observer=observer)
 
         try:
             async for chunk in stream:
-                report = getattr(chunk, "usage_metadata", None)
-                if report is not None:
-                    tokens = _gemini_usage(reported, report)
                 if _blocked(getattr(chunk, "prompt_feedback", None)):
                     blocked = True
-                candidates = getattr(chunk, "candidates", None) or []
-                if not candidates:
+                candidate = buf.choice(
+                    getattr(chunk, "candidates", None),
+                    getattr(chunk, "response_id", None),
+                    getattr(chunk, "usage_metadata", None),
+                )
+                if candidate is None:
                     continue
-                candidate = buf.choice(candidates, getattr(chunk, "response_id", None))
                 content = getattr(candidate, "content", None)
                 for p in (content.parts or []) if content else []:
                     if getattr(p, "thought", False):
                         continue
                     if getattr(p, "function_call", None):
-                        call = _gemini_call(p.function_call, stream=True)
+                        call = _gemini_call(p.function_call, stream=buf)
                         call_id = getattr(p.function_call, "id", None)
                         args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
-                        if buf.add_input(call_id, call["name"], args):
-                            return buf.input_overflow(tokens, report, _gemini_usage)
+                        if buf.add_input(call_id, call["name"], args, len(calls) + 1):
+                            return {"textOverflow": True}, buf.final_usage
                         calls.append(call)
                         buf.mark_tool(call["name"])
                     elif getattr(p, "text", None) and buf.add_text(p.text):
                         if blocked or buf.finish_reason not in (None, "STOP"):
-                            return None, tokens
-                        return buf.finish_text(), None
+                            return None, buf.tokens
+                        return buf.finish_text(), buf.final_usage
         except BaseException:
             buf.reset()
             raise
@@ -571,11 +574,11 @@ class _Gemini(ChatAdapter):
             await buf.aclose()
         if buf.finish_reason is None and not blocked:
             buf.reset()
-            raise RuntimeError("Incomplete model stream")
+            raise buf.incomplete()
         buf.flush_tool_progress()
         if blocked or buf.finish_reason != "STOP":
             buf.reset()
-            return None, tokens
+            return None, buf.tokens
         if calls:
-            return {"calls": calls}, tokens
-        return buf.finish_text(), tokens
+            return {"calls": calls}, buf.tokens
+        return buf.finish_text(), buf.tokens

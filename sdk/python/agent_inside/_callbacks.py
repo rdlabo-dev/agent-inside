@@ -21,8 +21,8 @@ async def _total(request):
 class _IncompleteResponse(RuntimeError):
     """A completed provider request with unusable content and an independent usage report."""
 
-    def __init__(self, usage):
-        super().__init__("Incomplete model response")
+    def __init__(self, usage, *, stream=False):
+        super().__init__("Incomplete model stream" if stream else "Incomplete model response")
         self.usage = usage
 
 

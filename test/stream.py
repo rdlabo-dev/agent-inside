@@ -1,5 +1,6 @@
 import asyncio
 import json
+from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 
@@ -448,6 +449,22 @@ async def main():
         assert err.reason == "limit"
     assert [event async for event in reply.stream] == [{"type": "progress", "stage": "generate"}]
 
+    failures = json.loads(Path(__file__).with_name("stream-failures.json").read_text(encoding="utf-8"))
+
+    async def many_calls(empty):
+        spec = failures["oversizedInput"]
+        for i in range(16385 if empty else spec["calls"]):
+            call = (
+                _openai_tc(i) if empty else _openai_tc(i, name="tables", arguments=spec["character"] * spec["repeat"])
+            )
+            yield _openai_chunk(tool_calls=[call])
+        raise AssertionError("Kept buffering tool input")
+
+    for empty in (False, True):
+        with TestCase().assertRaises(AgentError) as stopped:
+            await Agent(_scripted_openai([many_calls(empty)]), tools=[tables]).stream("Tables?").result
+        assert stopped.exception.reason == "limit"
+
     async def oversized_call(reason, total):
         first = _openai_tc(0, name="tables", arguments=big)
         first.id = 1234
@@ -520,6 +537,33 @@ async def main():
         async def save(self, key, thread, added):
             self.saves += 1
             return await self.inner.save(key, thread, added)
+
+    for case in failures["invalidReplies"]:
+        logger, turn = capture()
+        chunks = [_openai_chunk(content=case["text"])]
+        if case["finish"]:
+            chunks.append(_openai_chunk(finish_reason=case["finish"], total_tokens=case["tokens"]))
+        agent = Agent(_scripted_openai([_aiter(chunks)]), logger=logger)
+        store = TrackingStorage()
+        reply = agent.stream("Hello", storage=store)
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await reply.result
+        assert store.saves == 0
+        assert turn["failed"] and turn.get("totalTokens") == case["logged"]
+        assert [e["type"] async for e in reply.stream].count("reset") == 1
+
+    # A trailing report cannot erase the final total or charge another response.
+    finished = _openai_chunk(content="Hi", finish_reason="stop", response_id="a", total_tokens=5)
+    for tail in (
+        [SimpleNamespace(choices=[], usage=SimpleNamespace()), _openai_chunk(content="late")],
+        [_openai_chunk(response_id="b", total_tokens=200)],
+    ):
+        logger, turn = capture()
+        agent = Agent(_scripted_openai([_aiter([finished, *tail])]), logger=logger)
+        store = TrackingStorage()
+        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
+            await agent.stream("Hello", storage=store).result
+        assert store.saves == 0 and turn["totalTokens"] == 5
 
     model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
     agent = Agent(model)
@@ -987,7 +1031,7 @@ async def main():
     other.candidates[0].index = 1
     extra = SimpleNamespace(candidates=booking.candidates * 2, prompt_feedback=None)
     fragment = booking_part(partial_args=[{"json_path": "$.guests", "number_value": 4}])
-    partial_args = _gemini_chunk([fragment], finish_reason="STOP")
+    partial_args = _gemini_chunk([fragment], finish_reason="STOP", total_tokens=5)
     unfinished = _gemini_chunk([booking_part(will_continue=True)], finish_reason="STOP")
 
     async def late_call(**payload):
@@ -1009,6 +1053,8 @@ async def main():
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
             await agent.stream("Book a table for 4", storage=store, preview=False).result
         assert store.saves == writes == 0
+        if chunks == [partial_args]:
+            assert turn["totalTokens"] == 5
 
     async def generate_content(**payload):
         return response

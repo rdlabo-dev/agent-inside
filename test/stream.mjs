@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
+import failures from './stream-failures.json' with { type: 'json' };
 import { capture } from './turn.mjs';
 import { tables, calls } from './tools.ts';
 
@@ -674,11 +675,28 @@ for (const extra of ['', '!']) {
   assert.deepEqual(await iterator.next(), { value: undefined, done: true });
 }
 
+for (const { text, finish, tokens, logged } of failures.invalidReplies) {
+  const { turn, logger } = capture();
+  const parts = [{ type: 'text-delta', id: '1', delta: text }];
+  if (finish)
+    parts.push({
+      type: 'finish',
+      finishReason: { unified: finish.replace('_', '-') },
+      usage: tokens === null ? undefined : { raw: { total_tokens: tokens } },
+    });
+  const agent = createAgent({ model: scriptedStream([{ parts }]), logger });
+  const storage = { ...memoryStorage(), save: () => assert.fail('Saved an invalid reply') };
+  const reply = agent.stream('Hello', { storage });
+  await assert.rejects(reply.result, /Incomplete model stream/);
+  assert.equal(turn.failed, true);
+  assert.equal(turn.totalTokens ?? null, logged);
+  assert.equal((await Array.fromAsync(reply.stream)).filter(e => e.type === 'reset').length, 1);
+}
+
 // An interrupted generation must never save a partial answer or dispatch a write.
 {
   const partial = { type: 'text-delta', id: '1', delta: 'Partial' };
   for (const parts of [
-    [partial],
     [partial, { type: 'finish', finishReason: { unified: 'interrupted' } }],
     [
       partial,
@@ -740,26 +758,30 @@ for (const extra of ['', '!']) {
   assert.equal(writes, 0);
   const start = { type: 'tool-input-start', id: 'c', toolName: 'book' };
   // Never wait for a final call before bounding an unfinished input.
-  for (const many of [false, true]) {
-    let pulls = 0;
+  const { character, repeat, calls: count } = failures.oversizedInput;
+  const large = character.repeat(repeat);
+  const complete = { ...call, input: JSON.stringify({ note: large }) };
+  for (const parts of [
+    [start, ...Array(count).fill({ type: 'tool-input-delta', id: 'c', delta: large })],
+    [start, { ...start, id: large }, { ...start, id: large + '2' }],
+    [complete, { ...complete, toolCallId: 'd' }],
+    [start, complete, { ...start, id: 'd' }, { ...complete, toolCallId: 'd' }],
+  ]) {
     let cancelled = false;
     const model = scriptedStream([
       () => ({
-        stream: new ReadableStream({
-          pull(controller) {
-            if (++pulls > 5) throw new Error('Kept buffering tool input');
-            if (pulls === 1) controller.enqueue(start);
-            else
-              controller.enqueue(
-                many
-                  ? { ...start, id: 'x'.repeat(9000) + pulls }
-                  : { type: 'tool-input-delta', id: 'c', delta: 'あ'.repeat(3000) },
-              );
+        stream: new ReadableStream(
+          {
+            pull(controller) {
+              if (!parts.length) throw new Error('Kept buffering tool input');
+              controller.enqueue(parts.shift());
+            },
+            cancel() {
+              cancelled = true;
+            },
           },
-          cancel() {
-            cancelled = true;
-          },
-        }),
+          { highWaterMark: 0 },
+        ),
       }),
     ]);
     const agent = createAgent({ model, tools: { book }, version: '1' });
@@ -803,6 +825,21 @@ for (const extra of ['', '!']) {
   const result = await streamBooking([call, finish, usage], { storage: memoryStorage() });
   assert.equal(result.status, 'executed');
   assert.equal(writes, 1);
+
+  // The final call repeats the streamed arguments and must not spend the budget twice.
+  const padded = { ...call, input: call.input + ' '.repeat(9000) };
+  const accepted = await streamBooking(
+    [
+      start,
+      { type: 'tool-input-delta', id: 'c', delta: padded.input },
+      { type: 'tool-input-end', id: 'c' },
+      padded,
+      finish,
+    ],
+    { storage: memoryStorage() },
+  );
+  assert.equal(accepted.status, 'executed');
+  assert.equal(writes, 2);
 }
 
 // Cancellation can arrive before the provider returns the stream.
