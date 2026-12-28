@@ -11,6 +11,7 @@ from typing import Annotated
 
 import annotated_types as at
 from pydantic import BaseModel, TypeAdapter
+from pydantic._internal._serializers import serialize_sequence_via_list
 from pydantic.json_schema import GenerateJsonSchema
 from pydantic_core import PydanticKnownError, SchemaSerializer, SchemaValidator, core_schema
 
@@ -396,15 +397,16 @@ def _require_number(value, handler):
     return handler(value)
 
 
+def _choices(schema):
+    return [choice[0] if isinstance(choice, tuple) else choice for choice in schema["choices"]]
+
+
 def _numeric(schema):
     kind = schema.get("type")
     if kind in ("float", "int", "decimal"):
         return True
     if kind == "union":
-        return all(
-            isinstance(choice, dict) and "serialization" not in choice and _numeric(choice)
-            for choice in schema["choices"]
-        )
+        return all("serialization" not in choice and _numeric(choice) for choice in _choices(schema))
     if kind == "literal":
         values = schema["expected"]
     elif kind == "enum":
@@ -421,9 +423,12 @@ def _serializer(adapter):
     config = {"ser_json_inf_nan": "constants"}
     can_rebuild = "_use_prebuilt" in signature(SchemaSerializer).parameters
 
-    def configure(node, required=True):
+    definitions = {item["ref"]: item for item in adapter.core_schema.get("definitions", ())}
+    candidates = {}
+
+    def configure(node, required=True, *, candidate=False):
         if isinstance(node, (list, tuple)):
-            return type(node)(configure(item, required) for item in node)
+            return type(node)(configure(item, required, candidate=candidate) for item in node)
         if not isinstance(node, dict):
             return node
         kind = node.get("type")
@@ -432,16 +437,43 @@ def _serializer(adapter):
         # Pydantic can try a union branch before choosing another one. A numeric
         # type in a candidate branch alone does not establish the output type.
         # A serializer or computed field declares its own return contract.
+        # A single compound branch cannot compete with a scalar for
+        # a nested null. Ambiguous containers must retain native fallback.
+        ambiguous = (
+            kind == "union"
+            and sum(
+                choice["type"] not in ("str", "int", "float", "bool", "none") or "serialization" in choice
+                for choice in _choices(node)
+            )
+            > 1
+        )
         schema = {
             k: v
             if k in ("metadata", "default", "config")
-            else configure(v, k == "return_schema" or (required and k != "choices"))
+            else configure(
+                v,
+                k == "return_schema" or (required and not (ambiguous and k == "choices")),
+                candidate=kind == "union" and k == "choices",
+            )
             for k, v in node.items()
         }
         serializer = schema.get("serialization")
-        if isinstance(serializer, dict) and serializer.get("type") == "function-wrap" and "schema" not in serializer:
+        if (
+            isinstance(serializer, dict)
+            and serializer.get("type") == "function-wrap"
+            and serializer["function"] is not serialize_sequence_via_list
+        ):
             serializer["function"] = partial(_wrap_serializer, serializer["function"])
-        if required and serializer is None and _numeric(schema):
+        # The same definition can be required in one field and tentative in
+        # a union. Keep the tentative version separate, including recursive refs.
+        ref = node.get("schema_ref") if kind == "definition-ref" else None
+        if ref in definitions and (not required or (candidate and _numeric(definitions[ref]))):
+            key = "candidate:" + ref
+            if key not in candidates:
+                candidates[key] = None
+                candidates[key] = {**configure(definitions[ref], False), "ref": key}
+            schema["schema_ref"] = key
+        if required and not candidate and serializer is None and _numeric(schema):
             schema["serialization"] = core_schema.wrap_serializer_function_ser_schema(_require_number)
         if kind in ("model", "dataclass", "typed-dict"):
             schema["config"] = {**(node.get("config") or {}), **config}
@@ -450,6 +482,8 @@ def _serializer(adapter):
         return schema
 
     schema = configure(adapter.core_schema)
+    if candidates:
+        schema["definitions"].extend(candidates.values())
     if can_rebuild:
         return SchemaSerializer(schema, config, _use_prebuilt=False)
     return SchemaSerializer(schema, config)

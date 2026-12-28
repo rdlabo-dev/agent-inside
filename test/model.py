@@ -37,7 +37,7 @@ from pydantic import (
 )
 from pydantic import Tag as UnionTag
 from pydantic.dataclasses import dataclass as pydantic_dataclass
-from pydantic_core import MISSING
+from pydantic_core import MISSING, core_schema
 from tools import calls, tables
 from turn import capture
 from typing_extensions import TypeAliasType
@@ -1047,7 +1047,10 @@ async def invalid_results():
 
     missing_list = Annotated[int, PlainSerializer(lambda _: [None], return_type=list[float])]
     missing_union = Annotated[int, PlainSerializer(lambda _: None, return_type=int | float)]
-    for kind in (missing_list, missing_union):
+    labeled = Annotated[int, UnionTag("i")] | Annotated[float, UnionTag("f")]
+    missing_labeled = Annotated[int, PlainSerializer(lambda _: None, return_type=labeled)]
+    missing_items = Annotated[int, PlainSerializer(lambda _: [None], return_type=list[float] | str)]
+    for kind in (missing_list, missing_union, missing_labeled, missing_items):
         with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
             dump_result(TypeAdapter(kind), 1)
 
@@ -1059,6 +1062,33 @@ async def invalid_results():
     # A serializer can run for a union branch that Pydantic later discards.
     fallback = TypeAdapter(tuple[missing_number, int] | tuple[float, str])
     assert dump_result(fallback, (1.0, "ok")) == '[1.0,"ok"]'
+
+    assert dump_result(TypeAdapter(int | Literal[None]), None) == "null"
+    shared_int = TypeAliasType("SharedInt", int)
+    for number in (int, shared_int):
+        nullable_pair = TypeAdapter(tuple[number, number] | tuple[None, None])
+        assert dump_result(nullable_pair, (None, None)) == "[null,null]"
+
+    prices = TypeAliasType("Prices", list[float])
+    pair = tuple[prices, prices]
+    missing_prices = Annotated[int, PlainSerializer(lambda _: ([None], [2.0]), return_type=pair)]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_prices), 1)
+    optional_pair = TypeAdapter(pair | tuple[list[None], list[None]])
+    assert dump_result(optional_pair, ([None], [None])) == "[[null],[null]]"
+
+    class RenderIntermediate:
+        @classmethod
+        def __get_pydantic_core_schema__(cls, source, handler):
+            return core_schema.int_schema(
+                serialization=core_schema.wrap_serializer_function_ser_schema(
+                    lambda value, render: str(render(None)),
+                    schema=core_schema.float_schema(),
+                    return_schema=core_schema.str_schema(),
+                )
+            )
+
+    assert dump_result(TypeAdapter(RenderIntermediate), 1) == '"None"'
 
     class RenderPrice(BaseModel):
         price: missing_number
