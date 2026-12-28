@@ -6,6 +6,7 @@ from unittest import TestCase
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
 from pydantic import BaseModel, Field
+from turn import capture
 
 
 def _openai_chunk(*, content=None, tool_calls=None, finish_reason=None, total_tokens=None, response_id=None):
@@ -447,16 +448,20 @@ async def main():
         assert err.reason == "limit"
     assert [event async for event in reply.stream] == [{"type": "progress", "stage": "generate"}]
 
-    async def oversized_call():
+    async def oversized_call(reason, total):
         first = _openai_tc(0, name="tables", arguments=big)
         first.id = 1234
-        yield _openai_chunk(tool_calls=[first])
-        yield _openai_chunk(tool_calls=[_openai_tc(0, arguments=big)])
+        yield _openai_chunk(tool_calls=[first], total_tokens=21)
+        yield _openai_chunk(tool_calls=[_openai_tc(0, arguments=big)], finish_reason=reason, total_tokens=total)
         raise AssertionError("Kept reading oversized tool arguments")
 
-    with TestCase().assertRaises(AgentError) as stopped:
-        await Agent(_scripted_openai([oversized_call()]), tools=[tables]).stream("Tables?").result
-    assert stopped.exception.reason == "limit"
+    for reason, total in ((None, 81), ("tool_calls", None), ("tool_calls", 81)):
+        logger, turn = capture()
+        model = _scripted_openai([oversized_call(reason, total)])
+        with TestCase().assertRaises(AgentError) as stopped:
+            await Agent(model, tools=[tables], logger=logger).stream("Tables?").result
+        assert stopped.exception.reason == "limit"
+        assert turn.get("totalTokens") == (total if reason else None)
 
     # 7. ASGI SSE emits progress, text, reset, result
     model = _scripted_openai(
@@ -980,7 +985,8 @@ async def main():
         return _aiter(chunks)
 
     google_client.models.generate_content_stream = late_call
-    agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1")
+    logger, turn = capture()
+    agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1", logger=logger)
     for chunks in (
         [_gemini_chunk([], finish_reason="STOP"), booking],
         [booking, extra],
@@ -1007,10 +1013,11 @@ async def main():
             await agent.run("Book a table for 4", storage=store, preview=False)
         assert store.saves == writes == 0
 
-    chunks = [_gemini_chunk([booking_part({"note": big * 2})], finish_reason="STOP")]
+    chunks = [_gemini_chunk([booking_part({"note": big * 2})], finish_reason="STOP", total_tokens=81)]
     with TestCase().assertRaises(AgentError) as stopped:
         await agent.stream("Book", storage=memory_storage(), preview=False).result
     assert stopped.exception.reason == "limit" and writes == 0
+    assert turn["totalTokens"] == 81
 
     response = _gemini_chunk([SimpleNamespace(text="Hello", thought=False, function_call=None)], finish_reason="STOP")
     response.prompt_feedback = SimpleNamespace(block_reason="BLOCKED_REASON_UNSPECIFIED")
