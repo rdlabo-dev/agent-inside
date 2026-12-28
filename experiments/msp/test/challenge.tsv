@@ -1,0 +1,55 @@
+en	The trial ends at 17.	-
+en	Send 7 bags of flour.	quantity:7:flour unit:7:bags
+en	Order 17 contains 3 bottles.	quantity:3:bottles
+en	I paid $20 for 2 red books.	unit:20:$ quantity:2:books
+en	Room 17 is empty.	-
+en	We want 5 or 6 seats.	quantity:5:seats quantity:6:seats
+en	No more than 8 people.	maximum:8:No_more_than quantity:8:people
+fr	Il reste 4 places.	quantity:4:places
+fr	Réserver 2 grandes tables.	quantity:2:tables
+fr	Vol 3 à 19:30.	-
+de	Bestelle 3 rote Äpfel.	quantity:3:Äpfel
+de	Zimmer 12 liegt im 3. Stock.	-
+de	Bis zu 7 Personen.	maximum:7:Bis_zu quantity:7:Personen
+es	Quedan 2 mesas.	quantity:2:mesas
+es	Unos 5 litros de agua.	unit:5:litros quantity:5:agua
+es	La puerta 5 está abierta.	-
+ja	17匹のカエルと3羽の鳥を、2つの部屋に入れる。	unit:17:匹 quantity:17:カエル unit:3:羽 quantity:3:鳥 unit:2:つ quantity:2:部屋
+ja	注文番号17をキャンセルしないで。	-
+ja	17個かもしれない。	unit:17:個
+ja	3泊で2名、上限は¥5,000。	unit:3:泊 unit:2:名 unit:5,000:¥
+ja	2022年のワインを3本追加。	unit:2022:年 unit:3:本
+ja	3本のうち赤は1本だけ。	unit:3:本 unit:1:本
+ja	品番A17、型式3D、#301。	-
+ja	10以上、20以下。	minimum:10:以上 maximum:20:以下
+zh	如果有空位，请订2张票。	unit:2:张 quantity:2:票
+zh	请不要取消订单#301。	-
+zh	我们有5个人。	unit:5:个 quantity:5:人
+zh	3只是一种选择。	-
+ko	좌석 5개를 예약해 주세요.	quantity:5:좌석 unit:5:개
+ko	3번 출구	-
+ko	사과 2개	quantity:2:사과 unit:2:개
+th	เหลือ ๔ ที่นั่ง	quantity:๔:ที่นั่ง
+th	หมายเลข ๗	-
+th	น้ำ ๒ ลิตร	unit:๒:ลิตร quantity:๒:น้ำ
+vi	Đặt 2 phòng.	quantity:2:phòng
+vi	Đơn số 3.	-
+vi	Tôi có 5 quả táo.	unit:5:quả quantity:5:táo
+ar	احجز ٣ غرف.	quantity:٣:غرف
+ar	رقم الطلب ١٢.	-
+ar	٢ كغ من السكر	unit:٢:كغ quantity:٢:السكر
+he	נשארו 5 מקומות.	quantity:5:מקומות
+he	חדר 8.	-
+he	3 בקבוקי מים	quantity:3:מים unit:3:בקבוקי
+hi	२ कमरे बुक करें।	quantity:२:कमरे
+hi	आदेश संख्या १३	-
+hi	५ किलो चावल	unit:५:किलो quantity:५:चावल
+bn	২টি ঘর	quantity:২:ঘর unit:২:টি
+bn	অর্ডার নম্বর ৮	-
+bn	৪ কেজি চাল	unit:৪:কেজি quantity:৪:চাল
+tr	2 oda ayır.	quantity:2:oda
+tr	3 numaralı oda.	-
+tr	1 litre süt	unit:1:litre quantity:1:süt
+fi	Varaa 2 huonetta.	quantity:2:huonetta
+fi	Huone 5.	-
+fi	3 litraa vettä	unit:3:litraa quantity:3:vettä
