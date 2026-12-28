@@ -1,16 +1,20 @@
 import asyncio
 import json
 import logging
-from dataclasses import dataclass
+from collections import deque
+from dataclasses import InitVar, dataclass
 from datetime import date, time, timedelta
+from decimal import Decimal
 from enum import Enum, IntEnum
 from pathlib import Path
+from time import perf_counter
 from types import SimpleNamespace as Item
-from typing import Annotated, Any, Literal, TypedDict
+from typing import Annotated, Any, Callable, Iterable, Literal, NamedTuple, Sequence, TypedDict
 from unittest import TestCase
 from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside._validation import dump_result
 from agent_inside.providers import chat, create_google, create_openai
 from pydantic import (
     AfterValidator,
@@ -19,16 +23,24 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    Json,
     PlainSerializer,
     RootModel,
+    SerializeAsAny,
+    TypeAdapter,
     WithJsonSchema,
     computed_field,
     field_serializer,
     field_validator,
     model_serializer,
+    model_validator,
 )
+from pydantic import Tag as UnionTag
+from pydantic.dataclasses import dataclass as pydantic_dataclass
+from pydantic_core import MISSING
 from tools import calls, tables
 from turn import capture
+from typing_extensions import TypeAliasType
 from typing_extensions import TypedDict as TypedRecord
 
 
@@ -943,6 +955,28 @@ async def invalid_results():
         def price(self) -> float:
             return None
 
+    class MissingEnvelope(BaseModel):
+        quote: MissingPrice
+
+    class NullablePrice(BaseModel):
+        @computed_field
+        def price(self) -> float | None:
+            return None
+
+    class NullableEnvelope(BaseModel):
+        quote: NullablePrice
+
+    missing_number = Annotated[float, PlainSerializer(lambda _: None, return_type=float)]
+    nullable_number = Annotated[float, PlainSerializer(lambda _: None, return_type=float | None)]
+    serializations = 0
+
+    def serialize_counted(_):
+        nonlocal serializations
+        serializations += 1
+        return None
+
+    counted_number = Annotated[float, PlainSerializer(serialize_counted, return_type=float)]
+
     price_type = Annotated[float, PlainSerializer(lambda n: n * 1e308, return_type=float)]
 
     class Converted(BaseModel):
@@ -968,6 +1002,7 @@ async def invalid_results():
         (price_type, 2.0),
         (Quote, Quote()),
         (MissingPrice, MissingPrice()),
+        (MissingEnvelope, MissingEnvelope(quote=MissingPrice())),
         (Wrapped, Wrapped(quote=Quote())),
         (Bill, Bill(charge=Converted(price=2), prices=[None])),
         (Bill, Bill(charge=Converted(price=1), prices=[None, 2])),
@@ -991,6 +1026,721 @@ async def invalid_results():
     model = lookup_model()
     await Agent(model, tools=[lookup]).run("Check bookings")
     assert model.generate.await_args.kwargs["history"][-1]["result"] == {"1": "a", "2": "b"}
+
+    @tool()
+    def lookup() -> NullableEnvelope:
+        """Look up an optional nested price."""
+        return NullableEnvelope(quote=NullablePrice())
+
+    model = lookup_model()
+    await Agent(model, tools=[lookup]).run("Check optional price")
+    assert model.generate.await_args.kwargs["history"][-1]["result"] == {"quote": {"price": None}}
+    assert dump_result(TypeAdapter(nullable_number), 1.0) == "null"
+    assert dump_result(TypeAdapter(dict[str, float | None]), {"price": None}) == '{"price":null}'
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(dict[str, missing_number]), {"price": 1.0})
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(counted_number), 1.0)
+    assert serializations == 1
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[int, missing_number] | tuple[str, None]), (1, 1.0))
+
+    class DefaultedNullable(BaseModel):
+        price: nullable_number = 1.0
+
+    class MissingRoot(RootModel[missing_number]):
+        pass
+
+    assert dump_result(TypeAdapter(DefaultedNullable), DefaultedNullable()) == '{"price":null}'
+
+    price_alias = TypeAliasType("PriceAlias", float)
+
+    class DefaultedAliasNullable(BaseModel):
+        price: Annotated[price_alias, PlainSerializer(lambda _: None, return_type=float | None)] = 1.0
+        other: price_alias = 2.0
+
+    assert dump_result(TypeAdapter(DefaultedAliasNullable), DefaultedAliasNullable()) == '{"price":null,"other":2.0}'
+    assert (
+        dump_result(TypeAdapter(RootModel[list[int | None]] | list[int]), RootModel[list[int | None]]([None]))
+        == "[null]"
+    )
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(MissingRoot), MissingRoot(1.0))
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(list[missing_number] | None), [1.0])
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(list[missing_number] | tuple[float | None, float]), [1.0])
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(Iterable[missing_number]), iter([1.0]))
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(Json[missing_number]), 1.0)
+
+    class SerializedBase(BaseModel):
+        price: float
+
+    class SerializedSub(SerializedBase):
+        @field_serializer("price")
+        def serialize_price(self, value) -> float | None:
+            return None
+
+    class SerializedBox(BaseModel):
+        item: SerializeAsAny[SerializedBase]
+
+    assert (
+        dump_result(TypeAdapter(SerializedBox), SerializedBox(item=SerializedSub(price=1))) == '{"item":{"price":null}}'
+    )
+
+    class PolymorphicBase(BaseModel):
+        model_config = ConfigDict(polymorphic_serialization=True)
+        price: float
+
+    class PolymorphicSub(PolymorphicBase):
+        @field_serializer("price")
+        def serialize_price(self, value) -> float | None:
+            return None
+
+    class PolymorphicBox(BaseModel):
+        item: PolymorphicBase
+
+    assert (
+        dump_result(TypeAdapter(PolymorphicBox), PolymorphicBox(item=PolymorphicSub(price=1)))
+        == '{"item":{"price":null}}'
+    )
+
+    class RuntimeMissingNullable(BaseModel):
+        price: float | None
+        note: Any
+
+    class RequiredRuntimePrice(BaseModel):
+        price: float
+
+    assert (
+        dump_result(
+            TypeAdapter(RuntimeMissingNullable | RequiredRuntimePrice),
+            RuntimeMissingNullable(price=None, note=MISSING),
+        )
+        == '{"price":null}'
+    )
+
+    class RequiredPrice(BaseModel):
+        kind: Literal["required"]
+        price: missing_number
+
+    class OptionalPrice(BaseModel):
+        kind: Literal["optional"]
+        price: float | None
+
+    DiscriminatedPrice = Annotated[RequiredPrice | OptionalPrice, Field(discriminator="kind")]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(DiscriminatedPrice), RequiredPrice(kind="required", price=1))
+    assert (
+        dump_result(TypeAdapter(DiscriminatedPrice), OptionalPrice(kind="optional", price=None))
+        == '{"kind":"optional","price":null}'
+    )
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(RequiredPrice | OptionalPrice), RequiredPrice(kind="required", price=1))
+
+    class AliasedRequired(BaseModel):
+        kind: Literal["required"] = Field(serialization_alias="type")
+        price: missing_number
+
+    class AliasedOptional(BaseModel):
+        kind: Literal["optional"] = Field(serialization_alias="type")
+        category: str = Field(serialization_alias="kind")
+        price: float | None
+
+    AliasedPrice = Annotated[AliasedRequired | AliasedOptional, Field(discriminator="kind")]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(AliasedPrice), AliasedRequired(kind="required", price=1), by_alias=True)
+    assert (
+        dump_result(
+            TypeAdapter(AliasedPrice),
+            AliasedOptional(kind="optional", category="required", price=None),
+            by_alias=True,
+        )
+        == '{"type":"optional","kind":"required","price":null}'
+    )
+
+    class TransformedNullable(BaseModel):
+        kind: Literal["lower"]
+        price: float | None
+
+        @field_serializer("kind")
+        def upper_kind(self, kind):
+            return kind.upper()
+
+    class UpperNumeric(BaseModel):
+        kind: Literal["LOWER"]
+        price: float
+
+    TransformedPrice = Annotated[TransformedNullable | UpperNumeric, Field(discriminator="kind")]
+    assert (
+        dump_result(TypeAdapter(TransformedPrice), TransformedNullable(kind="lower", price=None))
+        == '{"kind":"LOWER","price":null}'
+    )
+
+    class OnlyPrice(BaseModel):
+        price: missing_number
+
+    class OnlyNote(BaseModel):
+        note: str
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(OnlyPrice | OnlyNote), OnlyPrice(price=1))
+
+    class NumericKind(BaseModel):
+        kind: int
+        price: missing_number
+
+    class TextKind(BaseModel):
+        kind: str
+        price: float | None
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(NumericKind | TextKind), NumericKind(kind=2, price=1))
+    assert (
+        dump_result(TypeAdapter(NumericKind | TextKind), TextKind(kind="room", price=None))
+        == '{"kind":"room","price":null}'
+    )
+
+    tagged_number = Annotated[missing_number, UnionTag("price")] | Annotated[int, UnionTag("count")]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tagged_number), 1.0)
+
+    class ConditionalPrice(BaseModel):
+        price: missing_number = Field(exclude_if=lambda value: value == 0)
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ConditionalPrice), ConditionalPrice(price=1))
+
+    class TypedExtras(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        __pydantic_extra__: dict[str, missing_number] = Field(init=False)
+
+    class ExtraMissing(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        price: missing_number
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(TypedExtras), TypedExtras(price=1.0))
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ExtraMissing), ExtraMissing(price=1.0))
+
+    class ExtraAliasedMissing(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        price: missing_number = Field(serialization_alias="cost")
+
+    class ExtraComputedMissing(BaseModel):
+        model_config = ConfigDict(extra="allow")
+
+        @computed_field
+        def price(self) -> float:
+            return None
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ExtraAliasedMissing), ExtraAliasedMissing(price=1.0), by_alias=True)
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ExtraComputedMissing), ExtraComputedMissing(), by_alias=True)
+
+    class ExtraConditionalMissing(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        price: missing_number = Field(exclude_if=lambda value: value == 0)
+
+    class OmittedComputedExtra(BaseModel):
+        model_config = ConfigDict(extra="allow")
+
+        @computed_field(alias="amount")
+        def price(self) -> float | MISSING:
+            return MISSING
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ExtraConditionalMissing), ExtraConditionalMissing(price=1.0), by_alias=True)
+    assert (
+        dump_result(TypeAdapter(OmittedComputedExtra), OmittedComputedExtra(amount=None), by_alias=True)
+        == '{"amount":null}'
+    )
+
+    class ConditionalAliasedExtra(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        price: float = Field(serialization_alias="amount", exclude_if=lambda value: value == 0)
+
+    assert (
+        dump_result(TypeAdapter(ConditionalAliasedExtra), ConditionalAliasedExtra(price=0, amount=None), by_alias=True)
+        == '{"amount":null}'
+    )
+
+    class BeforeValidatorMissing(BaseModel):
+        @model_validator(mode="before")
+        @classmethod
+        def normalize(cls, data):
+            return data
+
+        @computed_field
+        def price(self) -> float:
+            return None
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(BeforeValidatorMissing), BeforeValidatorMissing())
+
+    @dataclass
+    class InitNullable:
+        price: float | None
+        source: InitVar[str]
+
+    class MissingNullable(BaseModel):
+        price: float | None
+        source: str | MISSING = MISSING
+
+    class RequiredNumber(BaseModel):
+        price: float
+
+    for adapter, value in (
+        (TypeAdapter(InitNullable | RequiredNumber), InitNullable(None, "api")),
+        (TypeAdapter(MissingNullable | RequiredNumber), MissingNullable(price=None)),
+    ):
+        assert json.loads(dump_result(adapter, value))["price"] is None
+
+    class ExplicitMissingNullable(BaseModel):
+        price: float | None
+        source: str | MISSING
+
+    assert (
+        dump_result(
+            TypeAdapter(ExplicitMissingNullable | RequiredNumber),
+            ExplicitMissingNullable(price=None, source=MISSING),
+        )
+        == '{"price":null}'
+    )
+
+    class AnyMissingNullable(BaseModel):
+        price: float | None
+        note: Any = MISSING
+
+    assert (
+        dump_result(TypeAdapter(AnyMissingNullable | RequiredNumber), AnyMissingNullable(price=None))
+        == '{"price":null}'
+    )
+
+    class PresentMissingNumber(BaseModel):
+        price: missing_number | MISSING = MISSING
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(PresentMissingNumber), PresentMissingNumber(price=1.0))
+
+    maybe_missing = TypeAliasType("MaybeMissing", str | MISSING)
+
+    class AliasedMissingNullable(BaseModel):
+        price: float | None
+        note: maybe_missing = MISSING
+        source: maybe_missing = MISSING
+
+    class ValidatedMissingNullable(BaseModel):
+        price: float | None
+        note: Annotated[maybe_missing, AfterValidator(lambda value: value)] = MISSING
+
+    class ComputedMissingNullable(BaseModel):
+        price: float | None
+
+        @computed_field
+        def note(self) -> str | MISSING:
+            return MISSING
+
+    for model, value in (
+        (AliasedMissingNullable, AliasedMissingNullable(price=None)),
+        (ValidatedMissingNullable, ValidatedMissingNullable(price=None)),
+        (ComputedMissingNullable, ComputedMissingNullable(price=None)),
+    ):
+        assert dump_result(TypeAdapter(model | RequiredNumber), value) == '{"price":null}'
+
+    class PriceValue(BaseModel):
+        price: float
+
+    class PublicPriceValue(BaseModel):
+        price: float | None
+
+    class SerializedBoxValue(BaseModel):
+        item: PriceValue
+
+        @field_serializer("item")
+        def serialize_item(self, value):
+            return PublicPriceValue(price=None)
+
+    assert (
+        dump_result(TypeAdapter(SerializedBoxValue), SerializedBoxValue(item=PriceValue(price=1.0)))
+        == '{"item":{"price":null}}'
+    )
+
+    number_or_none = Annotated[
+        float,
+        PlainSerializer(lambda value: None if value == 1 else value, return_type=float),
+    ]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(
+            TypeAdapter(dict[str, number_or_none] | dict[str, str | None]),
+            {"a": 1.0, "b": 2.0},
+        )
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(list[missing_number] | date), [1.0])
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(
+            TypeAdapter(dict[Literal["price"], missing_number] | dict[Literal["note"], str | None]),
+            {"price": 1.0},
+        )
+    assert (
+        dump_result(
+            TypeAdapter(dict[Literal["price"], missing_number] | dict[Literal["note"], str | None]),
+            {"note": None},
+        )
+        == '{"note":null}'
+    )
+    assert dump_result(TypeAdapter(dict[Literal[1], float | None] | dict[str, float]), {1: None}) == '{"1":null}'
+
+    key_alias = TypeAliasType("KeyAliasId", int)
+
+    class SharedKeyAlias(BaseModel):
+        items: dict[key_alias, float]
+        count: key_alias
+
+    assert (
+        dump_result(TypeAdapter(SharedKeyAlias), SharedKeyAlias(items={1: 1.5}, count=2))
+        == '{"items":{"1":1.5},"count":2}'
+    )
+
+    strict_key_alias = TypeAliasType("StrictKeyAliasInt", int)
+    strict_key_type = tuple[
+        dict[strict_key_alias, int],
+        tuple[str, missing_number] | tuple[strict_key_alias, None],
+    ]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(strict_key_type), ({1: 1}, ("123", 1.0)))
+    assert dump_result(TypeAdapter(strict_key_type), ({1: 1}, (5, None))) == '[{"1":1},[5,null]]'
+
+    assert dump_result(TypeAdapter(dict[None, float | None] | dict[str, float]), {None: None}) == '{"None":null}'
+
+    class PlainTag(Enum):
+        red = "red"
+
+    class EnumTaggedNullable(BaseModel):
+        kind: Literal["a"]
+        color: Literal[PlainTag.red]
+        price: float | None
+
+    class OtherRequired(BaseModel):
+        kind: Literal["b"]
+        price: float
+
+    assert (
+        dump_result(
+            TypeAdapter(EnumTaggedNullable | OtherRequired),
+            EnumTaggedNullable(kind="a", color=PlainTag.red, price=None),
+        )
+        == '{"kind":"a","color":"red","price":null}'
+    )
+
+    missing_literal = Annotated[Literal[1], PlainSerializer(lambda _: None, return_type=Literal[1])]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_literal), 1)
+
+    class NumericTag(Enum):
+        one = 1
+
+    missing_numeric_enum = Annotated[NumericTag, PlainSerializer(lambda _: None, return_type=NumericTag)]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_numeric_enum), NumericTag.one)
+
+    missing_decimal = Annotated[Decimal, PlainSerializer(lambda _: None, return_type=Decimal)]
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(missing_decimal), Decimal("1.2"))
+    assert dump_result(TypeAdapter(Decimal), Decimal("2.5")) == '"2.5"'
+
+    nested_converging = TypeAliasType("NestedConverging0", missing_number)
+    for index in range(1, 19):
+        current = nested_converging
+        first = TypeAliasType(f"NestedConvergingFirst{index}", list[current] | str)
+        second = TypeAliasType(f"NestedConvergingSecond{index}", list[current] | int)
+        nested_converging = TypeAliasType(f"NestedConverging{index}", first | second)
+    nested_value = 1.0
+    for _ in range(18):
+        nested_value = [nested_value]
+    started = perf_counter()
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(nested_converging), nested_value)
+    assert perf_counter() - started < 0.5
+
+    class NumericRecord(TypedDict):
+        price: missing_number
+
+    class NullableRecord(TypedDict):
+        price: float | None
+        note: str
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(NumericRecord | NullableRecord), {"price": 1.0})
+
+    shared = TypeAliasType("SharedPrice0", list[int | None])
+    for index in range(1, 22):
+        previous = shared
+        shared = TypeAliasType(f"SharedPrice{index}", previous | TypeAliasType(f"SharedChoice{index}", previous))
+    started = perf_counter()
+    assert dump_result(TypeAdapter(shared), [None]) == "[null]"
+    assert perf_counter() - started < 0.5
+
+    converging = TypeAliasType("ConvergingPrice0", list[int | None])
+    for index in range(1, 24):
+        previous = converging
+        first = TypeAliasType(f"ConvergingFirst{index}", previous | str)
+        second = TypeAliasType(f"ConvergingSecond{index}", previous | int)
+        converging = TypeAliasType(f"ConvergingPrice{index}", first | second)
+    started = perf_counter()
+    assert dump_result(TypeAdapter(converging), [None]) == "[null]"
+    assert perf_counter() - started < 0.5
+
+    invalid_converging = TypeAliasType("InvalidConverging0", list[missing_number] | None)
+    for index in range(1, 24):
+        previous = invalid_converging
+        first = TypeAliasType(f"InvalidConvergingFirst{index}", previous | str)
+        second = TypeAliasType(f"InvalidConvergingSecond{index}", previous | int)
+        invalid_converging = TypeAliasType(f"InvalidConverging{index}", first | second)
+    started = perf_counter()
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(invalid_converging), [1.0])
+    assert perf_counter() - started < 0.5
+
+    shared_serialized = TypeAliasType("SharedSerializedPrice", missing_number)
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[shared_serialized, shared_serialized]), (1.0, 2.0))
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[str, missing_number] | tuple[int, None]), ("123", 1.0))
+
+    long_shared = TypeAliasType("LongSharedPrice0", list[int | None])
+    for index in range(12):
+        left = TypeAliasType(f"LongSharedLeft{index}", long_shared | str)
+        right = TypeAliasType(f"LongSharedRight{index}", long_shared | int)
+        long_shared = TypeAliasType(f"LongSharedPrice{index + 1}", left | right)
+    started = perf_counter()
+    assert dump_result(TypeAdapter(long_shared), [1] * 10_000 + [None]).endswith(",null]")
+    assert perf_counter() - started < 0.5
+
+    wide_tuple = tuple[(int | None,) * 2_000]
+    started = perf_counter()
+    assert dump_result(TypeAdapter(wide_tuple), (None,) * 2_000).startswith("[null")
+    assert perf_counter() - started < 0.5
+
+    field_shared = TypeAliasType("FieldSharedPrice0", float)
+    for index in range(21):
+        previous = field_shared
+        field_shared = TypeAliasType(
+            f"FieldSharedPrice{index + 1}",
+            previous | TypeAliasType(f"FieldSharedChoice{index}", previous),
+        )
+
+    class SharedFieldResult(BaseModel):
+        price: field_shared
+        note: int | None
+
+    started = perf_counter()
+    assert (
+        dump_result(TypeAdapter(SharedFieldResult), SharedFieldResult(price=1.0, note=None))
+        == '{"price":1.0,"note":null}'
+    )
+    assert perf_counter() - started < 0.5
+
+    conditional_shared = TypeAliasType("ConditionalShared0", float)
+    for index in range(21):
+        previous = conditional_shared
+        conditional_shared = TypeAliasType(
+            f"ConditionalShared{index + 1}", previous | TypeAliasType(f"ConditionalChoice{index}", previous)
+        )
+    conditional_type = Annotated[
+        conditional_shared,
+        PlainSerializer(lambda _: None, return_type=float, when_used="unless-none"),
+    ]
+    adapter = TypeAdapter(conditional_type)
+    started = perf_counter()
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(adapter, 1.0)
+    assert perf_counter() - started < 0.5
+
+    validated_nullable = Annotated[
+        int, AfterValidator(lambda value: value), PlainSerializer(lambda _: None, return_type=int | None)
+    ]
+
+    class ValidatedNullable(BaseModel):
+        price: validated_nullable = 1
+
+    assert dump_result(TypeAdapter(ValidatedNullable), ValidatedNullable()) == '{"price":null}'
+
+    class Tag(str, Enum):
+        A = "a"
+
+    assert dump_result(TypeAdapter(tuple[Literal[Tag.A], int | None] | tuple[str, int]), (Tag.A, None)) == '["a",null]'
+
+    class ExcludedAlias(BaseModel):
+        model_config = ConfigDict(extra="allow", serialize_by_alias=True)
+        price: int = Field(serialization_alias="amount", exclude=True)
+
+    assert dump_result(TypeAdapter(ExcludedAlias), ExcludedAlias(price=1, amount=None)) == '{"amount":null}'
+
+    class DefinitionPayload(BaseModel):
+        payload: dict = {"type": "definitions", "definitions": None}
+        note: str | None = None
+
+    assert (
+        dump_result(TypeAdapter(DefinitionPayload), DefinitionPayload())
+        == '{"payload":{"type":"definitions","definitions":null},"note":null}'
+    )
+
+    @pydantic_dataclass
+    class ComputedPrice:
+        @computed_field
+        def price(self) -> float:
+            return None
+
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(ComputedPrice), ComputedPrice())
+
+    assert (
+        dump_result(TypeAdapter(tuple[str | None, *tuple[int, ...]] | tuple[int, int, int]), (None, 1, 2))
+        == "[null,1,2]"
+    )
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(tuple[tuple[missing_number, ...]]), ((1.0,),))
+    assert (
+        dump_result(
+            TypeAdapter(tuple[tuple[int, ...], float | None] | tuple[list[int], float]),
+            ((1, 2), None),
+        )
+        == "[[1,2],null]"
+    )
+
+    class NumberPair(NamedTuple):
+        price: missing_number
+        note: str
+
+    for adapter, value in (
+        (TypeAdapter(NumberPair), NumberPair(1.0, "ok")),
+        (TypeAdapter(deque[missing_number]), deque([1.0])),
+        (TypeAdapter(Sequence[missing_number]), [1.0]),
+    ):
+        with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+            dump_result(adapter, value)
+
+    class AliasedMissing(BaseModel):
+        model_config = ConfigDict(serialize_by_alias=True)
+        price: missing_number = Field(serialization_alias="amount")
+
+    class NestedAliasedMissing(BaseModel):
+        inner: AliasedMissing
+
+    class MixedAliasedInner(BaseModel):
+        model_config = ConfigDict(serialize_by_alias=True)
+
+        @computed_field(alias="total")
+        def price(self) -> float:
+            return None
+
+    class MixedAliasedOuter(BaseModel):
+        inner: MixedAliasedInner = Field(serialization_alias="nested")
+
+    for adapter, value in (
+        (TypeAdapter(AliasedMissing), AliasedMissing(price=1.0)),
+        (TypeAdapter(NestedAliasedMissing), NestedAliasedMissing(inner=AliasedMissing(price=1.0))),
+        (TypeAdapter(MixedAliasedOuter), MixedAliasedOuter(inner=MixedAliasedInner())),
+    ):
+        with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+            dump_result(adapter, value)
+
+    class TaxNullable(BaseModel):
+        price: float | None
+        tax: float = Field(multiple_of=0.1)
+
+    class TaxRequired(BaseModel):
+        price: float
+        tax: float = Field(multiple_of=0.1)
+
+    accepted = dump_result(TypeAdapter(TaxNullable | TaxRequired), TaxNullable(price=None, tax=0.1 + 0.2))
+    assert json.loads(accepted)["price"] is None
+
+    default_serializations = 0
+
+    def serialize_default(value):
+        nonlocal default_serializations
+        default_serializations += 1
+        return value
+
+    class DefaultedInner(BaseModel):
+        value: Annotated[int, PlainSerializer(serialize_default)]
+
+    class DefaultedOuter(BaseModel):
+        inner: DefaultedInner = DefaultedInner(value=1)
+        values: list[int | None]
+
+    class ExtraAliased(BaseModel):
+        model_config = ConfigDict(extra="allow")
+        price: int = Field(serialization_alias="amount")
+
+    assert (
+        dump_result(TypeAdapter(DefaultedOuter), DefaultedOuter(values=[None]))
+        == '{"inner":{"value":1},"values":[null]}'
+    )
+    assert default_serializations == 1
+    assert dump_result(TypeAdapter(ExtraAliased), ExtraAliased(price=1, amount=None)) == '{"price":1,"amount":null}'
+
+    unrepresentable_number = Annotated[int, PlainSerializer(lambda _: None, return_type=Callable | None)]
+    assert dump_result(TypeAdapter(list[unrepresentable_number]), [1]) == "[null]"
+
+    class NullableCallback(BaseModel):
+        price: float | None
+        callback: Callable | None = None
+
+    class RequiredPrice(BaseModel):
+        price: float
+
+    assert (
+        dump_result(TypeAdapter(list[NullableCallback | RequiredPrice]), [NullableCallback(price=None)])
+        == '[{"price":null,"callback":null}]'
+    )
+
+    class CollidingAlias(BaseModel):
+        other: float | None = Field(serialization_alias="x")
+        price: float = Field(serialization_alias="x", exclude_if=lambda value: value == 2)
+
+    assert (
+        dump_result(TypeAdapter(list[CollidingAlias]), [CollidingAlias(price=2, other=None)], by_alias=True)
+        == '[{"x":null}]'
+    )
+
+    class RecursiveNode(BaseModel):
+        child: "RecursiveNode | None" = None
+
+    class RecursiveQuote(BaseModel):
+        @computed_field
+        def price(self) -> float:
+            return None
+
+    class RecursiveResult(BaseModel):
+        tree: RecursiveNode
+        quote: RecursiveQuote
+
+    node = RecursiveNode()
+    for _ in range(200):
+        node = RecursiveNode(child=node)
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(RecursiveResult), RecursiveResult(tree=node, quote=RecursiveQuote()))
+
+    class RecursivePricedNode(BaseModel):
+        child: "RecursivePricedNode | None" = None
+
+        @computed_field
+        def price(self) -> float:
+            return None
+
+    priced_node = RecursivePricedNode()
+    for _ in range(200):
+        priced_node = RecursivePricedNode(child=priced_node)
+    with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
+        dump_result(TypeAdapter(RecursivePricedNode), priced_node)
 
     class Aliased(Converted):
         model_config = ConfigDict(serialize_by_alias=True)

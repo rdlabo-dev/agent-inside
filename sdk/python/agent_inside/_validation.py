@@ -11,7 +11,7 @@ from typing import Annotated
 import annotated_types as at
 from pydantic import BaseModel, TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema
-from pydantic_core import PydanticKnownError, SchemaSerializer, SchemaValidator, core_schema
+from pydantic_core import MISSING, PydanticKnownError, SchemaSerializer, SchemaValidator, core_schema
 
 
 @lru_cache
@@ -395,7 +395,713 @@ def _serializer(adapter):
     return SchemaSerializer(schema, config)
 
 
+_OMISSION_CACHE = object()
+_OMISSION_ACTIVE = object()
+
+
+def _schema_definitions(schema):
+    definitions = {}
+    pending = [schema]
+    seen = set()
+    while pending:
+        item = pending.pop()
+        if type(item) is dict:
+            if id(item) in seen:
+                continue
+            seen.add(id(item))
+            if item.get("type") == "definitions" and type(item.get("definitions")) is list:
+                for definition in item["definitions"]:
+                    if type(definition) is dict and definition.get("ref"):
+                        definitions[definition["ref"]] = definition
+            pending.extend(value for key, value in item.items() if key not in ("config", "default", "metadata"))
+        elif type(item) is list:
+            pending.extend(item)
+    return definitions
+
+
+def _union_choices(schema):
+    choices = schema.get("choices", [])
+    if type(choices) is dict:
+        return list(choices.values())
+    if type(choices) is not list:
+        return []
+    return [
+        choice[0] if type(choice) in (list, tuple) and len(choice) == 2 and type(choice[0]) is dict else choice
+        for choice in choices
+    ]
+
+
+def _transparent_inner(schema, definitions, depth=0):
+    while type(schema) is dict and depth < 100:
+        kind = schema.get("type")
+        if kind == "definition-ref":
+            schema = definitions.get(schema.get("schema_ref"))
+        elif kind in (
+            "definitions",
+            "default",
+            "json",
+            "function-before",
+            "function-after",
+            "function-wrap",
+            "custom-error",
+        ):
+            schema = schema.get("schema")
+        elif kind == "chain":
+            steps = schema.get("steps", [])
+            schema = steps[-1] if steps else None
+        else:
+            return schema
+        depth += 1
+    return None
+
+
+def _input_allows_none(schema, definitions, depth=0, active=None, cache=None):
+    schema = _transparent_inner(schema, definitions, depth)
+    if type(schema) is not dict:
+        return True
+    key = id(schema)
+    active = set() if active is None else active
+    cache = {} if cache is None else cache
+    if key in cache:
+        return cache[key]
+    if key in active:
+        return False
+    active.add(key)
+    kind = schema.get("type")
+    if kind in ("none", "nullable", "any"):
+        result = True
+    elif kind in ("union", "tagged-union"):
+        result = any(
+            _input_allows_none(choice, definitions, depth + 1, active, cache) for choice in _union_choices(schema)
+        )
+    elif kind == "literal":
+        result = None in schema.get("expected", [])
+    elif kind in ("lax-or-strict", "json-or-python"):
+        names = ("lax_schema", "strict_schema") if kind == "lax-or-strict" else ("json_schema", "python_schema")
+        result = any(_input_allows_none(schema.get(name), definitions, depth + 1, active, cache) for name in names)
+    else:
+        result = False
+    active.discard(key)
+    cache[key] = result
+    return result
+
+
+def _omissible_output_uncached(schema, definitions, depth=0):
+    while type(schema) is dict and depth < 100:
+        kind = schema.get("type")
+        if kind == "missing-sentinel" or (kind == "default" and schema.get("default") is MISSING):
+            return True
+        if kind == "definition-ref":
+            schema = definitions.get(schema.get("schema_ref"))
+        elif kind in (
+            "default",
+            "definitions",
+            "json",
+            "function-before",
+            "function-after",
+            "function-wrap",
+            "custom-error",
+        ):
+            schema = schema.get("schema")
+        elif kind == "chain":
+            steps = schema.get("steps", [])
+            schema = steps[-1] if steps else None
+        elif kind in ("union", "tagged-union"):
+            return any(_omissible_output(choice, definitions, depth + 1) for choice in _union_choices(schema))
+        elif kind == "any":
+            return True
+        else:
+            return False
+        depth += 1
+    return False
+
+
+def _omissible_output(schema, definitions, depth=0):
+    if type(schema) is not dict:
+        return False
+    cache = definitions.setdefault(_OMISSION_CACHE, {})
+    key = id(schema)
+    if key in cache:
+        return cache[key]
+    active = definitions.setdefault(_OMISSION_ACTIVE, set())
+    if key in active:
+        return False
+    active.add(key)
+    try:
+        cache[key] = _omissible_output_uncached(schema, definitions, depth)
+    finally:
+        active.discard(key)
+    return cache[key]
+
+
+def _any_schema():
+    return {"type": "any"}
+
+
+def _serialized_key_schema(schema, transform):
+    schema = transform(schema)
+    if type(schema) is not dict:
+        return schema
+    if schema.get("type") == "none":
+        return {"type": "literal", "expected": ["None"]}
+    if schema.get("type") != "literal":
+        return schema
+    expected = []
+    for value in schema.get("expected", []):
+        if isinstance(value, Enum):
+            value = value.value
+        if type(value) is str:
+            expected.append(value)
+        elif type(value) is bool:
+            expected.append("true" if value else "false")
+        elif type(value) in (int, float):
+            expected.append(str(value))
+        else:
+            return {"type": "str"}
+    return {"type": "literal", "expected": expected}
+
+
+def _record_output_schema(schema, inner, fields, computed_fields, definitions, by_alias, transform):
+    kind = schema.get("type")
+    config = schema.get("config", {})
+    if by_alias is None:
+        use_alias = bool(config.get("serialize_by_alias", False)) if kind in ("model", "dataclass") else False
+    else:
+        use_alias = by_alias
+    output_fields = {}
+    ambiguous = False
+
+    def add(name, field_schema, *, required):
+        nonlocal ambiguous
+        if name is None:
+            return
+        if name in output_fields:
+            ambiguous = True
+        output_fields[name] = {
+            "type": "typed-dict-field",
+            "schema": field_schema,
+            "required": required,
+        }
+
+    allow_extras = config.get("extra_fields_behavior") == "allow" or schema.get("extra_behavior") == "allow"
+    for name, field in fields:
+        if field.get("serialization_exclude") is True or field.get("init_only") is True:
+            continue
+        alias = field.get("serialization_alias")
+        emitted = (name if alias is None else alias) if use_alias else name
+        if allow_extras and "serialization_exclude_if" in field:
+            # A conditional field can be absent while an extra occupies its key.
+            # Unless validation consumes the emitted key as the field's own name,
+            # a null there is ambiguous, so the numeric constraint must be dropped.
+            validation_alias = field.get("validation_alias")
+            consumes_name = validation_alias is None or validation_alias == name
+            if not (emitted == name and consumes_name):
+                continue
+        required = (
+            field.get("required", True) is not False
+            and "serialization_exclude_if" not in field
+            and not _omissible_output(field.get("schema"), definitions)
+            and not (kind == "typed-dict" and field.get("validation_alias") is not None)
+        )
+        add(
+            emitted,
+            transform(field.get("schema", _any_schema())),
+            required=required,
+        )
+    for field in computed_fields or []:
+        name = field.get("property_name")
+        alias = field.get("alias")
+        emitted = (name if alias is None else alias) if use_alias else name
+        return_schema = field.get("return_schema", _any_schema())
+        omissible = _omissible_output(return_schema, definitions) or "serialization_exclude_if" in field
+        if allow_extras and omissible:
+            continue
+        add(
+            emitted,
+            transform(return_schema),
+            required=not omissible,
+        )
+    if ambiguous:
+        return _any_schema()
+    result = {
+        "type": "typed-dict",
+        "fields": output_fields,
+        "extra_behavior": "allow"
+        if config.get("extra_fields_behavior") == "allow" or schema.get("extra_behavior") == "allow"
+        else "ignore",
+    }
+    extras = inner.get("extras_schema") if type(inner) is dict else schema.get("extras_schema")
+    if result["extra_behavior"] == "allow" and type(extras) is dict:
+        result["extras_schema"] = transform(extras)
+    if schema.get("ref"):
+        result["ref"] = schema["ref"]
+    return result
+
+
+def _transform_output_schema(schema, definitions, by_alias, cache):
+    if type(schema) is not dict:
+        return _any_schema()
+    key = id(schema)
+    if key in cache:
+        return cache[key]
+    serialization = schema.get("serialization")
+    function = serialization.get("function") if type(serialization) is dict else None
+    builtin_sequence = (
+        getattr(function, "__module__", None) == "pydantic._internal._serializers"
+        and getattr(function, "__qualname__", None) == "serialize_sequence_via_list"
+    )
+    if type(serialization) is dict and not builtin_sequence:
+        return_schema = serialization.get("return_schema")
+        if type(return_schema) is not dict:
+            result = _any_schema()
+        else:
+            result = _transform_output_schema(return_schema, definitions, by_alias, cache)
+            if serialization.get("when_used") in ("unless-none", "json-unless-none") and _input_allows_none(
+                schema, definitions
+            ):
+                result = {"type": "union", "choices": [result, {"type": "none"}]}
+        if schema.get("ref") and "ref" not in result:
+            result["ref"] = schema["ref"]
+        cache[key] = result
+        return result
+
+    def transform(item):
+        return _transform_output_schema(item, definitions, by_alias, cache)
+
+    kind = schema.get("type")
+    if kind == "definition-ref":
+        result = {"type": "definition-ref", "schema_ref": schema.get("schema_ref")}
+    elif kind == "definitions":
+        result = {
+            "type": "definitions",
+            "schema": transform(schema.get("schema")),
+            "definitions": [transform(definition) for definition in schema.get("definitions", [])],
+        }
+    elif kind in ("default", "missing-sentinel", "function-before", "function-after", "function-wrap", "custom-error"):
+        result = transform(schema.get("schema"))
+    elif kind == "chain":
+        steps = schema.get("steps", [])
+        result = transform(steps[-1]) if steps else _any_schema()
+    elif kind == "lax-or-strict":
+        result = transform(schema.get("strict_schema"))
+    elif kind == "json-or-python":
+        result = transform(schema.get("json_schema"))
+    elif kind == "json":
+        result = transform(schema.get("schema"))
+    elif kind == "model":
+        inner = _transparent_inner(schema.get("schema"), definitions)
+        if schema.get("config", {}).get("polymorphic_serialization"):
+            result = _any_schema()
+        elif schema.get("root_model"):
+            result = transform(inner)
+        elif type(inner) is dict and inner.get("type") == "model-fields":
+            result = _record_output_schema(
+                schema,
+                inner,
+                inner.get("fields", {}).items(),
+                inner.get("computed_fields", []),
+                definitions,
+                by_alias,
+                transform,
+            )
+        else:
+            result = _any_schema()
+    elif kind == "dataclass":
+        inner = _transparent_inner(schema.get("schema"), definitions)
+        if type(inner) is dict and inner.get("type") == "dataclass-args":
+            result = _record_output_schema(
+                schema,
+                inner,
+                ((field.get("name"), field) for field in inner.get("fields", [])),
+                inner.get("computed_fields", []),
+                definitions,
+                by_alias,
+                transform,
+            )
+        else:
+            result = _any_schema()
+    elif kind == "typed-dict":
+        result = _record_output_schema(
+            schema,
+            schema,
+            schema.get("fields", {}).items(),
+            schema.get("computed_fields", []),
+            definitions,
+            by_alias,
+            transform,
+        )
+    elif kind in ("list", "set", "frozenset", "generator", "deque"):
+        result = {"type": "list"}
+        if type(schema.get("items_schema")) is dict:
+            result["items_schema"] = transform(schema["items_schema"])
+    elif kind == "tuple":
+        items = schema.get("items_schema", [])
+        nested_variadic = any(
+            type(item) is dict and item.get("type") == "tuple" and item.get("variadic_item_index") is not None
+            for item in items
+        )
+        if nested_variadic:
+            choices = [
+                {
+                    "type": "tuple",
+                    "items_schema": [transform(item) for item in items],
+                }
+            ]
+            for position, item in enumerate(items):
+                if type(item) is not dict or item.get("type") != "tuple":
+                    continue
+                inner_items = item.get("items_schema", [])
+                inner_variadic = item.get("variadic_item_index")
+                if type(inner_variadic) is not int or inner_variadic >= len(inner_items):
+                    continue
+                flattened = {
+                    "type": "tuple",
+                    "items_schema": [
+                        *map(transform, items[:position]),
+                        *map(transform, inner_items[:inner_variadic]),
+                        transform(inner_items[inner_variadic]),
+                        *map(transform, inner_items[inner_variadic + 1 :]),
+                        *map(transform, items[position + 1 :]),
+                    ],
+                    "variadic_item_index": position + inner_variadic,
+                }
+                choices.append(flattened)
+                break
+            result = {"type": "union", "choices": choices}
+        else:
+            result = {
+                "type": "tuple",
+                "items_schema": [transform(item) for item in items],
+            }
+            if "variadic_item_index" in schema:
+                result["variadic_item_index"] = schema["variadic_item_index"]
+    elif kind == "named-tuple":
+        result = {
+            "type": "named-tuple",
+            "cls": schema.get("cls"),
+            "fields": [
+                {"type": "named-tuple-field", "name": field.get("name"), "schema": transform(field.get("schema"))}
+                for field in schema.get("fields", [])
+            ],
+        }
+    elif kind in ("dict", "frozendict", "ordered-dict", "counter"):
+        result = {
+            "type": "dict",
+            "keys_schema": _serialized_key_schema(schema.get("keys_schema", _any_schema()), transform),
+            "values_schema": transform(schema.get("values_schema", _any_schema())),
+        }
+    elif kind in ("nullable",):
+        result = {"type": "nullable", "schema": transform(schema.get("schema"))}
+    elif kind in ("union", "tagged-union"):
+        result = {"type": "union", "choices": [transform(choice) for choice in _union_choices(schema)]}
+    elif kind == "literal":
+        expected = []
+        numeric = True
+        primitives = True
+        for value in schema.get("expected", []):
+            if isinstance(value, Enum):
+                value = value.value
+            if type(value) in (str, int, float, bool) or value is None:
+                expected.append(value)
+                if type(value) not in (int, float):
+                    numeric = False
+            else:
+                # Dates, bytes and similar literals serialize into other JSON
+                # representations. Treat them dynamically rather than rejecting
+                # the legitimate serialized form.
+                primitives = False
+                break
+        if not primitives:
+            result = _any_schema()
+        elif numeric and expected:
+            # A numeric literal can only serialize as that number, so widening
+            # it to the numeric type cannot accept invalid output. It does turn
+            # a serialized null into an unambiguous numeric error.
+            types = [{"type": "int"}] if any(type(value) is int for value in expected) else []
+            types += [{"type": "float"}] if any(type(value) is float for value in expected) else []
+            result = types[0] if len(types) == 1 else {"type": "union", "choices": types}
+        else:
+            result = {"type": "literal", "expected": expected}
+    elif kind == "enum":
+        values = [member.value for member in schema.get("members", [])]
+        if values and all(type(value) in (int, float) for value in values):
+            # Numeric enums serialize as plain numbers. Validating the numeric
+            # type keeps legitimate output valid while making a serialized null
+            # an unambiguous numeric error.
+            types = [{"type": "int"}] if any(type(value) is int for value in values) else []
+            types += [{"type": "float"}] if any(type(value) is float for value in values) else []
+            result = types[0] if len(types) == 1 else {"type": "union", "choices": types}
+        else:
+            result = {"type": "enum", "cls": schema.get("cls"), "members": schema.get("members", [])}
+            if schema.get("sub_type"):
+                result["sub_type"] = schema["sub_type"]
+        if schema.get("ref"):
+            result["ref"] = schema["ref"]
+    elif kind in (
+        "any",
+        "none",
+        "bool",
+        "int",
+        "float",
+        "decimal",
+        "fraction",
+        "str",
+        "bytes",
+        "date",
+        "time",
+        "datetime",
+        "timedelta",
+        "uuid",
+        "url",
+        "multi-host-url",
+        "complex",
+    ):
+        result = {"type": kind}
+        if kind in ("time", "datetime", "timedelta") and schema.get("microseconds_precision"):
+            result["microseconds_precision"] = schema["microseconds_precision"]
+    else:
+        result = _any_schema()
+    if schema.get("ref") and "ref" not in result:
+        result["ref"] = schema["ref"]
+    cache[key] = result
+    return result
+
+
+def _numeric_null_error(errors):
+    return any(
+        error.get("input") is None and error.get("type") in ("int_type", "float_type", "decimal_type")
+        for error in errors
+    )
+
+
+_STRICT_SCALARS = {"bool", "float", "int", "str"}
+
+
+def _strict_output_scalars(schema):
+    # JSON output preserves primitive distinctions, unlike Python input validation.
+    # Keys stay lax because object keys are always strings in JSON. A definition
+    # used in key positions is duplicated as a lax copy so that value positions
+    # keep the strict primitive distinction.
+    definitions = {}
+    scanned = set()
+
+    def collect(node):
+        if type(node) is dict:
+            if id(node) in scanned:
+                return
+            scanned.add(id(node))
+            if node.get("type") == "definitions" and type(node.get("definitions")) is list:
+                for definition in node["definitions"]:
+                    if type(definition) is dict and definition.get("ref"):
+                        definitions[definition["ref"]] = definition
+            for name, value in node.items():
+                if name not in ("metadata", "config", "default"):
+                    collect(value)
+        elif type(node) is list:
+            if id(node) in scanned:
+                return
+            scanned.add(id(node))
+            for item in node:
+                collect(item)
+
+    collect(schema)
+
+    key_refs = set()
+    key_scanned = set()
+
+    def scan_keys(node, in_keys):
+        if type(node) is dict:
+            state = (id(node), in_keys)
+            if state in key_scanned:
+                return
+            key_scanned.add(state)
+            if node.get("type") == "definition-ref":
+                if in_keys:
+                    ref = node.get("schema_ref")
+                    if ref not in key_refs:
+                        key_refs.add(ref)
+                        target = definitions.get(ref)
+                        if target is not None:
+                            scan_keys(target, True)
+                return
+            for name, value in node.items():
+                if name not in ("metadata", "config", "default"):
+                    scan_keys(value, in_keys or name == "keys_schema")
+        elif type(node) is list:
+            if id(node) in key_scanned:
+                return
+            key_scanned.add(id(node))
+            for item in node:
+                scan_keys(item, in_keys)
+
+    scan_keys(schema, False)
+    memo = {}
+
+    def walk(node, in_keys):
+        if type(node) is list:
+            key = (id(node), in_keys)
+            if key in memo:
+                return memo[key]
+            result = []
+            memo[key] = result
+            result.extend(walk(item, in_keys) for item in node)
+            return result
+        if type(node) is not dict:
+            return node
+        key = (id(node), in_keys)
+        if key in memo:
+            return memo[key]
+        result = dict(node)
+        memo[key] = result
+        for name, value in node.items():
+            if name in ("metadata", "config", "default"):
+                continue
+            if type(value) in (dict, list):
+                result[name] = walk(value, in_keys or name == "keys_schema")
+        if result.get("type") == "definition-ref" and in_keys and result.get("schema_ref") in key_refs:
+            result["schema_ref"] = "key:" + result["schema_ref"]
+        if (
+            not in_keys
+            and type(result.get("type")) is str
+            and result["type"] in _STRICT_SCALARS
+            and not result.get("strict")
+        ):
+            result["strict"] = True
+        return result
+
+    result = walk(schema, False)
+    if key_refs:
+        copies = []
+        for ref in sorted(key_refs):
+            target = definitions.get(ref)
+            if target is None:
+                continue
+            copy = walk(target, True)
+            copy["ref"] = "key:" + ref
+            copies.append(copy)
+
+        injected = set()
+
+        def inject(node):
+            if type(node) is dict:
+                if id(node) in injected:
+                    return
+                injected.add(id(node))
+                if node.get("type") == "definitions" and type(node.get("definitions")) is list:
+                    existing = {definition.get("ref") for definition in node["definitions"] if type(definition) is dict}
+                    node["definitions"] = list(node["definitions"]) + [
+                        copy for copy in copies if copy.get("ref") not in existing
+                    ]
+                for value in node.values():
+                    inject(value)
+            elif type(node) is list:
+                if id(node) in injected:
+                    return
+                injected.add(id(node))
+                for item in node:
+                    inject(item)
+
+        inject(result)
+    return result
+
+
+def _structure_key(node, memo):
+    # Identity fallback for objects without meaningful equality keeps deduplication sound.
+    if type(node) is dict:
+        key = id(node)
+        if key not in memo:
+            memo[key] = "dict", tuple(sorted((name, _structure_key(value, memo)) for name, value in node.items()))
+        return memo[key]
+    if type(node) is list:
+        key = id(node)
+        if key not in memo:
+            memo[key] = "list", tuple(_structure_key(item, memo) for item in node)
+        return memo[key]
+    try:
+        hash(node)
+        return "value", node
+    except TypeError:
+        return "object", id(node)
+
+
+def _flatten_output_unions(schema):
+    # Smart unions revalidate every choice, so converging unions cost exponential
+    # time when the same reference appears once per branch. Union validation is
+    # associative: inline plain unions can be flattened and duplicate choices
+    # removed. References stay intact so shared definitions are validated once.
+    memo = {}
+
+    def rewrite(node):
+        if type(node) is list:
+            key = id(node)
+            if key in memo:
+                return memo[key]
+            result = []
+            memo[key] = result
+            result.extend(rewrite(item) for item in node)
+            return result
+        if type(node) is not dict:
+            return node
+        key = id(node)
+        if key in memo:
+            return memo[key]
+        result = dict(node)
+        memo[key] = result
+        for name, value in node.items():
+            if name in ("metadata", "config", "default"):
+                continue
+            if type(value) in (dict, list):
+                result[name] = rewrite(value)
+        if node.get("type") == "union" and type(node.get("choices")) is list:
+            flat = []
+            for choice in result["choices"]:
+                if (
+                    type(choice) is dict
+                    and choice.get("type") == "union"
+                    and type(choice.get("choices")) is list
+                    and set(choice.keys()) <= {"type", "choices", "ref", "metadata"}
+                ):
+                    flat.extend(choice["choices"])
+                else:
+                    flat.append(choice)
+            seen = set()
+            choices = []
+            structure_memo = {}
+            for choice in flat:
+                if type(choice) is dict:
+                    if choice.get("type") == "definition-ref":
+                        key = "ref", choice.get("schema_ref")
+                    elif set(choice.keys()) <= {"type", "strict"}:
+                        key = "leaf", choice.get("type"), choice.get("strict")
+                    else:
+                        key = _structure_key(choice, structure_memo)
+                else:
+                    key = "obj", id(choice)
+                if key in seen:
+                    continue
+                seen.add(key)
+                choices.append(choice)
+            result["choices"] = choices
+        return result
+
+    return rewrite(schema)
+
+
+@lru_cache
+def _output_json_validator(adapter, by_alias):
+    try:
+        definitions = _schema_definitions(adapter.core_schema)
+        output_schema = _transform_output_schema(adapter.core_schema, definitions, by_alias, {})
+        output_schema = _strict_output_scalars(output_schema)
+        output_schema = _flatten_output_unions(output_schema)
+        return SchemaValidator(output_schema)
+    except Exception:
+        return None
+
+
 def dump_result(adapter, value, *, by_alias=None):
+    from pydantic import ValidationError
+
     from ._turn import Turn
 
     _check_values(value, output=True)
@@ -404,17 +1110,14 @@ def dump_result(adapter, value, *, by_alias=None):
     if not Turn.valid_app_json(text):
         raise ValueError("Expected unambiguous JSON output")
     # A serializer can also explicitly return None for a required numeric field.
-    if "null" in text:
-        data = json.loads(text)
-        if data is None or (isinstance(data, dict) and None in data.values()):
-            if by_alias is None:
-                by_alias = adapter.core_schema.get("config", {}).get("serialize_by_alias", False)
-            schema = adapter.json_schema(mode="serialization", by_alias=by_alias)
-            if data is None:
-                missing = [schema]
-            else:
-                properties = schema.get("properties", {})
-                missing = [properties.get(key, {}) for key, item in data.items() if item is None]
-            if any(field.get("type") in ("number", "integer") for field in missing):
-                raise ValueError("Expected a finite number")
+    # Validate the emitted representation against the serialization schema. Use
+    # Python validation because the JSON parser and tuple input strictness are
+    # input-format concerns; null never coerces to a required number either way.
+    validator = _output_json_validator(adapter, by_alias) if "null" in text else None
+    if validator is not None:
+        try:
+            validator.validate_python(json.loads(text))
+        except ValidationError as error:
+            if _numeric_null_error(error.errors(include_input=True)):
+                raise ValueError("Expected a finite number") from error
     return text
