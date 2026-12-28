@@ -166,12 +166,15 @@ def _usage(reported, report, inputs, outputs, total):
         # An extra count alone cannot establish the sum.
         if base in invalid or extra in invalid:
             return None
-        return usage(reported.get(base), reported.get(extra, 0))
+        # Each count was checked on receipt. Only adding two counts can overflow.
+        if extra not in reported:
+            return reported.get(base)
+        return usage(reported.get(base), reported[extra])
 
     incoming, outgoing = count(*inputs), count(*outputs)
     if invalid:
         return _InvalidUsage(1, incoming, outgoing, None)
-    known = usage(0, reported.get(total))
+    known = reported.get(total)
     if incoming is None or outgoing is None:
         # Gemini may report extra work without the corresponding base count.
         minimum = sum(reported.get(key, 0) for key in (*inputs, *outputs))
