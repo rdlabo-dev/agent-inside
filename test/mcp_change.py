@@ -39,20 +39,26 @@ async def main():
     writes = []
     calls = []
     revision = 1
+    available = False
 
     displayed = []
 
     def change(guests, expected, key):
         assert key == ("app-approval" if mode == "immediate" else displayed[-1])
         assert guests == 4 and expected == str(revision)
-        if mode == "stale":
+        if not available or mode == "stale":
             raise VersionConflictError("secret")
         writes.append(key)
         if mode == "lost":
             raise ValueError("secret")
         return {"status": "completed", "text": "Done"}
 
-    guest = SimpleNamespace(can_change=True, current=lambda: (revision, 2), change=change)
+    def current():
+        if not available:
+            raise ValueError("Private booking hold")
+        return revision, 2
+
+    guest = SimpleNamespace(can_change=True, current=current, change=change)
 
     rescheduled = []
 
@@ -151,6 +157,12 @@ async def main():
             assert (await client.call_tool("update", {"guests": 4, "preview": False})).is_error
             assert (await client.call_tool("update", {"approve": "fake"})).is_error
             assert not calls
+            logs.clear()
+            unavailable = await client.call_tool("update", {"guests": 4})
+            assert any(e["event"] == "preview" and e.get("failed") for e in logs)
+            assert unavailable.is_error and "Private booking hold" not in str((unavailable, logs))
+            available = True
+            assert not calls and not writes
             # The host resumes an MCP proposal through the same decorated function.
             assert (await client.call_tool("reschedule", {"day": "2026-12-29"})).is_error
             access = dict(storage=storage, context=guest, version="1")
@@ -244,6 +256,10 @@ async def main():
         async with Client(
             streamable_http_client("https://demo.test/mcp", http_client=http), mode="2026-07-28"
         ) as client:
+            available = False
+            blocked = await client.call_tool("update", {"guests": 4})
+            assert blocked.structured_content["status"] == "not_executed" and len(writes) == 3
+            available = True
             result = await client.call_tool("update", {"guests": 4})
             assert result.structured_content["status"] == "completed"
             assert len(writes) == 4

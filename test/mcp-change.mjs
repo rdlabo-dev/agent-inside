@@ -10,14 +10,18 @@ let mode,
   id,
   calls = 0,
   revision = 1,
+  available = false,
   writes = 0;
 const context = {
   canChange: true,
-  current: () => ({ guests: 2, version: revision }),
+  current() {
+    if (!available) throw new Error('Private booking hold');
+    return { guests: 2, version: revision };
+  },
   change(guests, expected, key) {
     assert.equal(guests, 4);
     assert.equal(expected, String(revision));
-    if (mode === 'stale') throw new VersionConflictError('secret');
+    if (!available || mode === 'stale') throw new VersionConflictError('secret');
     writes++;
     assert.equal(key, mode === 'immediate' ? 'app-approval' : displayedId);
     if (mode === 'lost') throw new Error('secret');
@@ -87,6 +91,14 @@ try {
   assert.ok((await call({ approve: 'fake' })).isError);
   assert.ok((await call({ preview: false })).isError);
   assert.equal(calls, 0);
+  logs.length = 0;
+  const unavailable = await call();
+  assert.ok(logs.some(e => e.event === 'preview' && e.failed));
+  assert.ok(unavailable.isError);
+  available = true;
+  assert.ok(!JSON.stringify([unavailable, logs]).includes('Private booking hold'));
+  assert.equal(calls, 0);
+  assert.equal(writes, 0);
   for (mode of ['decline', 'cancel', 'changed', 'revoked', 'stale', 'approve', 'lost']) {
     context.canChange = true;
     if (mode === 'cancel') {
@@ -157,6 +169,10 @@ try {
   context.approval = { revision: String(revision), actionId: 'app-approval' };
   const before = calls;
   app = createMcpServer({ ...options, name: 'venue', preview: false });
+  available = false;
+  assert.equal((await call()).structuredContent.status, 'not_executed');
+  assert.equal(writes, 2);
+  available = true;
   assert.equal((await call()).structuredContent.status, 'completed');
   assert.equal(calls, before);
   assert.equal(writes, 3);
