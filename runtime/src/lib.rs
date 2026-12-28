@@ -689,4 +689,37 @@ mod tests {
             serde_json::from_str(&with_action.step(&act_open.to_string())).unwrap();
         assert!(act_cmd.get("stream").is_none());
     }
+
+    #[test]
+    fn unconstrained_output_is_omitted_in_any_branch_order() {
+        let mut branches = [
+            json!({"type":"string"}),
+            json!({"type":"number"}),
+            json!({"type":"boolean"}),
+            json!({"type":"null"}),
+            json!({"type":"array","items":{"$ref":"#"}}),
+            json!({"type":"object","propertyNames":{"type":"string"},"additionalProperties":{"$ref":"#"}}),
+        ];
+        let describe = |branches: &[Value]| {
+            let schema =
+                json!({"$schema":"https://json-schema.org/draft/2020-12/schema","anyOf":branches});
+            Turn::describe("Lookup", &schema.to_string())
+        };
+        for _ in 0..branches.len() {
+            branches.rotate_left(1);
+            assert_eq!(describe(&branches), "Lookup");
+            branches.reverse();
+            assert_eq!(describe(&branches), "Lookup");
+        }
+
+        assert_ne!(describe(&branches[1..]), "Lookup");
+        let mut repeated = branches.clone();
+        repeated[0] = repeated[1].clone();
+        assert_ne!(describe(&repeated), "Lookup");
+        let mut constrained = branches.clone();
+        constrained[0] = json!({"type":"string","maxLength":1});
+        assert_ne!(describe(&constrained), "Lookup");
+        let annotated = json!({"anyOf":branches,"description":"Booking"});
+        assert_ne!(Turn::describe("Lookup", &annotated.to_string()), "Lookup");
+    }
 }
