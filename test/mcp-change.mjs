@@ -56,11 +56,11 @@ let app = createMcpServer({
   ...options,
   name: 'venue',
   approve(offer) {
+    calls++;
     assert.equal(offer.status, 'pending');
     assert.equal(offer.toolId, 'booking.update');
     assert.ok(offer.summary && offer.expiresAt);
     assert.ok(!('interrupt' in offer || 'preview' in offer || 'revision' in offer));
-    calls++;
     assert.equal(offer.changes.guests.after, 4);
     id = offer.threadId;
     displayedId = offer.actionId;

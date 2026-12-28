@@ -73,14 +73,13 @@ async def main():
 
     def approve(*, offer, context):
         nonlocal revision
+        calls.append(offer)
         if offer.tool_id == "booking.reschedule":
-            calls.append(offer.thread_id)
             raise ConnectionError("Disconnected before approval")
         assert offer.status == "pending" and offer.tool_id == "booking.update"
         assert offer.summary and offer.expires_at and offer.action_id and offer.thread_id
         assert not hasattr(offer, "interrupt") and not hasattr(offer, "revision")
         displayed.append(offer.action_id)
-        calls.append(offer.thread_id)
         assert context is caller and offer.changes["guests"]["after"] == 4
         if mode == "changed":
             revision += 1
@@ -166,7 +165,7 @@ async def main():
             # The host resumes an MCP proposal through the same decorated function.
             assert (await client.call_tool("reschedule", {"day": "2026-12-29"})).is_error
             access = dict(storage=storage, context=guest, version="1")
-            pending = await reschedule.restore(calls[-1], **access)
+            pending = await reschedule.restore(calls[-1].thread_id, **access)
             assert pending.status == "pending" and pending.changes == {"day": "2026-12-29"} and not rescheduled
             done = await reschedule(action_id=pending.action_id, action="approve", **access)
             assert done.status == "executed" and rescheduled == [(date(2026, 12, 29), "1", pending.action_id)]
@@ -200,8 +199,8 @@ async def main():
                 assert len(writes) - prior_writes == int(mode in ("approve", "lost"))
                 if mode in ("lost", "changed"):
                     with TestCase().assertRaises(RuntimeError):
-                        await update.restore(calls[-1], version="2", context=guest, storage=storage)
-                    restored = await update.restore(calls[-1], version="1", context=guest, storage=storage)
+                        await update.restore(calls[-1].thread_id, version="2", context=guest, storage=storage)
+                    restored = await update.restore(calls[-1].thread_id, version="1", context=guest, storage=storage)
                     if mode == "lost":
                         assert restored.status == "outcome_unknown" and restored.action_id == displayed[-1]
                     else:
@@ -216,10 +215,10 @@ async def main():
             mode = "decline"
             result = await client.call_tool("update", {"guests": 4})
             assert result.structured_content["status"] == "declined"
-            assert await other_storage.load(calls[-1])
-            assert await storage.load(calls[-1]) is None
+            assert await other_storage.load(calls[-1].thread_id)
+            assert await storage.load(calls[-1].thread_id) is None
             with TestCase().assertRaises(RuntimeError):
-                await update.restore(calls[-1], version="1", context=guest, storage=storage)
+                await update.restore(calls[-1].thread_id, version="1", context=guest, storage=storage)
 
     mode = "immediate"
     guest.approval = SimpleNamespace(revision=str(revision), action_id="app-approval")
