@@ -13,6 +13,7 @@ class Turn:
     media_type = staticmethod(wasm.Turn.media_type)
     catalog = staticmethod(wasm.Turn.catalog)
     describe = staticmethod(wasm.Turn.describe)
+    input_schema = staticmethod(wasm.Turn.input_schema)
     text_limit = staticmethod(wasm.Turn.text_limit)
     limit_reason = staticmethod(wasm.Turn.limit_reason)
 
