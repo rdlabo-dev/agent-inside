@@ -534,11 +534,10 @@ mod tests {
         open["saved"] = turn.advance(json!({"text":"Which booking?"}))["save"].take();
         open["fresh"] = json!(false);
         open["question"] = json!("Tonight");
-        for prior in ["\u{85}", "\u{feff}"] {
-            open["saved"]["messages"][0]["content"] = json!(prior);
-            let resumed = open_turn(&open);
-            assert_eq!(resumed["history"][0]["user"], prior, "{resumed}");
-        }
+        assert_eq!(open_turn(&open)["history"][0]["user"], "\u{85}");
+        // Older SDKs accepted a standalone byte order mark.
+        open["saved"]["messages"][0]["content"] = json!("\u{feff}");
+        assert_eq!(open_turn(&open)["history"][0]["user"], "\u{feff}");
 
         let empty = json!({"question":"\u{feff}\u{a0}\t"}).to_string();
         assert!(Turn::chat_request(empty.as_bytes(), true, false, false).is_none());
