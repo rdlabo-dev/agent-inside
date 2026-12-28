@@ -22,7 +22,9 @@ from pydantic import (
     PlainSerializer,
     WithJsonSchema,
     computed_field,
+    field_serializer,
     field_validator,
+    model_serializer,
 )
 from tools import calls, tables
 from turn import capture
@@ -289,32 +291,64 @@ async def restore_seats():
     class Conditional(ReorderedAlias):
         seats: set[str] = Field(default_factory=set, exclude_if=bool)
 
+    # A serializer can output an ordered list under a key that names a set.
+    class Ranked(EmptyAlias):
+        @model_serializer
+        def ranking(self):
+            return {"": sorted(self.seats)}
+
+    class Computed(EmptyAlias):
+        seats: set[str] = Field(alias="", exclude_if=bool)
+
+        @computed_field(alias="")
+        @property
+        def ranking(self) -> list[str]:
+            return sorted(self.seats)
+
+    class Rooms(BaseModel):
+        groups: dict[int, set[str]]
+
+        @field_serializer("groups")
+        def ranking(self, groups) -> dict[int, list[str]]:
+            return {k: sorted(v) for k, v in groups.items()}
+
     # A different Python worker can enumerate the same set in a different order.
     store = memory_storage()
     model = Item(generate=AsyncMock())
     agent = Agent(model)
-    for key, schema in (("", EmptyAlias), ("1", dict[int, set[str]]), ("seats", Group)):
-        for seats in (["B", "A"], ["A", "B"], ["A", "A"]):
-            model.generate.return_value = {"text": json.dumps({key: seats})}
-            row = await agent.run("Which seats?", storage=store, output=dict[str, list[str]])
-            thread = row.thread_id
-            if seats[0] == seats[1]:
-                with TestCase().assertRaises(AgentError) as error:
-                    await agent.restore(thread, storage=store, output=schema)
-                assert error.exception.reason == "thread_conflict"
-                continue
-            restored = (await agent.restore(thread, storage=store, output=schema)).output
-            assert (restored[1] if key == "1" else restored.seats) == {"A", "B"}
-            if key != "seats":
-                continue
-            selected = await agent.restore(thread, storage=store, output=Aliased)
-            assert selected.output.selected == frozenset({"A", "B"})
-            reservation = await agent.restore(thread, storage=store, output=Reservation)
-            assert reservation.output.seats == {"A", "B"}
-            for kind in (Reordered, ReorderedAlias, Conditional):
-                with TestCase().assertRaises(AgentError) as error:
-                    await agent.restore(thread, storage=store, output=kind)
-                assert error.exception.reason == "thread_conflict"
+
+    async def save(data):
+        model.generate.return_value = {"text": json.dumps(data)}
+        return (await agent.run("Which seats?", storage=store, output=dict[str, Any])).thread_id
+
+    async def reject(thread, schema):
+        with TestCase().assertRaises(AgentError) as error:
+            await agent.restore(thread, storage=store, output=schema)
+        assert error.exception.reason == "thread_conflict"
+
+    for seats in (["B", "A"], ["A", "B"], ["A", "A"]):
+        thread = await save({"seats": seats})
+        empty = await save({"": seats})
+        rooms = await save({"groups": {"1": seats}})
+        if seats[0] == seats[1]:
+            await reject(thread, Group)
+            await reject(empty, EmptyAlias)
+            await reject(rooms, dict[str, dict[int, set[str]]])
+            continue
+        for key, kind in ((thread, Group), (thread, Reservation), (empty, EmptyAlias)):
+            assert (await agent.restore(key, storage=store, output=kind)).output.seats == {"A", "B"}
+        selected = await agent.restore(thread, storage=store, output=Aliased)
+        assert selected.output.selected == frozenset({"A", "B"})
+        groups = await agent.restore(rooms, storage=store, output=dict[str, dict[int, set[str]]])
+        assert groups.output == {"groups": {1: {"A", "B"}}}
+        for kind in (Reordered, ReorderedAlias, Conditional):
+            await reject(thread, kind)
+        if seats != sorted(seats):
+            await reject(empty, Ranked)
+            await reject(empty, Computed)
+            await reject(rooms, Rooms)
+            ranked = Annotated[set[str], PlainSerializer(sorted, return_type=list[str])]
+            await reject(rooms, dict[str, dict[int, ranked | int]])
 
 
 asyncio.run(restore_seats())
