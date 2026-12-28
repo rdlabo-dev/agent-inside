@@ -121,58 +121,46 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
-def _merge_counts(reported, report, *parts, total):
-    """Merge one cumulative report into the counts so far. An omitted or smaller count keeps its value."""
-
-    def merge(key):
+def _usage(reported, report, inputs, outputs, total):
+    # Each report is cumulative. Keep earlier components, including the largest total.
+    for key in (*inputs, *outputs, total):
         value = getattr(report, key, None)
-        previous = reported.get(key)
-        if value is None:
-            return False
-        if type(value) is int and type(previous) is int and value <= previous:
-            return False
+        if type(value) is not int or value < reported.get(key, 0):
+            continue
+        if key != total and value == reported.get(key):
+            continue
         reported[key] = value
-        return True
+        reported["partial"] = key != total
 
-    grew = [merge(key) for key in parts]
-    if getattr(report, total, None) is not None:
-        merge(total)
-    elif any(grew):
-        # An earlier total does not cover larger counts.
-        reported.pop(total, None)
-    return reported
+    def count(base, extra=None):
+        # An extra count alone cannot establish the sum.
+        return usage(reported.get(base), reported.get(extra, 0))
+
+    incoming, outgoing = count(*inputs), count(*outputs)
+    summed = usage(incoming, outgoing)
+    known = usage(0, reported.get(total))
+    if total not in reported:
+        known = summed
+    elif known is not None:
+        if summed is not None:
+            known = max(known, summed)
+        elif reported["partial"] or sum(reported.get(key, 0) for key in (*inputs, *outputs)) > known:
+            # A stale or inconsistent total cannot fill an incomplete breakdown.
+            known = None
+    return Usage(1, incoming, outgoing, known)
 
 
-def _chat_counts(reported, report):
-    return _merge_counts(reported, report, "prompt_tokens", "completion_tokens", total="total_tokens")
+def _chat_usage(reported, report):
+    return _usage(reported, report, ("prompt_tokens",), ("completion_tokens",), "total_tokens")
 
 
-def _chat_usage(counts):
-    return Usage(1, counts.get("prompt_tokens"), counts.get("completion_tokens"), counts.get("total_tokens"))
-
-
-def _gemini_counts(reported, report):
-    return _merge_counts(
+def _gemini_usage(reported, report):
+    return _usage(
         reported,
         report,
-        "prompt_token_count",
-        "tool_use_prompt_token_count",
-        "candidates_token_count",
-        "thoughts_token_count",
-        total="total_token_count",
-    )
-
-
-def _gemini_usage(counts):
-    def count(base, extra):
-        # The extra count alone cannot establish the sum.
-        return usage(counts[base], counts.get(extra, 0)) if base in counts else None
-
-    return Usage(
-        1,
-        count("prompt_token_count", "tool_use_prompt_token_count"),
-        count("candidates_token_count", "thoughts_token_count"),
-        counts.get("total_token_count"),
+        ("prompt_token_count", "tool_use_prompt_token_count"),
+        ("candidates_token_count", "thoughts_token_count"),
+        "total_token_count",
     )
 
 
@@ -259,7 +247,7 @@ def _chat(create, model, *, openai):
         return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
     def _parse_message(response, options):
-        tokens = _chat_usage(_chat_counts({}, getattr(response, "usage", None)))
+        tokens = _chat_usage({}, getattr(response, "usage", None))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = _single_choice(response.choices, usage=tokens)
@@ -356,7 +344,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        tokens = _chat_usage(_chat_counts(reported, usage_obj))
+                        tokens = _chat_usage(reported, usage_obj)
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
@@ -481,7 +469,7 @@ class _Gemini(ChatAdapter):
     async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
-        tokens = _gemini_usage(_gemini_counts({}, getattr(result, "usage_metadata", None)))
+        tokens = _gemini_usage({}, getattr(result, "usage_metadata", None))
         if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
             return None, tokens
         candidate = _single_choice(result.candidates, usage=tokens)
@@ -513,7 +501,7 @@ class _Gemini(ChatAdapter):
             async for chunk in stream:
                 report = getattr(chunk, "usage_metadata", None)
                 if report is not None:
-                    tokens = _gemini_usage(_gemini_counts(reported, report))
+                    tokens = _gemini_usage(reported, report)
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []

@@ -14,24 +14,10 @@ def usage(left, right):
         return None
 
 
-def _total(counts):
-    summed = usage(counts.input_tokens, counts.output_tokens)
-    if counts.total_tokens is None:
-        return summed
-    total = usage(0, counts.total_tokens)
-    if total is None:
-        return None
-    if summed is not None:
-        return max(total, summed)
-    # A total below a known part cannot cover the request.
-    parts = (counts.input_tokens, counts.output_tokens)
-    return None if any(type(part) is int and part > total for part in parts) else total
-
-
 def record(totals, tokens):
     # Custom models may supply only a total.
     counts = tokens if isinstance(tokens, Usage) else Usage(1, None, None, tokens)
-    tokens = _total(counts)
+    tokens = usage(0, counts.total_tokens)
     totals.requests += 1
     totals.input_tokens = usage(totals.input_tokens, counts.input_tokens)
     totals.output_tokens = usage(totals.output_tokens, counts.output_tokens)

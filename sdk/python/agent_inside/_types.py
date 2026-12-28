@@ -7,7 +7,7 @@ from pydantic import BaseModel
 
 @dataclass
 class Usage:
-    """Model requests in this call. A token count is None if any request omitted it or reported an invalid count."""
+    """Model requests in this call. Missing totals use input plus output tokens. Unknown counts are None."""
 
     requests: int
     input_tokens: int | None
