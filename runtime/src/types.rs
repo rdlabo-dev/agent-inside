@@ -226,12 +226,3 @@ pub(super) struct Handle {
     pub(super) turn: Turn,
     pub(super) output: std::ffi::CString,
 }
-
-// Keeps the app's field order when rewriting a schema for the model.
-pub(super) enum Schema {
-    Object(Vec<(String, Schema)>),
-    Array(Vec<Schema>),
-    Scalar(Value),
-}
-
-pub(super) struct SchemaVisitor;

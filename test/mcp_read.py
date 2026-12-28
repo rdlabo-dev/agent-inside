@@ -1,12 +1,11 @@
 import asyncio
 import json
 from types import SimpleNamespace
-from typing import Annotated, Literal
+from typing import Annotated
 from unittest.mock import AsyncMock
 
 import httpx2
 from agent_inside import Agent, memory_storage, tool
-from agent_inside._turn import Turn
 from agent_inside._validation import input_schema
 from agent_inside.mcp import create_mcp_server, register_tools
 from agent_inside.providers import chat
@@ -15,7 +14,7 @@ from jsonschema.validators import validator_for
 from mcp import Client, MCPError, types
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
-from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, TypeAdapter
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 from tools import booking, calls, tables
 
 
@@ -25,99 +24,18 @@ def same_validation(before, after, examples):
         assert [validator.is_valid(value) for value, _ in examples] == [valid for _, valid in examples], schema
 
 
-def compaction_keeps_validation():
-    string = {"type": "string"}
-
-    def strict(*names):
-        fields = {name: {**string, "title": name.title()} for name in names}
-        return {"type": "object", "properties": fields, "required": list(names), "additionalProperties": False}
-
-    dialect = "https://json-schema.org/draft/2020-12/schema"
-    open_status = {"status": "paid"}
-    receipt = {"status": "paid", "receipt": "r1"}
-    extra = {"status": "paid", "other": "x"}
-    branches = [strict("status"), strict("status", "receipt")]
-    refs = [{"$ref": "#/$defs/Open"}, {"$ref": "#/$defs/Paid"}]
-    cases = [
-        ({"oneOf": branches}, [(open_status, True), (receipt, True), (extra, False), ({}, False)]),
-        ({"anyOf": branches}, [(open_status, True), (receipt, True), (extra, False)]),
-        ({"$defs": {"Open": branches[0], "Paid": branches[1]}, "oneOf": refs}, [(receipt, True), (extra, False)]),
-        ({"not": strict("status")}, [(open_status, False), (receipt, True)]),
-        (
-            {"if": strict("status"), "then": {"required": ["id"]}, "else": {"required": ["receipt"]}},
-            [(open_status, False), (receipt, True), (extra, False)],
-        ),
-        ({"allOf": [strict("status")]}, [(open_status, True), (receipt, False)]),
-        (
-            {"oneOf": [{"type": "integer", "maximum": 9007199254740991}, {"type": "number", "minimum": 2**53}]},
-            [(1, True), (2**60, True), (1.5, False)],
-        ),
-        ({"not": {"type": "string", "format": "date", "pattern": "^2"}}, [("2026", False), ("soon", True)]),
-    ]
-    for body, examples in cases:
-        schema = {"$schema": dialect, **body}
-        described = Turn.describe("Find", json.dumps(schema)).removeprefix("Find\nOutput: ")
-        for compacted in [described, Turn.input_schema("find", json.dumps(schema))]:
-            assert "$schema" not in compacted and '"title"' not in compacted
-            same_validation(schema, json.loads(compacted), examples)
-
-    # A title is data inside values and a field name inside properties.
-    data = {"title": "Title", "$schema": dialect}
-    named = {
-        "$defs": {"title": {"title": "Title", "type": "object", "properties": {"title": {**string, "title": "Title"}}}},
-        "type": "object",
-        "properties": {
-            "title": {"$ref": "#/$defs/title", "default": data, "examples": [data]},
-            "exact": {"const": data},
-            "choice": {"enum": [data]},
-            "again": {"$ref": "#/$defs/title/properties/title"},
-        },
-        "dependentSchemas": {"exact": {"title": "exact", "required": ["title"]}},
-    }
-    compacted = json.loads(Turn.input_schema("find", json.dumps(named)))
-    assert compacted["$defs"] == {"title": {"type": "object", "properties": {"title": string}}}
-    assert list(compacted["properties"]) == ["title", "exact", "choice", "again"]
-    assert compacted["properties"]["title"] == named["properties"]["title"]
-    assert compacted["properties"]["exact"] == {"const": data}
-    assert compacted["properties"]["choice"] == {"enum": [data]}
-    examples = [
-        ({"title": {"title": "a"}, "exact": data, "choice": data}, True),
-        ({"exact": data}, False),
-        ({"choice": {"title": "title"}}, False),
-        ({"again": 1}, False),
-    ]
-    same_validation(named, compacted, examples)
-
-    class Cat(BaseModel):
-        model_config = ConfigDict(extra="forbid")
-        kind: Literal["cat"]
-        title: str
-
-    class Dog(BaseModel):
-        model_config = ConfigDict(extra="forbid")
-        kind: Literal["dog"]
-        friends: list["Cat | Dog"] = []
-
-    pets = TypeAdapter(Annotated[Cat | Dog, Field(discriminator="kind")]).json_schema()
-    cat = {"kind": "cat", "title": "t"}
-    examples = [(cat, True), ({"kind": "dog", "friends": [cat]}, True), ({**cat, "kind": "dog"}, False)]
-    same_validation(pets, json.loads(Turn.input_schema("find", json.dumps(pets))), examples)
-
-    tuple_schema = {"$schema": "http://json-schema.org/draft-07/schema#", "items": [string], "additionalItems": False}
-    compacted = json.loads(Turn.input_schema("find", json.dumps(tuple_schema)))
-    same_validation(tuple_schema, compacted, [(["a"], True), ([1], False), (["a", "b"], False)])
-
-
-compaction_keeps_validation()
-
-
 async def compact_schemas():
     class Open(BaseModel):
         model_config = ConfigDict(extra="forbid")
         status: str
 
+    class Details(BaseModel):
+        reference: str
+
     class Paid(Open):
+        model_config = ConfigDict(json_schema_mode_override="validation")
         receipt: str
+        details: Details | None = None
 
     @tool()
     def find(payment: Open | Paid, note: Annotated[str, Field(title="Visible note")]) -> Open | Paid:
@@ -135,6 +53,11 @@ async def compact_schemas():
 
     assert sent["parameters"]["properties"]["note"]["title"] == "Visible note"
     assert "title" not in sent["parameters"] and "title" not in sent["parameters"]["$defs"]["Paid"]
+    for schema in (described, sent["parameters"]):
+        assert "title" not in schema["$defs"]["Paid"]["properties"]["receipt"]
+        assert schema["$defs"]["Paid"]["additionalProperties"] is False
+    assert "additionalProperties" not in described["$defs"]["Details"]
+    assert sent["parameters"]["$defs"]["Details"]["additionalProperties"] is False
     paid = {"status": "paid", "receipt": "r1"}
     examples = [({"status": "open"}, True), (paid, True), ({**paid, "other": 1}, False), ({}, False)]
     same_validation(output, described, examples)

@@ -87,9 +87,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
       description: tool.read
         ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
         : tool.description,
-      inputSchema: JSON.parse(
-        loadTurn().input_schema(name, JSON.stringify(jsonSchema(tool.inputSchema, 'input'))),
-      ) as JSONSchema7,
+      inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
     }));
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.

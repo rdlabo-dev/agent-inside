@@ -46,7 +46,7 @@ from ._types import (
     _TypedRestoredReply,
     _Unknown,
 )
-from ._validation import dump_result, input_schema, validate_arguments, validate_output
+from ._validation import _ModelInputSchema, _ModelSchema, dump_result, validate_arguments, validate_output
 
 T = TypeVar("T", default=str)
 
@@ -267,15 +267,13 @@ class Agent:
             raise ValueError("Actions need a version")
 
     def _spec(self, name, fn):
-        from ._turn import Turn
-
         entry = self._catalog[name]
-        spec = {
-            "description": entry["description"],
-            "inputSchema": json.loads(Turn.input_schema(name, json.dumps(input_schema(fn.inputs)))),
-        }
+        inputs = fn.inputs.model_json_schema(schema_generator=_ModelInputSchema)
+        if inputs.get("title") == name:
+            del inputs["title"]
+        spec = {"description": entry["description"], "inputSchema": inputs}
         if name not in self._actions:
-            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization")
+            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
         return spec
 
     @overload

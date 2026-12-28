@@ -38,12 +38,6 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "input_schema")]
-    fn py_input_schema(name: &str, schema: &str) -> String {
-        Self::input_schema(name, schema)
-    }
-
-    #[staticmethod]
     #[pyo3(name = "usage",signature=(left,right))]
     fn py_usage(left: Option<f64>, right: Option<f64>) -> Option<u64> {
         Self::usage(left, right).map(|v| v as u64)
