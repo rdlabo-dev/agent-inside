@@ -9,22 +9,146 @@ fn listed(list: &str, item: &str) -> bool {
     !item.is_empty() && list.split_ascii_whitespace().any(|x| x == item)
 }
 // Shared head lexicon and optional lower-precision forms for stage 17.
-const BROAD: &str = "
- personas países meses artiklan artiklassa negara jiwa orang tahun
- тысяч миллионов kg km cm mm";
-const BASIC: &str = "
- years hours times months days day year weeks minutes people points seats guests rooms items
- Jahren Jahre Tagen Tage Meter Metern Millionen Minuten Einwohner Menschen Stunden Personen
- puntos semanas kilos años minutos días kilómetros horas
- heures millions milliards kilomètres matchs personnes mois jours ans mètres
- pontos dias pessoas passageiros anos escudos hectares vagas quilómetros
- vuotta prosenttia jäsentä ihmistä vuoden artikla
- år kr kronor procent miljoner dagar röster miljarder månader
- tuổi giờ người phút giây tháng
- kali menit unit Hektar Spielen Gemeinden
- лет процентов человек рублей миллиардов долларов метров часов километров
- फीसदी रुपये लोग लोगों साल सीटों किलोमीटर फुट बजे मीटर मिनट वर्ष
- yaşında kişi gün dakika yıl adet tane bardak dolarlık yılda YTL";
+fn broad(s: &str) -> bool {
+    matches!(
+        s,
+        "personas"
+            | "países"
+            | "meses"
+            | "artiklan"
+            | "artiklassa"
+            | "negara"
+            | "jiwa"
+            | "orang"
+            | "tahun"
+            | "тысяч"
+            | "миллионов"
+            | "kg"
+            | "km"
+            | "cm"
+            | "mm"
+    )
+}
+
+fn basic(s: &str) -> bool {
+    matches!(
+        s,
+        "years"
+            | "hours"
+            | "times"
+            | "months"
+            | "days"
+            | "day"
+            | "year"
+            | "weeks"
+            | "minutes"
+            | "people"
+            | "points"
+            | "seats"
+            | "guests"
+            | "rooms"
+            | "items"
+            | "Jahren"
+            | "Jahre"
+            | "Tagen"
+            | "Tage"
+            | "Meter"
+            | "Metern"
+            | "Millionen"
+            | "Minuten"
+            | "Einwohner"
+            | "Menschen"
+            | "Stunden"
+            | "Personen"
+            | "puntos"
+            | "semanas"
+            | "kilos"
+            | "años"
+            | "minutos"
+            | "días"
+            | "kilómetros"
+            | "horas"
+            | "heures"
+            | "millions"
+            | "milliards"
+            | "kilomètres"
+            | "matchs"
+            | "personnes"
+            | "mois"
+            | "jours"
+            | "ans"
+            | "mètres"
+            | "pontos"
+            | "dias"
+            | "pessoas"
+            | "passageiros"
+            | "anos"
+            | "escudos"
+            | "hectares"
+            | "vagas"
+            | "quilómetros"
+            | "vuotta"
+            | "prosenttia"
+            | "jäsentä"
+            | "ihmistä"
+            | "vuoden"
+            | "artikla"
+            | "år"
+            | "kr"
+            | "kronor"
+            | "procent"
+            | "miljoner"
+            | "dagar"
+            | "röster"
+            | "miljarder"
+            | "månader"
+            | "tuổi"
+            | "giờ"
+            | "người"
+            | "phút"
+            | "giây"
+            | "tháng"
+            | "kali"
+            | "menit"
+            | "unit"
+            | "Hektar"
+            | "Spielen"
+            | "Gemeinden"
+            | "лет"
+            | "процентов"
+            | "человек"
+            | "рублей"
+            | "миллиардов"
+            | "долларов"
+            | "метров"
+            | "часов"
+            | "километров"
+            | "फीसदी"
+            | "रुपये"
+            | "लोग"
+            | "लोगों"
+            | "साल"
+            | "सीटों"
+            | "किलोमीटर"
+            | "फुट"
+            | "बजे"
+            | "मीटर"
+            | "मिनट"
+            | "वर्ष"
+            | "yaşında"
+            | "kişi"
+            | "gün"
+            | "dakika"
+            | "yıl"
+            | "adet"
+            | "tane"
+            | "bardak"
+            | "dolarlık"
+            | "yılda"
+            | "YTL"
+    )
+}
+
 fn range(left: &str) -> bool {
     let mut w = left.split_whitespace().rev();
     matches!(
@@ -61,7 +185,7 @@ pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
     let r = right.trim_start();
     let i = s.len() - r.len();
     let prev = left.trim_end();
-    let before = prev.rsplit(|c| !word(c)).next().unwrap_or("");
+
     let initial = left.chars().next_back();
     let digits = s[a..b].chars().count();
     if prev.ends_with(['-', '–', '×', '/'])
@@ -91,9 +215,7 @@ pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
     {
         return;
     }
-    let end = r.find(|c| !word(c)).unwrap_or(r.len());
-    let next = &r[..end];
-    let rest = &r[end..];
+
     let quantity = |p: usize, q: usize, out: &mut Emit<'_>| out("quantity", a, b, p, q);
     if i == b {
         for label in [
@@ -133,6 +255,7 @@ pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
         }
     }
     if initial.is_some_and(char::is_whitespace) {
+        let before = prev.rsplit(|c| !word(c)).next().unwrap_or("");
         let date = digits == 4 && s[a..b].starts_with(['1', '2']);
         if digits == 4 && !r.is_empty() && !r.starts_with(['-', '–']) {
             for era in ["พ.ศ.", "ค.ศ."] {
@@ -193,13 +316,16 @@ pub fn bind(s: &str, a: usize, b: usize, strict: bool, out: &mut Emit<'_>) {
         quantity(i, i + 1, out);
         return;
     }
-    if i == b || digits > 3 || rest.starts_with(['-', '/']) || initial.is_some_and(word) {
+    if i == b || digits > 3 || initial.is_some_and(word) {
         return;
     }
-    if rest.starts_with(char::is_numeric) {
+    let end = r.find(|c| !word(c)).unwrap_or(r.len());
+    let next = &r[..end];
+    let rest = &r[end..];
+    if rest.starts_with(['-', '/']) || rest.starts_with(char::is_numeric) {
         return;
     }
-    if listed(BASIC, next) || (!strict && listed(BROAD, next)) {
+    if basic(next) || (!strict && broad(next)) {
         quantity(i, i + end, out);
     } else if (!strict || (a == 0 && rest.trim().is_empty()))
         && next.ends_with('s')

@@ -1,5 +1,7 @@
 # How much of a quantity can a tiny parser recover?
 
+**Update** — [17-language follow-up under 100 KB](MULTILINGUAL.md). Stage 18 reaches 98.77% precision and 23.29% recall on a fresh holdout. Use the linked report for the current build. The results below describe the original experiment at c45e303.
+
 This isolated experiment emits directed relations between slices of the original UTF-8 text. It accepts mixed scripts without a language flag. No network, learned weights, domain dictionary, SDK dependency or heap allocation is required by the parser. It knows a few counters, units and grammatical markers. It cannot infer arbitrary syntax.
 
 **Decision: keep this out of the runtime.** The primary candidate recovered 219 of 2,705 numeric attachments with 19 false links. It missed the 99% precision target and its correct links concentrated in a few languages. The code fits the 100,000 byte ceiling. A 738 byte compressed Rust function is not a 738 byte executable.
