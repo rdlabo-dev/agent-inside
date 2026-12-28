@@ -808,6 +808,8 @@ class Agent:
                         raise
                     value = {"skipped": error.args[0]}
                 continue
+            # A new generation supersedes the draft the turn declined.
+            reset()
             visible = dict(self._visible_tools(context))
             if not has_access(list(visible)):
                 raise PermissionError("Access denied")

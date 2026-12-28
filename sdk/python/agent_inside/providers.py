@@ -117,10 +117,7 @@ class _StreamBuffer:
     def finish_text(self):
         if self.bytes > self._text_limit:
             return {"textOverflow": True}
-        text = "".join(self.parts)
-        if self._allow_text and not text.strip():
-            self.reset()
-        return {"text": text}
+        return {"text": "".join(self.parts)}
 
 
 def _compact_json(value):

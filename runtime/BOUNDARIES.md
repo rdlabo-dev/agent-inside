@@ -61,7 +61,9 @@ the shared runtime can make it from facts the host already has.
   same result on the open stream. Rust permits live drafts with `stream: true`
   only for plain answers without attachments or authorized actions.
   Classification and compression stay private. Bindings own transport,
-  provider streaming, preamble resets and cancellation.
+  provider streaming, preamble resets and cancellation. If the turn requests
+  another generation, clear any emitted draft before reporting progress.
+  Only the turn decides whether the answer was blank.
   Use `Turn.text_limit()` to bound live drafts. Require a provider finish
   signal before accepting an answer or dispatching a tool. On a truncated
   stream discard the draft and fail the turn without saving it.

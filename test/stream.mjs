@@ -976,45 +976,25 @@ for (const { text, finish, tokens, logged } of failures.invalidReplies) {
     { type: 'progress', stage: 'generate' },
     { type: 'text', text: 'Not allowed.' },
   ]);
+}
 
-  const wsModel = scriptedStream([
-    {
+// A late consumer must see only discarded drafts reset, before the next generation.
+for (const { text, retry } of failures.drafts) {
+  const model = scriptedStream(
+    [text, 'Recovered.'].map(delta => ({
       parts: [
-        { type: 'stream-start', warnings: [] },
-        { type: 'text-delta', id: '1', delta: '   ' },
-        {
-          type: 'finish',
-          finishReason: { unified: 'stop' },
-          usage: { inputTokens: { total: 2 }, outputTokens: { total: 2 } },
-        },
+        { type: 'text-delta', id: '1', delta },
+        { type: 'finish', finishReason: { unified: 'stop' } },
       ],
-    },
-    {
-      parts: [
-        { type: 'stream-start', warnings: [] },
-        { type: 'text-delta', id: '2', delta: 'Recovered.' },
-        {
-          type: 'finish',
-          finishReason: { unified: 'stop' },
-          usage: { inputTokens: { total: 2 }, outputTokens: { total: 2 } },
-        },
-      ],
-    },
-  ]);
-  const wsReply = createAgent({ model: wsModel }).stream('Hello');
-  // A late consumer must still see the reset and retry in order.
-  const wsRes = await wsReply.result;
-  const wsEvents = [];
-  for await (const event of wsReply.stream) wsEvents.push(event);
-  assert.equal(wsRes.status, 'completed');
-  assert.equal(wsRes.output, 'Recovered.');
-  assert.deepEqual(wsEvents, [
-    { type: 'progress', stage: 'generate' },
-    { type: 'text', text: '   ' },
-    { type: 'reset' },
-    { type: 'progress', stage: 'generate' },
-    { type: 'text', text: 'Recovered.' },
-  ]);
+    })),
+  );
+  const reply = createAgent({ model }).stream('Hello');
+  const result = await reply.result;
+  const progress = { type: 'progress', stage: 'generate' };
+  const expected = [progress, { type: 'text', text }];
+  if (retry) expected.push({ type: 'reset' }, progress, { type: 'text', text: 'Recovered.' });
+  assert.equal(result.output, retry ? 'Recovered.' : text);
+  assert.deepEqual(await Array.fromAsync(reply.stream), expected);
 }
 
 // 10b. Access revocation during provider streaming gates descriptions and text disclosure
