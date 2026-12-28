@@ -140,8 +140,10 @@ impl Turn {
                 }
                 return command;
             }
+            // Loaded notes already precede every retained message. Only oversized
+            // history needs another pass when compression was skipped.
+            row.trim();
         }
-        row.trim();
         self.first_generation()
     }
 

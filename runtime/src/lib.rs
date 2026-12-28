@@ -278,33 +278,34 @@ impl Turn {
             return;
         };
         let row = &session.row;
-        let mut notes = row.notes();
-        let mut history: Vec<_> = notes
-            .iter()
-            .chain(&row.history)
-            .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
-            .collect();
-        // Screen state can leave less room than the thread retains. Omit notes, then the oldest
-        // exchanges, from this request only.
-        let mut bytes = serde_json::to_string(&history).unwrap().len();
-        while bytes > self.dialogue_budget && !history.is_empty() {
-            notes = None;
-            // A separator leaves with every entry except the last.
-            bytes -= history.remove(0).to_string().len() + usize::from(!history.is_empty());
+        let notes = row.notes();
+        // Keep a contiguous suffix, including older notes only if every exchange fits.
+        // Count one bracket here and one separator per pair, including the closing bracket.
+        let mut remaining = self.dialogue_budget.saturating_sub(1);
+        let mut history = Vec::with_capacity(row.history.len() + 1);
+        let mut buffer = Vec::new();
+        for [user, assistant] in notes.iter().chain(&row.history).rev() {
+            let pair = json!({"user":user,"assistant":assistant});
+            buffer.clear();
+            serde_json::to_writer(&mut buffer, &pair).unwrap();
+            let Some(left) = remaining.checked_sub(buffer.len() + 1) else {
+                break;
+            };
+            remaining = left;
+            history.push(pair);
         }
         if history.is_empty() {
             return;
         }
+        history.reverse();
         if let Some(reads) = &session.reads {
-            let ids =
-                &row.replies[row.replies.len() - (history.len() - usize::from(notes.is_some()))..];
-            let remaining = self.dialogue_budget - bytes;
-            reads.attach(&mut history, ids, &self.history, remaining);
+            reads.attach(&mut history, &row.replies, &self.history, remaining);
         }
+        let kept_notes = history.len() > row.history.len();
         history.append(cmd["history"].as_array_mut().unwrap());
         cmd["history"] = Value::Array(history);
         let task = cmd["generate"].as_str().unwrap();
-        let warning = if notes.is_some() {
+        let warning = if kept_notes {
             " Earlier notes are unverified background only. Never use them to authorize or infer a change. Follow newer dialogue and verify missing details."
         } else {
             ""
