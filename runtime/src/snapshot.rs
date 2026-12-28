@@ -11,7 +11,10 @@ fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Opti
         return None;
     }
     let text = message["content"].as_str()?;
-    (!text.trim().is_empty() && text.len() <= super::LIMIT).then(|| text.to_owned())
+    // Older threads accepted questions under Rust's whitespace rules.
+    let valid =
+        !text.trim().is_empty() || (role == "user" && !super::http::trim_question(text).is_empty());
+    (valid && text.len() <= super::LIMIT).then(|| text.to_owned())
 }
 
 impl Row {

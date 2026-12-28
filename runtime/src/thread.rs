@@ -1,5 +1,5 @@
 use super::types::{Action, ActionSpec, Row, Session, Status, Terms};
-use super::{LIMIT, Phase, Turn, call_name};
+use super::{LIMIT, Phase, Turn, call_name, http};
 use serde_json::{Map, Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
@@ -293,7 +293,7 @@ impl Turn {
             return self.dispatch(call);
         }
         if input["op"] == "run" {
-            if s.question.trim().is_empty() || s.row.last > (1 << 53) - 3 {
+            if http::trim_question(&s.question).is_empty() || s.row.last > (1 << 53) - 3 {
                 return conflict();
             }
             match &s.row.action {
@@ -518,6 +518,35 @@ mod tests {
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
     }
+    #[test]
+    fn http_question_remains_valid_when_opening_a_stored_turn() {
+        let body = json!({"question":"\u{feff} \u{85}\t"}).to_string();
+        let stateless = Turn::chat_request(body.as_bytes(), true, false, false).unwrap();
+        let stored = Turn::chat_request(body.as_bytes(), true, true, false).unwrap();
+        assert_eq!(stored, stateless);
+        let parsed: Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(parsed["question"], "\u{85}");
+
+        let mut open = request();
+        open["question"] = parsed["question"].clone();
+        let mut turn = Turn::new();
+        assert!(turn.advance(open.clone()).get("generate").is_some());
+        open["saved"] = turn.advance(json!({"text":"Which booking?"}))["save"].take();
+        open["fresh"] = json!(false);
+        open["question"] = json!("Tonight");
+        assert_eq!(open_turn(&open)["history"][0]["user"], "\u{85}");
+        // Older SDKs accepted a standalone byte order mark.
+        open["saved"]["messages"][0]["content"] = json!("\u{feff}");
+        assert_eq!(open_turn(&open)["history"][0]["user"], "\u{feff}");
+
+        let empty = json!({"question":"\u{feff}\u{a0}\t"}).to_string();
+        assert!(Turn::chat_request(empty.as_bytes(), true, false, false).is_none());
+        assert!(Turn::chat_request(empty.as_bytes(), true, true, false).is_none());
+        open["question"] = json!("\u{feff}\u{a0}\t");
+        let command: Value = serde_json::from_str(&Turn::new().step(&open.to_string())).unwrap();
+        assert_eq!(command["stop"], "thread_conflict");
+    }
+
     #[test]
     fn guidance_cannot_supply_conversation_history() {
         let mut resumed = request();
