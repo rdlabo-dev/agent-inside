@@ -50,10 +50,12 @@ class _StreamBuffer:
             self.finish_reason = getattr(choice, "finish_reason", None)
         # Usage can also arrive on its own after the last choice.
         if report is not None:
+            first = self.tokens is None
             self.tokens = self._parse_usage(self._reported, report)
             # Earlier partial reports alone cannot establish final usage on early exit.
             if self.finish_reason is not None and (
-                self.final_usage is not None or self._parse_usage({}, report).total_tokens is not None
+                self.final_usage is not None
+                or (self.tokens if first else self._parse_usage({}, report)).total_tokens is not None
             ):
                 self.final_usage = self.tokens
         return choice
@@ -77,11 +79,17 @@ class _StreamBuffer:
             if self._observer and self._observer.on_tool:
                 self._observer.on_tool(tool_name)
 
-    def flush_tool_progress(self):
+    def finish(self, *, complete, accepted):
+        if not complete:
+            self.reset()
+            raise self.incomplete()
         if self.saw_tool and not self.notified_tool:
             self.notified_tool = True
             if self._observer and self._observer.on_tool:
                 self._observer.on_tool(None)
+        if not accepted:
+            self.reset()
+        return accepted
 
     async def aclose(self):
         aclose = getattr(self._stream, "aclose", None)
@@ -430,12 +438,8 @@ def _chat(create, model, *, openai):
                 raise
             finally:
                 await buf.aclose()
-            if buf.finish_reason is None:
-                buf.reset()
-                raise buf.incomplete()
-            buf.flush_tool_progress()
-            if refusal or not _finished(buf.finish_reason, options):
-                buf.reset()
+            reason = buf.finish_reason
+            if not buf.finish(complete=reason is not None, accepted=not refusal and _finished(reason, options)):
                 return None, buf.tokens
             if tool_calls:
                 return _parse_calls(_stream_calls(tool_calls)), buf.tokens
@@ -555,7 +559,7 @@ class _Gemini(ChatAdapter):
                     if getattr(p, "function_call", None):
                         call = _gemini_call(p.function_call, stream=buf)
                         call_id = getattr(p.function_call, "id", None)
-                        args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
+                        args = _compact_json(call["args"])
                         if buf.add_input(call_id, call["name"], args, len(calls) + 1):
                             return {"textOverflow": True}, buf.final_usage
                         calls.append(call)
@@ -569,12 +573,8 @@ class _Gemini(ChatAdapter):
             raise
         finally:
             await buf.aclose()
-        if buf.finish_reason is None and not blocked:
-            buf.reset()
-            raise buf.incomplete()
-        buf.flush_tool_progress()
-        if blocked or buf.finish_reason != "STOP":
-            buf.reset()
+        reason = buf.finish_reason
+        if not buf.finish(complete=reason is not None or blocked, accepted=not blocked and reason == "STOP"):
             return None, buf.tokens
         if calls:
             return {"calls": calls}, buf.tokens

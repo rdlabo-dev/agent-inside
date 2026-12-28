@@ -552,18 +552,21 @@ async def main():
         assert turn["failed"] and turn.get("totalTokens") == case["logged"]
         assert [e["type"] async for e in reply.stream].count("reset") == 1
 
-    # A trailing report cannot erase the final total or charge another response.
+    # Only a final report from this response can establish usage on an incomplete stream.
     finished = _openai_chunk(content="Hi", finish_reason="stop", response_id="a", total_tokens=5)
-    for tail in (
-        [SimpleNamespace(choices=[], usage=SimpleNamespace()), _openai_chunk(content="late")],
-        [_openai_chunk(response_id="b", total_tokens=200)],
+    empty = SimpleNamespace(choices=[], usage=SimpleNamespace())
+    late = _openai_chunk(content="late")
+    for chunks, expected in (
+        ([finished, empty, late], 5),
+        ([finished, _openai_chunk(response_id="b", total_tokens=200)], 5),
+        ([_openai_chunk(content="Hi", total_tokens=5), _openai_chunk(finish_reason="stop"), empty, late], None),
     ):
         logger, turn = capture()
-        agent = Agent(_scripted_openai([_aiter([finished, *tail])]), logger=logger)
+        agent = Agent(_scripted_openai([_aiter(chunks)]), logger=logger)
         store = TrackingStorage()
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
             await agent.stream("Hello", storage=store).result
-        assert store.saves == 0 and turn["totalTokens"] == 5
+        assert store.saves == 0 and turn.get("totalTokens") == expected
 
     model = _scripted_openai([lambda p: asyncio.sleep(0, result=slow_stream(p))])
     agent = Agent(model)
@@ -1032,6 +1035,15 @@ async def main():
         return _aiter(chunks)
 
     google_client.models.generate_content_stream = late_call
+    # Gemini can block a prompt without a candidate or finish reason.
+    chunks = [
+        SimpleNamespace(
+            prompt_feedback=SimpleNamespace(block_reason="SAFETY"), usage_metadata=SimpleNamespace(total_token_count=3)
+        )
+    ]
+    model = create_google(google_client)("gemini-test")
+    assert await model.generate_stream("Hi", tools={}, history=[], system="") == (None, 3)
+
     logger, turn = capture()
     agent = Agent(create_google(google_client)("gemini-test"), tools=[reserve], version="1", logger=logger)
     for chunks in (
