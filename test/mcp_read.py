@@ -3,15 +3,74 @@ import json
 from copy import deepcopy
 from types import SimpleNamespace
 from typing import Annotated
+from unittest.mock import AsyncMock
 
 import httpx2
-from agent_inside import Agent, tool
+from agent_inside import Agent, memory_storage, tool
+from agent_inside._validation import input_schema
 from agent_inside.mcp import create_mcp_server, register_tools
+from agent_inside.providers import chat
+from jsonschema import Draft202012Validator
+from jsonschema.validators import validator_for
 from mcp import Client, MCPError, types
 from mcp.client.streamable_http import streamable_http_client
 from mcp.server import Server
-from pydantic import BaseModel, Field, PlainSerializer
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer
 from tools import booking, calls, tables
+
+
+def same_validation(before, after, examples):
+    for schema in (before, after):
+        validator = validator_for(schema, default=Draft202012Validator)(schema)
+        assert [validator.is_valid(value) for value, _ in examples] == [valid for _, valid in examples], schema
+
+
+async def compact_schemas():
+    class Open(BaseModel):
+        model_config = ConfigDict(extra="forbid")
+        status: str
+
+    class Details(BaseModel):
+        reference: str
+
+    class Paid(Open):
+        model_config = ConfigDict(json_schema_mode_override="validation")
+        receipt: str
+        details: Details | None = None
+
+    @tool()
+    def find(payment: Open | Paid, note: Annotated[str, Field(title="Visible note")]) -> Open | Paid:
+        """Find"""
+        return payment
+
+    reply = SimpleNamespace(tool_calls=[], content="OK")
+    create = AsyncMock(return_value=SimpleNamespace(choices=[SimpleNamespace(message=reply)]))
+    agent = Agent(chat(create, model="local"), tools=[find])
+    await agent.run("Find a payment", storage=memory_storage())
+    sent = create.call_args.kwargs["tools"][0]["function"]
+    parameters = input_schema(find.inputs)
+    output = find.outputs.json_schema(mode="serialization")
+    described = json.loads(sent["description"].removeprefix("Find\nOutput: "))
+
+    assert sent["parameters"]["properties"]["note"]["title"] == "Visible note"
+    assert "title" not in sent["parameters"] and "title" not in sent["parameters"]["$defs"]["Paid"]
+    for schema in (described, sent["parameters"]):
+        assert "title" not in schema["$defs"]["Paid"]["properties"]["receipt"]
+        assert schema["$defs"]["Paid"]["additionalProperties"] is False
+    assert "additionalProperties" not in described["$defs"]["Details"]
+    assert sent["parameters"]["$defs"]["Details"]["additionalProperties"] is False
+    paid = {"status": "paid", "receipt": "r1"}
+    examples = [({"status": "open"}, True), (paid, True), ({**paid, "other": 1}, False), ({}, False)]
+    same_validation(output, described, examples)
+    same_validation(
+        parameters,
+        sent["parameters"],
+        [({"payment": value, "note": "n"}, valid) for value, valid in examples],
+    )
+
+
+asyncio.run(compact_schemas())
+
 
 for hosts in (None, [], [""], "demo.test", [None]):
     try:
