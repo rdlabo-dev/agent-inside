@@ -384,7 +384,11 @@ impl Turn {
         if call_name(call).is_none() {
             return self.generate("invalid input");
         }
-        if self.history.iter().any(|entry| entry["call"] == *call) {
+        if self
+            .history
+            .iter()
+            .any(|entry| model_json::same_value(&entry["call"], call))
+        {
             return self.after_tool(
                 "Already answered. Use the result or request only missing information.",
             );
@@ -638,6 +642,35 @@ mod tests {
         assert!(turn.advance(proposal).get("generate").is_some());
         assert_eq!(turn.advance(json!({"text":"20000"}))["complete"], "20000");
         assert_eq!(turn.advance(json!({"text":"more"}))["stop"], "error");
+    }
+
+    #[test]
+    fn duplicate_lookups_ignore_json_number_spelling() {
+        let mut turn = Turn::new();
+        turn.step(r#"{"open":null,"guidance":{},"maxSteps":8}"#);
+        let first = r#"{"calls":[{"name":"tables","args":{"guests":[4,0],"filter":{}}}]}"#;
+        let second = r#"{"calls":[{"name":"tables","args":{"filter":{},"guests":[4.0,-0.0]}}]}"#;
+        let command: Value = serde_json::from_str(&turn.step(first)).unwrap();
+        assert!(command.get("read").is_some());
+        turn.step(r#"{"result":2}"#);
+        let command: Value = serde_json::from_str(&turn.step(second)).unwrap();
+        assert!(command.get("read").is_none(), "{command}");
+        assert_eq!(command["history"][0]["result"], 2);
+
+        for guests in [
+            "[0,4]",
+            "[9007199254740993]",
+            "[9007199254740992.0]",
+            "[18446744073709551615]",
+            "[18446744073709551616.0]",
+        ] {
+            let guests: Value = serde_json::from_str(guests).unwrap();
+            let proposal =
+                json!({"calls":[{"name":"tables","args":{"guests":guests,"filter":{}}}]});
+            let command: Value = serde_json::from_str(&turn.step(&proposal.to_string())).unwrap();
+            assert!(command.get("read").is_some(), "{command}");
+            turn.step(r#"{"result":2}"#);
+        }
     }
 
     #[test]

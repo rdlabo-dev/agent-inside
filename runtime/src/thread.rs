@@ -1,6 +1,6 @@
 use super::types::{Action, ActionSpec, Row, Session, Status, Terms};
-use super::{LIMIT, Phase, Turn, call_name};
-use serde_json::{Map, Value, json};
+use super::{LIMIT, Phase, Turn, call_name, http, model_json};
+use serde_json::{Value, json};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
@@ -15,25 +15,6 @@ pub(super) fn portable_numbers(value: &Value) -> bool {
     }
 }
 
-// Both offers passed portable_numbers, so integers compare exactly as f64.
-// A Python worker may return 200.0 after a JavaScript worker saved 200.
-fn same_changes(old: &Map<String, Value>, new: &Map<String, Value>) -> bool {
-    fn same(a: &Value, b: &Value) -> bool {
-        match (a, b) {
-            (Value::Number(x), Value::Number(y)) => x.as_f64() == y.as_f64(),
-            (Value::Object(x), Value::Object(y)) => same_changes(x, y),
-            (Value::Array(x), Value::Array(y)) => {
-                x.len() == y.len() && x.iter().zip(y).all(|(a, b)| same(a, b))
-            }
-            _ => a == b,
-        }
-    }
-    old.len() == new.len()
-        && old
-            .iter()
-            .all(|(k, v)| new.get(k).is_some_and(|w| same(v, w)))
-}
-
 impl Terms {
     fn matches(&self, other: &Self) -> bool {
         let Self {
@@ -45,7 +26,7 @@ impl Terms {
         revision == &other.revision
             && summary == &other.summary
             && warnings == &other.warnings
-            && same_changes(changes, &other.changes)
+            && model_json::same_object(changes, &other.changes)
     }
 
     fn valid(&self) -> bool {
@@ -293,7 +274,7 @@ impl Turn {
             return self.dispatch(call);
         }
         if input["op"] == "run" {
-            if s.question.trim().is_empty() || s.row.last > (1 << 53) - 3 {
+            if http::trim_question(&s.question).is_empty() || s.row.last > (1 << 53) - 3 {
                 return conflict();
             }
             match &s.row.action {
@@ -517,6 +498,29 @@ mod tests {
     fn terms() -> Value {
         json!({"revision":"r","summary":"Change seats","changes":{"seats":{"before":2,"after":4},"totalUSD":200},"warnings":["fee"],"private":"hidden"})
     }
+
+    #[test]
+    fn http_question_remains_valid_when_opening_a_stored_turn() {
+        let body = json!({"question":"\u{feff} \u{85}\t"}).to_string();
+        let stateless = Turn::chat_request(body.as_bytes(), true, false, false).unwrap();
+        let stored = Turn::chat_request(body.as_bytes(), true, true, false).unwrap();
+        assert_eq!(stored, stateless);
+        let parsed: Value = serde_json::from_str(&stored).unwrap();
+        assert_eq!(parsed["question"], "\u{85}");
+
+        let mut open = request();
+        open["question"] = parsed["question"].clone();
+        let command: Value = serde_json::from_str(&Turn::new().step(&open.to_string())).unwrap();
+        assert!(command.get("generate").is_some(), "{command}");
+
+        let empty = json!({"question":"\u{feff}\u{a0}\t"}).to_string();
+        assert!(Turn::chat_request(empty.as_bytes(), true, false, false).is_none());
+        assert!(Turn::chat_request(empty.as_bytes(), true, true, false).is_none());
+        open["question"] = json!("\u{feff}\u{a0}\t");
+        let command: Value = serde_json::from_str(&Turn::new().step(&open.to_string())).unwrap();
+        assert_eq!(command["stop"], "thread_conflict");
+    }
+
     #[test]
     fn guidance_cannot_supply_conversation_history() {
         let mut resumed = request();

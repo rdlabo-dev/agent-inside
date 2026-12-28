@@ -50,7 +50,12 @@ pub(super) fn decision_thread<'a>(id: &'a str, action: &str) -> Option<&'a str> 
     }
 }
 
-// Match Fetch decoding and ECMAScript trim.
+// Match ECMAScript trim for both HTTP and stored questions.
+pub(super) fn trim_question(raw: &str) -> &str {
+    raw.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
+}
+
+// Match Fetch decoding.
 pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -> Option<String> {
     let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(bytes);
     let mut json = serde_json::Deserializer::from_str(str::from_utf8(bytes).ok()?);
@@ -67,8 +72,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
             return None;
         }
         let raw = value.as_str()?;
-        let question =
-            raw.trim_matches(|c: char| c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()));
+        let question = trim_question(raw);
         if question.is_empty() {
             return None;
         }
