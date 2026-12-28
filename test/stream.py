@@ -2,12 +2,9 @@ import asyncio
 import json
 from types import SimpleNamespace
 from unittest import TestCase
-from unittest.mock import AsyncMock
 
 from agent_inside import Agent, AgentError, memory_storage, tool
-from agent_inside._turn import Turn
 from agent_inside.providers import chat, create_google, create_openai
-from google.genai import types
 from pydantic import BaseModel, Field
 
 
@@ -130,216 +127,7 @@ async def check_concurrent_reads():
     assert result.output == "Hi" and result.usage.total_tokens == 7
 
 
-def _gemini(parts=(), reason=None, **fields):
-    candidates = [types.Candidate(content=types.Content(role="model", parts=list(parts)), finish_reason=reason)]
-    return types.GenerateContentResponse(candidates=candidates, **fields)
-
-
-def _gemini_model(chunks):
-    async def generate_content(**_payload):
-        return chunks
-
-    async def generate_content_stream(**_payload):
-        return _aiter(chunks)
-
-    models = SimpleNamespace(generate_content=generate_content, generate_content_stream=generate_content_stream)
-    return create_google(SimpleNamespace(models=models))("gemini-test")
-
-
-async def check_oversized_tool_input():
-    consumed, closed = [], []
-
-    async def openai():
-        try:
-            yield _openai_chunk(tool_calls=[_openai_tc(0, name="tables", arguments='{"note":"')])
-            for _ in range(256):
-                consumed.append(1)
-                yield _openai_chunk(tool_calls=[_openai_tc(0, arguments="x" * 1024)])
-            yield _openai_chunk(finish_reason="length")
-        finally:
-            closed.append(1)
-
-    async def gemini():
-        try:
-            yield _gemini([types.Part(function_call=types.FunctionCall(name="tables", will_continue=True))])
-            for _ in range(256):
-                consumed.append(1)
-                fragment = types.PartialArg(json_path="$.note", string_value="x" * 1024, will_continue=True)
-                call = types.FunctionCall(partial_args=[fragment], will_continue=True)
-                yield _gemini([types.Part(function_call=call)])
-        finally:
-            closed.append(1)
-
-    async def stream_gemini(**_payload):
-        return gemini()
-
-    google = create_google(SimpleNamespace(models=SimpleNamespace(generate_content_stream=stream_gemini)))
-    for model in (_scripted_openai([openai() for _ in range(8)]), google("gemini-test")):
-        consumed.clear()
-        closed.clear()
-        with TestCase().assertRaises(AgentError) as stopped:
-            await Agent(model, tools=[tables]).stream("Tables?").result
-        assert stopped.exception.reason == "limit" and len(consumed) == 16 and closed == [1]
-
-    whole = types.FunctionCall(name="tables", args={"note": "x" * 17000})
-    with TestCase().assertRaises(AgentError) as stopped:
-        await (
-            Agent(_gemini_model([_gemini([types.Part(function_call=whole)], "STOP")]), tools=[tables])
-            .stream("Tables?")
-            .result
-        )
-    assert stopped.exception.reason == "limit"
-
-
-async def check_gemini_continuations():
-    writes = []
-
-    @tool()
-    def reserve(request: dict, *, context=None) -> str:
-        """Reserve tables."""
-        writes.append(request)
-        return "Reserved"
-
-    def frame(reason=None, **call):
-        return _gemini([types.Part(function_call=types.FunctionCall(**call))], reason)
-
-    def arg(path, **value):
-        return types.PartialArg(json_path="$.request" + path, **value)
-
-    def note(value, more, path=".note"):
-        return arg(path, string_value=value, will_continue=more)
-
-    first = frame(name="reserve", id="c", will_continue=True)
-    seats = [arg(".seats[0]", number_value=4), arg(".seats[1]", number_value=2)]
-    head = frame(partial_args=[*seats, arg(".seats[]"), note("Near ", True)], will_continue=True)
-    answer = _gemini([types.Part(text="Done")], "STOP")
-
-    async def run(chunks):
-        replies = iter([chunks, [answer]])
-
-        async def stream(**_payload):
-            return _aiter(next(replies))
-
-        model = create_google(SimpleNamespace(models=SimpleNamespace(generate_content_stream=stream)))("gemini-test")
-        return await Agent(model, tools=[reserve]).stream("Reserve").result
-
-    for chunks, expected in (
-        (
-            [first, head, frame("STOP", partial_args=[note("the window", False)])],
-            {"seats": [4, 2], "note": "Near the window"},
-        ),
-        ([first, head, frame("STOP", partial_args=[arg(".note")])], {"seats": [4, 2], "note": "Near "}),
-        (
-            [first, frame(partial_args=[arg(".rooms[0]{}"), arg(".rooms[1]{}")]), _gemini(reason="STOP")],
-            {"rooms": [{}, {}]},
-        ),
-        (
-            [frame("STOP", name="reserve", partial_args=[arg(".late", null_value="NULL_VALUE")])],
-            {"late": None},
-        ),
-        (
-            [first, frame(partial_args=[arg(".guests", number_value=4)], will_continue=True), frame("STOP")],
-            {"guests": 4},
-        ),
-    ):
-        writes.clear()
-        assert (await run(chunks)).output == "Done"
-        assert json.dumps(writes, sort_keys=True) == json.dumps([expected], sort_keys=True)
-
-    writes.clear()
-    split = frame(partial_args=[note("Near ", True)], will_continue=True)
-    guests = frame("STOP", partial_args=[arg(".guests", number_value=4)])
-    for chunks in (
-        [first, frame("STOP", partial_args=[arg(".guests", number_value=4)], will_continue=True)],
-        [first, _gemini(reason="STOP")],
-        [guests],
-        [first, split, frame("STOP")],
-        [first, split, frame("STOP", id="c", partial_args=[arg(".guests", number_value=4)])],
-        [first, frame("STOP", id="other", partial_args=[arg(".guests", number_value=4)])],
-        [first, frame("STOP", partial_args=[arg(".guests", number_value=4, bool_value=False)])],
-        [first, frame("STOP", partial_args=[arg(".seats[1]", number_value=4)])],
-        [first, frame("STOP", partial_args=[arg(".seats[-1]", number_value=4)])],
-        [first, frame("STOP", partial_args=[arg(".guests", number_value=4), arg(".guests", number_value=4)])],
-        [first, frame("STOP", partial_args=[arg(".guests", number_value=4), arg(".guests[]")])],
-        [first, frame("STOP", partial_args=[arg(".guests", number_value=4), arg(".guests.more", number_value=4)])],
-        [first, frame("STOP", partial_args=[arg(".rooms[0]{}"), arg(".rooms[2]{}")])],
-        [frame("STOP", name="reserve", args={"request": {}}, partial_args=[arg(".guests", number_value=4)])],
-    ):
-        with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model stream"):
-            await run(chunks)
-    assert not writes
-
-
-async def check_gemini_unspecified_block_reason():
-    feedback = types.GenerateContentResponsePromptFeedback(block_reason="BLOCKED_REASON_UNSPECIFIED")
-    response = _gemini([types.Part(text="Hi")], "STOP", prompt_feedback=feedback)
-    assert (await Agent(_gemini_model([response])).stream("Hello").result).output == "Hi"
-    models = SimpleNamespace(generate_content=AsyncMock(return_value=response))
-    assert (await Agent(create_google(SimpleNamespace(models=models))("gemini-test")).run("Hello")).output == "Hi"
-
-
-async def check_tool_input_boundaries():
-    limit = Turn.text_limit()
-    spec = {"tables": {"description": "List tables", "inputSchema": {"type": "object"}}}
-    observer = SimpleNamespace(on_tool=lambda name: None, on_reset=lambda: None)
-
-    async def assemble(model):
-        value, _ = await model.generate_stream("Tables?", tools=spec, system="", history=[], observer=observer)
-        return value
-
-    # The ID, name and arguments share one limit. Some compatible servers send numeric IDs.
-    for call_id in ("call", 1234):
-        for extra, overflow in ((0, False), (1, True)):
-            size = limit - len(str(call_id)) - len("tables") + extra
-            raw = json.dumps({"note": "x" * (size - 11)}, separators=(",", ":"))
-            first = _openai_tc(0, name="tables", arguments=raw[:5])
-            later = _openai_tc(0, arguments=raw[5:])
-            first.id = later.id = call_id
-            chunks = [_openai_chunk(tool_calls=[first]), _openai_chunk(tool_calls=[later], finish_reason="tool_calls")]
-            value = await assemble(_scripted_openai([_aiter(chunks)]))
-            assert (value == {"textOverflow": True}) is overflow, (call_id, extra)
-
-
-async def check_gemini_call_order():
-    spec = {"reserve": {"description": "Reserve", "inputSchema": {"type": "object"}}}
-    observer = SimpleNamespace(on_tool=lambda name: None, on_reset=lambda: None)
-
-    def frame(**call):
-        return _gemini([types.Part(function_call=types.FunctionCall(**call))])
-
-    def arg(path, **value):
-        return types.PartialArg(json_path=path, **value)
-
-    chunks = [
-        frame(name="reserve", id="same", will_continue=True),
-        frame(partial_args=[arg("$.rows[0][0]", string_value="a", will_continue=True)], will_continue=True),
-        # A complete call may arrive while another is still open.
-        frame(name="reserve", args={"first": True}),
-        frame(partial_args=[], will_continue=True),
-        frame(partial_args=[arg("$.rows.0.0", string_value="b")]),
-        # A provider may reuse an ID once the earlier call is closed.
-        frame(name="reserve", id="same", partial_args=[arg("$.ok", bool_value=False)]),
-        frame(name="reserve", id="same", will_continue=True),
-        frame(partial_args=[]),
-        _gemini(reason="STOP"),
-    ]
-    value, _ = await _gemini_model(chunks).generate_stream(
-        "Reserve", tools=spec, system="", history=[], observer=observer
-    )
-    assert [call["args"] for call in value["calls"]] == [
-        {"first": True},
-        {"rows": [["ab"]]},
-        {"ok": False},
-        {},
-    ]
-
-
 async def main():
-    await check_tool_input_boundaries()
-    await check_gemini_call_order()
-    await check_oversized_tool_input()
-    await check_gemini_continuations()
-    await check_gemini_unspecified_block_reason()
     await check_concurrent_reads()
 
     # Include streaming options in the request limit, before attaching files.
@@ -658,6 +446,17 @@ async def main():
     except AgentError as err:
         assert err.reason == "limit"
     assert [event async for event in reply.stream] == [{"type": "progress", "stage": "generate"}]
+
+    async def oversized_call():
+        first = _openai_tc(0, name="tables", arguments=big)
+        first.id = 1234
+        yield _openai_chunk(tool_calls=[first])
+        yield _openai_chunk(tool_calls=[_openai_tc(0, arguments=big)])
+        raise AssertionError("Kept reading oversized tool arguments")
+
+    with TestCase().assertRaises(AgentError) as stopped:
+        await Agent(_scripted_openai([oversized_call()]), tools=[tables]).stream("Tables?").result
+    assert stopped.exception.reason == "limit"
 
     # 7. ASGI SSE emits progress, text, reset, result
     model = _scripted_openai(
@@ -1206,6 +1005,17 @@ async def main():
         with TestCase().assertRaisesRegex(RuntimeError, "Incomplete model response"):
             await agent.run("Book a table for 4", storage=store, preview=False)
         assert store.saves == writes == 0
+
+    chunks = [_gemini_chunk([booking_part({"note": big * 2})], finish_reason="STOP")]
+    with TestCase().assertRaises(AgentError) as stopped:
+        await agent.stream("Book", storage=memory_storage(), preview=False).result
+    assert stopped.exception.reason == "limit" and writes == 0
+
+    response = _gemini_chunk([SimpleNamespace(text="Hello", thought=False, function_call=None)], finish_reason="STOP")
+    response.prompt_feedback = SimpleNamespace(block_reason="BLOCKED_REASON_UNSPECIFIED")
+    chunks = [response]
+    assert (await g_agent.stream("Hi").result).output == "Hello"
+    assert (await g_agent.run("Hi")).output == "Hello"
 
     # An omitted argument in a complete call can still use the declared default.
     chunks = [

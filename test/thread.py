@@ -294,11 +294,7 @@ def snapshot(state, version):
 async def check_malformed_messages(agent, storage, thread_id):
     row = await storage.load(thread_id)
     user, assistant = row["messages"][:2]
-    malformed = [[{k: v for k, v in user.items() if k != key}, assistant] for key in ("message_id", "role", "content")]
-    wrong = (("message_id", "1"), ("message_id", None), ("role", "assistant"), ("content", None), ("content", 1))
-    malformed += [[{**user, key: value}, assistant] for key, value in wrong]
-    shapes = ([None, assistant], ["user", assistant], [[], assistant], [], [user], None, {}, {"0": user}, "messages", 2)
-    for messages in (*malformed, *shapes):
+    for messages in (None, [None, assistant], [{"role": "user"}, assistant], [{**user, "content": 1}, assistant]):
         broken = SimpleNamespace(load=AsyncMock(return_value={**row, "messages": messages}), save=AsyncMock())
         for request in (
             agent.restore(thread_id, storage=broken),

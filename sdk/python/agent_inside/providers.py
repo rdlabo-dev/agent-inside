@@ -3,8 +3,6 @@
 import contextlib
 import inspect
 import json
-import math
-import re
 from base64 import b64encode
 from collections.abc import Callable
 from typing import Any
@@ -74,9 +72,11 @@ class _StreamBuffer:
             with contextlib.suppress(Exception):
                 await aclose()
 
-    def add_input(self, chunk):
+    def add_input(self, call_id, name, arguments):
         # Bound tool names, IDs and arguments even if the provider never finishes.
-        self.input_bytes += len(chunk.encode("utf-8", "surrogatepass"))
+        for part in (call_id, name, arguments):
+            if part is not None:
+                self.input_bytes += len(str(part).encode("utf-8", "surrogatepass"))
         if self.input_bytes <= self._text_limit:
             return False
         self.reset()
@@ -198,151 +198,6 @@ def _gemini_call(call, *, stream=False, usage=None):
 def _blocked(feedback):
     reason = getattr(feedback, "block_reason", None)
     return bool(reason) and reason not in ("BLOCK_REASON_UNSPECIFIED", "BLOCKED_REASON_UNSPECIFIED")
-
-
-def _json_text(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
-def _require(condition):
-    if not condition:
-        raise RuntimeError("Incomplete model stream")
-
-
-_PATH_SEGMENT = re.compile(r"\.([^.\[\]]+)|\[(\d+)\]")
-
-
-def _segments(path):
-    return [int(index) if index else name for name, index in _PATH_SEGMENT.findall(path)]
-
-
-def _set_partial(args, path, has_value, value):
-    """Apply one Gemini partial argument and return the added JSON. Reject dropped or overwritten values."""
-    suffix = path[-2:] if not has_value and path.endswith(("[]", "{}")) else ""
-    path = path.removesuffix(suffix)
-    if path == "$" and not has_value:
-        return ""
-    _require(re.fullmatch(r"\$\.[^.\[\]]+(\.[^.\[\]]+|\[\d+\])*", path))
-    segments = _segments(path)
-    node, added = args, []
-    for depth, key in enumerate(segments):
-        if isinstance(node, list):
-            if isinstance(key, str):
-                _require(re.fullmatch(r"0|[1-9][0-9]*", key))
-                key = int(key)
-            _require(key <= len(node))
-            found = key < len(node)
-        else:
-            _require(isinstance(node, dict))
-            key = str(key)
-            found = key in node
-        last = depth == len(segments) - 1
-        if found:
-            _require(not (last and has_value))
-            node = node[key]
-            continue
-        if last and has_value:
-            child = value
-        else:
-            array = suffix == "[]" if last else type(segments[depth + 1]) is int
-            child = [] if array else {}
-        added.append("," if isinstance(node, list) else f",{_json_text(key)}:")
-        added.append(_json_text(child))
-        if isinstance(node, list):
-            node.append(child)
-        else:
-            node[key] = child
-        node = child
-    if suffix:
-        _require(isinstance(node, list if suffix == "[]" else dict))
-    return "".join(added)
-
-
-class _GeminiCalls:
-    """Assemble streamed Gemini function calls. Continuations belong to the open named call."""
-
-    def __init__(self, buf):
-        self._buf = buf
-        self._open = None
-        self.calls = []
-
-    @property
-    def incomplete(self):
-        return self._open is not None
-
-    def add(self, call):
-        """Return True when the tool input exceeds the limit."""
-        name = getattr(call, "name", None)
-        args = getattr(call, "args", None)
-        fragments = getattr(call, "partial_args", None)
-        more = bool(getattr(call, "will_continue", False))
-        call_id = getattr(call, "id", None)
-        if name is not None and fragments is None and not more:
-            complete = _gemini_call(call, stream=True)
-            if self._buf.add_input((call_id or "") + name + _json_text(complete["args"])):
-                return True
-            self.calls.append(complete)
-            self._buf.mark_tool(name)
-            return False
-        _require(args is None)
-        if name is not None:
-            _require(self._open is None)
-            if self._buf.add_input((call_id or "") + name):
-                return True
-            self._open = {"name": name, "id": None, "args": {}, "paths": set(), "string": None}
-            self._buf.mark_tool(name)
-        current = self._open
-        _require(current is not None)
-        if call_id is not None:
-            _require(current["id"] in (None, call_id))
-            current["id"] = call_id
-        for fragment in fragments or []:
-            more_fragments = bool(getattr(fragment, "will_continue", False))
-            if self._buf.add_input(self._apply(current, fragment, more_fragments)):
-                return True
-            more = more or more_fragments
-        if not more:
-            _require(current["string"] is None)
-            self.calls.append({"name": current["name"], "args": current["args"]})
-            self._open = None
-        return False
-
-    def _apply(self, current, fragment, more):
-        raw = getattr(fragment, "json_path", None)
-        _require(isinstance(raw, str))
-        path = re.sub(r"\[(\d+)\]", r".\1", raw)
-        values = [
-            value
-            for key in ("string_value", "number_value", "bool_value")
-            if (value := getattr(fragment, key, None)) is not None
-        ]
-        if getattr(fragment, "null_value", None) is not None:
-            values.append(None)
-        _require(len(values) <= 1)
-        value = values[0] if values else None
-        if type(value) is float:
-            _require(math.isfinite(value))
-            # The client types every number as float. Keep whole numbers as JSON integers.
-            if value.is_integer() and abs(value) < 1e21:
-                value = int(value)
-        if current["string"] is not None:
-            _require(path == current["string"] and (not values or isinstance(value, str)))
-            if not more:
-                current["string"] = None
-            if not values:
-                return ""
-            *parents, key = _segments(raw)
-            node = current["args"]
-            for parent in parents:
-                node = node[int(parent) if isinstance(node, list) else str(parent)]
-            node[int(key) if isinstance(node, list) else str(key)] += value
-            return _json_text(value)[1:-1]
-        if values or not more:
-            _require(not (values and path in current["paths"]))
-            current["paths"].add(path)
-            if isinstance(value, str) and more:
-                current["string"] = path
-        return _set_partial(current["args"], raw, bool(values), value)
 
 
 def _parse_calls(calls):
@@ -522,16 +377,16 @@ def _chat(create, model, *, openai):
                             entry = tool_calls.setdefault(idx, {"name": "", "arguments": ""})
                             # Later deltas can omit the ID but cannot switch to another call.
                             call_id = getattr(tc, "id", None)
-                            opening = "" if "id" in entry else str(call_id or "")
+                            opening = None if "id" in entry else call_id
                             if call_id is not None and entry.setdefault("id", call_id) != call_id:
                                 raise RuntimeError("Incomplete model stream")
                             fn = getattr(tc, "function", None)
                             name = getattr(fn, "name", None) or ""
                             arguments = getattr(fn, "arguments", None) or ""
+                            if buf.add_input(opening, name, arguments):
+                                return {"textOverflow": True}, None
                             entry["name"] += name
                             entry["arguments"] += arguments
-                            if buf.add_input(opening + name + arguments):
-                                return {"textOverflow": True}, None
                             if matched_name is None and entry["name"] in tools:
                                 matched_name = entry["name"]
                         buf.mark_tool(matched_name)
@@ -655,8 +510,8 @@ class _Gemini(ChatAdapter):
         tokens = None
         reported = {}
         blocked = False
+        calls = []
         buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
-        calls = _GeminiCalls(buf)
 
         try:
             async for chunk in stream:
@@ -674,8 +529,13 @@ class _Gemini(ChatAdapter):
                     if getattr(p, "thought", False):
                         continue
                     if getattr(p, "function_call", None):
-                        if calls.add(p.function_call):
+                        call = _gemini_call(p.function_call, stream=True)
+                        call_id = getattr(p.function_call, "id", None)
+                        args = json.dumps(call["args"], ensure_ascii=False, separators=(",", ":"))
+                        if buf.add_input(call_id, call["name"], args):
                             return {"textOverflow": True}, None
+                        calls.append(call)
+                        buf.mark_tool(call["name"])
                     elif getattr(p, "text", None) and buf.add_text(p.text):
                         if blocked or buf.finish_reason not in (None, "STOP"):
                             return None, tokens
@@ -685,13 +545,13 @@ class _Gemini(ChatAdapter):
             raise
         finally:
             await buf.aclose()
-        if (buf.finish_reason is None or calls.incomplete) and not blocked:
+        if buf.finish_reason is None and not blocked:
             buf.reset()
             raise RuntimeError("Incomplete model stream")
         buf.flush_tool_progress()
         if blocked or buf.finish_reason != "STOP":
             buf.reset()
             return None, tokens
-        if calls.calls:
-            return {"calls": calls.calls}, tokens
+        if calls:
+            return {"calls": calls}, tokens
         return buf.finish_text(), tokens
