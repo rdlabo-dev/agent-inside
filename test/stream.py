@@ -449,7 +449,7 @@ async def main():
         assert err.reason == "limit"
     assert [event async for event in reply.stream] == [{"type": "progress", "stage": "generate"}]
 
-    failures = json.loads(Path(__file__).with_name("stream-failures.json").read_text())
+    failures = json.loads(Path(__file__).with_name("stream-failures.json").read_text(encoding="utf-8"))
 
     async def many_calls(empty):
         spec = failures["oversizedInput"]
