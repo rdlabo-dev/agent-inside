@@ -389,7 +389,7 @@ async def lookup_text(value, next_value):
     assert [[m["content"] for m in req["messages"] if m["role"] == "tool"] for req in sent[1:]] == [
         [label],
         [label],
-        [label, json.dumps(next_value, ensure_ascii=False)],
+        [label, json.dumps(next_value, ensure_ascii=False, separators=(",", ":"))],
     ]
     descriptions = {t["function"]["name"]: t["function"]["description"] for t in sent[0]["tools"]}
     assert descriptions["seat"] == "Read seat"
@@ -401,6 +401,50 @@ for next_value in (12, False, {"seat": "窓側"}):
 asyncio.run(lookup_text("'12'", 12))
 asyncio.run(lookup_text("", None))
 asyncio.run(lookup_text('{ "seat": "窓側" }\n', None))
+
+
+async def compact_history():
+    reply = Item(tool_calls=[], content="OK")
+    create = AsyncMock(return_value=Item(choices=[Item(index=0, message=reply)]))
+    part = Item(thought=False, function_call=None, text="OK")
+    candidate = Item(index=0, content=Item(parts=[part]), finish_reason="STOP")
+    google = AsyncMock(return_value=Item(candidates=[candidate], prompt_feedback=None, usage_metadata=None))
+    read = {"call": {"name": "seat", "args": {"area": "窓側, A: 1", "guests": 2}}, "result": {"seats": [1, 2]}}
+    history = [{"user": "Which seat?", "assistant": "A1", "previousReads": [read]}, read]
+    gemini = create_google(Item(models=Item(generate_content=google)))
+    for model in [chat(create, model="local"), gemini("local")]:
+        await model.generate("Check again", tools={}, system="", history=history)
+
+    args = '{"area":"窓側, A: 1","guests":2}'
+    result = '{"seats":[1,2]}'
+    messages = create.call_args.kwargs["messages"]
+    assert [m["tool_calls"][0]["function"]["arguments"] for m in messages if "tool_calls" in m] == [args, args]
+    assert [m["content"] for m in messages if m["role"] == "tool"] == [result, result]
+    row = f'"call":{{"name":"seat","args":{args}}},"result":{result}'
+    contents = google.call_args.kwargs["contents"]
+    assert contents[0]["parts"][1]["text"] == f'{{"previousRead":{{{row}}}}}'
+    assert contents[-1]["parts"][1]["text"] == f"{{{row}}}"
+
+    # Only the space between tokens goes. Separators, escapes and Unicode inside strings stay.
+    text = 'a: 1, b\n\t"q" \\ 窓側 é e\u0301 \U0001f600 \u2028 \x00  '
+    data = {text: text, "empty": [{}, [], ""], "atoms": [None, False, 0, -0.0, 1.0, 2**70], "nested": [[{"a": [1]}]]}
+    for value in [data, {}, [], None, False, 0, "", text, '{"a": 1}']:
+        read = {"call": {"name": "seat", "args": data}, "result": value}
+        for model in [chat(create, model="local"), gemini("local")]:
+            await model.generate("Check again", tools={}, system="", history=[read])
+        messages = create.call_args.kwargs["messages"]
+        (args,) = [m["tool_calls"][0]["function"]["arguments"] for m in messages if "tool_calls" in m]
+        (result,) = [m["content"] for m in messages if m["role"] == "tool"]
+        row = google.call_args.kwargs["contents"][-1]["parts"][1]["text"]
+        assert args == json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        assert repr(json.loads(row)) == repr(read)
+        if isinstance(value, str):
+            assert result == f"'{value}'"
+        else:
+            assert repr(json.loads(result)) == repr(value)
+
+
+asyncio.run(compact_history())
 
 
 async def adapter_totals():
