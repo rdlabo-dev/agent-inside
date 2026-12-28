@@ -47,7 +47,7 @@ const responses = [
     opts => createGoogleGenerativeAI(opts)('gemini-2.5-flash'),
     {
       candidates: [{ content: { role: 'model', parts: [{ text }] }, finishReason: 'STOP' }],
-      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: 7 },
+      usageMetadata: { promptTokenCount: 5, candidatesTokenCount: 2, totalTokenCount: null },
     },
   ],
 ];

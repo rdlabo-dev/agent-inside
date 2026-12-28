@@ -53,7 +53,7 @@ function jsonBytes(value: unknown) {
 function tokenCounts(report?: LanguageModelV4Usage) {
   const inputTokens = report?.inputTokens?.total;
   const outputTokens = report?.outputTokens?.total;
-  const total = report?.raw?.total_tokens ?? report?.raw?.totalTokenCount;
+  const total = report?.raw?.total_tokens ?? report?.raw?.totalTokenCount ?? undefined;
   const count = (value: unknown) => (value === undefined || typeof value === 'number' ? value : NaN);
   const totalTokens = loadTurn().reported_tokens(count(inputTokens), count(outputTokens), count(total));
   return { inputTokens, outputTokens, totalTokens };
