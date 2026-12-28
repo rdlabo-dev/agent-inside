@@ -197,6 +197,35 @@ for (const [value, next] of [
   assert.match(sent[0].tools.find(t => t.name === 'tables').description, /totalJPY/);
 }
 
+// Removing the default dialect marker must leave every constraint of an exclusive union in place.
+{
+  let sent;
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      sent = JSON.parse(init.body);
+      return Response.json({ output: [answer], usage });
+    },
+  })('gpt-4.1');
+  const output = z.xor([
+    z.strictObject({ status: z.string() }),
+    z.strictObject({ status: z.string(), receipt: z.string() }),
+  ]);
+  const find = tool({
+    description: 'Find',
+    inputSchema: z.object({ day: z.iso.date(), seats: z.int() }),
+    outputSchema: output,
+    execute: () => ({ status: 'paid' }),
+  });
+  await createAgent({ model: local, tools: { find } }).run('Find a payment');
+  const { $schema, ...constraints } = z.toJSONSchema(output);
+  assert.equal($schema, 'https://json-schema.org/draft/2020-12/schema');
+  assert.equal(sent.tools[0].description, `Find\nOutput: ${JSON.stringify(constraints)}`);
+  // Zod describes inputs as draft-07, which is not the default dialect.
+  const input = z.toJSONSchema(z.object({ day: z.iso.date(), seats: z.int() }), { target: 'draft-07', io: 'input' });
+  assert.deepEqual(sent.tools[0].parameters, { ...input, additionalProperties: false });
+}
+
 // A draft is private even when the provider returns it alongside the final answer.
 function message(phase, text) {
   return { ...answer, id: phase, phase, status: 'completed', content: [{ ...answer.content[0], text }] };

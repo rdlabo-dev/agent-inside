@@ -33,7 +33,17 @@ export function jsonSchema(schema: Schema, io: 'input' | 'output') {
   if (!converter) throw new TypeError('Model calls require Standard JSON Schema');
   const target = io === 'input' ? 'draft-07' : 'draft-2020-12';
   const libraryOptions = io === 'input' && schema['~standard'].vendor === 'zod' ? { reused: 'ref' } : undefined;
-  return converter[io]({ target, libraryOptions });
+  const result = converter[io]({ target, libraryOptions });
+  // Zod repeats the requested dialect in the model's output description.
+  if (
+    io === 'output' &&
+    schema['~standard'].vendor === 'zod' &&
+    result.$schema === 'https://json-schema.org/draft/2020-12/schema'
+  ) {
+    const { $schema, ...output } = result;
+    return output;
+  }
+  return result;
 }
 
 // Use one schema for validation and the model/MCP description. Zod objects silently
