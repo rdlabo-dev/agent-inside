@@ -32,29 +32,25 @@ export async function serve(
   if (!reader) return fail(400);
   const buffer = new Uint8Array(Turn.body_limit());
   let offset = 0;
-  let onAbort: (() => void) | undefined;
-  const aborted = new Promise<never>((_, reject) => {
-    onAbort = () => {
-      void reader.cancel(request.signal.reason).catch(() => {});
-      reject(request.signal.reason);
-    };
-    request.signal.addEventListener('abort', onAbort, { once: true });
-  });
-  aborted.catch(() => {});
+  const cancelBody = () => {
+    // Closing the reader settles pending reads. Host cleanup need not finish before we respond.
+    void reader.cancel(request.signal.reason).catch(() => {});
+  };
+  request.signal.addEventListener('abort', cancelBody, { once: true });
   try {
     for (;;) {
-      const { done, value } = await Promise.race([reader.read(), aborted]);
+      const { done, value } = await reader.read();
       request.signal.throwIfAborted();
       if (done) break;
       if (offset + value.length > buffer.length) {
-        await reader.cancel();
+        cancelBody();
         return fail(413);
       }
       buffer.set(value, offset);
       offset += value.length;
     }
   } finally {
-    if (onAbort) request.signal.removeEventListener('abort', onAbort);
+    request.signal.removeEventListener('abort', cancelBody);
   }
   const parsed = Turn.chat_request(
     buffer.subarray(0, offset),

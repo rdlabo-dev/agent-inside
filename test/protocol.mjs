@@ -461,6 +461,7 @@ for (const abortBefore of [true, false]) {
     },
     cancel() {
       canceled = true;
+      return new Promise(() => {});
     },
   });
   if (abortBefore) controller.abort();
@@ -489,5 +490,23 @@ for (const abortBefore of [true, false]) {
     { name: 'AbortError' },
   );
   if (!abortBefore) assert.equal(canceled, true);
+  assert.deepEqual(effects, []);
+}
+
+// Rejection of an oversized body must not wait for host cleanup either.
+{
+  const body = new ReadableStream({
+    start(stream) {
+      stream.enqueue(new Uint8Array(65537));
+    },
+    cancel: () => new Promise(() => {}),
+  });
+  const request = new Request('https://demo.test/chat', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    duplex: 'half',
+    body,
+  });
+  assert.equal((await guarded.handle(request)).status, 413);
   assert.deepEqual(effects, []);
 }
