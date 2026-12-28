@@ -5,6 +5,7 @@ pub mod golf;
 pub mod graph;
 pub mod maximum;
 pub mod micro;
+mod prose;
 pub mod small;
 pub mod tiny;
 pub mod variants;

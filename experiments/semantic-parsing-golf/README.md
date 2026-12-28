@@ -129,16 +129,20 @@ derived metrics are in [benchmarks/results.json](benchmarks/results.json).
 ### Public test data
 
 ```sh
-python3 scripts/fetch_ud.py
-cargo run --release --bin ud_eval
+python3 scripts/fetch_ud.py --split dev
+cargo run --release --bin ud_eval -- --split dev
+# After freezing the parser:
+python3 scripts/fetch_ud.py --split test
+cargo run --release --bin ud_eval -- --split test
 ```
 
-On **29,046 official Universal Dependencies v2.16 test sentences** across 21
-languages, no candidate emitted a scorable quantity or negation edge against
-6,540 numeric modifiers and 2,626 negation annotations. This is zero recall,
-not evidence of high public-data precision. The [public evaluation
-report](docs/ud_evaluation.md) explains the strict span projection and its
-limitations; it does not replace the semantic fixtures above.
+Variant F recovered **227 of 9,166** gold quantity and negation edges on
+**29,046 official Universal Dependencies v2.16 test sentences** across 21
+languages. Its **96.60% precision / 2.48% recall / 4.83% F1** improved on
+zero recall but missed the 99% precision target on public test text. UD dev
+measured **100% precision / 3.14% recall**. The [public evaluation
+report](docs/ud_evaluation.md) explains why the original parser emitted no
+edges and how the exact-span projection differs from semantic annotation.
 
 ## Final Goal
 
@@ -156,13 +160,13 @@ parser or a 99% precision guarantee at 1KB.
 | --- | ---: | ---: | ---: | --- |
 | 1KB Golf | 854 B | 66.7% / 4.5% | 100.0% / 6.5% | Fixed integer count patterns, classifiers, simple identifier guard |
 | 5KB Tiny | 4,994 B | 89.5% / 38.6% | 93.8% / 24.2% | Unicode numbers, local bounds, explicit negation and price scope |
-| 10KB Micro | 9,979 B | 100.0% / 86.4% | 100.0% / 74.2% | Multilingual cues, ranges, comparisons and conditions |
-| 50KB Small | 9,979 B | 100.0% / 90.9% | 100.0% / 77.4% | Full SAIC, including the product-length schema pattern |
-| 100KB Maximum | 10,414 B | 100.0% / 90.9% | 100.0% / 77.4% | More unit and connector cues; no measured accuracy gain here |
+| 10KB Micro | 9,994 B | 100.0% / 86.4% | 100.0% / 74.2% | Multilingual cues, ranges, comparisons and conditions |
+| 50KB Small | 12,300 B | 100.0% / 90.9% | 100.0% / 77.4% | Full SAIC, including the product-length schema pattern and guarded prose bindings |
+| 100KB Maximum | 12,748 B | 100.0% / 90.9% | 100.0% / 77.4% | More unit and connector cues; no measured accuracy gain here |
 
-Budgets are ceilings, not padding targets. Small enables rules in the same
-accounted source files as Micro. Default Variant F has Small's relation scores
-but its recorded held-out 256-character P95 was **302.84 µs**, above the
+Budgets are ceilings, not padding targets. The guarded prose rules fit Small
+and Maximum, not Micro. Default Variant F has Small's relation scores
+but its recorded held-out 256-character P95 was **146.05 µs**, above the
 100 µs target. On the six additional languages, F's held-out language-macro
 recall was only **16.7%**. The experiment supports reliable extraction of
 certain known patterns on the fixtures, not broad semantics on unseen text.

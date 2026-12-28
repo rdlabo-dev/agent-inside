@@ -437,5 +437,5 @@ fn parse_config<const GUARD: bool, const STRUCTURAL: bool>(
 }
 
 pub fn parse(source: &str) -> ParseResult<'_> {
-    parse_with(source, Profile::Small)
+    crate::prose::enrich(parse_with(source, Profile::Small))
 }

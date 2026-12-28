@@ -11,6 +11,44 @@ fn edge(graph: &ParseResult<'_>, kind: R, head: &str, dep: &str) -> bool {
 }
 
 #[test]
+fn prose_binds_local_descriptors_in_longer_sentences() {
+    for parser in [parse, small::parse, maximum::parse] {
+        let text = "I read 12 pages yesterday, but I do not know the ending.";
+        let graph = parser(text);
+        assert!(edge(&graph, R::Quantity, "pages", "12"));
+        assert!(edge(&graph, R::Negation, "know", "not"));
+        assert!(edge(
+            &parser("К нам пришли 7 человек."),
+            R::Quantity,
+            "человек",
+            "7"
+        ));
+        assert!(parser("").abstained);
+    }
+}
+
+#[test]
+fn prose_does_not_bind_ambiguous_neighbors() {
+    for text in [
+        "Check Room 302 years from now.",
+        "Read chapter 2 pages slowly.",
+        "It lasted 2024 days.",
+        "On May 17 people arrived.",
+        "The trip took 3 to 5 hours.",
+        "We now have 25 785 habitants.",
+        "Cancel the second reservation, not the first.",
+    ] {
+        assert!(
+            parse(text)
+                .relations
+                .iter()
+                .all(|r| !matches!(r.kind, R::Quantity | R::Negation)),
+            "{text}"
+        );
+    }
+}
+
+#[test]
 fn required_quantity_patterns() {
     for (input, entity, unit) in [
         ("17匹のカエル", "カエル", Some("匹")),

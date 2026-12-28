@@ -25,7 +25,11 @@ unit/classifier patterns, including relevant particles and constraint cues.
 number. A conjunction is not an invitation to bind every number to every
 entity: `17匹のカエルと3羽の鳥` produces independent islands. Closed
 patterns separately recognize supported negation, schema, scope and condition
-phrases that need not have numeric anchors. There is no neural model, complete
+phrases that need not have numeric anchors. Small and Maximum also check
+unbound numbers for nearby known count nouns and local negation cues for
+known predicates in prose. The pass rejects common date, range, identifier,
+and auxiliary ambiguities; it is not open-vocabulary attachment.
+There is no neural model, complete
 grammar, or global disambiguation pass.
 
 Identifier guards reject known contexts such as `Order #17`, `HTTP 404`,
@@ -54,9 +58,9 @@ than duplicating source substrings.
 Golf is the sole standalone source file and returns byte-range tuples.
 Tiny, Micro, Small and Maximum reuse the graph and scanner/composition
 machinery; their gzip budgets count the source files containing those
-dependencies and the embedded cue tables. Small enables additional patterns
-from the same accounted files as Micro, so its measured gzip count need not
-increase. Maximum supplies extra unit and connector data, not a different
+dependencies and the embedded cue tables. Small also accounts for the prose
+module, which does not fit Micro's budget. Maximum supplies extra unit and
+connector data, not a different
 general-purpose parser. Algorithm variants and source tiers are distinct:
 identical behavior on one fixture set does not imply identical build or
 source accounting. See the [README](../README.md#final-goal) for measured

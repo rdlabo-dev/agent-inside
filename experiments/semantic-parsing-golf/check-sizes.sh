@@ -17,5 +17,6 @@ check golf 1000 src/golf.rs
 check tiny 5000 "$@"
 set -- "$@" src/micro.rs src/small.rs
 check micro 10000 "$@"
+set -- "$@" src/prose.rs
 check small 50000 "$@"
 check maximum 100000 "$@" src/maximum.rs

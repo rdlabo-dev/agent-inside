@@ -14,22 +14,22 @@ ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src"
 TABLES = ["graph", "tiny", "micro", "small"]
 VARIANTS = [*TABLES, "variants"]
-SUPPORT = ["graph", "golf", "tiny", "micro", "small", "maximum", "variants", "benchmark_support"]
+SUPPORT = ["graph", "golf", "tiny", "micro", "small", "prose", "maximum", "variants", "benchmark_support"]
 CANDIDATES = {
     "A": ("variants::variant_a", ["graph", "variants", "tiny"]),
     "B": ("variants::variant_b", ["graph", "variants", "tiny"]),
     "C": ("variants::variant_c", VARIANTS),
     "D": ("variants::variant_d", VARIANTS),
     "E": ("variants::variant_e", VARIANTS),
-    "F": ("variants::variant_f", VARIANTS),
+    "F": ("variants::variant_f", [*VARIANTS, "prose"]),
     "Golf": ("benchmark_support::golf_graph", ["golf"]),
     "Tiny": ("tiny::parse", ["graph", "tiny"]),
     "Micro": ("micro::parse", TABLES),
-    "Small": ("small::parse", TABLES),
-    "Maximum": ("maximum::parse", [*TABLES, "maximum"]),
+    "Small": ("small::parse", [*TABLES, "prose"]),
+    "Maximum": ("maximum::parse", [*TABLES, "prose", "maximum"]),
     "NoIdentifiers": ("small::parse_mode::<false, true>", TABLES),
     "NoStructural": ("small::parse_mode::<true, false>", TABLES),
-    "Proximity": ("benchmark_support::proximity", [*TABLES, "benchmark_support"]),
+    "Proximity": ("benchmark_support::proximity", [*TABLES, "prose", "benchmark_support"]),
 }
 PROFILE = (ROOT / "Cargo.toml").read_text(encoding="utf-8").split("[profile.release]", 1)[1]
 MANIFEST = (
@@ -104,7 +104,7 @@ def embedded_dictionary(wasm, sources):
     needles = {
         item.encode()
         for source in sources
-        if source.name in {"tiny.rs", "small.rs", "micro.rs", "maximum.rs", "golf.rs"}
+        if source.name in {"tiny.rs", "small.rs", "micro.rs", "prose.rs", "maximum.rs", "golf.rs"}
         for item in SOURCE_LITERAL.findall(source.read_text(encoding="utf-8"))
         if any(c.isalpha() for c in item)
     }

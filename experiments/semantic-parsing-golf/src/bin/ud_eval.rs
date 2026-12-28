@@ -4,6 +4,7 @@ use semantic_parsing_golf::{
 };
 use std::{
     collections::{BTreeMap, BTreeSet},
+    env,
     fmt::Write,
     fs,
     path::Path,
@@ -11,6 +12,7 @@ use std::{
 };
 
 const TREEBANKS: &str = include_str!("../../benchmarks/ud_treebanks.txt");
+const DEVELOPMENT: &str = include_str!("../../benchmarks/ud_development.txt");
 const INITIAL: [&str; 15] = [
     "en", "ja", "zh", "ko", "fr", "de", "es", "pt", "ar", "hi", "th", "vi", "tr", "fi", "ru",
 ];
@@ -219,16 +221,19 @@ fn ratio(n: usize, d: usize) -> f64 {
 impl Rates {
     fn from(corpus: &Corpus, candidate: usize) -> Self {
         let counts = &corpus.results[candidate];
+        Self::from_counts(counts, corpus.gold.iter().sum(), corpus.scored)
+    }
+
+    fn from_counts(counts: &Counts, gold: usize, scored: usize) -> Self {
         let tp = counts.tp.iter().sum();
         let predicted = counts.predicted.iter().sum();
-        let gold = corpus.gold.iter().sum();
         Self {
             precision: ratio(tp, predicted),
             recall: ratio(tp, gold),
             f1: ratio(2 * tp, predicted + gold),
             false_binding: ratio(predicted - tp, predicted),
-            abstention: ratio(counts.abstained, corpus.scored),
-            projection_empty: ratio(counts.projection_empty, corpus.scored),
+            abstention: ratio(counts.abstained, scored),
+            projection_empty: ratio(counts.projection_empty, scored),
         }
     }
 
@@ -261,7 +266,7 @@ fn labeled_counts([quantity, negation]: [usize; 2]) -> String {
     format!("{{\"nummod\":{quantity},\"neg\":{negation}}}")
 }
 
-fn evaluate(root: &Path) -> Result<(), String> {
+fn evaluate(root: &Path, split: &str) -> Result<(), String> {
     let mut manifest = TREEBANKS.lines();
     let release = manifest.next().ok_or("missing treebank release")?;
     let dir = root.join("ud").join(release);
@@ -270,17 +275,25 @@ fn evaluate(root: &Path) -> Result<(), String> {
         .iter()
         .map(|name| find(name).unwrap().0)
         .collect();
-    for row in manifest {
+    let files: Vec<_> = if split == "test" {
+        manifest.collect()
+    } else {
+        DEVELOPMENT
+            .lines()
+            .filter(|row| row.split_whitespace().nth(2) == Some(split))
+            .collect()
+    };
+    for row in files {
         let stem = row
             .split_whitespace()
             .nth(1)
             .ok_or("missing treebank filename")?;
         let (lang, _) = stem.split_once('_').ok_or("missing language code")?;
-        let filename = format!("{stem}-ud-test.conllu");
+        let filename = format!("{stem}-ud-{split}.conllu");
         let path = dir.join(&filename);
         let data = fs::read_to_string(&path).map_err(|e| {
             format!(
-                "{}: {e}; run python3 scripts/fetch_ud.py first",
+                "{}: {e}; run python3 scripts/fetch_ud.py --split {split}",
                 path.display()
             )
         })?;
@@ -296,14 +309,19 @@ fn evaluate(root: &Path) -> Result<(), String> {
         .keys()
         .filter(|lang| !INITIAL.contains(&lang.as_str()))
         .count();
-    if INITIAL.iter().any(|lang| !languages.contains_key(*lang)) || unseen < 4 {
+    if split == "test" && (INITIAL.iter().any(|lang| !languages.contains_key(*lang)) || unseen < 4)
+    {
         return Err("expected all 15 initial languages and at least four unseen languages".into());
     }
+    if languages.is_empty() {
+        return Err(format!("no {split} treebanks"));
+    }
     println!(
-        "Universal Dependencies {release}: {} languages ({unseen} unseen)",
+        "Universal Dependencies {release} {split}: {} languages ({unseen} unseen)",
         languages.len()
     );
-    let mut output = format!("{{\n  \"release\":\"{release}\",\n  \"languages\":{{\n");
+    let mut output =
+        format!("{{\n  \"release\":\"{release}\",\n  \"split\":\"{split}\",\n  \"languages\":{{\n");
     for (index, (lang, (filename, corpus))) in languages.iter().enumerate() {
         if index != 0 {
             output.push_str(",\n");
@@ -315,18 +333,29 @@ fn evaluate(root: &Path) -> Result<(), String> {
         ).unwrap();
     }
     output.push_str("\n  },\n  \"candidates\":{\n");
-    println!("Candidate    Initial macro P/R/F1 (%)    Unseen macro P/R/F1 (%)");
+    println!(
+        "Candidate    All micro P/R/F1 (%)       Initial macro P/R/F1 (%)    Unseen macro P/R/F1 (%)"
+    );
     for (index, candidate) in CANDIDATES.iter().enumerate() {
         if index != 0 {
             output.push_str(",\n");
         }
         let (mut initial, mut unseen) = (Vec::new(), Vec::new());
+        let (mut total, mut scored, mut gold) = (Counts::default(), 0, 0);
         writeln!(output, "    \"{candidate}\":{{\"by_language\":{{").unwrap();
         for (i, (lang, (_, corpus))) in languages.iter().enumerate() {
             if i != 0 {
                 output.push_str(",\n");
             }
             let count = &corpus.results[index];
+            for i in 0..2 {
+                total.tp[i] += count.tp[i];
+                total.predicted[i] += count.predicted[i];
+            }
+            total.abstained += count.abstained;
+            total.projection_empty += count.projection_empty;
+            scored += corpus.scored;
+            gold += corpus.gold.iter().sum::<usize>();
             let rate = Rates::from(corpus, index);
             write!(
                 output,
@@ -344,33 +373,61 @@ fn evaluate(root: &Path) -> Result<(), String> {
                 unseen.push(rate);
             }
         }
-        let (a, b) = (Rates::mean(&initial), Rates::mean(&unseen));
+        let a = Rates::mean(&initial);
+        let b = (!unseen.is_empty()).then(|| Rates::mean(&unseen));
+        let overall = Rates::from_counts(&total, gold, scored);
         write!(
             output,
-            "\n    }},\"macro_initial\":{},\"macro_unseen\":{}}}",
+            "\n    }},\"micro\":{},\"macro_initial\":{},\"macro_unseen\":{}}}",
+            overall.json(),
             a.json(),
-            b.json()
+            b.as_ref().map_or_else(|| "null".into(), Rates::json)
         )
         .unwrap();
+        let prf = |r: &Rates| {
+            format!(
+                "{:>7.2}/{:>6.2}/{:>6.2}",
+                100.0 * r.precision,
+                100.0 * r.recall,
+                100.0 * r.f1
+            )
+        };
         println!(
-            "{candidate:<12} {:>7.2}/{:>6.2}/{:>6.2}         {:>7.2}/{:>6.2}/{:>6.2}",
-            100.0 * a.precision,
-            100.0 * a.recall,
-            100.0 * a.f1,
-            100.0 * b.precision,
-            100.0 * b.recall,
-            100.0 * b.f1
+            "{candidate:<12} {}         {}         {}",
+            prf(&overall),
+            prf(&a),
+            b.as_ref().map_or_else(|| "-".into(), prf)
         );
     }
     output.push_str("\n  }\n}\n");
-    let path = root.join("ud_results.json");
+    let path = root.join(if split == "test" {
+        "ud_results.json".into()
+    } else {
+        format!("ud_{split}_results.json")
+    });
     fs::write(&path, output).map_err(|e| format!("{}: {e}", path.display()))?;
     println!("Wrote {}", path.display());
     Ok(())
 }
 
 fn main() -> ExitCode {
-    match evaluate(&Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks")) {
+    let args: Vec<_> = env::args().skip(1).collect();
+    let split = match args.as_slice() {
+        [] => "test",
+        [flag, split]
+            if flag == "--split" && matches!(split.as_str(), "train" | "dev" | "test") =>
+        {
+            split
+        }
+        _ => {
+            eprintln!("usage: ud_eval [--split train|dev|test]");
+            return ExitCode::FAILURE;
+        }
+    };
+    match evaluate(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("benchmarks"),
+        split,
+    ) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("{error}");
@@ -406,6 +463,15 @@ mod tests {
         assert_eq!(corpus.results[0].abstained, 1);
         assert_eq!(corpus.results[0].projection_empty, 1);
         assert_eq!(Rates::from(&corpus, 0).precision, 0.0);
+    }
+
+    #[test]
+    fn matches_exact_head_and_dependent_for_prose() {
+        let data = "# text = 7 человек.\n1\t7\t_\tNUM\t_\t_\t2\tnummod\t_\t_\n2\tчеловек\t_\tNOUN\t_\t_\t0\troot\t_\t_\n3\t.\t_\tPUNCT\t_\t_\t2\tpunct\t_\t_\n\n# text = I do not know.\n1\tI\t_\tPRON\t_\t_\t4\tnsubj\t_\t_\n2\tdo\t_\tAUX\t_\t_\t4\taux\t_\t_\n3\tnot\t_\tPART\t_\tPolarity=Neg\t4\tadvmod\t_\t_\n4\tknow\t_\tVERB\t_\t_\t0\troot\t_\t_\n5\t.\t_\tPUNCT\t_\t_\t4\tpunct\t_\t_";
+        let corpus = Corpus::read(data, &[parse]).unwrap();
+        assert_eq!(corpus.gold, [1, 1]);
+        assert_eq!(corpus.results[0].tp, [1, 1]);
+        assert_eq!(corpus.results[0].predicted, [1, 1]);
     }
 
     #[test]

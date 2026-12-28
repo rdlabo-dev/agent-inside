@@ -30,6 +30,29 @@ ITERATIONS = [
     ("Maximum", "Small", "Extended unit and connector lexicons"),
 ]
 
+UD_ITERATIONS = """
+## UD prose iterations
+
+The [projection diagnostic](ud_evaluation.md#why-the-original-recall-was-zero)
+found no projected predictions before exact matching. The frozen UD dev set
+has 7,357 gold edges; the synthetic dev set has 44. UD metrics below are
+micro averages. Only UD train/dev and synthetic dev were used to select rules.
+
+| Trial | Change | UD train P / R / F1 | UD dev P / R / F1 | Synthetic dev P / R | Synthetic dev P95 @256 |
+| --- | --- | --- | --- | --- | ---: |
+| Baseline | Original closed patterns; no projected predictions | — | 0.00 / 0.00 / 0.00 | 100.00 / 90.91 | — |
+| 1 | Adjacent known count nouns and negated predicates; rejected | — | 88.67 / 2.45 / 4.76 | 100.00 / 90.91 | 119.66 µs |
+| 2 | Reject auxiliary candidates, ranges, grouped digits and ambiguous unit compounds | 98.76 / 4.88 / 9.30 | 99.39 / 2.22 / 4.33 | 100.00 / 90.91 | 254.41 µs |
+| 3 | Add spelled range endpoints and restrictive/approximate cue guards | 99.20 / 4.76 / 9.09 | 100.00 / 2.16 / 4.23 | 100.00 / 90.91 | 132.04 µs |
+| 4 | Expand count nouns, including Cyrillic, Devanagari and Southeast Asian forms | 99.20 / 4.80 / 9.17 | 99.14 / 3.14 / 6.09 | 100.00 / 90.91 | 147.31 µs |
+| 5 | Block adjacent month and magnitude cues; freeze | 99.20 / 4.80 / 9.17 | 100.00 / 3.14 / 6.09 | 100.00 / 90.91 | 115.02 µs |
+
+The frozen parser recovered 231 dev edges without false positives. On a
+single held-out evaluation, UD test was **96.60% / 2.48% / 4.83%** (227/235
+predictions correct), below the 99% precision target. Synthetic eval was
+**100.00% / 77.42% / 87.27%**. No test feedback was used to tune rules.
+"""
+
 
 class Svg:
     def __init__(self, title, subtitle):
@@ -269,7 +292,7 @@ def iteration_log(dev_candidates, report, sizes):
             "streaming scanner and direct entity path avoid syntax-independent work; the dev benchmark was rerun after those changes.",
         ]
     )
-    (ROOT / "docs" / "optimization.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (ROOT / "docs" / "optimization.md").write_text("\n".join(lines) + "\n" + UD_ITERATIONS, encoding="utf-8")
     report["optimization_iterations"] = entries
     report["dev_pareto"] = {
         "all": unconstrained,

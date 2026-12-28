@@ -24,7 +24,8 @@
 <text x="661.16" y="439.00" class="axis" text-anchor="middle">10,000</text>
 <text x="401.50" y="470.00" class="axis" text-anchor="middle">Compressed source bytes (log scale)</text>
 <line x1="128.08" y1="378.52" x2="510.72" y2="299.23" stroke="#96358a" stroke-dasharray="4 5"/>
-<line x1="510.72" y1="299.23" x2="660.70" y2="152.31" stroke="#96358a" stroke-dasharray="4 5"/>
+<line x1="510.72" y1="299.23" x2="661.03" y2="158.59" stroke="#96358a" stroke-dasharray="4 5"/>
+<line x1="661.03" y1="158.59" x2="706.01" y2="152.31" stroke="#96358a" stroke-dasharray="4 5"/>
 <circle cx="128.08" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Golf · precision: 100.0% · 854 bytes</title></circle>
 <circle cx="128.08" cy="395.58" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Golf · recall: 6.5% · 854 bytes</title></circle>
 <circle cx="128.08" cy="378.52" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Golf · f1: 12.1% · 854 bytes</title></circle>
@@ -35,20 +36,20 @@
 <circle cx="510.72" cy="299.23" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Tiny · f1: 38.5% · 4,994 bytes</title></circle>
 <text x="755.00" y="186.00" class="bold" text-anchor="start">Tiny  4,994 B</text>
 <text x="755.00" y="206.00" class="axis" text-anchor="start">93.8% / 24.2% / 38.5%</text>
-<circle cx="660.70" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Micro · precision: 100.0% · 9,979 bytes</title></circle>
-<circle cx="660.70" cy="191.68" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Micro · recall: 74.2% · 9,979 bytes</title></circle>
-<circle cx="660.70" cy="158.59" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Micro · f1: 85.2% · 9,979 bytes</title></circle>
-<text x="755.00" y="232.00" class="bold" text-anchor="start">Micro  9,979 B</text>
+<circle cx="661.03" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Micro · precision: 100.0% · 9,994 bytes</title></circle>
+<circle cx="661.03" cy="191.68" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Micro · recall: 74.2% · 9,994 bytes</title></circle>
+<circle cx="661.03" cy="158.59" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Micro · f1: 85.2% · 9,994 bytes</title></circle>
+<text x="755.00" y="232.00" class="bold" text-anchor="start">Micro  9,994 B</text>
 <text x="755.00" y="252.00" class="axis" text-anchor="start">100.0% / 74.2% / 85.2%</text>
-<circle cx="660.70" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Small · precision: 100.0% · 9,979 bytes</title></circle>
-<circle cx="660.70" cy="181.97" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Small · recall: 77.4% · 9,979 bytes</title></circle>
-<circle cx="660.70" cy="152.31" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Small · f1: 87.3% · 9,979 bytes</title></circle>
-<text x="755.00" y="278.00" class="bold" text-anchor="start">Small  9,979 B</text>
+<circle cx="706.01" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Small · precision: 100.0% · 12,300 bytes</title></circle>
+<circle cx="706.01" cy="181.97" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Small · recall: 77.4% · 12,300 bytes</title></circle>
+<circle cx="706.01" cy="152.31" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Small · f1: 87.3% · 12,300 bytes</title></circle>
+<text x="755.00" y="278.00" class="bold" text-anchor="start">Small  12,300 B</text>
 <text x="755.00" y="298.00" class="axis" text-anchor="start">100.0% / 77.4% / 87.3%</text>
-<circle cx="669.95" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Maximum · precision: 100.0% · 10,414 bytes</title></circle>
-<circle cx="669.95" cy="181.97" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Maximum · recall: 77.4% · 10,414 bytes</title></circle>
-<circle cx="669.95" cy="152.31" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Maximum · f1: 87.3% · 10,414 bytes</title></circle>
-<text x="755.00" y="324.00" class="bold" text-anchor="start">Maximum  10,414 B</text>
+<circle cx="713.76" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Maximum · precision: 100.0% · 12,748 bytes</title></circle>
+<circle cx="713.76" cy="181.97" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Maximum · recall: 77.4% · 12,748 bytes</title></circle>
+<circle cx="713.76" cy="152.31" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Maximum · f1: 87.3% · 12,748 bytes</title></circle>
+<text x="755.00" y="324.00" class="bold" text-anchor="start">Maximum  12,748 B</text>
 <text x="755.00" y="344.00" class="axis" text-anchor="start">100.0% / 77.4% / 87.3%</text>
 <rect x="80.00" y="509.00" width="12.00" height="12.00" rx="2" fill="#0353a4"><title></title></rect>
 <text x="98.00" y="521.00" class="" text-anchor="start">Precision</text>

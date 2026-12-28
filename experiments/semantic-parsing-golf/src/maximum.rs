@@ -4,11 +4,11 @@ pub(crate) const UNITS: &str = "頭|台|枚|册|本|liters|kilomètres|litres|li
 pub(crate) const PARTICLES: &str = "de|of|von|のうち";
 
 pub fn parse(source: &str) -> ParseResult<'_> {
-    crate::small::parse_with(
+    crate::prose::enrich(crate::small::parse_with(
         source,
         crate::small::Profile::Extended {
             units: UNITS,
             particles: PARTICLES,
         },
-    )
+    ))
 }
