@@ -13,7 +13,7 @@ impl Compression {
         Some(Self {
             through,
             version: policy::COMPRESSION_FORMAT_VERSION,
-            notes: serde_json::from_str(text).ok()?,
+            notes: serde_json::from_str(policy::strip_json_fence(text)).ok()?,
         })
         .filter(Self::valid)
     }
