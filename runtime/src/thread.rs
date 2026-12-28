@@ -538,8 +538,30 @@ mod tests {
         json!({"local":"2026-12-28T10:00:00+09:00","weekday":"Monday","zone":"Asia/Tokyo"})
     }
 
-    fn context_bytes(command: &Value) -> usize {
-        command["screen"].as_str().unwrap().len() + command["history"].to_string().len()
+    fn context_bytes(input: &Value, command: &Value) -> usize {
+        let mut data = input["guidance"].clone();
+        data.as_object_mut().unwrap().retain(|_, v| !v.is_null());
+        let history = &command["history"];
+        data.to_string().len()
+            + if history == &json!([]) {
+                0
+            } else {
+                history.to_string().len()
+            }
+    }
+
+    #[test]
+    fn screen_capacity_is_independent_of_prompt_wording() {
+        for open in [Value::Null, request()] {
+            let mut guidance = json!({"ephemeral":{"text":"窓"}});
+            let padding = "a".repeat(HISTORY_BYTES - guidance.to_string().len());
+            guidance["ephemeral"]["text"] = json!(format!("窓{padding}"));
+            guidance["instructions"] = json!("Help the user.");
+            let mut input = json!({"open":open,"guidance":guidance});
+            assert!(open_turn(&input).get("generate").is_some());
+            input["guidance"]["ephemeral"]["text"] = json!(format!("窓{padding}a"));
+            assert_eq!(open_turn(&input)["stop"], "limit");
+        }
     }
 
     #[test]
@@ -552,11 +574,11 @@ mod tests {
                 let mut input =
                     json!({"open":open,"guidance":{"clock":time,"ephemeral":{"seat":"窓"}}});
                 let base = open_turn(&input);
-                let padding = "s".repeat(HISTORY_BYTES - context_bytes(&base));
+                let padding = "s".repeat(HISTORY_BYTES - context_bytes(&input, &base));
                 input["guidance"]["ephemeral"]["seat"] = json!(format!("窓{padding}"));
                 let full = open_turn(&input);
                 assert!(full.get("generate").is_some());
-                assert_eq!(context_bytes(&full), HISTORY_BYTES);
+                assert_eq!(context_bytes(&input, &full), HISTORY_BYTES);
                 assert_eq!(full["history"], base["history"]);
 
                 input["guidance"]["ephemeral"]["seat"] = json!(format!("窓{padding}s"));
@@ -593,11 +615,14 @@ mod tests {
         }
         let mut input = json!({"open":open,"guidance":{"clock":clock()}});
         let base = open_turn(&input);
-        let mut answer = format!("OK{}", "a".repeat(HISTORY_BYTES - context_bytes(&base)));
+        let mut answer = format!(
+            "OK{}",
+            "a".repeat(HISTORY_BYTES - context_bytes(&input, &base))
+        );
         let mut turn = Turn::new();
         input["open"]["saved"]["messages"][5]["content"] = json!(answer);
         let full: Value = serde_json::from_str(&turn.step(&input.to_string())).unwrap();
-        assert_eq!(context_bytes(&full), HISTORY_BYTES);
+        assert_eq!(context_bytes(&input, &full), HISTORY_BYTES);
         for (i, group) in groups.iter().enumerate() {
             assert_eq!(full["history"][i]["previousReads"], json!(group));
         }
@@ -618,7 +643,7 @@ mod tests {
         // Grow the answer one byte past each boundary. Only whole, newest groups survive.
         let mut expected = full;
         for i in 0..3 {
-            answer.push_str(&"a".repeat(HISTORY_BYTES + 1 - context_bytes(&expected)));
+            answer.push_str(&"a".repeat(HISTORY_BYTES + 1 - context_bytes(&input, &expected)));
             input["open"]["saved"]["messages"][5]["content"] = json!(answer);
             if i == 0 {
                 let without_clock = open_turn(&input["open"]);
@@ -813,10 +838,10 @@ mod tests {
     fn saved_notes_use_only_the_space_left_by_screen_clock_and_dialogue() {
         let open = with_notes(vec![[&"s".repeat(335), "OK"]; 21]);
         let mut input = json!({"open":open,"guidance":{"clock":clock(),"ephemeral":{"seat":""}}});
-        let padding = "s".repeat(HISTORY_BYTES - context_bytes(&open_turn(&input)));
+        let padding = "s".repeat(HISTORY_BYTES - context_bytes(&input, &open_turn(&input)));
         input["guidance"]["ephemeral"]["seat"] = json!(padding);
         let full = open_turn(&input);
-        assert_eq!(context_bytes(&full), HISTORY_BYTES);
+        assert_eq!(context_bytes(&input, &full), HISTORY_BYTES);
         let history = full["history"].as_array().unwrap();
         assert!(
             history[0]["assistant"]

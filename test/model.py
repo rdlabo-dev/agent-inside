@@ -453,7 +453,15 @@ async def adapter_limits():
         await agent.run("Which booking?", storage=storage, thread_id=first.thread_id, instructions=rules)
         return requests.pop()
 
+    @tool()
+    def large(booking: str) -> Annotated[int, Field(description="x" * 65536)]:
+        """Find a booking."""
+        return 2
+
     for model in [chat(answer, model="local"), create_google(Item(models=Item(generate_content=answer)))("local")]:
+        await Agent(model, tools=[large]).run("Find it")
+        request = requests.pop()
+        assert b"Find a booking." in request and b"booking" in request and b"Output:" not in request
         agent = Agent(model, tools=tools)
         small = await follow_up(agent, "x")
         rules = "x" * (65536 - len(small) + 1)

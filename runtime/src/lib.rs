@@ -71,6 +71,7 @@ impl Turn {
             phase: Phase::Start,
             tier: None,
             guidance: Guidance::default(),
+            dialogue_budget: policy::HISTORY_BYTES,
             has_files: false,
             structured: false,
             session: None,
@@ -105,6 +106,22 @@ impl Turn {
     pub fn usage(left: Option<f64>, right: Option<f64>) -> Option<f64> {
         let (a, b) = (left?, right?);
         (valid_tokens(a) && valid_tokens(b) && valid_tokens(a + b)).then_some(a + b)
+    }
+
+    // An explicit total may cover additional work, but never less than the known parts.
+    pub fn reported_tokens(
+        input: Option<f64>,
+        output: Option<f64>,
+        total: Option<f64>,
+    ) -> Option<f64> {
+        let sum = Self::usage(input.or(Some(0.)), output.or(Some(0.)))?;
+        match total {
+            Some(n) if !valid_tokens(n) => None,
+            Some(n) if input.is_some() && output.is_some() => Some(n.max(sum)),
+            Some(n) if n >= sum => Some(n),
+            None if input.is_some() && output.is_some() => Some(sum),
+            _ => None,
+        }
     }
 
     pub fn text_limit() -> usize {
@@ -222,9 +239,7 @@ impl Turn {
             return json!({"stop":"limit"}).to_string();
         }
         self.attach_screen(&mut cmd);
-        let prefix_bytes = cmd["screen"].as_str().map_or(0, str::len);
-        let dialogue_budget = policy::HISTORY_BYTES.saturating_sub(prefix_bytes);
-        if !self.attach_dialogue(&mut cmd, dialogue_budget) {
+        if !self.attach_dialogue(&mut cmd) {
             self.phase = Phase::Done;
             return json!({"stop":"limit"}).to_string();
         }
@@ -246,9 +261,9 @@ impl Default for Turn {
 }
 
 impl Turn {
-    fn attach_dialogue(&self, cmd: &mut Value, budget: usize) -> bool {
+    fn attach_dialogue(&self, cmd: &mut Value) -> bool {
         let Some(session) = self.session.as_ref().filter(|s| !s.row.history.is_empty()) else {
-            return budget >= "[]".len();
+            return true;
         };
         let row = &session.row;
         let mut notes = row.notes();
@@ -258,11 +273,11 @@ impl Turn {
             .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
             .collect();
         let mut bytes = serde_json::to_string(&history).unwrap().len();
-        if bytes > budget && notes.take().is_some() {
+        if bytes > self.dialogue_budget && notes.take().is_some() {
             // Omit only the leading notes and their comma, leaving the saved notes intact.
             bytes -= history.remove(0).to_string().len() + 1;
         }
-        let Some(remaining) = budget.checked_sub(bytes) else {
+        let Some(remaining) = self.dialogue_budget.checked_sub(bytes) else {
             return false;
         };
         if let Some(reads) = &session.reads {
@@ -466,22 +481,20 @@ impl Turn {
             return self.open(input);
         };
         // Host instructions share the request budget. Keep dynamic context bounded independently.
-        let bytes = raw.to_string().len();
-        if bytes > REQUEST_LIMIT {
+        if raw.to_string().len() > REQUEST_LIMIT {
             return json!({"stop":"limit","limitReason":REQUEST_SIZE});
-        }
-        if bytes > LIMIT {
-            let mut context = raw.clone();
-            if let Some(fields) = context.as_object_mut() {
-                fields.remove("instructions");
-            }
-            if context.to_string().len() > LIMIT {
-                return json!({"stop":"limit"});
-            }
         }
         let Ok(guidance) = serde_json::from_value::<Guidance>(raw.take()) else {
             return json!({"stop":"error"});
         };
+        // Charge only dynamic fields here. Provider preflight counts the rendered prompt.
+        if guidance.clock.is_some() || guidance.ephemeral.is_some() {
+            let bytes = serde_json::to_string(&guidance).unwrap().len();
+            let Some(remaining) = policy::HISTORY_BYTES.checked_sub(bytes) else {
+                return json!({"stop":"limit"});
+            };
+            self.dialogue_budget = remaining;
+        }
         self.guidance = guidance;
         self.open(input["open"].take())
     }

@@ -70,7 +70,7 @@ An authorized change on the fifth step still uses the configured approval flow. 
 
 ## Limits
 
-Keep screen state and previous conversation history within 16 KiB combined. Serialized guidance, including instructions, can take up to 64 KiB. Each model request, including tool definitions, must also fit in 64 KiB. The SDK measures the serialized provider options or custom model arguments before adding attachments. A provider may encode a larger HTTP body.
+Screen state and prior dialogue share 16 KiB. The SDK counts the compact UTF-8 JSON object containing `ephemeral` and the optional local clock, plus any prior dialogue. It counts prompt labels only toward the full request limit. Serialized guidance, including instructions, can take up to 64 KiB. Each model request, including tool definitions, must also fit in 64 KiB. The SDK measures the serialized provider options or custom model arguments before adding attachments. A provider may encode a larger HTTP body. If the request exceeds 64 KiB, the SDK can omit saved lookup results and the output schemas appended to lookup descriptions before sending. It keeps input schemas, validates every lookup result and leaves MCP schemas unchanged.
 
 For an [`AgentError`](errors.md#when-a-turn-stops) with reason `limit`, check `limitReason` in TypeScript or `limit_reason` in Python. Both SDKs also log `limitReason` and `totalTokens` when available.
 

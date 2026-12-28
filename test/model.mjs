@@ -386,6 +386,28 @@ await assert.rejects(bulk.run('bad', { files: [new File(['x'], '', { type: 'imag
   });
 }
 
+// A reported total can include billable work outside the input and output breakdown.
+for (const [output, total, expected] of [
+  [2, 12, 12],
+  [2, 2, 5],
+  [2, -1, undefined],
+  [2, '12', undefined],
+  [undefined, 12, 12],
+  [undefined, 2, undefined],
+]) {
+  const agent = createAgent({
+    model: {
+      async doGenerate() {
+        return {
+          content: [{ type: 'text', text: 'ok' }],
+          usage: { inputTokens: { total: 3 }, outputTokens: { total: output }, raw: { total_tokens: total } },
+        };
+      },
+    },
+  });
+  assert.equal((await agent.run('Hello')).usage.totalTokens, expected);
+}
+
 // A provider reporting unsupported files cannot dispatch a call based on those files.
 {
   calls.length = 0;

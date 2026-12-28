@@ -378,9 +378,13 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
-          if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
+          // Rebuild once without optional lookup history or output hints. Keep the original validators.
+          if (
+            limitReason === 'request_size' &&
+            (cmd.history.some(entry => 'previousReads' in entry) || [...visible.values()].some(tool => tool.read))
+          ) {
             for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
-            request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
+            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact: true });
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {

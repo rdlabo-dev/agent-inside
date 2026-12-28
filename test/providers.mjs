@@ -155,6 +155,30 @@ const model = createOpenAI({
 })('gpt-4.1');
 await lookup(model);
 
+// Large output hints may be omitted before sending. The callable still validates the full result.
+{
+  const find = tool({
+    description: 'Find a booking',
+    inputSchema: z.strictObject({ id: z.string() }),
+    outputSchema: z.strictObject({ guests: z.int().describe('x'.repeat(65536)) }),
+    execute: () => ({ guests: 'invalid' }),
+  });
+  let requests = 0;
+  const local = createOpenAI({
+    apiKey: 'local',
+    async fetch(_, init) {
+      requests++;
+      const [entry] = JSON.parse(init.body).tools;
+      assert.equal(entry.description, 'Find a booking');
+      assert.deepEqual(entry.parameters.required, ['id']);
+      return Response.json({ output: [answer], usage });
+    },
+  })('gpt-4.1');
+  await createAgent({ model: local, tools: { find } }).run('Find a booking');
+  assert.equal(requests, 1);
+  await assert.rejects(find({ id: '1' }));
+}
+
 // Text-only transports must distinguish a literal string from the value it resembles.
 for (const [value, next] of [
   ['12', 12],
@@ -501,6 +525,9 @@ await lookup(workers);
   });
   assert.equal((await booking(chat, buffered(answerOnly))).output, 'Reserved');
   assert.equal((await booking(chat, chatStream([{ index: 0, delta: answerOnly }, stopped]))).output, 'Reserved');
+  const unfinished = buffered(answerOnly);
+  unfinished.choices[0].finish_reason = null;
+  await reject(chat, unfinished);
   await reject(chat, buffered({ ...answerOnly, ...legacy }));
   await reject(chat, chatStream([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]));
   await reject(chat, {

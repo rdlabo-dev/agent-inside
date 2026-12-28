@@ -6,15 +6,18 @@ use wasm_bindgen::prelude::wasm_bindgen;
 pub(super) struct ChatFields;
 
 // Host-provided input for one turn only. Never part of a saved Session.
-#[derive(Default, serde::Deserialize)]
+#[derive(Default, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Guidance {
+    #[serde(skip_serializing)]
     pub(super) instructions: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) clock: Option<Clock>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(super) ephemeral: Option<serde_json::Map<String, Value>>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 pub(super) struct Clock {
     pub(super) zone: String,
     pub(super) local: String,
@@ -87,6 +90,7 @@ pub struct Turn {
     pub(super) phase: Phase,
     pub(super) tier: Option<Tier>,
     pub(super) guidance: Guidance,
+    pub(super) dialogue_budget: usize,
     pub(super) has_files: bool,
     pub(super) structured: bool,
     pub(super) session: Option<Session>,
