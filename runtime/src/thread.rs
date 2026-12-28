@@ -536,7 +536,7 @@ mod tests {
         open["question"] = json!("Tonight");
         for prior in ["\u{85}", "\u{feff}"] {
             open["saved"]["messages"][0]["content"] = json!(prior);
-            let resumed = Turn::new().advance(open.clone());
+            let resumed = open_turn(&open);
             assert_eq!(resumed["history"][0]["user"], prior, "{resumed}");
         }
 
