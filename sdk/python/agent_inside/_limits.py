@@ -38,21 +38,20 @@ class PreflightLimit(Limit):
     """Local payload check failed before invoking the client."""
 
 
-def omit_optional(history, error, tools=None):
-    # Called only for local size checks before a request has been sent.
+def omit_optional(history, error, question_bytes, tools=None):
+    from ._turn import Turn
+
     if error.args != ("request_size",):
         return False
-    removed = False
-    for row in history:
-        if row.pop("previousReads", None) is not None:
-            removed = True
-    if removed:
-        return True
-    # Only built-in adapters append output hints. The validation schema stays on the tool.
-    for spec in (tools or {}).values():
-        if spec.pop("outputSchema", None) is not None:
-            removed = True
-    return removed
+    specs = tools.values() if tools else ()
+    key = Turn.request_omission(
+        question_bytes, any("previousReads" in row for row in history), any("outputSchema" in spec for spec in specs)
+    )
+    if key is None:
+        return False
+    for row in history if key == "previousReads" else specs:
+        row.pop(key, None)
+    return True
 
 
 def check_request(payload, *, question_bytes=0, total=None, budget=None):

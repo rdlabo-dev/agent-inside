@@ -307,6 +307,14 @@ console.log('TypeScript', cases.length, 'shared cases passed');
   assert.deepEqual(calls, [4]);
 }
 
+// Dropping output hints cannot bring an oversized question under its own limit.
+{
+  const agent = createAgent({ model: { doGenerate: assert.fail }, tools: { page } });
+  const before = cursorSchemas;
+  await assert.rejects(agent.run('q'.repeat(16385)), { limitReason: 'request_size' });
+  assert.ok(cursorSchemas - before <= 1);
+}
+
 // Oversized calls stop before dispatch. A valid read can exceed the evidence
 // budget or leave too little room for a second model request.
 for (const [query, size, expected, reason] of [

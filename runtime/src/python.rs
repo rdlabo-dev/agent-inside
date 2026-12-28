@@ -130,6 +130,16 @@ impl Turn {
         Self::limit_reason(question_bytes, request_bytes, used, budget)
     }
 
+    #[staticmethod]
+    #[pyo3(name = "request_omission")]
+    fn py_request_omission(
+        question_bytes: usize,
+        previous_reads: bool,
+        output_hints: bool,
+    ) -> Option<String> {
+        Self::request_omission(question_bytes, previous_reads, output_hints)
+    }
+
     #[pyo3(name = "step")]
     fn py_step(&mut self, receipt: &str) -> String {
         self.step(receipt)

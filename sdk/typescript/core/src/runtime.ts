@@ -387,14 +387,18 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
-          // Keep output hints whenever omitting prior lookups alone is enough.
-          if (limitReason === 'request_size' && cmd.history.some(entry => 'previousReads' in entry)) {
-            for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
-            request = connection.prepare(cmd, question, visible, { files, output: outputSchema });
-            limitReason = checkSize(request.bytes);
-          }
-          if (limitReason === 'request_size' && [...visible.values()].some(tool => tool.read)) {
-            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact: true });
+          let compact = false;
+          while (limitReason === 'request_size') {
+            const omit = Turn.request_omission(
+              questionBytes,
+              cmd.history.some(entry => Object.hasOwn(entry, 'previousReads')),
+              !compact && [...visible.values()].some(tool => tool.read),
+            );
+            if (omit === 'previousReads') {
+              for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
+            } else if (omit === 'outputSchema') compact = true;
+            else break;
+            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {

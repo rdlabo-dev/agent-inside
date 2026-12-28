@@ -82,7 +82,9 @@ the shared runtime can make it from facts the host already has.
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns
   `token_budget` if a configured budget is spent or usage is unknown. Human
-  decisions and restores do not consume inference budget.
+  decisions and restores do not consume inference budget. On a local
+  `request_size` failure, ask `Turn.request_omission` which optional data to
+  drop, then measure again before sending. Never drop validation schemas.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections. Classification and
   compression leave the count unchanged. A completed or duplicate read on
