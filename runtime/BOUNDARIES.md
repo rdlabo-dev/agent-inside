@@ -6,6 +6,9 @@ the shared runtime can make it from facts the host already has.
 - At registration, pass names, descriptions and the action flag to
   `Turn.catalog`. Only render authorized entries. Estimates are ordinary
   reads with their own output schema and access policy.
+- Before a model request, pass each tool's JSON input schema to
+  `Turn.input_schema` and each read's output schema to `Turn.describe`. Rust
+  drops only annotations, so both schemas accept the same values.
 - `Turn.step` consumes JSON facts and selects the next operation. The runtime
   orders dialogue from the stored thread before read evidence and dispatches
   validated tool calls. Render the current question between dialogue and reads. Send

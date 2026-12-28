@@ -97,7 +97,12 @@ impl Turn {
         if catalog::unconstrained(output) {
             return description.to_owned();
         }
+        let output = catalog::compact(output, None);
         format!("{description}\nOutput: {output}")
+    }
+
+    pub fn input_schema(name: &str, schema: &str) -> String {
+        catalog::compact(schema, Some(name))
     }
 
     // All hosts must represent counts exactly, including JavaScript.
@@ -493,6 +498,32 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn model_schemas_drop_only_annotations() {
+        let input = r##"{"$schema":"https://json-schema.org/draft/2020-12/schema","title":"find_tables","type":"object","properties":{"title":{"title":"Title","type":"string"},"guest_count":{"title":"Guest Count","type":"integer","maximum":9007199254740991},"at":{"title":"Arrival time","type":"string","format":"date","pattern":"^custom$"},"day":{"const":{"$schema":"x","title":"day"}}},"additionalProperties":false}"##;
+        assert_eq!(
+            Turn::input_schema("find_tables", input),
+            r##"{"type":"object","properties":{"title":{"type":"string"},"guest_count":{"type":"integer","maximum":9007199254740991},"at":{"title":"Arrival time","type":"string","format":"date","pattern":"^custom$"},"day":{"const":{"$schema":"x","title":"day"}}},"additionalProperties":false}"##
+        );
+        let output = r##"{"$defs":{"Slot":{"title":"Slot","type":"object","additionalProperties":false}},"oneOf":[{"title":"Booked","$ref":"#/$defs/Slot"},{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"null"}]}"##;
+        assert_eq!(
+            Turn::describe("Find", output),
+            "Find\nOutput: ".to_owned()
+                + r##"{"$defs":{"Slot":{"type":"object","additionalProperties":false}},"oneOf":[{"title":"Booked","$ref":"#/$defs/Slot"},{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"null"}]}"##
+        );
+    }
+
+    #[test]
+    fn model_schemas_keep_what_a_rewrite_could_change() {
+        for schema in [
+            r#"{"$schema":"http://json-schema.org/draft-07/schema#","items":[{"type":"string"}]}"#,
+            r#"{"title":"find","const":100000000000000000000000001}"#,
+            r#"{"title":"find","maximum":0.1000000000000000000001}"#,
+        ] {
+            assert_eq!(Turn::input_schema("find", schema), schema);
+        }
+    }
 
     #[test]
     fn routing_cannot_dispatch_a_tool_or_inherit_private_instructions() {
