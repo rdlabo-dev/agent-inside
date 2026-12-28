@@ -29,7 +29,13 @@ def ud(path):
 def infer(stage, texts):
     data = "\n".join(texts) + "\n"
     output = subprocess.check_output(
-        ["target/release/semantic-golf", str(stage)], input=data, text=True
+        (
+            stage
+            if isinstance(stage, tuple)
+            else ["target/release/semantic-golf", str(stage)]
+        ),
+        input=data,
+        text=True,
     )
     rows = output.splitlines()
     assert len(rows) == len(texts)
@@ -39,7 +45,7 @@ def infer(stage, texts):
             k, *args = item.split(",")
             a, b, c, d = map(int, args)
             for i, j in [(a, b), (c, d)]:
-                assert i < j <= len(s.encode())
+                assert 0 <= i < j <= len(s.encode())
                 s.encode()[i:j].decode()
             if k != "number":
                 edges.add((k, a, b, c, d))
@@ -93,7 +99,9 @@ def suite(data, stages, projection):
         total = metrics(*sums[:3]) + sums[3:6] + metrics(*sums[6:])
         macro = round(mean(r[5] or 0 for r in table.values()), 3)
         print(stage, total, macro, file=sys.stderr)
-        results[stage] = dict(total=total, macroF1=macro, byLanguage=table)
+        results["external" if isinstance(stage, tuple) else stage] = dict(
+            total=total, macroF1=macro, byLanguage=table
+        )
     return results
 
 
@@ -107,7 +115,15 @@ if __name__ == "__main__":
     assert len(data) == (14 if split == "dev" else 17)
     print(
         json.dumps(
-            suite(data, range(17) if split == "dev" else [1, 14, 15, 16], True),
+            suite(
+                data,
+                (
+                    [tuple(sys.argv[2:])]
+                    if len(sys.argv) > 2
+                    else (range(17) if split == "dev" else [1, 14, 15, 16])
+                ),
+                True,
+            ),
             indent=1,
         )
     )
