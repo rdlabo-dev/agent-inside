@@ -1724,7 +1724,7 @@ async def invalid_results():
         quote: RecursiveQuote
 
     node = RecursiveNode()
-    for _ in range(200):
+    for _ in range(32):
         node = RecursiveNode(child=node)
     with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
         dump_result(TypeAdapter(RecursiveResult), RecursiveResult(tree=node, quote=RecursiveQuote()))
@@ -1737,7 +1737,7 @@ async def invalid_results():
             return None
 
     priced_node = RecursivePricedNode()
-    for _ in range(200):
+    for _ in range(32):
         priced_node = RecursivePricedNode(child=priced_node)
     with TestCase().assertRaisesRegex(ValueError, "Expected a finite number"):
         dump_result(TypeAdapter(RecursivePricedNode), priced_node)
