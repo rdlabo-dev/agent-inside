@@ -253,14 +253,18 @@ impl Turn {
             return budget >= "[]".len();
         };
         let row = &session.row;
-        let notes = row.notes();
+        let mut notes = row.notes();
         let mut history: Vec<_> = notes
             .iter()
             .chain(&row.history)
             .map(|[user, assistant]| json!({ "user": user, "assistant": assistant }))
             .collect();
-        let Some(remaining) = budget.checked_sub(serde_json::to_string(&history).unwrap().len())
-        else {
+        let mut bytes = serde_json::to_string(&history).unwrap().len();
+        if bytes > budget && notes.take().is_some() {
+            // Omit only the leading notes and their comma, leaving the saved notes intact.
+            bytes -= history.remove(0).to_string().len() + 1;
+        }
+        let Some(remaining) = budget.checked_sub(bytes) else {
             return false;
         };
         if let Some(reads) = &session.reads {
