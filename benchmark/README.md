@@ -65,7 +65,9 @@ Start with a clean build, a provider spending limit and an explicit key. Both si
 | `quick` (default) | 36 | First two tasks per domain and language, in released order |
 | `full` | 900 | All 18 cells, 50 tasks each |
 
-Compare the current checkout with the opt-in `--target next --target read-history` experiment. Only `read-history` passes earlier successful, non-mutating simulator reads to the agent via `ephemeral.previousReads`. It keeps up to 12 KiB of whole observations per conversation, replaces repeated lookups and clears them on errors or non-read calls. Clearing takes effect on the next turn. The agent keeps the snapshot supplied at the start of the current turn. Every requested lookup still runs. Past observations can become stale and cannot authorize changes. An earlier exploratory run cancelled a reservation outside the allowed window. Inspect unexpected writes separately from speed and score.
+Each Node target uses its own SDK to carry conversation history across turns. The adapter does not inject past results as screen state or answer lookups from a cache. The offline check verifies that the next turn receives the tool result once, even when the last step was a text reply. The former `read-history` experiment predates built-in lookup history and has been removed.
+
+Past observations can become stale and cannot authorize changes. An earlier exploratory run cancelled a reservation outside the allowed window. Inspect unexpected writes separately from speed and score.
 
 Pilot and quick scores are exploratory. Translations reuse scenarios. Only the full suite can yield an overall score. CI runs offline checks only. Omit `--live` to preview the plan.
 

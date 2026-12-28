@@ -17,7 +17,7 @@ from tau2.metrics.benchmark import export_submission
 from tau2.registry import registry
 from tau2.runner.presets import BenchmarkRequest, ExecutionSettings, execute_plan, resolve_benchmark
 
-SDK_TARGETS = ("next", "main", "read-history", "router-agent")
+SDK_TARGETS = ("next", "main", "router-agent")
 TARGETS = ("vercel-ai-sdk", "llm_agent", *SDK_TARGETS, "openai-agents")
 
 

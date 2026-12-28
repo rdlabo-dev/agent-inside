@@ -10,7 +10,7 @@ async function receive() {
   const { value, done } = await lines.next();
   return done ? null : JSON.parse(value);
 }
-const { policy, opening, model: id, settings, tools: definitions, reads = [] } = await receive();
+const { policy, opening, model: id, settings, tools: definitions } = await receive();
 const target = process.env.INSIDE_TAU_TARGET;
 const sdk =
   target === 'vercel-ai-sdk' || target === 'openai-agents'
@@ -65,17 +65,6 @@ const model = Object.create(base, {
   },
 });
 
-// One simulator process per trial. Keep whole past observations, never intercept a requested lookup.
-const observations = new Map();
-function remember(name, args, reply) {
-  if (reply.error || !reads.includes(name)) return observations.clear();
-  const key = JSON.stringify([name, args]);
-  observations.delete(key);
-  observations.set(key, { name, args, result: reply.result });
-  while (Buffer.byteLength(JSON.stringify([...observations.values()])) > 12 * 1024)
-    observations.delete(observations.keys().next().value);
-}
-
 // Preserve the official input schema verbatim. The runner validates calls and returns observations.
 const tools = Object.fromEntries(
   definitions.map(({ name, description, parameters }) => {
@@ -84,7 +73,6 @@ const tools = Object.fromEntries(
       send({ call: { id, name, arguments: args } });
       const reply = await receive();
       if (reply?.id !== id) throw Error('Unexpected tool response');
-      if (reads.length) remember(name, args, reply);
       return reply.error ? { error: reply.result } : reply.result;
     }
     if (target === 'openai-agents') return [name, { name, description, parameters, execute }];
@@ -142,8 +130,7 @@ for (let input; (input = await receive());) {
     failure = undefined;
     let result;
     try {
-      const ephemeral = observations.size ? { previousReads: [...observations.values()] } : undefined;
-      result = await thread.run(question, { threadId, storage, instructions: policy, ephemeral });
+      result = await thread.run(question, { threadId, storage, instructions: policy });
     } catch (error) {
       if (!failure) throw error;
       send({ failure });
@@ -165,7 +152,7 @@ for (let input; (input = await receive());) {
       stopWhen: stepCountIs(5),
       maxRetries: 0,
     });
-    messages.push(...result.response.messages);
+    messages.push(...result.responseMessages);
     if (!result.text?.trim()) {
       send({ failure: result.finishReason });
       break;
