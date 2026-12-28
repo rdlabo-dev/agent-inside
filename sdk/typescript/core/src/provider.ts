@@ -687,7 +687,7 @@ async function consumeStream(
   if (textBytes > textLimit && finishReason.unified === 'stop') return { counts, response: overflow };
   const content = [...calls, ...(text ? [{ type: 'text' as const, text }] : [])];
   const response = modelResponse(cmd, { content, finishReason }, visible);
-  if (onText && !calls.length && !response?.text?.trim()) observer.onReset?.();
+  if (onText && !calls.length && !(response instanceof Error) && !response?.text?.trim()) observer.onReset?.();
   return { counts, response };
 }
 
@@ -710,7 +710,7 @@ function modelResponse(
     inconsistentFinish(reason, calls)
   ) {
     if (cmd.compress || cmd.classify) return null;
-    throw new Error('Incomplete model response');
+    return new Error('Incomplete model response');
   }
   if (reason && reason !== 'stop' && reason !== 'tool-calls') return null;
   if (!calls.length)

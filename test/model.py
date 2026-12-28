@@ -437,6 +437,12 @@ async def adapter_limits():
     def generate(question, *, history, **kwargs):
         return {"text": "Found"} if history else {"calls": [{"name": "lookup0", "args": {}}]}
 
+    @tool()
+    def guests() -> int:
+        """Count guests."""
+        return 2
+
+    tools.append(guests)
     seed = Agent(Item(generate=generate), tools=tools)
     requests = []
 
@@ -467,7 +473,8 @@ async def adapter_limits():
         rules = "x" * (65536 - len(small) + 1)
         exact = await follow_up(agent, rules)
         assert len(exact) == 65536 and b"B42" in exact
-        assert b"B42" not in await follow_up(agent, rules + "x")
+        reduced = await follow_up(agent, rules + "x")
+        assert b"B42" not in reduced and b"Output:" in reduced
         await agent.run("Which booking?", instructions=rules)
         assert len(requests.pop()) < 65536
         with TestCase().assertRaises(AgentError) as stopped:

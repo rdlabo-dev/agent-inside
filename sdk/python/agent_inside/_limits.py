@@ -41,6 +41,8 @@ def omit_optional(history, error, tools=None):
     for row in history:
         if row.pop("previousReads", None) is not None:
             removed = True
+    if removed:
+        return True
     # Only built-in adapters append output hints. The validation schema stays on the tool.
     for spec in (tools or {}).values():
         if spec.pop("outputSchema", None) is not None:

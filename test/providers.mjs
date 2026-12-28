@@ -452,6 +452,7 @@ await lookup(workers);
   const begin = { index: 0, delta: { tool_calls: [{ ...call, function: { name: 'book', arguments: '{"guests":' } }] } };
   const end = (index, id) => ({ index: 0, delta: { tool_calls: [{ index, id, function: { arguments: '4}' } }] } });
   const chatUsage = { choices: [], usage: { prompt_tokens: 1, completion_tokens: 2, total_tokens: 3 } };
+  const diagnostics = capture();
   async function booking(connect, payload, question = 'Book for 4', tools = { book }) {
     const stream = Array.isArray(payload);
     let requests = 0;
@@ -467,7 +468,7 @@ await lookup(workers);
         );
       },
     });
-    const agent = createAgent({ model, tools, version: '1' });
+    const agent = createAgent({ model, tools, version: '1', logger: diagnostics.logger });
     const options = { storage: memoryStorage(), newThreadId: crypto.randomUUID(), preview: false };
     try {
       return await (stream ? agent.stream(question, options).result : agent.run(question, options));
@@ -528,6 +529,7 @@ await lookup(workers);
   const unfinished = buffered(answerOnly);
   unfinished.choices[0].finish_reason = null;
   await reject(chat, unfinished);
+  assert.equal(diagnostics.turn.totalTokens, 3);
   await reject(chat, buffered({ ...answerOnly, ...legacy }));
   await reject(chat, chatStream([{ index: 0, delta: { ...answerOnly, ...legacy } }, stopped]));
   await reject(chat, {
