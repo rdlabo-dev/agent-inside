@@ -8,7 +8,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
-from ._limits import check_request
+from ._limits import Unreconciled, check_request, usage
 from ._types import Usage, _Chat, _Provider
 
 
@@ -121,34 +121,76 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
-def _chat_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_tokens", None),
-        getattr(report, "completion_tokens", None),
-        getattr(report, "total_tokens", None),
+def _merge_counts(reported, report, *parts, total):
+    """Merge one cumulative report into the counts so far. No count is dropped or lowered."""
+    grew = False
+    for key in (*parts, total):
+        value = getattr(report, key, None)
+        if value is None:
+            continue
+        if usage(0, value) is None:
+            reported["invalid"] = True
+        elif key not in reported or value > reported[key]:
+            grew = grew or (key != total and key in reported)
+            reported[key] = value
+    # Components that grow can outrun the total until it is reported again.
+    value = getattr(report, total, None)
+    if value is not None and value == reported.get(total):
+        reported["stale"] = False
+        reported["explained"] = sum(reported.get(key, 0) for key in parts) == value
+    elif grew:
+        reported["stale"] = True
+    return reported
+
+
+def _merged_usage(counts, input_tokens, output_tokens, *parts, total):
+    reported = counts.get(total)
+    unreconciled = counts.get("invalid", False)
+    if reported is not None:
+        summed = usage(input_tokens, output_tokens)
+        if counts.get("stale"):
+            # A sum replaces an outdated total only if the components accounted for all of it.
+            unreconciled |= summed is None or not counts["explained"]
+        elif summed is None:
+            unreconciled |= sum(counts.get(key, 0) for key in parts) > reported
+    if unreconciled:
+        return Unreconciled(1, input_tokens, output_tokens, None)
+    return Usage(1, input_tokens, output_tokens, reported)
+
+
+_CHAT_PARTS = ("prompt_tokens", "completion_tokens")
+_GEMINI_PARTS = (
+    "prompt_token_count",
+    "tool_use_prompt_token_count",
+    "candidates_token_count",
+    "thoughts_token_count",
+)
+
+
+def _chat_counts(reported, report):
+    return _merge_counts(reported, report, *_CHAT_PARTS, total="total_tokens")
+
+
+def _chat_usage(counts):
+    return _merged_usage(counts, *(counts.get(key) for key in _CHAT_PARTS), *_CHAT_PARTS, total="total_tokens")
+
+
+def _gemini_counts(reported, report):
+    return _merge_counts(reported, report, *_GEMINI_PARTS, total="total_token_count")
+
+
+def _gemini_usage(counts):
+    def count(base, extra):
+        # The extra count alone cannot establish the sum.
+        return usage(counts[base], counts.get(extra, 0)) if base in counts else None
+
+    return _merged_usage(
+        counts,
+        count("prompt_token_count", "tool_use_prompt_token_count"),
+        count("candidates_token_count", "thoughts_token_count"),
+        *_GEMINI_PARTS,
+        total="total_token_count",
     )
-
-
-def _gemini_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_token_count", None),
-        getattr(report, "candidates_token_count", None),
-        getattr(report, "total_token_count", None),
-    )
-
-
-def _stream_usage(previous, current):
-    # Reports are cumulative. A trailing empty usage block does not revoke a reported count.
-    if previous is not None:
-        if current.input_tokens is None:
-            current.input_tokens = previous.input_tokens
-        if current.output_tokens is None:
-            current.output_tokens = previous.output_tokens
-        if current.total_tokens is None:
-            current.total_tokens = previous.total_tokens
-    return current
 
 
 def _incomplete(stream, usage):
@@ -234,7 +276,7 @@ def _chat(create, model, *, openai):
         return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
     def _parse_message(response, options):
-        tokens = _chat_usage(getattr(response, "usage", None))
+        tokens = _chat_usage(_chat_counts({}, getattr(response, "usage", None)))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = _single_choice(response.choices, usage=tokens)
@@ -322,6 +364,7 @@ def _chat(create, model, *, openai):
             if not hasattr(response, "__aiter__"):
                 return _parse_message(response, options)
             tokens = None
+            reported = {}
             refusal = False
             tool_calls = {}
             buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
@@ -330,7 +373,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        tokens = _stream_usage(tokens, _chat_usage(usage_obj))
+                        tokens = _chat_usage(_chat_counts(reported, usage_obj))
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
@@ -455,7 +498,7 @@ class _Gemini(ChatAdapter):
     async def _generate(self, question, *, tools, system, history, output=None, files=(), _limits=None):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         result = await self.models.generate_content(**payload)
-        tokens = _gemini_usage(getattr(result, "usage_metadata", None))
+        tokens = _gemini_usage(_gemini_counts({}, getattr(result, "usage_metadata", None)))
         if getattr(result.prompt_feedback, "block_reason", None) or not result.candidates:
             return None, tokens
         candidate = _single_choice(result.candidates, usage=tokens)
@@ -478,6 +521,7 @@ class _Gemini(ChatAdapter):
         payload = self._payload(system, question, history, files, self._config(tools, output), _limits)
         stream = await resolve(stream_fn(**payload))
         tokens = None
+        reported = {}
         blocked = False
         calls = []
         buf = _StreamBuffer(stream, tools, output=output, allow_text=allow_text, observer=observer)
@@ -486,7 +530,7 @@ class _Gemini(ChatAdapter):
             async for chunk in stream:
                 report = getattr(chunk, "usage_metadata", None)
                 if report is not None:
-                    tokens = _stream_usage(tokens, _gemini_usage(report))
+                    tokens = _gemini_usage(_gemini_counts(reported, report))
                 if getattr(getattr(chunk, "prompt_feedback", None), "block_reason", None):
                     blocked = True
                 candidates = getattr(chunk, "candidates", None) or []

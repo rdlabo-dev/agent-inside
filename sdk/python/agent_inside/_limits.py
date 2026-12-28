@@ -14,10 +14,24 @@ def usage(left, right):
         return None
 
 
+class Unreconciled(Usage):
+    """Counts from reports that cannot establish a total."""
+
+
+def _total(counts):
+    if isinstance(counts, Unreconciled):
+        return None
+    summed = usage(counts.input_tokens, counts.output_tokens)
+    if counts.total_tokens is None:
+        return summed
+    total = usage(0, counts.total_tokens)
+    return total if total is None or summed is None else max(total, summed)
+
+
 def record(totals, tokens):
     # Custom models may supply only a total.
     counts = tokens if isinstance(tokens, Usage) else Usage(1, None, None, tokens)
-    tokens = usage(0, counts.total_tokens)
+    tokens = _total(counts)
     totals.requests += 1
     totals.input_tokens = usage(totals.input_tokens, counts.input_tokens)
     totals.output_tokens = usage(totals.output_tokens, counts.output_tokens)
