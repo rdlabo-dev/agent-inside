@@ -38,8 +38,8 @@ globalThis.fetch = async (_, init) => {
       const results = messages.filter(message => message.role === 'tool');
       assert.equal(results.length, 1);
       if (messages.at(-1).role === 'user') assert.equal(messages.at(-1).content, 'Repeat the result');
-      assert.match(results[0].content, /42/);
-      answer = { content: '42' };
+      // Agent Inside quotes text results to distinguish them from JSON numbers.
+      answer = { content: results[0].content.replace(/^'(.*)'$/, '$1') };
     }
   }
   return Response.json({

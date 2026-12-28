@@ -41,10 +41,10 @@ for target, requests in targets:
         assert call.name == "calculate"
         value = env.make_tool_call(call.name, **call.arguments)
         answer, state = agent.generate_next_message(ToolMessage(role="tool", id=call.id, content=str(value)), state)
-        assert answer.content == "42"
+        assert answer.content == value == "42.0"
         assert turn.usage["prompt_tokens"] + answer.usage["prompt_tokens"] == requests * 10
         reply, state = agent.generate_next_message(UserMessage.text("Repeat the result"), state)
-        assert reply.content == "42"
+        assert reply.content == value
         assert reply.usage["prompt_tokens"] == (requests - 1) * 10
         print(target_name(target), "received", answer.content)
     finally:
