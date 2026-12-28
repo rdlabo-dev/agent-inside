@@ -378,6 +378,66 @@ for (const extra of [0, 1]) {
   if (!extra) assert.equal(Buffer.byteLength(JSON.stringify(saved.history)), 16 * 1024);
 }
 
+// Screen state narrows what a request can carry. It never blocks a saved conversation.
+{
+  let sent;
+  let answer = 'a'.repeat(900);
+  const summary = { summary: 'Earlier topics', goals: [] };
+  const screenChat = createAgent({
+    model: {
+      async doGenerate({ prompt }) {
+        const compressing = prompt[0].content.startsWith('Summarize prior');
+        if (!compressing) sent = prompt;
+        return {
+          content: [{ type: 'text', text: compressing ? JSON.stringify(summary) : answer }],
+          finishReason: { unified: 'stop' },
+          usage: { inputTokens: { total: 1 }, outputTokens: { total: 1 } },
+          warnings: [],
+        };
+      },
+    },
+  });
+  const storage = memoryStorage();
+  const threadId = crypto.randomUUID();
+  const ephemeral = { rows: 'r'.repeat(4000) };
+  const asked = () => sent.filter(m => m.role === 'user').map(m => m.content[0].text);
+  const saved = async () => (await screenChat.restore(threadId, { storage })).history.map(m => m.content);
+  let omitted = false;
+  await screenChat.run('topic 1', { storage, newThreadId: threadId, ephemeral });
+  for (let i = 2; i <= 40; i++) {
+    const [oldest] = await saved();
+    await screenChat.run(`topic ${i}`, { storage, threadId, ephemeral });
+    // Omission applies to one request. The saved thread keeps the exchange.
+    omitted ||= !asked().includes(oldest) && (await saved()).includes(oldest);
+    assert.equal(asked().at(-2), `topic ${i - 1}`);
+    assert.match(asked().at(-1), new RegExp(`topic ${i}$`));
+    const dialogue = sent.slice(1, -1).map(m => ({ [m.role]: m.content[0].text }));
+    assert.ok(Buffer.byteLength(JSON.stringify(dialogue)) + 4000 <= 16 * 1024);
+  }
+  assert.ok(JSON.stringify(sent).includes('Earlier topics'));
+  assert.ok(omitted);
+  await screenChat.run('topic 41', { storage, threadId, tokenBudget: 100, ephemeral });
+  const withScreen = asked().length;
+  await screenChat.run('topic 42', { storage, threadId, tokenBudget: 100 });
+  assert.ok(asked().length > withScreen);
+  await assert.rejects(
+    screenChat.run('topic 43', { storage, threadId, ephemeral: { rows: 'r'.repeat(16 * 1024) } }),
+    error => error.reason === 'limit',
+  );
+  // One saved answer can leave no room beside even a clock.
+  answer = 'b'.repeat(16300);
+  const long = { storage, threadId: crypto.randomUUID() };
+  await screenChat.run('long', { storage, newThreadId: long.threadId });
+  answer = 'OK';
+  for (const options of [{ timeZone: 'Asia/Tokyo' }, { ephemeral }]) {
+    const row = await storage.load(long.threadId);
+    const thread = { threadId: long.threadId, storage: { load: async () => row, save: async () => true } };
+    assert.equal((await screenChat.run('follow up', { ...thread, ...options })).output, 'OK');
+    assert.equal(asked().length, 1);
+    assert.doesNotMatch(sent[0].content, /dialogue|Earlier notes/);
+  }
+}
+
 // Compression cannot consume a spent budget or replace a successful answer.
 for (const failure of [
   'budget',
