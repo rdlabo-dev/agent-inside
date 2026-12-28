@@ -810,16 +810,28 @@ mod tests {
     }
 
     #[test]
-    fn current_compression_notes_are_included_in_generation() {
-        let mut open = request();
-        open["fresh"] = json!(false);
-        history_after(&mut open["saved"], 44, vec![[&"s".repeat(335), "OK"]; 21]);
-        open["saved"]["compressionJson"] =
-            json!({"messageId":44,"version":1,"summary":"The terrace was declined.","goals":[]})
-                .to_string()
-                .into();
-        let command = Turn::new().step(&open.to_string());
-        assert!(command.contains("The terrace was declined."), "{command}");
+    fn saved_notes_use_only_the_space_left_by_screen_clock_and_dialogue() {
+        let open = with_notes(vec![[&"s".repeat(335), "OK"]; 21]);
+        let mut input = json!({"open":open,"guidance":{"clock":clock(),"ephemeral":{"seat":""}}});
+        let padding = "s".repeat(HISTORY_BYTES - context_bytes(&open_turn(&input)));
+        input["guidance"]["ephemeral"]["seat"] = json!(padding);
+        let full = open_turn(&input);
+        assert_eq!(context_bytes(&full), HISTORY_BYTES);
+        let history = full["history"].as_array().unwrap();
+        assert!(
+            history[0]["assistant"]
+                .as_str()
+                .unwrap()
+                .contains("Previous")
+        );
+
+        input["guidance"]["ephemeral"]["seat"] = json!(format!("{padding}s"));
+        let mut turn = Turn::new();
+        let next = step(&mut turn, &input);
+        assert!(next.get("generate").is_some(), "{next}");
+        assert_eq!(next["history"].as_array().unwrap(), &history[1..]);
+        let saved = turn.advance(json!({"text":"Done"}))["save"].take();
+        assert_eq!(saved_notes(&saved), saved_notes(&open["saved"]));
     }
 
     fn with_notes(pairs: Vec<[&str; 2]>) -> Value {
