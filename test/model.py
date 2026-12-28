@@ -578,8 +578,20 @@ async def gemini_usage_reports():
     extra = Item(tool_use_prompt_token_count=3, thoughts_token_count=4)
     total = Item(prompt_token_count=90, candidates_token_count=1, total_token_count=91)
     grown = Item(candidates_token_count=15)
+    low = Item(tool_use_prompt_token_count=3, thoughts_token_count=4, total_token_count=7)
+    zero = Item(prompt_token_count=0, candidates_token_count=0, total_token_count=0)
+    prompt = Item(prompt_token_count=90)
+    short = Item(total_token_count=7)
     # Spent budgets and unknown totals both stop before another request.
-    for reports in [(first, extra), (extra,), (total, grown)]:
+    for reports in [
+        (first, extra),
+        (extra, first),
+        (extra,),
+        (total, grown),
+        (first, low),
+        (first, zero),
+        (prompt, short),
+    ]:
         requests.clear()
         with TestCase().assertRaises(AgentError) as stopped:
             await agent(*reports).stream("Find it", token_budget=100).result
@@ -590,6 +602,9 @@ async def gemini_usage_reports():
         ((extra,), (None, None, None)),
         ((total, grown), (90, 15, 105)),
         ((total, Item()), (90, 1, 91)),
+        ((extra, first), (93, 19, 112)),
+        ((first, low), (93, 19, 112)),
+        ((first, zero), (90, 15, 105)),
     ]:
         requests.clear()
         result = await agent(*reports).stream("Find it").result
@@ -598,6 +613,51 @@ async def gemini_usage_reports():
 
 
 asyncio.run(gemini_usage_reports())
+
+
+async def chat_usage_reports():
+    requests = []
+
+    @tool()
+    def lookup() -> str:
+        """Look up a booking."""
+        return "B42"
+
+    def agent(*reports):
+        async def create(**kwargs):
+            requests.append(kwargs)
+            call = Item(index=0, id="call", function=Item(name="lookup", arguments="{}"))
+            first = len(requests) == 1
+            delta = Item(content=None if first else "OK", tool_calls=[call] if first else None)
+
+            async def chunks():
+                choice = Item(delta=delta, finish_reason="tool_calls" if first else "stop")
+                yield Item(choices=[choice], usage=None)
+                for report in reports:
+                    yield Item(choices=[], usage=report)
+
+            return chunks()
+
+        return Agent(chat(create, model="local"), tools=[lookup])
+
+    full = Item(prompt_tokens=90, completion_tokens=15)
+    zero = Item(prompt_tokens=0, completion_tokens=0, total_tokens=0)
+    early = Item(prompt_tokens=90, completion_tokens=1, total_tokens=91)
+    grown = Item(completion_tokens=15)
+    low = Item(prompt_tokens=90, completion_tokens=15, total_tokens=7)
+    # A budget that is exactly spent stops too.
+    for budget, reports in [(100, (full, zero)), (100, (early, grown)), (100, (low,)), (105, (full,))]:
+        requests.clear()
+        with TestCase().assertRaises(AgentError) as stopped:
+            await agent(*reports).stream("Find it", token_budget=budget).result
+        assert stopped.exception.limit_reason == "token_budget" and len(requests) == 1, reports
+
+    requests.clear()
+    result = await agent(full).stream("Find it", token_budget=106).result
+    assert len(requests) == 2 and result.usage.total_tokens == 210
+
+
+asyncio.run(chat_usage_reports())
 
 
 async def gemini_usage_parts():

@@ -121,33 +121,46 @@ def _chat_file(index, *, media_type, data, filename=None):
     raise ValueError(f"Unsupported Chat Completions attachment: {media_type}")
 
 
-def _chat_usage(report):
-    return Usage(
-        1,
-        getattr(report, "prompt_tokens", None),
-        getattr(report, "completion_tokens", None),
-        getattr(report, "total_tokens", None),
-    )
+def _merge_counts(reported, report, *parts, total):
+    """Merge one cumulative report into the counts so far. An omitted or smaller count keeps its value."""
+
+    def merge(key):
+        value = getattr(report, key, None)
+        previous = reported.get(key)
+        if value is None:
+            return False
+        if type(value) is int and type(previous) is int and value <= previous:
+            return False
+        reported[key] = value
+        return True
+
+    grew = [merge(key) for key in parts]
+    if getattr(report, total, None) is not None:
+        merge(total)
+    elif any(grew):
+        # An earlier total does not cover larger counts.
+        reported.pop(total, None)
+    return reported
+
+
+def _chat_counts(reported, report):
+    return _merge_counts(reported, report, "prompt_tokens", "completion_tokens", total="total_tokens")
+
+
+def _chat_usage(counts):
+    return Usage(1, counts.get("prompt_tokens"), counts.get("completion_tokens"), counts.get("total_tokens"))
 
 
 def _gemini_counts(reported, report):
-    """Merge one cumulative report into the counts so far. An omitted count keeps its value."""
-    current = {
-        key: value
-        for key in (
-            "prompt_token_count",
-            "tool_use_prompt_token_count",
-            "candidates_token_count",
-            "thoughts_token_count",
-            "total_token_count",
-        )
-        if (value := getattr(report, key, None)) is not None
-    }
-    if "total_token_count" not in current and any(reported.get(key) != value for key, value in current.items()):
-        # An earlier total does not cover changed counts.
-        reported.pop("total_token_count", None)
-    reported.update(current)
-    return reported
+    return _merge_counts(
+        reported,
+        report,
+        "prompt_token_count",
+        "tool_use_prompt_token_count",
+        "candidates_token_count",
+        "thoughts_token_count",
+        total="total_token_count",
+    )
 
 
 def _gemini_usage(counts):
@@ -161,18 +174,6 @@ def _gemini_usage(counts):
         count("candidates_token_count", "thoughts_token_count"),
         counts.get("total_token_count"),
     )
-
-
-def _stream_usage(previous, current):
-    # Reports are cumulative. A trailing empty usage block does not revoke a reported count.
-    if previous is not None:
-        if current.input_tokens is None:
-            current.input_tokens = previous.input_tokens
-        if current.output_tokens is None:
-            current.output_tokens = previous.output_tokens
-        if current.total_tokens is None:
-            current.total_tokens = previous.total_tokens
-    return current
 
 
 def _incomplete(stream, usage):
@@ -258,7 +259,7 @@ def _chat(create, model, *, openai):
         return reason in ("stop", "function_call") if calls else reason == "tool_calls"
 
     def _parse_message(response, options):
-        tokens = _chat_usage(getattr(response, "usage", None))
+        tokens = _chat_usage(_chat_counts({}, getattr(response, "usage", None)))
         if not getattr(response, "choices", None):
             return None, tokens
         choice = _single_choice(response.choices, usage=tokens)
@@ -346,6 +347,7 @@ def _chat(create, model, *, openai):
             if not hasattr(response, "__aiter__"):
                 return _parse_message(response, options)
             tokens = None
+            reported = {}
             refusal = False
             tool_calls = {}
             buf = _StreamBuffer(response, tools, output=output, allow_text=allow_text, observer=observer)
@@ -354,7 +356,7 @@ def _chat(create, model, *, openai):
                 async for chunk in response:
                     usage_obj = getattr(chunk, "usage", None)
                     if usage_obj is not None:
-                        tokens = _stream_usage(tokens, _chat_usage(usage_obj))
+                        tokens = _chat_usage(_chat_counts(reported, usage_obj))
                     choices = getattr(chunk, "choices", None)
                     if not choices:
                         continue
