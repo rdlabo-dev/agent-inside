@@ -165,7 +165,7 @@ async def main():
     assert b"thread_conflict" in await post(initial, stream=True)
     assert start + 60_000 <= offer["expiresAt"] <= time.time_ns() // 1_000_000 + 60_000
     assert defaults == [4]
-    assert "totalTokens" not in offer and offer["changes"] == {"guests": 4}
+    assert offer["changes"] == {"guests": 4}
     key = offer["threadId"]
     # The HTTP body still uses threadId. A second question cannot replace a pending offer.
     assert await post({"threadId": key, "question": "Reserve five"}, 409) == {"error": "thread_conflict"}
@@ -177,15 +177,12 @@ async def main():
         raise AssertionError("A decision cannot choose a thread")
     restore = {"threadId": key, "restore": True}
     restored = await post(restore)
-    assert "history" not in offer and "revision" not in restored
-    assert "usage" not in offer and "usage" not in restored
-    assert restored["history"] == [{"role": "user", "content": "Reserve four"}]
-    for field in ("toolId", "summary", "changes", "warnings", "expiresAt"):
-        assert restored[field] == offer[field]
+    assert set(offer) == {"actionId", "changes", "expiresAt", "status", "summary", "threadId", "toolId", "warnings"}
+    assert restored == {**offer, "history": [{"role": "user", "content": "Reserve four"}]}
     decision = {"actionId": offer["actionId"], "action": "approve"}
     assert offer["status"] == "pending" and offer["toolId"] == "booking.update"
     assert offer["warnings"] == ["Non-refundable"]
-    assert offer["actionId"] and not {"preview", "interrupt", "revision"}.intersection(offer)
+    assert offer["actionId"]
     assert (await post(restore))["actionId"] == offer["actionId"]
     available = 3
     await post(decision, 500)
