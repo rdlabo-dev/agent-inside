@@ -26,7 +26,6 @@ class _StreamBuffer:
         self._observer = observer
         self.parts: list[str] = []
         self.bytes = 0
-        self.emitted = False
         self.saw_tool = False
         self.notified_tool = False
         self.response_id = None
@@ -45,10 +44,10 @@ class _StreamBuffer:
         return choice
 
     def reset(self):
-        if not self.emitted:
+        if not self.parts:
             return
-        self.emitted = False
-        if self._observer and self._observer.on_reset:
+        self.parts.clear()
+        if self._allow_text and self._observer and self._observer.on_reset:
             self._observer.on_reset()
 
     def mark_tool(self, tool_name=None):
@@ -79,21 +78,18 @@ class _StreamBuffer:
             self.bytes += len(chunk.encode())
         if self.bytes > self._text_limit:
             # Hidden text can still turn out to be a discarded tool preamble.
-            self.parts.clear()
             self.reset()
             return self._allow_text or not self._tools
+        if self._allow_text and self._observer and self._observer.on_text:
+            self._observer.on_text(chunk)
         self.parts.append(chunk)
-        if self._allow_text:
-            if self._observer and self._observer.on_text:
-                self._observer.on_text(chunk)
-            self.emitted = True
         return False
 
     def finish_text(self):
         if self.bytes > self._text_limit:
             return {"textOverflow": True}
         text = "".join(self.parts)
-        if self.emitted and not text.strip():
+        if self._allow_text and not text.strip():
             self.reset()
         return {"text": text}
 
@@ -386,7 +382,6 @@ def _chat(create, model, *, openai):
                 buf.reset()
                 return None, tokens
             if tool_calls:
-                buf.reset()
                 return _parse_calls(_stream_calls(tool_calls)), tokens
             return buf.finish_text(), tokens
 
@@ -522,6 +517,5 @@ class _Gemini(ChatAdapter):
             buf.reset()
             return None, tokens
         if calls:
-            buf.reset()
             return {"calls": calls}, tokens
         return buf.finish_text(), tokens

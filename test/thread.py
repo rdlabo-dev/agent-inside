@@ -594,15 +594,10 @@ async def check_selection(method, mode):
     seen = []
     writes = []
 
-    @tool(
-        id="booking.update",
-        enabled=lambda context: context.allowed,
-        preview=lambda booking, context: {
-            "revision": "1",
-            "summary": "Move to 19:00?",
-            "changes": {"booking": booking},
-        },
-    )
+    def preview(booking, *, context):
+        return {"revision": "1", "summary": "Move to 19:00?", "changes": {"booking": booking}}
+
+    @tool(id="booking.update", enabled=lambda context: context.allowed, preview=preview)
     def change(booking: str, *, context) -> str:
         """Move the booking to 19:00."""
         writes.append(booking)

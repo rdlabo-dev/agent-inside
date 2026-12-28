@@ -206,14 +206,6 @@ impl Turn {
             }
         };
         let mut cmd = self.advance(input);
-        if cmd.get("complete").is_some()
-            && cmd.get("status").is_none()
-            && let Some(session) = &self.session
-            && let Some(reads) = &session.reads
-            && let Some(save) = cmd.get_mut("save")
-        {
-            let _ = reads.capture(&self.history, save);
-        }
         if let Some(routing) = self.pending_routing.take() {
             cmd["routing"] = json!(routing);
         }
@@ -378,7 +370,11 @@ impl Turn {
         match &mut self.session {
             Some(session) => {
                 session.row.structured = self.structured;
-                session.finish(text)
+                let mut result = session.finish(text);
+                if let Some(reads) = &session.reads {
+                    let _ = reads.capture(&self.history, &mut result["save"]);
+                }
+                result
             }
             None => json!({"complete":text}),
         }

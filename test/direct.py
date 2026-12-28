@@ -650,11 +650,24 @@ async def nested_alias():
         previews.append(booking.guest_count)
         return {"revision": "1", "summary": "Update?", "changes": {"guests": booking.guest_count}}
 
-    @tool(id="booking.update", preview=preview)
-    def update(booking: Annotated[Reservation, Field(alias="request")]) -> int:
-        """Update the guest count."""
-        writes.append(booking.guest_count)
-        return booking.guest_count
+    def booking_update(schema):
+        @tool(id="booking.update", preview=preview)
+        def update(booking: schema) -> int:
+            """Update the guest count."""
+            writes.append(booking.guest_count)
+            return booking.guest_count
+
+        return update
+
+    async def check_update(update, expected, *args, **kwargs):
+        writes.clear()
+        offer = await update(*args, **kwargs, storage=storage)
+        assert offer.changes == {"guests": expected} and not writes
+        await update(action="approve", action_id=offer.action_id, storage=storage)
+        assert await update(*args, **kwargs, preview=False) == expected
+        assert writes == [expected, expected]
+
+    update = booking_update(Annotated[Reservation, Field(alias="request")])
 
     @tool()
     def count(
@@ -686,13 +699,8 @@ async def nested_alias():
         ({"guest_count": 5, "guestCount": 4}, 4),  # Pydantic gives the alias precedence.
         ({}, 2),
     ):
-        writes.clear()
         assert count(data) == expected
-        offer = await update(booking=data, storage=storage)
-        assert offer.changes == {"guests": expected} and not writes
-        await update(action="approve", action_id=offer.action_id, storage=storage)
-        assert await update(booking=data, preview=False) == expected
-        assert writes == [expected, expected]
+        await check_update(update, expected, booking=data)
 
     class CheckedReservation(Reservation):
         @model_validator(mode="before")
@@ -702,11 +710,7 @@ async def nested_alias():
                 raise ValueError("Conflicting quantities")
             return data
 
-    @tool(id="booking.update", preview=preview)
-    def checked(booking: CheckedReservation) -> int:
-        writes.append(booking.guest_count)
-        return booking.guest_count
-
+    checked = booking_update(CheckedReservation)
     previews.clear()
     writes.clear()
     for options in ({"storage": storage}, {"preview": False}):
@@ -727,18 +731,10 @@ async def nested_alias():
             guest_count: int = Field(alias="guestCount", default=2)
             room_count: int = Field(alias="roomCount", default=1)
 
-        @tool(id="booking.update", preview=preview)
-        def change(booking: Guests) -> int:
-            writes.append(booking.guest_count)
-            return booking.guest_count
-
-        writes.clear()
+        change = booking_update(Guests)
         allowed, ignored = ("guestCount", "guest_count") if by_alias else ("guest_count", "guestCount")
         data = {allowed: 3, ignored: 1}
-        offer = await change(data, storage=storage)
-        assert offer.changes == {"guests": 3} and not writes
-        await change(action="approve", action_id=offer.action_id, storage=storage)
-        assert await change(data, preview=False) == 3
+        await check_update(change, 3, data)
         ignored_room = "room_count" if by_alias else "roomCount"
         for options in ({"storage": storage}, {"preview": False}):
             for invalid in (
