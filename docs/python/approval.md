@@ -130,6 +130,8 @@ def update_booking(guests: Guests, *, context: Context, revision: str, action_id
     return {"status": "completed", "text": f"Guest count updated to {guests}. The total is ${booking.total}."}
 ```
 
+If the venue cannot seat four, raise an application error in `preview`. A direct call or `agent.run()` propagates the error. HTTP and MCP hide the exception details. No proposal is saved on an initial failure. If the check fails during approval, the booking stays unchanged and the original proposal remains pending.
+
 When the user approves, the SDK calls `preview` again and compares `revision` with the value from the original proposal. The price could still change immediately after that check, so the function body calls `quote()` again just before saving.
 
 | When to check | What happens if the terms have changed |
@@ -137,7 +139,7 @@ When the user approves, the SDK calls `preview` again and compares `revision` wi
 | In `preview` at approval time | The SDK returns a new proposal with status `pending`. Ask the user for approval again |
 | In the function body just before saving | The app stops the update and signals `VersionConflictError`. The SDK returns `not_executed` to the caller |
 
-Only signal `VersionConflictError` when you know the write did not happen. A direct immediate call with `preview=False` passes the exception to your app. If the write may have succeeded, check the original operation before retrying.
+Enforce availability and price checks atomically with the write, even with `preview=False`. Only signal `VersionConflictError` when you know the write did not happen. A direct immediate call with `preview=False` passes the exception to your app. If the write may have succeeded, check the original operation before retrying.
 
 ## Test what happens when the price changes
 
