@@ -37,10 +37,10 @@ export function render(notes, project, style) {
 
 // A host can track this eligibility directly. In the pinned replay we
 // recognize the final lookup-limit call and pass that fact to this helper.
-export function finalNotes(request, visible, atLimit) {
-  if (!atLimit || request.tools?.length || request.responseFormat) return {};
+export function finalReads(request, atLimit) {
+  if (!atLimit || request.tools?.length || request.responseFormat) return [];
   const i = request.prompt.findLastIndex(m => m.role === 'user');
-  if (i < 0 || request.prompt[i].content[0]?.type !== 'text') return {};
+  if (i < 0 || request.prompt[i].content[0]?.type !== 'text') return [];
   const reads = [];
   for (const msg of request.prompt.slice(i + 1)) {
     if (msg.role !== 'tool') continue;
@@ -48,7 +48,11 @@ export function finalNotes(request, visible, atLimit) {
       if (output?.type === 'json') reads.push({ name: toolName, value: output.value });
     }
   }
-  return descriptions(visible, reads);
+  return reads;
+}
+
+export function finalNotes(request, visible, atLimit) {
+  return descriptions(visible, finalReads(request, atLimit));
 }
 
 export function insert(request, line, maxBytes = 65536) {

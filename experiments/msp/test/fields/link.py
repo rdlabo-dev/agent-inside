@@ -55,13 +55,20 @@ def main():
     (RUNTIME / "src").mkdir(parents=True, exist_ok=True)
     for file in ["Cargo.lock", "Cargo.toml"]:
         shutil.copyfile(ROOT / "runtime" / file, RUNTIME / file)
-    shutil.copytree(ROOT / "runtime/src", RUNTIME / "src", dirs_exist_ok=True)
+    # Cargo checks mtimes. Reusing the original timestamps can accidentally
+    # measure a previous probe's output as the unmodified baseline.
+    shutil.copytree(ROOT / "runtime/src", RUNTIME / "src", dirs_exist_ok=True, copy_function=shutil.copyfile)
     orig = build("base")
     check = ROOT / "sdk/typescript/core/dist/turn_bg.wasm"
     base = (OUT / "base/turn_bg.wasm").read_bytes()
-    assert len(base) == check.stat().st_size
-    for module in ["field.rs", "length.rs"]:
+    assert base == check.read_bytes()
+    for module in ["field.rs", "equation.rs"]:
         shutil.copyfile(Path("src") / module, RUNTIME / "src" / module)
+    length = Path("src/length.rs").read_text()
+    marker = '#[cfg(feature = "equation")]'
+    assert length.count(marker) == 2
+    target = RUNTIME / "src/length.rs"
+    target.write_text(length.split(marker)[0])
     add(
         "lib.rs",
         "mod field;\nmod length;\n",
@@ -91,6 +98,28 @@ def main():
     """,
     )
     joined = build("fields")
+    target.write_text(length.replace(marker, ""))
+    add(
+        "lib.rs",
+        "",
+        """
+        pub fn msp_equation(text:&str,unit:&str)->Option<String>{
+            length::equation(text,unit)
+        }
+    """,
+    )
+    add(
+        "python.rs",
+        "",
+        """
+        #[staticmethod]
+        #[pyo3(name = "msp_equation")]
+        fn py_msp_equation(text:&str,unit:&str)->Option<String>{
+            Self::msp_equation(text,unit)
+        }
+    """,
+    )
+    equations = build("equations")
     run(
         "cargo",
         "build",
@@ -112,6 +141,8 @@ def main():
                 "matchesBuiltSDK": base == check.read_bytes(),
                 "probe": joined,
                 "increment": {k: joined[k] - v for k, v in orig.items()},
+                "withEquations": equations,
+                "equationIncrement": {k: equations[k] - v for k, v in orig.items()},
             },
             indent=2,
         )

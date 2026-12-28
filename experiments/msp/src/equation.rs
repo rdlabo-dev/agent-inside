@@ -14,7 +14,7 @@ pub fn equation(text: &str, unit: &str) -> Option<String> {
         let end = number
             .find(|c: char| !(c.is_ascii_digit() || c == '.'))
             .unwrap_or(number.len());
-        let before = text[..text.len() - number.len()].chars().next_back();
+        let prefix = &text[..text.len() - number.len()];
         rest = &number[end..];
         let tail = rest.trim_start_matches([' ', '\t']);
         let Some(symbol) = ["mm", "cm", "km", "m"]
@@ -23,15 +23,17 @@ pub fn equation(text: &str, unit: &str) -> Option<String> {
         else {
             continue;
         };
-        let next = tail[symbol.len()..].chars().next();
-        if next.is_some_and(|c| c.is_ascii_alphabetic()) {
-            continue;
-        }
+        // Spaces can separate a number into groups or hide an operator.
+        // Check both ends of the expression, including across whitespace.
+        let suffix = &tail[symbol.len()..];
+        let left = prefix.trim_end().chars().next_back();
+        let right = suffix.trim_start();
         if result.is_some()
-            || before.is_some_and(|c| {
-                c.is_ascii_alphanumeric() || c.is_numeric() || ".,:+-−/#_×–〜~".contains(c)
-            })
-            || next.is_some_and(|c| c.is_numeric() || "/^_×−–〜~".contains(c))
+            || prefix.ends_with(|c: char| c.is_ascii_alphabetic() || ".,:#_".contains(c))
+            || left.is_some_and(|c| c.is_numeric() || "+-−/×–〜~".contains(c))
+            || suffix.starts_with(|c: char| c.is_ascii_alphabetic() || c.is_numeric())
+            || right.starts_with(['/', '^', '<', '_', '×', '−', '–', '〜', '~'])
+            || right.starts_with("per ")
             || end > 32
         {
             return None;

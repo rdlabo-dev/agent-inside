@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+    />
+    <title>MSP | ツールの値と意味</title>
+    <style>
+      /* css */
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap mast">
+        <div class="brand">
+          <svg aria-hidden="true" width="36" height="36" viewBox="0 0 36 36">
+            <rect width="36" height="36" rx="9" fill="#183d38" />
+            <path d="M10 9v17m0-12h13m-13 9h13" stroke="#daeee8" stroke-width="2" />
+            <path d="M20 10h7v7h-7zm0 10h7v7h-7z" fill="#aff0bb" /></svg
+          ><b>MSP</b><span>Micro Semantic Parser</span>
+        </div>
+        <span class="local">端末内で実行</span>
+      </div>
+    </header>
+    <main class="wrap">
+      <nav aria-label="画面切替">
+        <button data-show="fields" aria-pressed="true">項目の意味</button
+        ><button data-show="text" aria-pressed="false">多言語の部分解析</button
+        ><button data-show="results" aria-pressed="false">試験結果</button>
+      </nav>
+      <noscript>利用にはJavaScriptとWebAssemblyが必要です。</noscript>
+      <section id="fields">
+        <h1>この 120 は、何の長さ？</h1>
+        <p>ツールの戻り値はそのままに、項目の説明から対象・単位・修飾語を抽出します。</p>
+        <div id="examples" class="choices"></div>
+        <div class="split">
+          <div class="panel">
+            <h2>入力</h2>
+            <div class="cols">
+              <label>ツール名<input id="tool" maxlength="64" autocomplete="off" /></label
+              ><label>項目名<input id="key" maxlength="64" autocomplete="off" /></label>
+            </div>
+            <label>出力スキーマの項目説明<textarea id="description" rows="2" maxlength="512"></textarea></label>
+            <label
+              >ツールの戻り値 <small>JSON</small><textarea id="raw" rows="1" maxlength="1024" class="mono"></textarea>
+            </label>
+            <label>ユーザーの質問<textarea id="question" rows="2" maxlength="512"></textarea></label>
+            <label
+              >比較条件 <small>検証用に別途指定</small><input id="condition" maxlength="128" autocomplete="off"
+            /></label>
+          </div>
+          <div class="panel accent">
+            <h2>解析結果</h2>
+            <div id="field-result" aria-live="polite"></div>
+          </div>
+        </div>
+        <article>
+          <h2>最後の質問の直前に添える内容</h2>
+          <p>
+            追加分は、説明を付けた質問と元の質問の差です。o200k_base
+            で入力テキストだけを計測します。回答生成はしません。
+          </p>
+          <div id="cost-table"></div>
+        </article>
+      </section>
+      <section id="text" hidden>
+        <h1>原文のどこを拾えたか</h1>
+        <p>数字と結びついた語をUTF-8のバイト位置で示します。抽出できない部分も原文に残ります。</p>
+        <div id="examples-text" class="choices"></div>
+        <div class="panel">
+          <label>原文<textarea id="sentence" rows="2" maxlength="1500"></textarea></label>
+          <label>比較する解析器<select id="engine"></select></label>
+          <div id="relations" aria-live="polite"></div>
+        </div>
+        <article>
+          <h2>15言語の結果</h2>
+          <p>
+            FLORES-200 dev
+            の30組、450文、正解457関係。一人分の暫定ラベルを使い、関係の種類と両端の範囲を照合しました。抽出がない場合の適合率は未定義です。
+          </p>
+          <div id="lang-table"></div>
+        </article>
+      </section>
+      <section id="results" hidden>
+        <h1>入力を短くすると、何が変わるか</h1>
+        <p>
+          保存済みの最終回答だけを比較します。1問を2回実施し、同じ質問・同じ回で送信内容が一致する条件は結果を共有しています。
+        </p>
+        <div class="panel">
+          <label>試験セット<select id="series"></select></label>
+          <div id="study-table"></div>
+        </div>
+        <article>
+          <h2>解析器の大きさと精度</h2>
+          <p>
+            同じ追加450文を使った結果です。サイズはルール込みの非圧縮モジュールです。P95は256文字・7種類のうち最も遅かった値です。
+          </p>
+          <div id="budget-table"></div>
+        </article>
+      </section>
+      <footer>
+        Agent Inside 実験版　·　外部送信なし　·　解析器に学習済みモデルは含みません
+        <details>
+          <summary>試験条件とライセンス</summary>
+          <p>
+            このページには比較用の複数の解析器と計測用トークナイザーを同梱しています。表のサイズにページ全体、実行環境、読み込み処理、計測器は含みません。適合率と再現率の詳細は同梱の
+            README.md に記載しています。
+          </p>
+          <pre id="licenses"></pre>
+        </details>
+      </footer>
+    </main>
+    <script>
+      /* bundle */
+    </script>
+  </body>
+</html>

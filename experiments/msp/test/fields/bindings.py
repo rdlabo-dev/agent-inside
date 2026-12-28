@@ -36,9 +36,15 @@ def measure(case):
 cases = [measure(c) for c in load("test/fields/lengths.json")]
 objects = [
     field(k, v["description"])
-    for row in load("dist/inputs.json")
+    for row in load("dist/inputs.json") + load("dist/equation-inputs.json")
     for tool in row["visible"].values()
     for k, v in tool["properties"].items()
 ]
-assert {"cases": cases, "objects": objects} == load("dist/js.json")
-print(json.dumps({"lengthCases": len(cases), "fieldComparisons": len(objects), "parity": True}))
+expected = load("dist/js.json")
+checks = expected.pop("tests")
+for text, unit, want in checks:
+    assert Turn.msp_equation(text, unit) == want
+assert {"cases": cases, "objects": objects} == expected
+print(
+    json.dumps({"lengthCases": len(cases), "fieldComparisons": len(objects), "equations": len(checks), "parity": True})
+)

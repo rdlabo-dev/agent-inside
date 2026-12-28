@@ -71,7 +71,7 @@ export async function turn(t) {
   const notes = finalNotes(final, visible, true);
   const names = [...new Set(observed.map(([k]) => k))].sort();
   const full = Object.fromEntries(names.map(n => [n, visible.get(n).description]));
-  return { initial, final, observed, notes, full };
+  return { initial, final, observed, notes, full, visible };
 }
 
 export async function serialize(request, model) {

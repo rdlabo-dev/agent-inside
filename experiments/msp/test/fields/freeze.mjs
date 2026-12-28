@@ -87,7 +87,8 @@ if (followup) {
   const { additional } = await import('./next.mjs');
   for (const t of additional) await capture(t, t.group, t.gold);
 } else for (const t of fresh) await capture(t, 'fresh', t.gold);
-writeFileSync(followup ? 'dist/equation-inputs.json' : 'dist/inputs.json', JSON.stringify(cases) + '\n');
+const file = followup ? 'equation-inputs' : base ? 'inputs' : 'fresh-inputs';
+writeFileSync('dist/' + file + '.json', JSON.stringify(cases) + '\n');
 console.log({
   cases: cases.length,
   reads: cases.reduce((s, c) => s + c.base.input.filter(t => t.type === 'function_call_output').length, 0),
