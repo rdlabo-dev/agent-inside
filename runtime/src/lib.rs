@@ -22,11 +22,9 @@ use wasm_bindgen::prelude::*;
 fn classify(input: &Value) -> RoutingOutcome {
     let choice = input["text"]
         .as_str()
-        .filter(|text| {
-            input.get("calls").is_none()
-                && text.len() <= LIMIT
-                && text.trim_start().starts_with('{')
-        })
+        .filter(|text| input.get("calls").is_none() && text.len() <= LIMIT)
+        .map(policy::strip_json_fence)
+        .filter(|text| text.trim_start().starts_with('{'))
         .and_then(|text| serde_json::from_str::<Classification>(text).ok());
     let Some(choice) = choice.filter(|c| (0.0..=1.0).contains(&c.confidence)) else {
         return RoutingOutcome {
@@ -545,6 +543,42 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn fenced_classification_still_requires_json() {
+        let raw = r#"{"tier":"routine","confidence":0.9}"#;
+        for tag in ["", "json", "JSON"] {
+            let text = format!("```{tag}\r\n{raw}\r\n```");
+            assert!(matches!(
+                classify(&json!({"text":text})).classification,
+                ClassificationOutcome::Selected
+            ));
+        }
+        for text in [
+            format!("　{raw}"),
+            format!("```ignore this\n{raw}\n```"),
+            format!("```json\n{raw}```"),
+        ] {
+            assert!(matches!(
+                classify(&json!({"text":text})).classification,
+                ClassificationOutcome::Invalid
+            ));
+        }
+    }
+
+    #[test]
+    fn fenced_notes_still_require_a_valid_summary() {
+        assert!(
+            types::Compression::parse(
+                "```json\n{\"summary\":\"Window seat\",\"goals\":[]}\n```",
+                12
+            )
+            .is_some()
+        );
+        assert!(
+            types::Compression::parse("```json\n{\"summary\":4,\"goals\":[]}\n```", 12).is_none()
+        );
+    }
 
     #[test]
     fn routing_cannot_dispatch_a_tool_or_inherit_private_instructions() {
