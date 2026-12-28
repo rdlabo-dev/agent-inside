@@ -79,8 +79,6 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     const { messages, user } = prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
-    // Dispatch one call at a time.
-    if (visible.size) options.providerOptions = { openai: { parallelToolCalls: false } };
     options.tools = [...visible].map(([name, tool]) => ({
       type: 'function',
       name,
@@ -490,7 +488,9 @@ function streamEvidence(
     if (conflictsWithCall && calls.length) return false;
     // Some adapters join fragments at distinct indices into the only unfinished call.
     if (googleCall || items.size || blocks.size || ids.size > calls.length) return false;
-    if (!argumentPaths.size || calls.length !== 1) return true;
+    if (!argumentPaths.size) return true;
+    // Argument paths do not identify their call, so parallel fragments cannot be checked.
+    if (calls.length !== 1) return false;
     try {
       return assembled(JSON.parse(calls[0].input), '$') && !argumentPaths.size;
     } catch {
@@ -714,13 +714,10 @@ function modelResponse(
         .map(part => part.text)
         .join(''),
     };
-  if (cmd.answerOnly || calls.length !== 1 || calls[0].providerExecuted) return null;
-  const { toolName: name, input: raw } = calls[0];
-  let args: unknown;
+  if (cmd.answerOnly || calls.some(call => call.providerExecuted || !visible.has(call.toolName))) return null;
   try {
-    args = parseModelJson(raw);
+    return { calls: calls.map(({ toolName: name, input }) => ({ name, args: parseModelJson(input) })) };
   } catch {
     return null;
   }
-  return visible.has(name) ? { calls: [{ name, args }] } : null;
 }

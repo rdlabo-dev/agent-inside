@@ -77,5 +77,5 @@ For an [`AgentError`](errors.md#when-a-turn-stops) with reason `limit`, check `l
 | Reason | What to check |
 | --- | --- |
 | `request_size` | Keep the question within 16 KiB. The 64 KiB cap applies separately to serialized guidance and to each model request. Trim instructions, history or tool definitions. Page large results. A subsequent generation can exceed the limit even when the first request fits. |
-| `token_budget` | Check the configured budget and usage across classification, compression and generation. Missing or invalid counts also stop budgeted inference. |
+| `token_budget` | Check the configured budget and usage across classification, compression and generation. An unknown or invalid total also stops budgeted inference. |
 | Absent | Other limits, such as the separate evidence and context caps above, still log `limit` without a reason. |

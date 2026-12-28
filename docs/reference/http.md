@@ -126,4 +126,4 @@ The runtime limits questions to 16 KiB and serialized model requests to 64 KiB b
 
 Each question uses the step limit set when the host created the agent ([TypeScript](../typescript/agent.md#limit-steps-per-question), [Python](../python/agent.md#limit-steps-per-question)). The default is five. A client that sends `limits` or `maxSteps` in the request body receives HTTP 400.
 
-A host may set `tokenBudget` or `token_budget` per request. Each model request counts. A configured budget stops the next model request when exhausted or when a provider reports missing, negative, fractional or unsafe token counts. An individual response may exceed the remaining allowance.
+A host may set `tokenBudget` or `token_budget` per request. Each model request counts. A configured budget stops the next model request when exhausted or when the SDK cannot determine a valid total from the reported usage. An individual response may exceed the remaining allowance.

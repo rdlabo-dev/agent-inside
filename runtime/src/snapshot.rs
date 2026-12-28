@@ -34,6 +34,8 @@ impl Row {
         let Value::Array(messages) = input.remove("messages")? else {
             return None;
         };
+        // The oldest retained message can be an unanswered approval question.
+        let first_uncovered = messages.first().and_then(|m| m["messageId"].as_u64());
         let mut messages = messages.into_iter();
         let mut previous = 0;
         for _ in 0..pairs {
@@ -77,7 +79,7 @@ impl Row {
             .filter(|c| {
                 c.version == COMPRESSION_FORMAT_VERSION
                     && c.through > 0
-                    && row.replies.first().is_some_and(|id| c.through < id - 1)
+                    && first_uncovered.is_some_and(|id| c.through < id)
                     && c.valid()
             });
         Some(row)

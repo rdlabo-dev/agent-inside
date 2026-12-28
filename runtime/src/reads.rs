@@ -147,11 +147,16 @@ impl Reads {
         }
         Some(())
     }
-    pub(super) fn attach(&self, dialogue: &mut [Value], ids: &[u64], current: &[Value]) {
+    pub(super) fn attach(
+        &self,
+        dialogue: &mut [Value],
+        ids: &[u64],
+        current: &[Value],
+        mut budget: usize,
+    ) {
         if self.previous.is_empty() {
             return;
         }
-        let mut budget = HISTORY_BYTES.saturating_sub(json!(dialogue).to_string().len());
         for (msg, id) in dialogue.iter_mut().rev().zip(ids.iter().rev()) {
             let Some(tools) = self.previous.get(id) else {
                 continue;
