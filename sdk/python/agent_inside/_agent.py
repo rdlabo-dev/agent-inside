@@ -543,7 +543,7 @@ class Agent:
                 try:
                     check_request(payload, **limits)
                 except PreflightLimit as error:
-                    if not omit_optional(kwargs["history"], error):
+                    if not omit_optional(kwargs["history"], error, question_bytes):
                         raise
                     check_request(payload, **limits)
             if purpose != "classify":
@@ -570,7 +570,7 @@ class Agent:
                         response = await resolve(method(prompt, **kwargs))
                         break
                     except PreflightLimit as error:
-                        if not adapted or not omit_optional(kwargs["history"], error, tools):
+                        if not adapted or not omit_optional(kwargs["history"], error, question_bytes, tools):
                             raise
                         if not has_access():
                             raise PermissionError("Access denied")

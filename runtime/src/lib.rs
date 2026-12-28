@@ -211,6 +211,21 @@ impl Turn {
         None
     }
 
+    // Only after a local request_size failure. Keep validation schemas intact.
+    pub fn request_omission(
+        question_bytes: usize,
+        previous_reads: bool,
+        output_hints: bool,
+    ) -> Option<String> {
+        if question_bytes > LIMIT {
+            return None;
+        }
+        if previous_reads {
+            return Some("previousReads".into());
+        }
+        output_hints.then(|| "outputSchema".into())
+    }
+
     pub fn step(&mut self, receipt: &str) -> String {
         // Only an explicit JSON null starts a stateless turn.
         let input = match serde_json::from_str::<Value>(receipt) {
