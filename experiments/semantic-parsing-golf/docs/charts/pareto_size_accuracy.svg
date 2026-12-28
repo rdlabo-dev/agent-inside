@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 550" role="img">
+<title>Parser source size vs relation quality</title><desc>Held-out evaluation · annotated byte spans and relation labels · gzip -9 -n</desc>
+<style>text{font:14px system-ui,sans-serif;fill:#18283d}.title{font-size:27px;font-weight:700}.sub{fill:#475973}.axis{fill:#475973;font-size:13px}.grid{stroke:#d8e0eb}.bold{font-weight:700}</style>
+<rect width="1000" height="550" fill="#fbfdff"/>
+<text x="36.00" y="46.00" class="title" text-anchor="start">Parser source size vs relation quality</text>
+<text x="36.00" y="74.00" class="sub" text-anchor="start">Held-out evaluation · annotated byte spans and relation labels · gzip -9 -n</text>
+<line x1="85.00" y1="415.00" x2="718.00" y2="415.00" class="grid"/>
+<text x="76.00" y="419.00" class="axis" text-anchor="end">0%</text>
+<line x1="85.00" y1="339.75" x2="718.00" y2="339.75" class="grid"/>
+<text x="76.00" y="343.75" class="axis" text-anchor="end">25%</text>
+<line x1="85.00" y1="264.50" x2="718.00" y2="264.50" class="grid"/>
+<text x="76.00" y="268.50" class="axis" text-anchor="end">50%</text>
+<line x1="85.00" y1="189.25" x2="718.00" y2="189.25" class="grid"/>
+<text x="76.00" y="193.25" class="axis" text-anchor="end">75%</text>
+<line x1="85.00" y1="114.00" x2="718.00" y2="114.00" class="grid"/>
+<text x="76.00" y="118.00" class="axis" text-anchor="end">100%</text>
+<line x1="162.28" y1="114.00" x2="162.28" y2="415.00" class="grid"/>
+<text x="162.28" y="439.00" class="axis" text-anchor="middle">1,000</text>
+<line x1="312.45" y1="114.00" x2="312.45" y2="415.00" class="grid"/>
+<text x="312.45" y="439.00" class="axis" text-anchor="middle">2,000</text>
+<line x1="510.98" y1="114.00" x2="510.98" y2="415.00" class="grid"/>
+<text x="510.98" y="439.00" class="axis" text-anchor="middle">5,000</text>
+<line x1="661.16" y1="114.00" x2="661.16" y2="415.00" class="grid"/>
+<text x="661.16" y="439.00" class="axis" text-anchor="middle">10,000</text>
+<text x="401.50" y="470.00" class="axis" text-anchor="middle">Compressed source bytes (log scale)</text>
+<line x1="128.08" y1="378.52" x2="510.72" y2="299.23" stroke="#96358a" stroke-dasharray="4 5"/>
+<line x1="510.72" y1="299.23" x2="660.70" y2="152.31" stroke="#96358a" stroke-dasharray="4 5"/>
+<circle cx="128.08" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Golf · precision: 100.0% · 854 bytes</title></circle>
+<circle cx="128.08" cy="395.58" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Golf · recall: 6.5% · 854 bytes</title></circle>
+<circle cx="128.08" cy="378.52" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Golf · f1: 12.1% · 854 bytes</title></circle>
+<text x="755.00" y="140.00" class="bold" text-anchor="start">Golf  854 B</text>
+<text x="755.00" y="160.00" class="axis" text-anchor="start">100.0% / 6.5% / 12.1%</text>
+<circle cx="510.72" cy="132.81" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Tiny · precision: 93.8% · 4,994 bytes</title></circle>
+<circle cx="510.72" cy="342.18" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Tiny · recall: 24.2% · 4,994 bytes</title></circle>
+<circle cx="510.72" cy="299.23" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Tiny · f1: 38.5% · 4,994 bytes</title></circle>
+<text x="755.00" y="186.00" class="bold" text-anchor="start">Tiny  4,994 B</text>
+<text x="755.00" y="206.00" class="axis" text-anchor="start">93.8% / 24.2% / 38.5%</text>
+<circle cx="660.70" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Micro · precision: 100.0% · 9,979 bytes</title></circle>
+<circle cx="660.70" cy="191.68" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Micro · recall: 74.2% · 9,979 bytes</title></circle>
+<circle cx="660.70" cy="158.59" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Micro · f1: 85.2% · 9,979 bytes</title></circle>
+<text x="755.00" y="232.00" class="bold" text-anchor="start">Micro  9,979 B</text>
+<text x="755.00" y="252.00" class="axis" text-anchor="start">100.0% / 74.2% / 85.2%</text>
+<circle cx="660.70" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Small · precision: 100.0% · 9,979 bytes</title></circle>
+<circle cx="660.70" cy="181.97" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Small · recall: 77.4% · 9,979 bytes</title></circle>
+<circle cx="660.70" cy="152.31" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Small · f1: 87.3% · 9,979 bytes</title></circle>
+<text x="755.00" y="278.00" class="bold" text-anchor="start">Small  9,979 B</text>
+<text x="755.00" y="298.00" class="axis" text-anchor="start">100.0% / 77.4% / 87.3%</text>
+<circle cx="669.95" cy="114.00" r="6" fill="#0353a4" stroke="#fff" stroke-width="1.2"><title>Maximum · precision: 100.0% · 10,414 bytes</title></circle>
+<circle cx="669.95" cy="181.97" r="6" fill="#108467" stroke="#fff" stroke-width="1.2"><title>Maximum · recall: 77.4% · 10,414 bytes</title></circle>
+<circle cx="669.95" cy="152.31" r="6" fill="#96358a" stroke="#fff" stroke-width="1.2"><title>Maximum · f1: 87.3% · 10,414 bytes</title></circle>
+<text x="755.00" y="324.00" class="bold" text-anchor="start">Maximum  10,414 B</text>
+<text x="755.00" y="344.00" class="axis" text-anchor="start">100.0% / 77.4% / 87.3%</text>
+<rect x="80.00" y="509.00" width="12.00" height="12.00" rx="2" fill="#0353a4"><title></title></rect>
+<text x="98.00" y="521.00" class="" text-anchor="start">Precision</text>
+<rect x="210.00" y="509.00" width="12.00" height="12.00" rx="2" fill="#108467"><title></title></rect>
+<text x="228.00" y="521.00" class="" text-anchor="start">Recall</text>
+<rect x="340.00" y="509.00" width="12.00" height="12.00" rx="2" fill="#96358a"><title></title></rect>
+<text x="358.00" y="521.00" class="" text-anchor="start">F1</text>
+<rect x="470.00" y="509.00" width="12.00" height="12.00" rx="2" fill="#96358a"><title></title></rect>
+<text x="488.00" y="521.00" class="" text-anchor="start">F1 frontier</text>
+</svg>

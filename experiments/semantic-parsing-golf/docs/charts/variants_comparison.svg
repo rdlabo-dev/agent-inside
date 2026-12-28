@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 550" role="img">
+<title>Variants A–F: relation quality</title><desc>Held-out evaluation · coverage = percentage of gold relations recovered</desc>
+<style>text{font:14px system-ui,sans-serif;fill:#18283d}.title{font-size:27px;font-weight:700}.sub{fill:#475973}.axis{fill:#475973;font-size:13px}.grid{stroke:#d8e0eb}.bold{font-weight:700}</style>
+<rect width="1000" height="550" fill="#fbfdff"/>
+<text x="36.00" y="46.00" class="title" text-anchor="start">Variants A–F: relation quality</text>
+<text x="36.00" y="74.00" class="sub" text-anchor="start">Held-out evaluation · coverage = percentage of gold relations recovered</text>
+<line x1="76.00" y1="420.00" x2="955.00" y2="420.00" class="grid"/>
+<text x="66.00" y="424.00" class="axis" text-anchor="end">0%</text>
+<line x1="76.00" y1="342.50" x2="955.00" y2="342.50" class="grid"/>
+<text x="66.00" y="346.50" class="axis" text-anchor="end">25%</text>
+<line x1="76.00" y1="265.00" x2="955.00" y2="265.00" class="grid"/>
+<text x="66.00" y="269.00" class="axis" text-anchor="end">50%</text>
+<line x1="76.00" y1="187.50" x2="955.00" y2="187.50" class="grid"/>
+<text x="66.00" y="191.50" class="axis" text-anchor="end">75%</text>
+<line x1="76.00" y1="110.00" x2="955.00" y2="110.00" class="grid"/>
+<text x="66.00" y="114.00" class="axis" text-anchor="end">100%</text>
+<rect x="104.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#0353a4"><title>A · precision: 0.0%</title></rect>
+<rect x="131.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#108467"><title>A · recall: 0.0%</title></rect>
+<rect x="158.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#96358a"><title>A · f1: 0.0%</title></rect>
+<rect x="185.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#be521f"><title>A · coverage: 0.0%</title></rect>
+<text x="155.00" y="451.00" class="bold" text-anchor="middle">A</text>
+<rect x="247.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#0353a4"><title>B · precision: 0.0%</title></rect>
+<rect x="274.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#108467"><title>B · recall: 0.0%</title></rect>
+<rect x="301.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#96358a"><title>B · f1: 0.0%</title></rect>
+<rect x="328.00" y="420.00" width="22.00" height="0.00" rx="2" fill="#be521f"><title>B · coverage: 0.0%</title></rect>
+<text x="298.00" y="451.00" class="bold" text-anchor="middle">B</text>
+<rect x="390.00" y="129.38" width="22.00" height="290.62" rx="2" fill="#0353a4"><title>C · precision: 93.8%</title></rect>
+<rect x="417.00" y="345.00" width="22.00" height="75.00" rx="2" fill="#108467"><title>C · recall: 24.2%</title></rect>
+<rect x="444.00" y="300.77" width="22.00" height="119.23" rx="2" fill="#96358a"><title>C · f1: 38.5%</title></rect>
+<rect x="471.00" y="345.00" width="22.00" height="75.00" rx="2" fill="#be521f"><title>C · coverage: 24.2%</title></rect>
+<text x="441.00" y="451.00" class="bold" text-anchor="middle">C</text>
+<rect x="533.00" y="129.38" width="22.00" height="290.62" rx="2" fill="#0353a4"><title>D · precision: 93.8%</title></rect>
+<rect x="560.00" y="345.00" width="22.00" height="75.00" rx="2" fill="#108467"><title>D · recall: 24.2%</title></rect>
+<rect x="587.00" y="300.77" width="22.00" height="119.23" rx="2" fill="#96358a"><title>D · f1: 38.5%</title></rect>
+<rect x="614.00" y="345.00" width="22.00" height="75.00" rx="2" fill="#be521f"><title>D · coverage: 24.2%</title></rect>
+<text x="584.00" y="451.00" class="bold" text-anchor="middle">D</text>
+<rect x="676.00" y="110.00" width="22.00" height="310.00" rx="2" fill="#0353a4"><title>E · precision: 100.0%</title></rect>
+<rect x="703.00" y="190.00" width="22.00" height="230.00" rx="2" fill="#108467"><title>E · recall: 74.2%</title></rect>
+<rect x="730.00" y="155.93" width="22.00" height="264.07" rx="2" fill="#96358a"><title>E · f1: 85.2%</title></rect>
+<rect x="757.00" y="190.00" width="22.00" height="230.00" rx="2" fill="#be521f"><title>E · coverage: 74.2%</title></rect>
+<text x="727.00" y="451.00" class="bold" text-anchor="middle">E</text>
+<rect x="819.00" y="110.00" width="22.00" height="310.00" rx="2" fill="#0353a4"><title>F · precision: 100.0%</title></rect>
+<rect x="846.00" y="180.00" width="22.00" height="240.00" rx="2" fill="#108467"><title>F · recall: 77.4%</title></rect>
+<rect x="873.00" y="149.45" width="22.00" height="270.55" rx="2" fill="#96358a"><title>F · f1: 87.3%</title></rect>
+<rect x="900.00" y="180.00" width="22.00" height="240.00" rx="2" fill="#be521f"><title>F · coverage: 77.4%</title></rect>
+<text x="870.00" y="451.00" class="bold" text-anchor="middle">F</text>
+<rect x="80.00" y="501.00" width="12.00" height="12.00" rx="2" fill="#0353a4"><title></title></rect>
+<text x="98.00" y="513.00" class="" text-anchor="start">Precision</text>
+<rect x="210.00" y="501.00" width="12.00" height="12.00" rx="2" fill="#108467"><title></title></rect>
+<text x="228.00" y="513.00" class="" text-anchor="start">Recall</text>
+<rect x="340.00" y="501.00" width="12.00" height="12.00" rx="2" fill="#96358a"><title></title></rect>
+<text x="358.00" y="513.00" class="" text-anchor="start">F1</text>
+<rect x="470.00" y="501.00" width="12.00" height="12.00" rx="2" fill="#be521f"><title></title></rect>
+<text x="488.00" y="513.00" class="" text-anchor="start">Coverage</text>
+</svg>
