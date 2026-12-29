@@ -1456,6 +1456,53 @@ mod tests {
     }
 
     #[test]
+    fn legacy_receipts_restore_and_replay_the_result_without_executing() {
+        let mut open = pending();
+        let id = open["actionId"].clone();
+        open["saved"] = json!({
+            "state":{"id":open["id"],"tools":["book"],"version":"1","last":0,"pairs":0},
+            "messages":[]
+        });
+        for (tag, result, decision) in [
+            ("completed", "executed", "approve"),
+            ("declined", "rejected", "reject"),
+            ("not_executed", "not_executed", "approve"),
+        ] {
+            let status = json!({(tag): {}});
+            for action in [
+                json!({"state":"receipt","id":id,"status":status,"text":"Done"}),
+                json!(["receipt", id, status, "Done"]),
+            ] {
+                for inline in [false, true] {
+                    let mut request = open.clone();
+                    if inline {
+                        request["saved"]["state"]["action"] = action.clone();
+                    } else {
+                        request["saved"]["actionJson"] = action.to_string().into();
+                    }
+                    for op in ["restore", decision] {
+                        request["op"] = op.into();
+                        assert_eq!(
+                            Turn::new().advance(request.clone()),
+                            json!({"actionId":id,"status":result,"complete":"Done"})
+                        );
+                    }
+                }
+            }
+        }
+        open["op"] = "restore".into();
+        for status in [
+            json!({"completed":true}),
+            json!({"completed":[]}),
+            json!({"completed":{"x":1}}),
+            json!({"completed":null,"declined":null}),
+        ] {
+            open["saved"]["state"]["action"] = json!(["receipt", id, status, "Done"]);
+            assert_eq!(Turn::new().advance(open.clone()), conflict());
+        }
+    }
+
+    #[test]
     fn restore_rejects_incomplete_or_invalid_receipts() {
         let mut open = pending();
         open["op"] = json!("reject");

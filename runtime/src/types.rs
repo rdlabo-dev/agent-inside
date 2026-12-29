@@ -143,6 +143,7 @@ pub(super) enum Action {
     },
     Receipt {
         id: String,
+        #[serde(deserialize_with = "Status::from_receipt")]
         status: Status,
         #[serde(skip_serializing_if = "Option::is_none")]
         text: Option<String>,

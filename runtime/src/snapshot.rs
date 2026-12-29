@@ -2,7 +2,7 @@
 // Only IDs and execution state belong in state. Completed chat pairs have
 // consecutive IDs within the pair, with gaps allowed between pairs.
 use super::policy::COMPRESSION_FORMAT_VERSION;
-use super::types::{Action, Compression, Row};
+use super::types::{Action, Compression, Row, Status};
 use serde_json::{Value, json};
 
 fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Option<String> {
@@ -15,6 +15,25 @@ fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Opti
     let valid =
         !text.trim().is_empty() || (role == "user" && !super::http::trim_question(text).is_empty());
     (valid && text.len() <= super::LIMIT).then(|| text.to_owned())
+}
+
+impl Status {
+    // The original internally tagged decoder accepted both null and an
+    // empty object as the payload of a unit variant in a stored receipt.
+    pub(super) fn from_receipt<'de, D: serde::Deserializer<'de>>(
+        input: D,
+    ) -> Result<Self, D::Error> {
+        use serde::Deserialize;
+        let mut value = Value::deserialize(input)?;
+        if let Value::Object(fields) = &mut value
+            && fields.len() == 1
+            && let Some(payload) = fields.values_mut().next()
+            && payload.as_object().is_some_and(serde_json::Map::is_empty)
+        {
+            *payload = Value::Null;
+        }
+        Self::deserialize(value).map_err(serde::de::Error::custom)
+    }
 }
 
 impl Action {
