@@ -9,21 +9,57 @@ use serde_derive_internals::{
     ast::{Container, Data, Field, Style},
     attr::{self, TagType},
 };
-use syn::{DeriveInput, parse_macro_input};
+use syn::{Attribute, DeriveInput, Meta, Token, parse_macro_input, punctuated::Punctuated};
+
+// This derive supports only the attributes used for turn records. Reject
+// new wire behavior at compile time instead of silently ignoring it.
+fn supported(attrs: &[Attribute], allowed: &[&str]) -> syn::Result<()> {
+    for attr in attrs.iter().filter(|a| a.path().is_ident("serde")) {
+        for meta in attr.parse_args_with(Punctuated::<Meta, Token![,]>::parse_terminated)? {
+            if !allowed.iter().any(|key| meta.path().is_ident(key)) {
+                return Err(syn::Error::new_spanned(
+                    meta,
+                    "unsupported turn record attribute, use Serde for this type",
+                ));
+            }
+        }
+    }
+    Ok(())
+}
 
 fn model(input: &DeriveInput, direction: Derive) -> syn::Result<Container<'_>> {
     let cx = Ctxt::new();
     let model = Container::from_ast(&cx, input, direction);
     cx.check()?;
     let model = model.ok_or_else(|| syn::Error::new_spanned(input, "expected a JSON record"))?;
-    // A flattened field or an alias would require a different key lookup.
-    for field in model.data.all_fields() {
-        if field.attrs.flatten() || field.attrs.aliases().len() > 1 {
-            return Err(syn::Error::new_spanned(
-                field.original,
-                "read flattened or aliased fields with Serde",
-            ));
+    match &model.data {
+        Data::Struct(..) => supported(&input.attrs, &["deny_unknown_fields"])?,
+        Data::Enum(variants) => {
+            let allowed = match model.attrs.tag() {
+                TagType::Internal { .. }
+                    if variants.iter().all(|v| matches!(v.style, Style::Struct)) =>
+                {
+                    &["deny_unknown_fields", "rename_all", "tag"][..]
+                }
+                _ => &["rename_all"][..],
+            };
+            supported(&input.attrs, allowed)?;
+            for variant in variants {
+                supported(&variant.original.attrs, &[])?;
+            }
         }
+    }
+    for field in model.data.all_fields() {
+        supported(
+            &field.original.attrs,
+            &[
+                "default",
+                "rename",
+                "skip",
+                "skip_serializing",
+                "skip_serializing_if",
+            ],
+        )?;
     }
     Ok(model)
 }
@@ -85,7 +121,10 @@ fn record(ctor: Tokens, fields: &[Field], strict: bool) -> Tokens {
         let member = &field.member;
         let name = field.attrs.name().deserialize_name();
         let read = if field.attrs.skip_deserializing() {
-            quote!(Default::default())
+            match field.attrs.default() {
+                attr::Default::Path(path) => quote!(#path()),
+                _ => quote!(Default::default()),
+            }
         } else {
             names.push(name);
             let get = quote!(fields.remove(#name));
@@ -179,5 +218,35 @@ fn write_record(pattern: Tokens, fields: &[Field], tag: Option<(&str, &str)>) ->
             #inserts
             serde_json::Value::Object(object)
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unsupported_serde_rules_are_compile_errors() {
+        for source in [
+            r#"struct Read { #[serde(deserialize_with = "validate")] value: String }"#,
+            r#"struct Write { #[serde(serialize_with = "redact")] value: String }"#,
+            r#"enum Status { #[serde(alias = "done")] Completed }"#,
+            "enum Status { #[serde(skip)] Hidden }",
+            r#"#[serde(try_from = "Input")] struct Checked { value: String }"#,
+            r#"#[serde(tag = "kind")] struct Tagged { value: String }"#,
+        ] {
+            let item = syn::parse_str(source).unwrap();
+            for direction in [Derive::Deserialize, Derive::Serialize] {
+                let Err(error) = model(&item, direction) else {
+                    panic!("unexpectedly accepted {source}");
+                };
+                assert!(
+                    error
+                        .to_string()
+                        .contains("unsupported turn record attribute"),
+                    "{error}"
+                );
+            }
+        }
     }
 }

@@ -12,8 +12,10 @@ node --test test/release.test.mjs test/guides.test.mjs
 TEST_MYSQL_URL= TEST_POSTGRES_URL= TEST_REDIS_URL= PYTHONPATH=test:examples/storage .venv/bin/python examples/storage/test/approval_race.py
 (
   cd runtime
-  cargo fmt --check
+  cargo fmt --all --check
   cargo clippy --locked --all-targets --all-features -- -D warnings
+  cargo clippy --locked -p inside-turn-derive --all-targets -- -D warnings
+  cargo test --locked -p inside-turn-derive
   cargo arc --include-tests --include-reexports check
 )
 cargo test --locked --manifest-path runtime/Cargo.toml
