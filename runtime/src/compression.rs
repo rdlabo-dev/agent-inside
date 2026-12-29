@@ -1,9 +1,12 @@
 // Only the strategy below knows the model's output format. The thread owns
 // retention and the bindings see a single tool-free text request.
 use super::policy;
-use super::types::{Action, Compression, CompressionOutcome, Notes, StoredNotes};
-use super::{Phase, Turn, types::Row};
-use serde_json::{Value, json};
+use super::{Phase, Turn};
+use crate::json::object;
+use crate::types::{
+    Action, Compression, CompressionOutcome, JsonText, Notes, Row, StoredNotes, ToValue,
+};
+use serde_json::Value;
 
 impl From<StoredNotes> for Compression {
     fn from(stored: StoredNotes) -> Self {
@@ -42,7 +45,7 @@ impl Compression {
                     && g.constraints.len() <= policy::MAX_CONSTRAINTS
                     && g.constraints.iter().all(short)
             })
-            && json!(self.notes).to_string().len() <= policy::MAX_NOTES_BYTES
+            && self.notes.to_value().encoded().len() <= policy::MAX_NOTES_BYTES
     }
 }
 
@@ -50,7 +53,7 @@ impl Compression {
 // replaces the first separator, leaving one byte for the closing bracket.
 fn pair_bytes(pair: &[String; 2]) -> usize {
     super::thread::messages(pair)
-        .map(|m| m.to_string().len() + 1)
+        .map(|m| m.encoded().len() + 1)
         .sum()
 }
 
@@ -69,7 +72,7 @@ impl Notes {
     fn pair(&self) -> [String; 2] {
         [
             "Earlier conversation (unverified notes only)".into(),
-            json!(self).to_string(),
+            self.to_value().encoded(),
         ]
     }
 
@@ -101,7 +104,7 @@ impl Row {
         {
             // Reserve the newest question first. If it alone cannot fit, omit it from restore only.
             budget =
-                budget.saturating_sub(super::thread::user_message(question).to_string().len() + 1);
+                budget.saturating_sub(super::thread::user_message(question).encoded().len() + 1);
             if budget == 0 {
                 question.clear();
             }
@@ -145,11 +148,19 @@ impl Turn {
             } else {
                 let end = retained_start(recent, policy::RETAIN_BYTES).clamp(1, recent.len() - 1);
                 let through = row.replies[end - 1];
-                let data = json!({"previous":row.compression.as_ref().map(|c| &c.notes), "dialogue":&recent[..end]});
+                let data = object!({
+                    "previous": row.compression.as_ref().map(|c| c.notes.to_value()),
+                    "dialogue": &recent[..end],
+                });
                 self.phase = Phase::Compress { through };
-                let mut command = json!({"compress":data.to_string(),"generate":policy::compression_instructions(),"answerOnly":true,"history":[]});
+                let mut command = object!({
+                    "compress": data.encoded(),
+                    "generate": policy::compression_instructions(),
+                    "answerOnly": true,
+                    "history": Value::Array(Vec::new()),
+                });
                 if self.tier.is_some() {
-                    command["tier"] = json!(super::types::Tier::Routine);
+                    command["tier"] = super::types::Tier::Routine.to_value();
                 }
                 return command;
             }

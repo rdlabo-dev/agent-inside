@@ -1,10 +1,11 @@
 //! Previous lookups provide context, never current evidence or authorization.
 //! Keep whole groups in their original turn and expire them even on turns without reads.
 use crate::call_name;
+use crate::json::object;
 use crate::policy::HISTORY_BYTES;
 use crate::thread::portable_numbers;
-use crate::types::{ActionSpec, Reads};
-use serde_json::{Value, json};
+use crate::types::{ActionSpec, JsonText, Reads};
+use serde_json::Value;
 use std::collections::BTreeMap;
 
 const TURNS: usize = 4;
@@ -105,8 +106,11 @@ impl Reads {
             }
             let name = call_name(&item["call"])?;
             let binding = self.allowed.get(name)?;
-            let mut entry =
-                json!({"name":name,"input":item["call"]["args"],"output":item["result"]});
+            let mut entry = object!({
+                "name": name,
+                "input": item["call"]["args"].clone(),
+                "output": item["result"].clone(),
+            });
             if !binding.is_null() {
                 entry["toolId"] = binding.clone()
             }
@@ -169,11 +173,14 @@ impl Reads {
             };
             let mut pairs: Vec<_> = tools
                 .iter()
-                .map(|t| json!({"call":{"name":t["name"],"args":t["input"]},"result":t["output"]}))
+                .map(|t| {
+                    let call = object!({ "name": t["name"].clone(), "args": t["input"].clone() });
+                    object!({ "call": call, "result": t["output"].clone() })
+                })
                 .collect();
             // Charge the whole group so a repeat cannot pull older reads into the prompt.
             // The field joins an existing object with a comma in place of the two braces.
-            let extra = json!({"previousReads":pairs}).to_string().len() - 1;
+            let extra = object!({ "previousReads": pairs.clone() }).encoded().len() - 1;
             if extra > budget {
                 break;
             }
@@ -189,6 +196,7 @@ impl Reads {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn only_registered_reads_keep_their_bindings() {

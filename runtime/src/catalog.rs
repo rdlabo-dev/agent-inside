@@ -1,4 +1,5 @@
-use super::types::Tool;
+use crate::json::object;
+use crate::types::{JsonText, Tool};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -17,9 +18,9 @@ pub(super) fn catalog(input: &str) -> Option<String> {
             ),
             false => tool.description.clone().unwrap_or_default(),
         };
-        entries.push(json!({"name":tool.name,"description":description}));
+        entries.push(object!({ "name": tool.name.as_str(), "description": description }));
     }
-    Some(Value::Array(entries).to_string())
+    Some(Value::Array(entries).encoded())
 }
 
 pub(super) fn unconstrained(output: &str) -> bool {

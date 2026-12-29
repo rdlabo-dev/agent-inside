@@ -1,6 +1,7 @@
-use super::types::{Action, ActionSpec, Row, Session, Status, Terms};
 use super::{LIMIT, Phase, Turn, call_name, http};
-use serde_json::{Map, Value, json};
+use crate::json::object;
+use crate::types::{Action, ActionSpec, FromValue, JsonText, Row, Session, Status, Terms, ToValue};
+use serde_json::{Map, Value};
 
 const APPROVAL_MS: u64 = 15 * 60 * 1000;
 
@@ -56,16 +57,16 @@ impl Terms {
     }
 
     fn pending(&self, expires: u64, tool_id: &str) -> Value {
-        let mut out = json!(self);
+        let mut out = self.to_value();
         out.as_object_mut().unwrap().remove("revision");
-        out["toolId"] = json!(tool_id);
-        out["expiresAt"] = json!(expires);
+        out["toolId"] = tool_id.into();
+        out["expiresAt"] = expires.into();
         out
     }
 }
 
 fn conflict() -> Value {
-    json!({"stop":"thread_conflict"})
+    object!({ "stop": "thread_conflict" })
 }
 
 impl Status {
@@ -80,14 +81,14 @@ impl Status {
 }
 
 pub(super) fn user_message(text: &str) -> Value {
-    json!({"role":"user","content":text})
+    object!({ "role": "user", "content": text })
 }
 
 pub(super) fn messages([user, assistant]: &[String; 2]) -> impl Iterator<Item = Value> {
     let question = (!user.is_empty()).then(|| user_message(user));
     question
         .into_iter()
-        .chain([json!({"role":"assistant","content":assistant})])
+        .chain([object!({ "role": "assistant", "content": assistant.as_str() })])
 }
 
 impl Session {
@@ -99,11 +100,13 @@ impl Session {
             return None;
         }
         let next_id = format!("v1.{id}.{offer}");
-        let mut tools: Vec<String> = serde_json::from_value(input.get_mut("tools")?.take()).ok()?;
+        let mut tools: Vec<String> = Vec::from_value(input.get_mut("tools").map(Value::take))?;
         // Compare membership independently of host registration order and string collation.
         tools.sort_unstable();
-        let actions: std::collections::BTreeMap<String, ActionSpec> =
-            serde_json::from_value(input.get_mut("actions")?.take()).ok()?;
+        let mut actions = std::collections::BTreeMap::new();
+        for (name, spec) in Map::from_value(input.get_mut("actions").map(Value::take))? {
+            actions.insert(name, ActionSpec::from_value(Some(spec))?);
+        }
         let version = input["version"].as_str().map(str::to_owned);
         if !actions.is_empty() && version.as_deref().is_none_or(|v| v.trim().is_empty()) {
             return None;
@@ -219,14 +222,14 @@ impl Session {
                 .history
                 .push([std::mem::take(&mut self.question), text.to_owned()]);
         }
-        json!({"save":self.row.snapshot(self.saved_through),"complete":text})
+        object!({ "save": self.row.snapshot(self.saved_through), "complete": text })
     }
 
     fn unknown_outcome(&self) -> Value {
         let Some(Action::Claimed { id, .. }) = &self.row.action else {
             return conflict();
         };
-        json!({"stop":"outcome_unknown","actionId":id})
+        object!({ "stop": "outcome_unknown", "actionId": id.as_str() })
     }
 
     fn resolve(&mut self, status: Status, public: Option<&str>) -> Value {
@@ -255,8 +258,8 @@ impl Session {
             text: self.question.is_empty().then(|| text.to_owned()),
         });
         let mut result = self.finish(text);
-        result["status"] = json!(status.result_status());
-        result["actionId"] = json!(id);
+        result["status"] = status.result_status().into();
+        result["actionId"] = id.into();
         result
     }
 }
@@ -287,8 +290,8 @@ impl Turn {
             if input["fresh"] != true || !s.is_action(name) {
                 return conflict();
             }
-            if call.to_string().len() > LIMIT {
-                return json!({"stop":"limit"});
+            if call.encoded().len() > LIMIT {
+                return object!({ "stop": "limit" });
             }
             return self.dispatch(call);
         }
@@ -315,7 +318,7 @@ impl Turn {
                 if self.structured && !s.row.structured {
                     return conflict();
                 }
-                result = json!({"complete":reply});
+                result = object!({ "complete": reply.as_str() });
             }
             // Keep the latest result even if the question and reply exceed the dialogue budget.
             s.row.trim();
@@ -356,21 +359,28 @@ impl Turn {
                     return conflict();
                 }
                 if decision.is_none() {
-                    return json!({"pending":terms.pending(*expires, tool_id),"actionId":id});
+                    return object!({
+                        "pending": terms.pending(*expires, tool_id),
+                        "actionId": id.as_str(),
+                    });
                 }
                 *phase = Phase::Preview(call.clone());
-                json!({"preview":call})
+                object!({ "preview": call.clone() })
             }
             Some(Action::Receipt { id, status, text })
                 if decision.is_none_or(|(action_id, approved)| {
                     action_id == id && approved == (*status != Status::Declined)
                 }) =>
             {
-                json!({"actionId":id,"status":status.result_status(),"complete":text.as_ref().or_else(|| s.row.history.last().map(|h| &h[1]))})
+                object!({
+                    "actionId": id.as_str(),
+                    "status": status.result_status(),
+                    "complete": text.as_deref().or_else(|| s.row.history.last().map(|h| h[1].as_str())),
+                })
             }
             // A claim prevents replay but cannot establish whether the service committed.
             Some(Action::Claimed { .. }) if decision.is_none() => s.unknown_outcome(),
-            _ if decision.is_none() => json!({"empty":true}),
+            _ if decision.is_none() => object!({ "empty": true }),
             _ => conflict(),
         }
     }
@@ -380,17 +390,17 @@ impl Turn {
             let name = call["name"].as_str().unwrap_or_default();
             if s.is_action(name) {
                 if !portable_numbers(&call["args"]) {
-                    return json!({"stop":"error"});
+                    return object!({ "stop": "error" });
                 }
                 self.phase = Phase::Preview(call.clone());
                 if s.immediate {
-                    return json!({"prepare":call});
+                    return object!({ "prepare": call });
                 }
-                return json!({"preview":call});
+                return object!({ "preview": call });
             }
         }
         self.phase = Phase::Read(call.clone());
-        json!({"read":call})
+        object!({ "read": call })
     }
 
     fn claim(&mut self, call: Value, id: String, revision: Option<String>, expires: u64) -> Value {
@@ -407,7 +417,7 @@ impl Turn {
             question: std::mem::take(&mut s.question),
             name,
         });
-        json!({"save":s.row.snapshot(s.saved_through),"claim":true})
+        object!({ "save": s.row.snapshot(s.saved_through), "claim": true })
     }
 
     pub(super) fn preview(&mut self, call: Value, mut input: Value) -> Value {
@@ -418,10 +428,10 @@ impl Turn {
         let Some(raw) = input.get_mut("terms") else {
             return conflict();
         };
-        if raw.to_string().len() > LIMIT {
-            return json!({"stop":"limit"});
+        if raw.encoded().len() > LIMIT {
+            return object!({ "stop": "limit" });
         }
-        let Ok(terms) = serde_json::from_value::<Terms>(raw.take()) else {
+        let Some(terms) = Terms::from_value(Some(raw.take())) else {
             return conflict();
         };
         let Some(now) = input["now"].as_u64() else {
@@ -467,7 +477,11 @@ impl Turn {
             approval_timeout_ms: s.approval_timeout_ms,
             expires,
         });
-        json!({"save":s.row.snapshot(s.saved_through),"pending":pending,"actionId":s.next_id})
+        object!({
+            "save": s.row.snapshot(s.saved_through),
+            "pending": pending,
+            "actionId": s.next_id.as_str(),
+        })
     }
 
     pub(super) fn claimed(
@@ -489,7 +503,7 @@ impl Turn {
             return s.resolve(Status::NotExecuted, None);
         }
         self.phase = Phase::Outcome;
-        json!({"execute":call,"revision":revision,"actionId":id})
+        object!({ "execute": call, "revision": revision, "actionId": id.as_str() })
     }
 
     pub(super) fn outcome(&mut self, input: Value) -> Value {
@@ -512,6 +526,7 @@ impl Turn {
 mod tests {
     use super::*;
     use crate::policy::HISTORY_BYTES;
+    use serde_json::json;
     fn request() -> Value {
         json!({"id":"00000000-0000-4000-8000-000000000001","fresh":true,"version":"1","nextId":"00000000-0000-4000-8000-000000000002","question":"Change seats","tools":["book"],"actions":{"book":{"id":"booking.update"}},"op":"run","now":10})
     }

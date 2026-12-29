@@ -1,6 +1,7 @@
 mod catalog;
 mod compression;
 mod http;
+mod json;
 mod model_json;
 mod policy;
 mod reads;
@@ -8,9 +9,13 @@ mod snapshot;
 mod thread;
 mod types;
 
-use serde_json::{Value, json};
+use crate::json::object;
+use crate::types::{
+    Classification, ClassificationOutcome, FromValue, Guidance, JsonText, Phase, RoutingOutcome,
+    Tier, ToValue,
+};
+use serde_json::Value;
 pub use types::Turn;
-use types::{Classification, ClassificationOutcome, Guidance, Phase, RoutingOutcome, Tier};
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod native;
@@ -231,27 +236,27 @@ impl Turn {
         let input = match serde_json::from_str::<Value>(receipt) {
             Ok(value) => value,
             // Malformed Unicode in optional notes cannot invalidate the answer.
-            Err(_) if matches!(self.phase, Phase::Compress { .. }) => json!({"invalid":true}),
+            Err(_) if matches!(self.phase, Phase::Compress { .. }) => object!({ "invalid": true }),
             Err(_) if matches!(self.phase, Phase::Classify) => Value::Null,
             Err(_) => {
                 self.phase = Phase::Done;
-                return json!({"stop":"error"}).to_string();
+                return object!({ "stop": "error" }).encoded();
             }
         };
         let mut cmd = self.advance(input);
         if let Some(routing) = self.pending_routing.take() {
-            cmd["routing"] = json!(routing);
+            cmd["routing"] = routing.to_value();
         }
         if let Some(outcome) = self.pending_compression.take() {
-            cmd["compressionOutcome"] = json!(outcome);
+            cmd["compressionOutcome"] = outcome.to_value();
         }
         if !matches!(self.phase, Phase::Generate | Phase::AnswerOnly) {
-            return cmd.to_string();
+            return cmd.encoded();
         }
         // The evidence limit excludes prior conversation and host guidance.
-        if cmd.to_string().len() > LIMIT {
+        if cmd.encoded().len() > LIMIT {
             self.phase = Phase::Done;
-            return json!({"stop":"limit"}).to_string();
+            return object!({ "stop": "limit" }).encoded();
         }
         self.attach_screen(&mut cmd);
         self.attach_dialogue(&mut cmd);
@@ -260,9 +265,9 @@ impl Turn {
             cmd["generate"] = Value::String(format!("{task}\nApplication instructions: {rule}"));
         }
         if let Some(tier) = self.tier {
-            cmd["tier"] = json!(tier);
+            cmd["tier"] = tier.to_value();
         }
-        cmd.to_string()
+        cmd.encoded()
     }
 }
 
@@ -283,12 +288,10 @@ impl Turn {
         // Count one bracket here and one separator per pair, including the closing bracket.
         let mut remaining = self.dialogue_budget.saturating_sub(1);
         let mut history = Vec::with_capacity(row.history.len() + 1);
-        let mut buffer = Vec::new();
+
         for [user, assistant] in notes.iter().chain(&row.history).rev() {
-            let pair = json!({"user":user,"assistant":assistant});
-            buffer.clear();
-            serde_json::to_writer(&mut buffer, &pair).unwrap();
-            let Some(left) = remaining.checked_sub(buffer.len() + 1) else {
+            let pair = object!({ "user": user.as_str(), "assistant": assistant.as_str() });
+            let Some(left) = remaining.checked_sub(pair.encoded().len() + 1) else {
                 break;
             };
             remaining = left;
@@ -337,7 +340,13 @@ impl Turn {
     fn first_generation(&mut self) -> Value {
         if self.tier.is_some() {
             self.phase = Phase::Classify;
-            return json!({"classify":true,"generate":policy::CLASSIFY,"answerOnly":true,"history":[],"tier":Tier::Routine});
+            return object!({
+                "classify": true,
+                "generate": policy::CLASSIFY,
+                "answerOnly": true,
+                "history": Value::Array(Vec::new()),
+                "tier": Tier::Routine.to_value(),
+            });
         }
         self.generate("")
     }
@@ -348,7 +357,7 @@ impl Turn {
 
     fn generate(&mut self, correction: &str) -> Value {
         if self.remaining == 0 {
-            return json!({"stop":"max_steps"});
+            return object!({ "stop": "max_steps" });
         }
         if !correction.is_empty() {
             self.tier = self.tier.map(|tier| match tier {
@@ -372,15 +381,16 @@ impl Turn {
             system.push(' ');
             system.push_str(instruction);
         }
-        let mut cmd = json!({"generate":system, "history":self.history});
+        let mut cmd = object!({ "generate": system, "history": self.history.clone() });
         if !self.has_actions() && !self.has_files && !self.structured {
-            cmd["stream"] = json!(true);
+            cmd["stream"] = true.into();
         }
         cmd
     }
 
     fn record_read(&mut self, call: Value, result: &Value) -> Value {
-        self.history.push(json!({"call":call,"result":result}));
+        self.history
+            .push(object!({ "call": call, "result": result.clone() }));
         match self.queued.pop_front() {
             Some(next) => self.bounded_dispatch(next),
             None => self.after_tool(""),
@@ -399,7 +409,7 @@ impl Turn {
 
     fn answer_only(&mut self, mut cmd: Value) -> Value {
         self.phase = Phase::AnswerOnly;
-        cmd["answerOnly"] = json!(true);
+        cmd["answerOnly"] = true.into();
         cmd
     }
 
@@ -414,7 +424,7 @@ impl Turn {
                 );
                 self.answer_only(cmd)
             }
-            (None, None) if input["invalidOutput"] == true => json!({"stop":"error"}),
+            (None, None) if input["invalidOutput"] == true => object!({ "stop": "error" }),
             _ => self.generate(INVALID_CALL),
         }
     }
@@ -429,7 +439,7 @@ impl Turn {
                 }
                 result
             }
-            None => json!({"complete":text}),
+            None => object!({ "complete": text }),
         }
     }
 
@@ -469,16 +479,16 @@ impl Turn {
 
     // Bound the proposal together with the current turn's evidence before dispatch.
     fn bounded_dispatch(&mut self, (index, call): (usize, Value)) -> Value {
-        if json!({"call":call,"history":self.history})
-            .to_string()
+        if object!({ "call": call.clone(), "history": self.history.clone() })
+            .encoded()
             .len()
             > LIMIT
         {
-            return json!({"stop":"limit"});
+            return object!({ "stop": "limit" });
         }
         let mut cmd = self.dispatch(call);
         if index != 0 {
-            cmd["callIndex"] = json!(index);
+            cmd["callIndex"] = index.into();
         }
         cmd
     }
@@ -488,7 +498,7 @@ impl Turn {
         self.structured = input["structured"] == true;
         if let Some(raw) = input.get("maxSteps") {
             let Some(steps @ 1..) = raw.as_u64().and_then(|n| u8::try_from(n).ok()) else {
-                return json!({"stop":"error"});
+                return object!({ "stop": "error" });
             };
             self.remaining = steps;
         }
@@ -499,17 +509,17 @@ impl Turn {
             return self.open(input);
         };
         // Host instructions share the request budget. Keep dynamic context bounded independently.
-        if raw.to_string().len() > REQUEST_LIMIT {
-            return json!({"stop":"limit","limitReason":REQUEST_SIZE});
+        if raw.encoded().len() > REQUEST_LIMIT {
+            return object!({ "stop": "limit", "limitReason": REQUEST_SIZE });
         }
-        let Ok(guidance) = serde_json::from_value::<Guidance>(raw.take()) else {
-            return json!({"stop":"error"});
+        let Some(guidance) = Guidance::from_value(Some(raw.take())) else {
+            return object!({ "stop": "error" });
         };
         // Charge only dynamic fields here. Provider preflight counts the rendered prompt.
         if guidance.clock.is_some() || guidance.ephemeral.is_some() {
             let bytes = serde_json::to_string(&guidance).unwrap().len();
             let Some(remaining) = policy::HISTORY_BYTES.checked_sub(bytes) else {
-                return json!({"stop":"limit"});
+                return object!({ "stop": "limit" });
             };
             self.dialogue_budget = remaining;
         }
@@ -535,11 +545,11 @@ impl Turn {
                         .as_str()
                         .is_some_and(|text| text.len() > LIMIT) =>
             {
-                json!({"stop":"limit"})
+                object!({ "stop": "limit" })
             }
             // Only malformed answer text can be repaired against a schema.
             Phase::Generate | Phase::AnswerOnly if self.structured && input.is_null() => {
-                json!({"stop":"error"})
+                object!({ "stop": "error" })
             }
             Phase::Generate => self.generated(input),
             Phase::AnswerOnly => match input["text"].as_str() {
@@ -547,9 +557,9 @@ impl Turn {
                     self.answer(text)
                 }
                 _ if self.remaining == 0 && (input.is_null() || input.get("calls").is_some()) => {
-                    json!({"stop":"max_steps"})
+                    object!({ "stop": "max_steps" })
                 }
-                _ => json!({"stop":"error"}),
+                _ => object!({ "stop": "error" }),
             },
             Phase::Preview(call) => self.preview(call, input),
             Phase::Claim {
@@ -566,7 +576,7 @@ impl Turn {
                 }
                 self.record_read(call, &input["result"])
             }
-            _ => json!({"stop":"error"}),
+            _ => object!({ "stop": "error" }),
         }
     }
 }
@@ -574,6 +584,7 @@ impl Turn {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn fenced_classification_still_requires_json() {
