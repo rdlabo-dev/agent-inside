@@ -140,11 +140,10 @@ are available in the summary and audit respectively.
   cannot certify unrelated extra claims, contradictory duplicates or prose
   quality. It is not a general factuality verifier.
 
-## Next comparison
+## Live comparison
 
-Carry V3/V4 into the live run with full input, direct projection, direct
-projection with links, and ranked projection with links. Hold visible data
-and annotation quality fixed. Include the cost of handoffs. For V1/V2/V8,
+[Compare four ways of passing evidence to a model](live.md) on all V3/V4
+questions, including handoffs and stress cases. For V1/V2/V8,
 compare ordering alone against the original order without eliminating tools.
 For V5–V7, retain the structural control. Measure application success, input
 plus output tokens and total time separately. Reject any new disclosure,

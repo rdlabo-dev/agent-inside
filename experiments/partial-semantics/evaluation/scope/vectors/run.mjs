@@ -57,7 +57,7 @@ export function closure(ids, items) {
   return [...kept].sort((a, b) => a - b);
 }
 
-function project({ query, items }, reverse) {
+export function project({ query, items }, reverse) {
   const features = items.map(item => item.features);
   const ranked = rank(query, features, true, reverse);
   const top = ranked.slice(0, 2).map(r => r.id);
