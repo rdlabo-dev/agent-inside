@@ -7,15 +7,17 @@ use crate::types::{Action, Compression, FromValue, Row, ToValue};
 use serde_json::Value;
 
 fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Option<String> {
-    let message = messages.next()?;
+    let mut message = messages.next()?;
     if message["messageId"].as_u64()? != id || message["role"] != role {
         return None;
     }
-    let text = message["content"].as_str()?;
+    let Value::String(text) = message.get_mut("content")?.take() else {
+        return None;
+    };
     // Older threads accepted questions under Rust's whitespace rules.
-    let valid =
-        !text.trim().is_empty() || (role == "user" && !super::http::trim_question(text).is_empty());
-    (valid && text.len() <= super::LIMIT).then(|| text.to_owned())
+    let valid = !text.trim().is_empty()
+        || (role == "user" && !super::http::trim_question(&text).is_empty());
+    (valid && text.len() <= super::LIMIT).then_some(text)
 }
 
 impl Row {
