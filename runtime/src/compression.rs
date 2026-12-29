@@ -4,7 +4,7 @@ use super::policy;
 use super::{Phase, Turn};
 use crate::json::object;
 use crate::types::{
-    Action, Compression, CompressionOutcome, JsonText, Notes, Row, StoredNotes, ToValue,
+    Action, Compression, CompressionOutcome, FromValue, JsonText, Notes, Row, StoredNotes, ToValue,
 };
 use serde_json::Value;
 
@@ -21,7 +21,24 @@ impl From<StoredNotes> for Compression {
     }
 }
 
+// Both note formats reject duplicate fields. Check the original spelling,
+// including escaped keys, before a JSON object can collapse two fields.
+fn read_notes<T: FromValue>(text: &str) -> Option<T> {
+    if !super::model_json::valid(text, false) {
+        return None;
+    }
+    T::from_value(serde_json::from_str(text).ok())
+}
+
 impl Compression {
+    pub(super) fn restore(text: &str) -> Option<Self> {
+        // Stored notes always have named fields, even for older versions.
+        if !text.trim_start().starts_with('{') {
+            return None;
+        }
+        read_notes::<StoredNotes>(text).map(Self::from)
+    }
+
     pub(super) fn parse(text: &str, through: u64) -> Option<Self> {
         if text.len() > policy::MAX_RESPONSE_BYTES {
             return None;
@@ -29,7 +46,7 @@ impl Compression {
         Some(Self {
             through,
             version: policy::COMPRESSION_FORMAT_VERSION,
-            notes: serde_json::from_str(policy::strip_json_fence(text)).ok()?,
+            notes: read_notes(policy::strip_json_fence(text))?,
         })
         .filter(Self::valid)
     }
@@ -196,5 +213,34 @@ impl Turn {
         row.trim();
         self.pending_compression = Some(outcome);
         self.first_generation()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn duplicate_note_fields_are_rejected_before_decoding() {
+        let duplicate =
+            r#"{"summary":"s","goals":[{"goal":"x","g\u006fal":"y","constraints":[]}]}"#;
+        assert!(Compression::parse(duplicate, 32).is_none());
+        let stored = r#"{"messageId":32,"summary":"old","summ\u0061ry":"new","goals":[]}"#;
+        assert!(Compression::restore(stored).is_none());
+    }
+
+    #[test]
+    fn positional_model_notes_and_named_storage_remain_distinct() {
+        let notes = Compression::parse(r#"["s",[["x",[]]]]"#, 32).unwrap();
+        assert_eq!(notes.notes.goals[0].goal, "x");
+        assert!(Compression::restore(r#"[32,1,"s",[]]"#).is_none());
+        let stored = r#"{"messageId":32,"summary":"s","goals":[]}"#;
+        let legacy = Compression::restore(stored).unwrap();
+        assert_eq!(legacy.version, policy::legacy_version());
+        assert_eq!(legacy.through, 32);
+        for v in ["null", "-1", "1.5", "256"] {
+            let text = stored.replace("{", &format!(r#"{{"version":{v},"#));
+            assert!(Compression::restore(&text).is_none());
+        }
     }
 }

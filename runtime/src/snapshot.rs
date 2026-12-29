@@ -81,9 +81,7 @@ impl Row {
         row.compression = input
             .get("compressionJson")
             .and_then(Value::as_str)
-            // Serde also accepts positional arrays for structs. Snapshots require an object.
-            .filter(|notes| notes.trim_start().starts_with('{'))
-            .and_then(|notes| serde_json::from_str::<Compression>(notes).ok())
+            .and_then(Compression::restore)
             .filter(|c| {
                 c.version == COMPRESSION_FORMAT_VERSION
                     && c.through > 0

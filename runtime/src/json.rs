@@ -58,6 +58,12 @@ impl FromValue for Map<String, Value> {
     }
 }
 
+impl FromValue for u8 {
+    fn from_value(value: Option<Value>) -> Option<Self> {
+        u8::try_from(value?.as_u64()?).ok()
+    }
+}
+
 impl FromValue for u64 {
     fn from_value(value: Option<Value>) -> Option<Self> {
         value?.as_u64()
