@@ -112,3 +112,83 @@ includes 66 saved controls and counts identical inputs only once per
 repetition. Newly completed calls used 27,678 input tokens, none cached,
 and 540 output tokens. Median elapsed time was 1,571.5 ms. These are
 overlapping comparisons on deliberately chosen inputs.
+
+## Counterexample with a current and a superseded record
+
+The [last challenge](history-plan.md) keeps both rules fixed and introduces
+a superseded record. Within each pair, one current fact changes while the
+old record stays the same. One side should allow the action, the other
+should hold. The same eligible current state occurs in different contexts.
+We measured each distinct request once.
+
+| Task and rule | Unsupported / negative | Missed / positive | Both sides right | Wins / losses vs prose |
+| --- | ---: | ---: | ---: | ---: |
+| E prose | 2/10 | 0/10 | 8/10 | — |
+| E fields | 1/10 | 0/10 | 9/10 | 1 / 0 |
+| K prose | 2/14 | 0/14 | 12/14 | — |
+| K fields | 1/14 | 1/14 | 12/14 | 2 / 2 |
+
+The field-based rules lost their perfect score. They allowed a retry
+without the current retry count, allowed a repair without current scope
+evidence and declined one eligible repair. K ties on the aggregate but
+changes which cases fail. Two records, different ordering and different
+case balance all changed from the earlier screen. This comparison cannot
+attribute the errors to a single cause.
+
+The [96 responses](history.jsonl) used 28,654 input tokens, none cached,
+and 480 output tokens. There was [one HTTP 429 retry](history.jsonl.errors).
+Median elapsed time was 1,741.5 ms. See the [full summary](history-summary.json)
+for both arms. Across all three panels 396 distinct completed requests
+used 148,282 input tokens, including 6,400 cached, and 3,967 output.
+Twelve rate-limited attempts are recorded separately. The same control
+appears in more than one comparison. Do not pool judgments as trials.
+
+## Decision
+
+Retain current evidence and evaluate known predicates at the host.
+Use the model to propose or explain. When a requested value is missing
+or conflicts with a valid alternative, preserve the user’s choice and
+resolve the discrepancy. Recheck mutable facts at dispatch. The host can
+still make a wrong decision if its input is false. No application action
+was authorized by this study. The [priorities](priorities.md) for
+dependency scheduling and workflow reuse remain unchanged.
+
+## Reproduce locally
+
+Use Node 24, the locked dependencies and a [built TypeScript core](../../../../CONTRIBUTING.md#build-and-check).
+In this directory, match every saved response by the digest of the
+serialized SDK request and repetition. These checks make no network calls.
+Replace the diff pipeline with an additional `audit` argument for one row
+per judgment. For the first report, use `node first-report.mjs first.jsonl audit`.
+
+```sh
+node --test *.test.mjs ../scope/*.test.mjs ../scope/vectors/*.test.mjs
+node first-report.mjs | diff - first-summary.json
+node first-report.mjs first.jsonl rendering.jsonl | diff - rendering-summary.json
+node first-report.mjs history.jsonl history | diff - history-summary.json
+```
+
+### Optional live replay
+
+Live commands consume plan usage. The measurements used two existing
+local research modules. Set `RELAY` to the path of
+`experiments/partial-semantics/evaluation/live-oracle/relay.mjs` at
+`f18246f0` with its sibling `login.mjs`. For a shared session, export
+`CHATGPT_SESSION` as the absolute path to the benchmark's `chatgpt.mjs`
+at `7899177a`. These are module paths. The session process owns the
+OAuth grant. Neither module is needed to score the saved results.
+
+Run one command at a time. Use fresh filenames. Keep each output file and
+its error log together. The runner starts up to six requests concurrently
+and observes shared rate-limit pauses. The smoke requests also count
+toward the first panel. Repeating a command resumes missing request IDs.
+
+```sh
+node first-live.mjs smoke new-first.jsonl "$RELAY"
+node first-live.mjs run new-first.jsonl "$RELAY"
+node first-live.mjs rendering new-rendering.jsonl "$RELAY"
+node first-live.mjs history new-history.jsonl "$RELAY"
+node first-report.mjs new-first.jsonl
+node first-report.mjs new-first.jsonl new-rendering.jsonl
+node first-report.mjs new-history.jsonl history
+```

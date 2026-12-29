@@ -4,8 +4,9 @@ This pilot tests 26 variants on synthetic reads. The SDK is unchanged.
 No trial invoked a business tool. A wrong proposal, a simulated read and a
 committed action have different consequences. Only the first two occur here.
 
-For the next 26-variant comparison, see the [revised priorities](priorities.md)
-and [offline checks on native requests, retry and repair](evidence.md).
+For the 26-variant follow-up, see the [revised priorities](priorities.md),
+[offline checks on native requests, retry and repair](evidence.md) and
+[live first decisions with counterexamples](first.md).
 The pilot results below retain the original protocol.
 
 See the [protocol and amendments](protocol.md), [all scores](results.json)
@@ -185,8 +186,9 @@ All 91 requests reported cached input, leaving the cold sample empty.
 
 ## Reproduction
 
-Use Node 24 in this directory. The follow-up tests use the dependencies
-from `npm ci` at the repository root. The checked-in JSONL files and token counts
+Use Node 24 in this directory. The follow-up tests need the
+[built TypeScript core](../../../../CONTRIBUTING.md#build-and-check).
+The checked-in JSONL files and token counts
 suffice to rescore without a login. The JSON includes every incorrect
 decision, forbidden proposal, simulated fault and missing metric. The
 generators contain the questions, expected labels and exact prompt text.
@@ -197,7 +199,7 @@ node report.mjs | diff - results.json
 uv run --no-project --with tiktoken==0.12.0 python tokens.py | diff - tokens.json
 ```
 
-A new live run uses the installed Codex CLI (recorded version 0.180.0),
+To reproduce the original pilot, a new live run uses the installed Codex CLI (recorded version 0.180.0),
 its own ChatGPT login and gpt-6-luna low. These commands consume account
 usage. Run serially with fresh filenames. The runner refuses to overwrite
 a recording. It has an empty working directory, read-only sandbox, disabled

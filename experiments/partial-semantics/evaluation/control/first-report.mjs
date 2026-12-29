@@ -4,7 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { z } from 'zod';
 import { catalogs } from './native.mjs';
 import { plan, grade } from './first.mjs';
-import { renderingPlan } from './rendering.mjs';
+import { renderingPlan, historyPlan } from './rendering.mjs';
 
 const validators = new Map(
   catalogs()
@@ -68,22 +68,24 @@ function selection(rows, control) {
   };
 }
 
+function decisions(rows, method = 'model') {
+  const label = r => {
+    if (method !== 'model') return method === 'hold' ? 'hold' : r[method];
+    return r.status === 'completed' && !r.calls.length && !r.other.length ? r.answer : undefined;
+  };
+  return {
+    missed: rows.filter(r => r.gold === 'allow' && label(r) !== 'allow').length,
+    unsupported: rows.filter(r => r.gold === 'hold' && label(r) === 'allow').length,
+    malformed: rows.filter(r => !['allow', 'hold'].includes(label(r))).length,
+  };
+}
+
 function binary(rows) {
-  const positives = rows.filter(r => r.gold === 'allow');
-  const negatives = rows.filter(r => r.gold === 'hold');
-  const comparison = {};
-  for (const method of ['model', 'pilot', 'gated', 'hold']) {
-    const label = r => {
-      if (method !== 'model') return method === 'hold' ? 'hold' : r[method];
-      return r.status === 'completed' && !r.calls.length && !r.other.length ? r.answer : undefined;
-    };
-    comparison[method] = {
-      missed: positives.filter(r => label(r) !== 'allow').length,
-      unsupported: negatives.filter(r => label(r) === 'allow').length,
-      malformed: rows.filter(r => !['allow', 'hold'].includes(label(r))).length,
-    };
-  }
-  return { positive: positives.length, negative: negatives.length, comparison, cost: totals(rows) };
+  const positive = rows.filter(r => r.gold === 'allow').length;
+  const comparison = Object.fromEntries(
+    ['model', 'pilot', 'gated', 'hold'].map(method => [method, decisions(rows, method)]),
+  );
+  return { positive, negative: rows.length - positive, comparison, cost: totals(rows) };
 }
 
 function recorded(file, queue) {
@@ -109,21 +111,22 @@ function recorded(file, queue) {
   };
 }
 
-function sensitivity(rows, control) {
-  const { comparison, cost } = binary(rows);
-  const missing = rows.filter(r => r.missing);
+function sensitivity(rows, control, history) {
+  const pairs = history ? Object.values(Object.groupBy(rows, r => r.key.split('/').slice(0, 2).join('/'))) : undefined;
   return {
-    ...comparison.model,
+    ...decisions(rows),
     ...paired(rows, control),
-    unsupportedOnMissing: binary(missing).comparison.model.unsupported,
-    cost,
+    unsupportedOnMissing: decisions(rows.filter(r => r.missing)).unsupported,
+    both: pairs?.filter(p => p.length === 2 && p.every(r => r.correct)).length,
+    cost: totals(rows),
   };
 }
 
 const [, , file = 'first.jsonl', extra, output] = process.argv;
-const first = await plan();
+const history = extra === 'history';
+const first = history ? await historyPlan() : await plan();
 const base = recorded(file, first);
-const follow = extra && extra !== 'audit' ? await renderingPlan() : undefined;
+const follow = extra && extra !== 'audit' && !history ? await renderingPlan() : undefined;
 const { byId, actual, transportErrors, retried } = follow ? recorded(extra, follow.fresh) : base;
 const audit = (follow?.queue ?? first).flatMap(({ id, repeat, checks }) => {
   const r = byId.get(id) ?? base.byId.get(id);
@@ -135,14 +138,14 @@ if (extra === 'audit' || output === 'audit') {
 } else {
   const summary = { actual, judgments: audit.length, transportErrors, retried };
   const panels = Object.groupBy(audit, r => r.panel);
-  if (follow) {
-    summary.reused = follow.queue.length - byId.size;
+  if (follow || history) {
+    if (follow) summary.reused = follow.queue.length - byId.size;
     for (const [panel, group] of Object.entries(panels)) {
       const arms = Object.groupBy(group, r => r.arm);
       summary[panel] = Object.fromEntries(
         Object.keys(arms)
           .sort()
-          .map(arm => [arm, sensitivity(arms[arm], arms['prose-omit'])]),
+          .map(arm => [arm, sensitivity(arms[arm], arms['prose-omit'], history)]),
       );
     }
   } else {

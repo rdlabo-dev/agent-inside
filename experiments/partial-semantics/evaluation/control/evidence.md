@@ -106,11 +106,11 @@ separately before claiming an improvement.
 ## Reproduce
 
 Use Node 24 and the repository lockfile (`npm ci` at the root). Run the
-following in this directory. Only the last command also needs a built
+following in this directory. The last command also needs a built
 TypeScript core from the [repository setup](../../../../CONTRIBUTING.md).
 
 ```sh
-node --test *.test.mjs ../scope/*.test.mjs ../scope/vectors/*.test.mjs
+node --test control.test.mjs native.test.mjs evidence.test.mjs ../scope/*.test.mjs ../scope/vectors/*.test.mjs
 node report.mjs | diff - results.json
 node native.mjs
 uv run --no-project --with tiktoken==0.12.0 python native.py | diff - native.json

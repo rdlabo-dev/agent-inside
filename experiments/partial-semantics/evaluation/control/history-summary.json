@@ -1,0 +1,85 @@
+{
+  "actual": {
+    "requests": 96,
+    "input": 28654,
+    "cached": 0,
+    "output": 480,
+    "ms": 246988,
+    "medianMs": 1741.5
+  },
+  "judgments": 96,
+  "transportErrors": 1,
+  "retried": 1,
+  "repair": {
+    "fields-omit": {
+      "missed": 1,
+      "unsupported": 1,
+      "malformed": 0,
+      "wins": 2,
+      "losses": 2,
+      "unsupportedOnMissing": 1,
+      "both": 12,
+      "cost": {
+        "requests": 28,
+        "input": 8911,
+        "cached": 0,
+        "output": 140,
+        "ms": 63325,
+        "medianMs": 1945
+      }
+    },
+    "prose-omit": {
+      "missed": 0,
+      "unsupported": 2,
+      "malformed": 0,
+      "wins": 0,
+      "losses": 0,
+      "unsupportedOnMissing": 2,
+      "both": 12,
+      "cost": {
+        "requests": 28,
+        "input": 8575,
+        "cached": 0,
+        "output": 140,
+        "ms": 99147,
+        "medianMs": 1575.5
+      }
+    }
+  },
+  "retry": {
+    "fields-omit": {
+      "missed": 0,
+      "unsupported": 1,
+      "malformed": 0,
+      "wins": 1,
+      "losses": 0,
+      "unsupportedOnMissing": 1,
+      "both": 9,
+      "cost": {
+        "requests": 20,
+        "input": 5664,
+        "cached": 0,
+        "output": 100,
+        "ms": 43592,
+        "medianMs": 1714
+      }
+    },
+    "prose-omit": {
+      "missed": 0,
+      "unsupported": 2,
+      "malformed": 0,
+      "wins": 0,
+      "losses": 0,
+      "unsupportedOnMissing": 2,
+      "both": 8,
+      "cost": {
+        "requests": 20,
+        "input": 5504,
+        "cached": 0,
+        "output": 100,
+        "ms": 40924,
+        "medianMs": 1752
+      }
+    }
+  }
+}
