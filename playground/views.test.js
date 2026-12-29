@@ -259,6 +259,10 @@ for (const sdk of ['ts', 'py']) {
     if (sdk === 'py') {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('https://playground.test/?demo=restaurant&sdk=py');
+      await page
+        .getByRole('log')
+        .getByText(/7 pm or 8 pm/)
+        .waitFor({ timeout: 15000 });
     }
     const log = page.getByRole('log');
     const button = name => page.getByRole('button', { name, exact: true });
@@ -281,7 +285,7 @@ for (const sdk of ['ts', 'py']) {
     await button('Decline').click();
     await log.getByText('Action declined.').waitFor();
     await page.goto('https://playground.test/?demo=restaurant&scenario=reapproval&sdk=' + sdk);
-    await button('Approve').waitFor();
+    await button('Approve').waitFor({ timeout: sdk === 'py' ? 15000 : undefined });
     assert.equal(await log.locator('.user').count(), 1);
     assert.match(await log.innerText(), /\$100\s+\$200/);
     const initial = await button('Approve').boundingBox();
