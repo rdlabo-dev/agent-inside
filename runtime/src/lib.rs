@@ -24,6 +24,12 @@ mod python;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
+// The SDK ships single-threaded Wasm. Keep the platform allocator for native
+// builds and any Wasm target that shares memory between threads.
+#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]
+#[global_allocator]
+static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
+
 fn classify(input: &Value) -> RoutingOutcome {
     let choice = input["text"]
         .as_str()
