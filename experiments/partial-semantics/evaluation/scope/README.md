@@ -1,6 +1,7 @@
 # Can we answer before every room reports back?
 
 See also [eight follow-up oracle experiments and rejected alternatives](decisions.md).
+See also [V1–V8 similarity oracles and counterexamples](vectors/README.md).
 
 One booked room disproves “Are all rooms available?” even if two rooms have
 unknown status. The same evidence leaves “Is exactly one available?” open.

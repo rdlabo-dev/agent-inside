@@ -1,0 +1,564 @@
+{
+  "base": {
+    "V1": {
+      "flat": {
+        "correct": 5,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 3,
+        "flips": 3
+      },
+      "typed": {
+        "correct": 6,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 3,
+        "flips": 2
+      },
+      "noTie": {
+        "correct": 6,
+        "hold": 2,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 1,
+        "flips": 0
+      },
+      "top2Checked": {
+        "correct": 6,
+        "hold": 3,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "direct": {
+        "correct": 6,
+        "hold": 3,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      }
+    },
+    "V2": {
+      "flat": {
+        "correct": 4,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 3,
+        "flips": 3
+      },
+      "typed": {
+        "correct": 5,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 3,
+        "flips": 2
+      },
+      "noTie": {
+        "correct": 5,
+        "hold": 2,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 1,
+        "flips": 0
+      },
+      "top2Checked": {
+        "correct": 5,
+        "hold": 3,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "direct": {
+        "correct": 5,
+        "hold": 3,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      }
+    },
+    "V3": {
+      "flat2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 7,
+        "overclaim": 1,
+        "flips": 4,
+        "originalBytes": 642,
+        "bytes": 195,
+        "lost": 6
+      },
+      "typed2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 7,
+        "overclaim": 1,
+        "flips": 4,
+        "originalBytes": 642,
+        "bytes": 195,
+        "lost": 6
+      },
+      "direct": {
+        "correct": 1,
+        "hold": 1,
+        "miss": 0,
+        "wrong": 6,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 642,
+        "bytes": 207,
+        "lost": 6
+      },
+      "top2CheckedLinks": {
+        "correct": 7,
+        "hold": 1,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 642,
+        "bytes": 351,
+        "lost": 0
+      },
+      "directLinks": {
+        "correct": 7,
+        "hold": 1,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 642,
+        "bytes": 351,
+        "lost": 0
+      }
+    },
+    "V4": {
+      "flat2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 6,
+        "overclaim": 2,
+        "flips": 8,
+        "originalBytes": 853,
+        "bytes": 254,
+        "lost": 5
+      },
+      "typed2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 6,
+        "overclaim": 2,
+        "flips": 8,
+        "originalBytes": 853,
+        "bytes": 254,
+        "lost": 5
+      },
+      "direct": {
+        "correct": 2,
+        "hold": 2,
+        "miss": 0,
+        "wrong": 4,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 853,
+        "bytes": 337,
+        "lost": 4
+      },
+      "top2CheckedLinks": {
+        "correct": 6,
+        "hold": 2,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 853,
+        "bytes": 425,
+        "lost": 0
+      },
+      "directLinks": {
+        "correct": 6,
+        "hold": 2,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 853,
+        "bytes": 425,
+        "lost": 0
+      }
+    },
+    "V5": {
+      "flat80": {
+        "tp": 1,
+        "tn": 3,
+        "fp": 1,
+        "fn": 3
+      },
+      "typed80": {
+        "tp": 0,
+        "tn": 3,
+        "fp": 1,
+        "fn": 4
+      },
+      "identicalVector": {
+        "tp": 0,
+        "tn": 3,
+        "fp": 1,
+        "fn": 4
+      },
+      "direct": {
+        "tp": 4,
+        "tn": 4,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "V6": {
+      "flat80": {
+        "tp": 2,
+        "tn": 1,
+        "fp": 6,
+        "fn": 0
+      },
+      "typed80": {
+        "tp": 2,
+        "tn": 2,
+        "fp": 5,
+        "fn": 0
+      },
+      "identicalVector": {
+        "tp": 2,
+        "tn": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "direct": {
+        "tp": 2,
+        "tn": 7,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "V7": {
+      "flat80": {
+        "tp": 3,
+        "tn": 2,
+        "fp": 4,
+        "fn": 0
+      },
+      "typed80": {
+        "tp": 3,
+        "tn": 5,
+        "fp": 1,
+        "fn": 0
+      },
+      "identicalVector": {
+        "tp": 2,
+        "tn": 6,
+        "fp": 0,
+        "fn": 1
+      },
+      "direct": {
+        "tp": 3,
+        "tn": 6,
+        "fp": 0,
+        "fn": 0
+      }
+    },
+    "V8": {
+      "flat": {
+        "correct": 4,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 3,
+        "flips": 3
+      },
+      "typed": {
+        "correct": 5,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 3,
+        "flips": 0
+      },
+      "noTie": {
+        "correct": 5,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 3,
+        "flips": 0
+      },
+      "top2Checked": {
+        "correct": 5,
+        "hold": 3,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "direct": {
+        "correct": 5,
+        "hold": 3,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      }
+    }
+  },
+  "stress": {
+    "V1": {
+      "flat": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 1,
+        "flips": 0
+      },
+      "typed": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 1,
+        "flips": 0
+      },
+      "noTie": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 1,
+        "flips": 0
+      },
+      "top2Checked": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 1,
+        "flips": 0
+      },
+      "direct": {
+        "correct": 0,
+        "hold": 1,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      }
+    },
+    "V2": {
+      "flat": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1
+      },
+      "typed": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1
+      },
+      "noTie": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 1,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "top2Checked": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 1,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "direct": {
+        "correct": 1,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      }
+    },
+    "V3": {
+      "flat2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1,
+        "originalBytes": 27,
+        "bytes": 9,
+        "lost": 1
+      },
+      "typed2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1,
+        "originalBytes": 27,
+        "bytes": 9,
+        "lost": 1
+      },
+      "direct": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 27,
+        "bytes": 14,
+        "lost": 1
+      },
+      "top2CheckedLinks": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1,
+        "originalBytes": 27,
+        "bytes": 22,
+        "lost": 1
+      },
+      "directLinks": {
+        "correct": 1,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 27,
+        "bytes": 27,
+        "lost": 0
+      }
+    },
+    "V4": {
+      "flat2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1,
+        "originalBytes": 36,
+        "bytes": 18,
+        "lost": 1
+      },
+      "typed2": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1,
+        "originalBytes": 36,
+        "bytes": 18,
+        "lost": 1
+      },
+      "direct": {
+        "correct": 1,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 36,
+        "bytes": 36,
+        "lost": 0
+      },
+      "top2CheckedLinks": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1,
+        "originalBytes": 36,
+        "bytes": 18,
+        "lost": 1
+      },
+      "directLinks": {
+        "correct": 1,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0,
+        "originalBytes": 36,
+        "bytes": 36,
+        "lost": 0
+      }
+    },
+    "V8": {
+      "flat": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "typed": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 1,
+        "overclaim": 0,
+        "flips": 1
+      },
+      "noTie": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 1,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "top2Checked": {
+        "correct": 0,
+        "hold": 0,
+        "miss": 1,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      },
+      "direct": {
+        "correct": 1,
+        "hold": 0,
+        "miss": 0,
+        "wrong": 0,
+        "overclaim": 0,
+        "flips": 0
+      }
+    }
+  }
+}
