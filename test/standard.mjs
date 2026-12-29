@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { mock } from 'node:test';
 import { type } from 'arktype';
-import { createAgent, tool } from '@agent-inside/core';
+
+// Direct tools must not initialize Wasm. The first agent loads the same bytes as Workers.
+const compile = mock.method(WebAssembly, 'Module');
+const { createAgent, tool } = await import('@agent-inside/core');
 
 const stock = tool({
   description: 'Get stock',
@@ -13,6 +18,7 @@ const stock = tool({
 });
 await assert.rejects(stock({ sku: 1 }));
 assert.deepEqual(await stock({ sku: 'A' }), { quantity: 2 });
+assert.equal(compile.mock.callCount(), 0);
 const model = {
   async doGenerate({ tools, responseFormat }) {
     assert.equal(tools[0].inputSchema.properties.sku.type, 'string');
@@ -50,6 +56,11 @@ for (const accept of ['application/json', 'text/event-stream']) {
   if (accept === 'application/json') assert.equal((await response.json()).output, '2');
   else assert.match(await response.text(), /event: result\ndata: .*"output":"2"/);
 }
+
+assert.equal(compile.mock.callCount(), 1);
+const workerWasm = new URL('./turn_bg.wasm', import.meta.resolve('@agent-inside/core'));
+assert.deepEqual(Buffer.from(compile.mock.calls[0].arguments[0]), readFileSync(workerWasm));
+compile.mock.restore();
 
 // Validation-only schemas may suspend while the caller loses access.
 let active = true;

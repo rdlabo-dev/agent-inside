@@ -58,6 +58,8 @@ fi
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact arktype@3.0.11 ./agent-inside-core-*.tgz
 test ! -d node_modules/zod
 node test/standard.mjs
+# Cover the embedded browser decoder in a fresh process without Node's native zlib hook.
+node --input-type=module -e 'process.getBuiltinModule = undefined; await import("./test/standard.mjs")'
 node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(process.argv[1]).devDependencies})' "$manifest" > package.next
 mv package.next package.json
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4
