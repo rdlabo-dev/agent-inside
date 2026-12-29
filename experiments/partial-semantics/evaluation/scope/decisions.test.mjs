@@ -13,7 +13,11 @@ test('the report reproduces all eight experiments', () => {
   assert.deepEqual(summarize(), report);
   assert.equal(Object.keys(report).length, 8);
   for (const [suite, method] of Object.entries({
-    focus: 'scoped', roles: 'directed', premise: 'linked', ellipsis: 'unique', discourse: 'scoped',
+    focus: 'scoped',
+    roles: 'directed',
+    premise: 'linked',
+    ellipsis: 'unique',
+    discourse: 'scoped',
   })) {
     const cases = select(suite, method);
     assert.ok(cases.some(r => r.outcome === 'correctHold'));
@@ -24,7 +28,10 @@ test('the report reproduces all eight experiments', () => {
 
 test('scope, stale receipts, topic switches and rejected frames change decisions', () => {
   const mixed = select('focus', 'scoped').filter(r => r.input.states === '10?');
-  assert.deepEqual(mixed.map(r => r.answer), ['T', 'F', null]);
+  assert.deepEqual(
+    mixed.map(r => r.answer),
+    ['T', 'F', null],
+  );
   const stale = select('premise', 'linked').find(r => r.input.revision === 1);
   assert.equal(stale.answer, 'reason unknown');
   const reset = select('discourse', 'scoped').find(r => r.input.trace === '+A ! +B @A');
@@ -44,8 +51,7 @@ test('descriptions actually identify the target using disclosed fields alone', (
     }
     const labels = r.input.rows.map(([city, gate, name]) => ({ city, gate, name }));
     const pairs = [...r.text.matchAll(/(city|gate|name)=(.*?)(?= (?:city|gate|name)=|$)/gu)];
-    const found = labels.flatMap((label, i) =>
-      pairs.every(([, k, v]) => label[k] === v) ? [i] : []);
+    const found = labels.flatMap((label, i) => (pairs.every(([, k, v]) => label[k] === v) ? [i] : []));
     assert.deepEqual(found, [r.gold]);
   }
 });
@@ -72,7 +78,7 @@ test('the shortest phrases collapse dates or evidence in every language', () => 
     const cases = select('renderings', method);
     assert.equal(cases.length, 64);
     for (const r of cases) {
-      assert.equal(r.matches, ({ bare: 4, dated: 2 })[method] ?? 1);
+      assert.equal(r.matches, { bare: 4, dated: 2 }[method] ?? 1);
       assert.equal(Buffer.byteLength(r.text), r.bytes);
     }
   }
