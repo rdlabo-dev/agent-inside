@@ -13,31 +13,41 @@ resumes when you leave Walkthrough.
 
 Switch from **Chat** to **MCP** to compare the same source with the public
 inputs and outputs. **Server setup** shows how the server receives the tools.
-Choose **Tool source** to return. The lower panel shows the TypeScript
-`tools/list` result array captured at build time or Python tools selected and described
-by the Python MCP adapter. The demo intentionally exposes only reads. See [host-approved changes](../docs/python/approval.md) for writes. Browsing definitions makes no model or tool calls.
+Choose **Tool source** to return. **Inspector** shows the tools captured at
+build time. Python previews outside Restaurant show only reads. Browsing
+these definitions runs no tools and makes no model requests.
 
 Return to **Chat** to resume your conversation and draft. If you changed
 the demo or language in MCP, the new mock thread runs its first lookup now.
 
 ## Change a booking
 
-In Restaurant with **Mock model**, select **Change booking** or open the first
-offer in [TypeScript](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval)
-or [Python](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py).
-No API key is needed.
+In **Restaurant**, select **Change booking** in **Chat** with **Mock model**
+or in **MCP** under `updateBooking` (Python uses `update_booking`). You can
+also open the first offer directly. No API key is needed.
+
+| View | TypeScript | Python |
+| --- | --- | --- |
+| MCP | [Open MCP](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&view=mcp) | [Open MCP](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&view=mcp&sdk=py) |
+| Chat | [Open Chat](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval) | [Open Chat](https://docs.rdlabo.dev/projects/agent-inside/playground/?demo=restaurant&scenario=reapproval&sdk=py) |
 
 1. Review the change from two guests ($100) to four ($200).
 2. Select **Approve**. The demo raises the price before the SDK rechecks
    the offer. Your booking is still for two. The SDK asks again at $220.
 3. Select **Approve $220** to save the change once, or **Decline** to keep the original booking.
 
-Compare the runs in **Inspector → Model**. The tool stays `booking.update`
-and the arguments stay `{"guests":4}`. Writes stay at zero until you approve
-the new price. Neither decision calls the model.
+In **MCP**, open **Inspector → Request** after the price changes. The single
+`tools/call` ends with `isError: true` and tells the client to stop. The host
+restores the revised offer from its own storage. In **Host**, check that
+**MCP calls** stays at 1 and **Writes** stays at 0 until you approve $220.
+Declining either offer leaves the two-person booking intact.
 
-The booking and receipts live only in this conversation. **New conversation**
-resets the demo. Live providers and the MCP preview only get the table lookup.
+In **Chat**, compare the runs in **Inspector → Model**. The tool stays
+`booking.update` and the arguments stay `{"guests":4}`. Neither decision
+calls the model. Live providers only get the table lookup.
+
+Chat and MCP keep separate local bookings. Use **Back to tools** to reset
+the MCP demo or **New conversation** to reset Chat.
 See the [TypeScript](../docs/typescript/approval.md) and [Python](../docs/python/approval.md)
 guides for storage and approval in an application.
 
@@ -73,4 +83,8 @@ node --test views.test.js
 
 Run `npm start` in this directory for the dev server. Use mock data for standard tests and `npm run chatgpt` only for local sign-in testing.
 
-Pyodide loads its matching Pydantic wheels at build time. The browser bundle serves them locally. The walkthrough keeps the reservation on the current thread. Choose **Decline** to continue without a write.
+The first build or test downloads Pyodide packages and the pinned Python
+MCP wheels. The build verifies the additional wheels against their SHA-256
+checksums and serves them with the Playground. The browser loads the MCP
+client and server for the selected language when you start the booking demo
+in MCP. Both run locally.

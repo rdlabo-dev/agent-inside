@@ -91,11 +91,14 @@ test('chat executes once and browsing definitions never runs a tool', async t =>
 
 test('MCP definitions preserve the SDK output shapes for each demo', async () => {
   const { default: definitions } = await import('./src/definitions.json', { with: { type: 'json' } });
-  const [tables] = definitions.restaurant;
+  const [tables, update] = definitions.restaurant;
   const [stock] = definitions.inventory;
   assert.equal(tables.name, 'tables');
   assert.equal(tables.inputSchema.properties.guests.minimum, 1);
-  assert.equal(tables.outputSchema.properties.result.items.type, 'string');
+  assert.equal(tables.outputSchema.items.type, 'string');
+  assert.equal(update.name, 'updateBooking');
+  assert.equal(update.annotations.readOnlyHint, false);
+  assert.deepEqual(Object.keys(update.inputSchema.properties), ['guests']);
   assert.equal(stock.name, 'stock');
   assert.equal(stock.outputSchema.properties.count.type, 'integer');
   for (const tool of [tables, stock]) assert.equal(tool.annotations.readOnlyHint, true);

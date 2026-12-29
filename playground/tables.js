@@ -15,7 +15,7 @@ export const tools = {
   }),
 };
 
-// Create one booking per mock conversation. Live chat and MCP use only tools above.
+// Create a separate local booking for each Chat or MCP demo. Live models only see tables.
 export function createBooking() {
   let saved = { guests: 2, total: 100 };
   let price = 50;
@@ -23,6 +23,7 @@ export function createBooking() {
   const receipts = new Map();
   const updateBooking = tool({
     id: 'booking.update',
+    enabled: true,
     description: 'Change the number of guests on my booking',
     inputSchema: z.strictObject({ guests: z.int().min(1).max(4) }),
     outputSchema: z.object({ status: z.literal('completed'), text: z.string() }),

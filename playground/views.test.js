@@ -34,7 +34,7 @@ test('switching views preserves the draft and history and starts a new mock demo
   const conversation = await log.innerText();
   await draft.fill('six');
   await page.getByText('MCP', { exact: true }).click();
-  await page.getByRole('article').waitFor();
+  await page.getByRole('article').getByText('tables', { exact: true }).waitFor();
   await page.getByText('Chat', { exact: true }).click();
   await draft.waitFor();
   assert.equal(await draft.inputValue(), 'six');
@@ -61,7 +61,7 @@ test('MCP can show Walkthrough with a live provider without sending requests or 
   const demo = page.getByLabel('Demo', { exact: true });
   await demo.click();
   await page.getByRole('option', { name: /walkthrough/i }).click();
-  // The MCP demo has no approval consumer. Only chat can present the reservation.
+  // Walkthrough remains read-only in MCP.
   const definitions = page.getByRole('article');
   await definitions.getByText('stock', { exact: true }).waitFor();
   assert.equal(await definitions.getByText('reserve', { exact: true }).count(), 0);
@@ -165,7 +165,7 @@ test('resizing keeps the current turn and restores each split independently', as
   const adjusted = await size();
   assert.ok(adjusted[0] < original[0] - 95 && adjusted[1] > original[1] + 95);
   await page.getByText('MCP', { exact: true }).click();
-  await page.getByRole('article').waitFor();
+  await page.getByRole('article').getByText('tables', { exact: true }).waitFor();
   assert.deepEqual(await size(), adjusted);
   await page.getByLabel('Expand inspector').click();
   await rows.waitFor({ state: 'hidden' });
@@ -236,12 +236,33 @@ test('compact panes keep their controls when storage is blocked and the screen c
   }
 });
 
+test('an expired MCP offer cannot be approved and a fresh run starts at the original price', async t => {
+  const page = await playground(t);
+  await page.clock.install();
+  await page.goto('https://playground.test/?demo=restaurant&view=mcp&scenario=reapproval');
+  const button = name => page.getByRole('button', { name, exact: true });
+  await button('Approve').click();
+  await button('Approve $220').waitFor();
+  await page.clock.fastForward(15 * 60_000);
+  await page.getByText('Approval expired. Start a new demo.').waitFor();
+  assert.equal(await button('Approve $220').count(), 0);
+  await button('Change booking').click();
+  await button('Approve').waitFor();
+  assert.match(await page.locator('.inspect dl').innerText(), /pending.*\$200.*MCP calls\s+1.*Writes\s+0/s);
+  await button('Back to tools').click();
+  await button('Change booking').waitFor();
+});
+
 for (const sdk of ['ts', 'py']) {
   test(sdk + ' restaurant requires approval of the new offer and keeps earlier runs', async t => {
     const page = await playground(t);
     if (sdk === 'py') {
       await page.setViewportSize({ width: 375, height: 812 });
       await page.goto('https://playground.test/?demo=restaurant&sdk=py');
+      await page
+        .getByRole('log')
+        .getByText(/7 pm or 8 pm/)
+        .waitFor({ timeout: 15000 });
     }
     const log = page.getByRole('log');
     const button = name => page.getByRole('button', { name, exact: true });
@@ -264,7 +285,7 @@ for (const sdk of ['ts', 'py']) {
     await button('Decline').click();
     await log.getByText('Action declined.').waitFor();
     await page.goto('https://playground.test/?demo=restaurant&scenario=reapproval&sdk=' + sdk);
-    await button('Approve').waitFor();
+    await button('Approve').waitFor({ timeout: sdk === 'py' ? 15000 : undefined });
     assert.equal(await log.locator('.user').count(), 1);
     assert.match(await log.innerText(), /\$100\s+\$200/);
     const initial = await button('Approve').boundingBox();
@@ -277,10 +298,83 @@ for (const sdk of ['ts', 'py']) {
     await button('Decline').click();
     await log.getByText('Action declined.').waitFor();
     assert.match(await inspector.innerText(), /Writes\s+0/);
-    await page.goto('https://playground.test/?demo=restaurant&scenario=reapproval&view=mcp&sdk=' + sdk);
-    await page.getByRole('article').getByText('tables', { exact: true }).waitFor();
-    assert.equal(await page.getByRole('article').count(), 1);
-    assert.equal(await log.locator('.user').count(), 0);
+  });
+
+  test(sdk + ' MCP restores the new quote in the host without repeating the client call', async t => {
+    const page = await playground(t);
+    if (sdk === 'py') page.setDefaultTimeout(25000);
+    const url = 'https://playground.test/?demo=restaurant&view=mcp&sdk=' + sdk;
+    const button = name => page.getByRole('button', { name, exact: true });
+    const panel = page.getByRole('region', { name: 'Inspector' });
+    const tab = name => panel.getByText(name, { exact: true }).click();
+    const host = panel.locator('dl');
+    const tools = page.getByRole('article');
+    const name = sdk === 'py' ? 'update_booking' : 'updateBooking';
+    await page.goto(url);
+    await tools.getByText(name, { exact: true }).waitFor();
+    await tools.getByText('May write').waitFor();
+    assert.equal(await tools.count(), 2);
+    assert.equal(await button('Approve').count(), 0);
+    await button('Change booking').click();
+    await button('Approve').waitFor();
+    assert.match(await host.innerText(), /pending.*\$200.*Writes\s+0/s);
+    await button('Decline').click();
+    await page.getByText('Action declined.', { exact: true }).waitFor();
+    assert.match(await host.innerText(), /rejected.*\$100.*Writes\s+0/s);
+    await button('Back to tools').click();
+    await tools.getByText(name, { exact: true }).waitFor();
+
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto(url + '&scenario=reapproval');
+    await button('Approve').waitFor();
+    const first = await button('Approve').boundingBox();
+    await button('Approve').click();
+    await button('Approve $220').waitFor();
+    await page.mouse.click(first.x + first.width / 2, first.y + first.height / 2);
+    await button('Approve $220').click({ trial: true });
+    assert.match(await host.innerText(), /pending.*\$220.*MCP calls\s+1.*Writes\s+0/s);
+    assert.match(await host.innerText(), /booking\.update.*"guests":4/s);
+    await tab('Request');
+    const wire = await panel.locator('pre').innerText();
+    const { request, result } = JSON.parse(wire);
+    assert.deepEqual(request, { method: 'tools/call', params: { name, arguments: { guests: 4 } } });
+    assert.equal(result.isError, true);
+    assert.match(result.content[0].text, /Do not retry/);
+    assert.doesNotMatch(wire, /actionId|action_id|threadId|thread_id|revision/);
+    await tab('Host');
+    await button('Approve $220').click();
+    await page.getByText('Booking updated.', { exact: true }).waitFor();
+    assert.match(await host.innerText(), /executed.*\$220.*MCP calls\s+1.*Writes\s+1/s);
+    await tab('Request');
+    assert.equal(await panel.locator('pre').innerText(), wire);
+    await tab('Tools');
+    assert.match(await panel.locator('pre').innerText(), new RegExp(name));
+    assert.equal(await page.locator('.user').count(), 0);
+    assert.ok(await page.evaluate(() => globalThis.document.documentElement.scrollWidth <= globalThis.innerWidth));
+  });
+
+  test(sdk + ' switching to MCP keeps the pending chat offer independent', async t => {
+    const page = await playground(t);
+    if (sdk === 'py') page.setDefaultTimeout(25000);
+    await page.goto('https://playground.test/?demo=restaurant&scenario=reapproval&sdk=' + sdk);
+    const chat = name => page.getByRole('log').getByRole('button', { name, exact: true });
+    const mcp = name => page.locator('.mcp-booking').getByRole('button', { name, exact: true });
+    const mode = name => page.getByText(name, { exact: true }).click();
+    await chat('Approve').waitFor();
+    await mode('MCP');
+    await page.getByRole('button', { name: 'Change booking', exact: true }).click();
+    await mcp('Approve').click();
+    await mcp('Approve $220').waitFor();
+    await mode('Chat');
+    await chat('Approve').click();
+    await chat('Approve $220').waitFor();
+    await mode('MCP');
+    await mcp('Decline').click();
+    await page.locator('.mcp-booking').getByText('Action declined.', { exact: true }).waitFor();
+    assert.match(await page.locator('.inspect dl').innerText(), /rejected.*\$100.*Writes\s+0/s);
+    await mode('Chat');
+    await chat('Approve $220').click();
+    await page.getByText(/Your booking has been updated to 4 guests/).waitFor();
   });
 }
 

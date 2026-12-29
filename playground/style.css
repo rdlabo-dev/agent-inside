@@ -272,6 +272,7 @@ form button { background:var(--primary); color:var(--on-primary) }
 @media (max-width:900px) {
   .chat { order:-1 }
   .chat.preview { height:auto }
+  .chat:has(.mcp-booking) ~ .inspect { order:-1 }
 }
 
 .ui-language { font: inherit; font-size: .875rem; max-width: 7rem; color: inherit; background: var(--panel); padding: .4rem; border-radius: .6rem }
@@ -295,3 +296,12 @@ header:has(.ui-language) { flex-wrap: wrap; font-size: 1rem }
 .decisions { display:flex; flex-wrap:wrap; gap:4px; width:49%; margin-top:8px }
 .decisions.renewed { margin-left:auto; justify-content:flex-end }
 .decisions button { max-width:100%; padding-inline:12px; overflow-wrap:anywhere }
+
+.mcp-booking { padding-inline:4px }
+.mcp-booking code { overflow-wrap:anywhere; font-weight:600 }
+.mcp-booking .reply { margin-top:4px }
+.saved-booking { color:var(--teal); background:var(--mint); padding:8px 12px; border-radius:12px; font-weight:575 }
+.trace.mcp-host dl { grid-template-columns:max-content 1fr max-content 1fr; gap:8px 16px; align-items:baseline }
+@container (max-width:420px) {
+  .trace.mcp-host dl { grid-template-columns:max-content 1fr; gap:2px 12px }
+}

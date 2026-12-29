@@ -45,7 +45,7 @@ def quote(guests, *, context):
     }
 
 
-@tool(id="booking.update", preview=quote)
+@tool(id="booking.update", enabled=True, preview=quote)
 def update_booking(guests: Annotated[int, Field(ge=1, le=4)], *, context, revision, action_id) -> Receipt:
     """Change the number of guests on my booking"""
     if not revision or not action_id:
