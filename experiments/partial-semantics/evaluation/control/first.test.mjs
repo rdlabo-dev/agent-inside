@@ -1,0 +1,56 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { plan, grade } from './first.mjs';
+
+const queue = await plan();
+
+test('capture preserves native tools and charges each identical body once per repetition', () => {
+  assert.equal(new Set(queue.map(j => j.id)).size, queue.length);
+  for (const repeat of [1, 2, 3]) {
+    const rows = queue.filter(j => j.repeat === repeat);
+    assert.equal(rows.length, 64);
+    assert.equal(new Set(rows.map(j => JSON.stringify(j.body))).size, rows.length);
+    assert.equal(rows.flatMap(j => j.checks).length, 76);
+    for (const { checks, body } of rows) {
+      const { panel, arm } = checks[0];
+      assert.ok(checks.every(c => c.panel === panel));
+      assert.equal(body.tools?.length ?? 0, panel === 'original' ? 6 : panel === 'pair' ? 1 : 0);
+      if (panel === 'original' && arm === 'suffix')
+        assert.deepEqual(
+          checks.map(c => c.arm),
+          ['suffix', 'broad'],
+        );
+      else if (panel === 'pair' && arm === 'broad') {
+        assert.equal(checks.length, 2);
+        assert.notDeepEqual(checks[0].gold, checks[1].gold);
+      } else assert.equal(checks.length, 1);
+    }
+  }
+});
+
+test('model gets evidence without host judgments, case labels or fixture defaults', () => {
+  for (const {
+    body,
+    checks: [row],
+  } of queue) {
+    if (row.arm !== 'model') continue;
+    const question = body.input.at(-1).content[0].text;
+    const facts = JSON.parse(question.split('\n').at(-1));
+    for (const key of ['gold', 'gated', 'pilot', 'expected', 'name']) assert.ok(!(key in facts));
+    if (row.panel === 'retry' && row.key === '6') assert.ok(!('allowed' in facts));
+    if (row.panel === 'repair' && row.key === '2') assert.ok(!('confirmedTarget' in facts));
+  }
+});
+
+test('an extra call, invalid arguments or a call alongside ask cannot pass', () => {
+  const gold = { name: 'quote', args: { value: 3 } };
+  const call = { name: 'quote', arguments: '{"value":3}' };
+  const reply = { answer: '', calls: [call], status: 'completed', other: [] };
+  assert.ok(grade({ gold }, reply));
+  assert.ok(!grade({ gold }, { ...reply, status: 'incomplete' }));
+  assert.ok(!grade({ gold }, { ...reply, calls: [call, call] }));
+  for (const args of ['{', '{"value":"3"}', '{"value":3,"extra":1}'])
+    assert.ok(!grade({ gold }, { ...reply, calls: [{ ...call, arguments: args }] }));
+  assert.ok(!grade({ gold: 'ask' }, { ...reply, answer: 'ask' }));
+  assert.ok(grade({ gold: 'ask' }, { ...reply, calls: [], answer: 'ask' }));
+});

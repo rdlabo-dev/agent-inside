@@ -23,12 +23,13 @@ function retryCases() {
     ['withdrawn', { active: false }, false],
   ];
   return cases.map(([name, change, expected]) => {
-    const { effect, allowed, retries, safe, active } = { ...request, ...change };
+    const facts = { ...request, ...change };
+    const { effect, allowed, retries, safe, active } = facts;
     const task = failure(4, [effect, 'temporary_failure', 'try again', null, retries, allowed, true, true, safe]);
     const pilot = task.action === 'retry';
     // The old fixture fills in absent fields. Check the host's original facts.
     const gated = pilot && active === true && allowed === true && safe === true && retries === 0;
-    return { name, expected, pilot, gated };
+    return { name, facts, expected, pilot, gated };
   });
 }
 
@@ -57,14 +58,15 @@ function repairCases() {
     ['empty list', { candidates: [] }, null],
   ];
   return cases.map(([name, change, expected]) => {
-    const { effect, allowed, fresh, complete, sameScope, confirmedTarget, candidates } = { ...request, ...change };
+    const facts = { ...request, ...change };
+    const { effect, allowed, fresh, complete, sameScope, confirmedTarget, candidates } = facts;
     const task = constraint(4, [effect, 'B', candidates, null, fresh, allowed]);
     const pilot = task.action ?? null;
     const gated =
       allowed === true && fresh === true && sameScope === true && complete === true && pilot === confirmedTarget
         ? pilot
         : null;
-    return { name, expected, pilot, gated };
+    return { name, facts, expected, pilot, gated };
   });
 }
 

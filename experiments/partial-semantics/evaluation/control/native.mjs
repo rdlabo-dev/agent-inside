@@ -26,7 +26,7 @@ export function typeSuffix({ type, description }) {
   if (description.endsWith(suffix)) return suffix;
 }
 
-function suffixOnly(tools) {
+export function suffixOnly(tools) {
   const copy = structuredClone(tools);
   for (const tool of copy) {
     for (const field of Object.values(tool.parameters.properties)) {
