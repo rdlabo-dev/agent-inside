@@ -19,7 +19,7 @@ export function cosine(left, right, typed) {
   return common / Math.sqrt(a.size * b.size);
 }
 
-function covers(query, item) {
+export function covers(query, item) {
   const features = new Set(atoms(item));
   return atoms(query).length > 0 && atoms(query).every(key => features.has(key));
 }
@@ -30,7 +30,7 @@ export function rank(query, items, typed, reverse) {
   return scored.sort((a, b) => b.score - a.score);
 }
 
-function unique(ids) {
+export function unique(ids) {
   return ids.length === 1 ? String(ids[0]) : '-';
 }
 
@@ -92,12 +92,12 @@ function compare(suite, { left, right, fields, observation }) {
     direct, flatScore: flat, typedScore: typed };
 }
 
-function evaluate(suite, input, reverse) {
+export function evaluate(suite, input, reverse) {
   if (input.right !== undefined) return compare(suite, input);
   return typeof input.items[0] === 'string' ? select(input, reverse) : project(input, reverse);
 }
 
-function classify(expected, answer) {
+export function classify(expected, answer) {
   if (typeof expected === 'boolean') {
     return expected ? answer ? 'tp' : 'fn' : answer ? 'fp' : 'tn';
   }

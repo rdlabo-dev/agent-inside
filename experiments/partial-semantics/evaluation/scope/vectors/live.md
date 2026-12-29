@@ -33,6 +33,9 @@ tokens (V3 base 8), versus at least 13856 for every other call. Keep it
 in the totals. Client overhead varies and dwarfs the payload differences.
 No billing estimate or general speedup follows from these counts.
 
+See [the preplanned repeat and counterexamples](challenge.md) before
+interpreting this pilot. The advantage over full input did not persist.
+
 ## Design
 
 Use every V3 and V4 case, including the two stress cases. The other

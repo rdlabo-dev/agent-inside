@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { faults } from './faults.mjs';
+import { projectionCases } from './live.mjs';
 import { jobs, projections } from './challenge.mjs';
 import { objections } from './objections.mjs';
 import { projectIds } from './run.mjs';
@@ -66,4 +68,40 @@ test('ordering cannot drop a record and no-match handoff retains the full source
       for (const ids of [arms.direct, arms.directLinks, arms.top2CheckedLinks]) assert.deepEqual(ids, arms.full);
     }
   }
+});
+
+test('single faults cover each atom and directed edge, including irrelevant edits', () => {
+  const byQuestion = Map.groupBy(faults(), row => [row.panel, row.suite, row.id].join('/'));
+  for (const { panel, suite, id, input, required } of projectionCases()) {
+    const rows = byQuestion.get([panel, suite, id].join('/'));
+    const linkRows = rows.filter(r => r.method === 'directLinks');
+    const select = kind => linkRows.filter(r => r.fault === kind);
+    const { query, items } = input;
+    const edges = items.flatMap(r => r.needs).length;
+    assert.equal(select('query').length, query.split(' ').length);
+    assert.equal(select('feature').length, items.flatMap(item => item.features.split(' ')).length);
+    assert.equal(select('remove').length, edges);
+    assert.equal(select('add').length, items.length * (items.length - 1) - edges);
+    assert.equal(new Set(linkRows.map(r => [r.fault, ...r.at].join('/'))).size, linkRows.length);
+    const [control] = select('control');
+    assert.deepEqual(control.required, required);
+    assert.deepEqual(
+      select('reverse')[0].kept.toSorted((a, b) => a - b),
+      control.kept,
+    );
+    for (const row of rows) {
+      if (['full', 'directFirst', 'rankedFull'].includes(row.method)) assert.deepEqual(row.lost, []);
+    }
+    for (const row of select('add')) assert.ok(control.kept.every(i => row.kept.includes(i)));
+    for (const row of select('remove')) assert.ok(row.kept.every(i => control.kept.includes(i)));
+  }
+});
+
+test('removing the address edge hides a prohibition and its country, removing the next hides only the country', () => {
+  const rows = [...faults()].filter(
+    r => r.panel === 'base' && r.suite === 'V4' && r.id === 6 && r.fault === 'remove' && r.method === 'directLinks',
+  );
+  const lost = (a, b) => rows.find(r => r.at[0] === a && r.at[1] === b).lost;
+  assert.deepEqual(lost(1, 2), [2, 3]);
+  assert.deepEqual(lost(2, 3), [3]);
 });

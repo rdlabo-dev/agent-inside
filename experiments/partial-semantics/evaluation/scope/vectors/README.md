@@ -1,7 +1,9 @@
 # Does similarity help when meaning is known?
 
-**Keep dependency expansion for a live test. Reject irreversible top-k
-pruning and cosine as a decision rule in these fixtures.** Comparing the
+**Dependency expansion helps when the links are complete. Pruning can
+lose necessary facts when a single annotation is missing.** See the
+[paired model comparison](challenge.md) and [counterexamples for all
+eight tasks](sensitivity.md). Comparing the
 same semantic features directly matched or beat the vector methods. The
 experiment does not establish a gain over the SDK, a learned embedding
 or an LLM. It changes no user or developer workflow.
