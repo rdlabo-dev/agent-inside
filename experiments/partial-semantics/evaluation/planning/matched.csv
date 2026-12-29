@@ -1,0 +1,11 @@
+split,arm,trials,tables,idealDirect,idealDirectError,direct,directError,numeric,bound,syntaxOrSchema,used,realVeto,realBound,correctRejected,matching,numericBound,orderBound,orderMissing,V,VOp,VOpSort,applicableValue,applicableVOp,applicableVOpSort,matchedRealBinding,matchedRealVeto,missed,appliedMissed,wrongFixedDispatch,wouldLose,rescued,lost,discordance
+hybrid,C1,240,168,201,0,0,0,156,193,167,19,0,0,0,157,90,91,12,0,0,14,0,0,0,0,0,0,0,1,0,,,
+hybrid,C2,240,168,201,0,0,0,156,198,171,19,0,0,0,163,98,97,13,0,0,15,0,0,0,0,0,0,0,1,0,,,
+hybrid,C3,240,168,201,0,0,0,156,198,169,20,0,0,0,162,100,99,9,0,0,16,0,0,0,0,0,0,0,1,0,,,
+hybrid,C4,240,168,201,0,0,0,156,193,167,19,0,0,0,157,90,91,12,0,0,14,0,0,0,0,0,0,0,1,0,0,0,0
+hybrid,C5,240,168,201,0,0,0,156,193,167,19,0,0,0,157,90,91,12,0,0,14,0,0,0,0,0,0,0,1,0,,,
+hybrid,C6,240,168,201,0,201,0,156,0,0,105,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,,,
+luna,Best,600,420,480,0,0,0,360,513,388,111,0,0,0,359,98,98,12,5,5,56,0,0,0,0,0,5,0,51,0,,,
+luna,Hybrid,600,420,480,0,0,0,360,511,389,109,0,0,0,351,82,99,11,4,4,53,0,0,0,0,0,4,0,50,0,,,
+terra,Best,600,420,480,0,0,0,360,316,41,134,0,0,0,256,129,87,0,0,0,5,0,0,0,0,0,0,0,0,0,,,
+terra,Hybrid,600,420,480,0,0,0,360,296,27,130,0,0,0,236,123,82,0,0,0,0,0,0,0,0,0,0,0,0,0,,,

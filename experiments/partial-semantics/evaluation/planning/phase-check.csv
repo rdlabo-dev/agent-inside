@@ -1,0 +1,7 @@
+stage,mode,group,n,reply,read,matched,planned,matchedPlan,observed,observedPlan,syntax,schema,evidence,computable,closed,exactText,trials,retries,mixedRetries,finalRetries,directMatch,afterRetry
+gen,B3,kept,61,9,52,52,28,28,52,28,9,17,0,2,1,1,240,151,116,125,80,118
+gen,B3,lost,28,0,28,28,16,16,28,16,7,9,0,0,0,0,240,151,116,125,80,118
+gen,B3,recovered,54,28,26,26,14,14,26,14,10,4,0,0,0,0,240,151,116,125,80,118
+use,B3E0,kept,58,8,50,49,20,19,49,19,5,12,0,2,2,2,180,98,77,95,71,76
+use,B3E0,lost,24,0,24,22,16,14,22,14,5,9,0,0,0,0,180,98,77,95,71,76
+use,B3E0,recovered,27,12,15,13,6,4,13,4,3,1,0,0,0,0,180,98,77,95,71,76

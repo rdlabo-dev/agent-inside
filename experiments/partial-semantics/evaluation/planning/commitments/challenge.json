@@ -1,0 +1,33 @@
+{
+  "dataset": "counterpanel/counter",
+  "arms": {
+    "B0": {
+      "variant": "B0",
+      "execution": "E3"
+    },
+    "B4": {
+      "variant": "B4",
+      "execution": "E3"
+    },
+    "B5": {
+      "variant": "B5",
+      "execution": "E3"
+    },
+    "H3": {
+      "variant": "H",
+      "execution": "E3"
+    },
+    "B6": {
+      "variant": "B6",
+      "execution": "E3"
+    },
+    "B5L": {
+      "variant": "B5L",
+      "execution": "E3"
+    },
+    "H0": {
+      "variant": "H",
+      "execution": "E0"
+    }
+  }
+}

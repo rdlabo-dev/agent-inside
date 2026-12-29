@@ -1,0 +1,22 @@
+{
+  "dataset": "holdout/final",
+  "arms": {
+    "B0": {
+      "variant": "B0",
+      "execution": "E3"
+    },
+    "B6": {
+      "variant": "B6",
+      "execution": "E3"
+    },
+    "Best": {
+      "variant": "B4",
+      "execution": "E3"
+    },
+    "Hybrid": {
+      "variant": "B4",
+      "execution": "E3",
+      "hybrid": "C5"
+    }
+  }
+}

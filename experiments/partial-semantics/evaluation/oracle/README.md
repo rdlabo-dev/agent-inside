@@ -6,6 +6,8 @@ This is an **oracle study**. We supplied the meaning of synthetic requests in ad
 
 [Which hypotheses held up?](hypotheses.md) · [Methods, safety and error injection](methods.md) · [All comparisons](panels.csv)
 
+The [follow-up](../planning/README.md) measures which facts the oracle needed and whether a first-call model plan or a small static verifier could replace them.
+
 ## Try the decisions offline
 
 From `experiments/partial-semantics` with Node.js 22 or 24, run the following commands. They need no packages, credentials or network.

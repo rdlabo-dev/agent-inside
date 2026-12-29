@@ -1,0 +1,29 @@
+diff --git a/prototype/executor.mjs b/prototype/executor.mjs
+index 7cb8332..baceb4e 100644
+--- a/prototype/executor.mjs
++++ b/prototype/executor.mjs
+@@ -206,5 +206,9 @@ function run(p, cols, data) {
+     order = [];
+   for (const r of src) {
+-    if (!object(r) || ![...needed].every(k => ok(r, k))) return;
++    if (
++      !object(r) ||
++      ![...needed].every(k => ok(r, k) || (k !== id && has(r, k) && r[k] === null && cols[k][0].endsWith('?')))
++    )
++      return;
+     const key = list ? r[id] : '';
+     if (rows.has(key)) {
+@@ -220,6 +224,11 @@ function run(p, cols, data) {
+   for (let i = 0; i < ordered.length; i++) {
+     const row = rows.get(ordered[i]);
+-    let bits = 0;
+-    for (const [j, c] of where.entries()) if (predicate(c, row)) bits |= 1 << j;
++    let bits = 0,
++      unknown = 0;
++    for (const [j, c] of where.entries()) {
++      if (row[c[0]] === null) unknown |= 1 << j;
++      else if (predicate(c, row)) bits |= 1 << j;
++    }
++    if (unknown && (logic === 'and' ? (bits | unknown) === (1 << where.length) - 1 : !bits)) return;
+     const chosen = logic === 'and' ? bits === (1 << where.length) - 1 : bits !== 0;
+     if (chosen && (![...output].every(k => ok(row, k)) || (basis && row[basis[0]] !== basis[1]))) return;

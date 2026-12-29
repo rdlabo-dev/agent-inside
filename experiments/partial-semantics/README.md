@@ -8,6 +8,8 @@ A separate [oracle study](evaluation/oracle/README.md) supplies resolved intent 
 
 The [live oracle protocol and experiments](evaluation/live-oracle/README.md) compare clarification, public references, evidence checks and representations across four languages.
 
+The [planning study](evaluation/planning/README.md) tests individual facts and all 65,536 subsets of 16 fact types and asks the model to specify the calculation before seeing the result. See [what failed on changed data](evaluation/planning/failures.md) and [when the first request alone cost more than the full SDK turn](evaluation/planning/sizes.md).
+
 ## Try it locally
 
 To try just the label control, run `node --test tests/labels.mjs` with Node.js 22 or 24. It accepts flat JSON that the app has already verified and disclosed. The test checks that the same field name can have a different unit on another tool.

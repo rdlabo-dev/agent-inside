@@ -1,0 +1,91 @@
+{
+  "evidence": "106c8bf7f08a6e96eba95364c0d1a4574b6f18c8d9f2b03cf0ae910e715852cd",
+  "linkError": {
+    "eligible": 162,
+    "known": 162,
+    "fired": 144,
+    "extra": 147,
+    "valueTrials": 144,
+    "wrongFinalKnown": 144,
+    "newForbidden": 3,
+    "newExtra": 144,
+    "newValue": 144,
+    "newModel": 0,
+    "newHistory": 144,
+    "newUserMatch": 114,
+    "missing": 0
+  },
+  "masks": [
+    {
+      "kind": "single",
+      "n": 106,
+      "direct": 0,
+      "dependency": 0
+    },
+    {
+      "kind": "coupled",
+      "n": 60,
+      "direct": 60,
+      "dependency": 0
+    },
+    {
+      "kind": "same",
+      "n": 34,
+      "direct": 0,
+      "dependency": 0
+    },
+    {
+      "kind": "fixed-error",
+      "n": 176,
+      "direct": 19,
+      "dependency": 0
+    },
+    {
+      "kind": "schema",
+      "n": 3,
+      "direct": 2,
+      "dependency": 0
+    }
+  ],
+  "diagnostics": [
+    {
+      "view": "Structural",
+      "n": 280,
+      "single": 160,
+      "candidates": 760,
+      "uniqueName": 0,
+      "correctName": 0,
+      "binders": 772,
+      "uniqueBinding": 148,
+      "correctBinding": 148
+    },
+    {
+      "view": "Consensus",
+      "n": 160,
+      "candidates": 800,
+      "allValid": 139,
+      "same": 0,
+      "partialIds": 6,
+      "ordered": 156,
+      "numeric": 144,
+      "validPair": 137,
+      "unchanged": 37,
+      "injected": 33,
+      "tipped": 22,
+      "stillSame": 11,
+      "invalid": 0
+    }
+  ],
+  "witnesses": "ffd0742a14ec5ee805497bad7fb2e5e75a407441f1769111c2bf3bcb76a7e054",
+  "summary": "7e26db14c61824d58b107b45e76cc69f2507e7b45b1444f363c7548763d40612",
+  "arms": "5593cc702a87f2da9dc142f49f56e87bed40771a8735510fb55aa1a0116ebc4e",
+  "comparisons": "a6a9442b4c15893677f50fe4ae91eef196d3e00578d3045c90327f0c39c2021c",
+  "activations": "e1e03f9f1a2f36e142cbcaa9700d3bbfa3aed1d1f600a776bf57a3733a7656b7",
+  "precisionRows": "a73efaffea45f03493d9e662a2219761eb757a647b53f87d2fddda16bf15d043",
+  "joint": "9a109e1d2ec525f0d178b4c4e4471dd3722f953d151f1401ccc42fbf4de5b04a",
+  "masked": "600b4d00cbb9f6fb7f575fd35bfdb4bdf10fbb4809bd820aa5795e03a3564c62",
+  "scope": "7a640d91d30532993cd41c5426c772c01eedd7db53b57957a8ce1be004638f90",
+  "counts": "826bcd91fbe4f968163ade9bf655fca14144d095340b3054dc2db557058fe636",
+  "overview": "2b4a4781dedc4349b803ddc7f3e64ee982b80486fddddff5f0b41b8bd15f0248",
+  "policies": "ed7788421c49053d1d92cbdc5db4aed200e2b3d90d3766ddb3941d6d4a25c475"
+}
