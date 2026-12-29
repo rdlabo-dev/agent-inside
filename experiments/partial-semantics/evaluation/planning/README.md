@@ -6,6 +6,8 @@ A [separate challenge with 128 new questions](challenges.md) changed the conclus
 
 These are research prototypes on synthetic services. No change to the SDK, prompts in released packages, permissions, approvals or real data. No external benchmark tasks were used. The [original oracle study](../oracle/README.md) also supplied routing information. Here we isolate what happens **after a model-selected read**.
 
+The [combined Japanese and English study](../synthesis/README.md) tests declared plans alongside reversible row packing and field labels. Its [budget audit](../synthesis/limit.md) also checks the effect of the five-request guard used here.
+
 ## What changed for the same user request?
 
 Suppose a researcher asks for the codes of the three exposures outside a time range, ordered by reference duration. The SDK normally gives the returned rows to the model. An app with a trusted calculation can instead check the actual receipt, require a complete page, filter one column, rank another, apply the requested tiebreak and return just the three codes. If the user also asks why, the codes alone cannot complete the request.

@@ -1,0 +1,128 @@
+{
+  "benchmark": "text-v1",
+  "revision": "regional-release-data-v16",
+  "upstream": "https://github.com/sierra-research/tau2-bench",
+  "expected_commit": "9daa383b5fe51615248e320759c86a9e100ba5fa",
+  "frame_sha256": "ec60753bfc4d750b52196ce5f606284403cfde93bc567c0a0ecf542047562de5",
+  "language": "en",
+  "trials": [
+    0
+  ],
+  "namespace": "agent-inside/606/tau/text-v1/en/v1",
+  "rule": "Within each domain take the 10 smallest SHA256(UTF8(namespace + LF + domain + LF + canonical ID)), with no trailing LF. Break ties by ID. Run in release order.",
+  "scope": "External confirmation only. Zero tau tasks for selection. Reserve every remaining canonical ID and all translations.",
+  "conditions": "Four independent arms including B0. ChatGPT development profile, gpt-6-luna in all roles. Custom agent, requested partial English score only.",
+  "aggregation": "tau2.metrics.benchmark.export_submission(...).requested",
+  "source_sha256": {
+    "config.py": "1b99ed865f419937bfbcdf946d3f9f1d3c18a5f0921a5e489a2ef9dd6035ba07",
+    "runner/presets.py": "8b6da55f4ed519f8e510192394559802346ba4ad8f0e41eb42342d5d5c7cc5eb",
+    "metrics/benchmark.py": "0af2ff4f85727888843edff22f07223508f9086467a57e70774a7ac7e85ee384",
+    "evaluator/__init__.py": "01ba4719c80b6fe911b091a7c05124b64eeece964e09c058ef8f9805daca546b",
+    "evaluator/auth_classifier.py": "3a9184b16c7212ddfb81050d94bcc0f591c12ddec7517db0c4e7e83701eb2c2f",
+    "evaluator/evaluator.py": "adc929736ee3d75186fcd5c7cf5d5a4036814a9b73a845f7a513b39a44e9bc93",
+    "evaluator/evaluator_action.py": "4347ec90fd09db73b9f7e46515220363f91f0c3b12aeddf7ece83346f49227f8",
+    "evaluator/evaluator_base.py": "1f79c11e5cb5c8cabc26cdaad7ff3a3a1687380f4d7fb1f9fbd9b6f9ab18e1ff",
+    "evaluator/evaluator_communicate.py": "74a530df5568e14619c649d107910e5b527097108f0f339a01800cf8b20d7150",
+    "evaluator/evaluator_env.py": "e883703cb57120ac193af7b6cf2c7e1d1394db80591600824275a54ec0114989",
+    "evaluator/evaluator_nl_assertions.py": "6b81675f7567cd132a47bd7ed863350238a65a9abfc2fb9546c619e95a6d1d97",
+    "evaluator/hallucination_reviewer.py": "6adaddd1c8d3aaf57466b4b4461dd58a467def9c333536f942764ba4e9fed856",
+    "evaluator/review_llm_judge.py": "34f3e44975b804e755cc94aaf07dd79cd6f1e8c3ffd4a8a5af80f5d3c24616e1",
+    "evaluator/review_llm_judge_user_only.py": "cf95c8e13192b8ad0447689b7a58b995ce0cb40cdbc738847e88758305d123cf",
+    "evaluator/reviewer.py": "5412e17e6f6453558318999a150e20cc2085157c54c9bdfedff0a2bbee3a36b0"
+  },
+  "cells": {
+    "airline": {
+      "name": "airline_50",
+      "sha256": "055b5d4f8a0a09d297226ee1fe6f2fb01115ac0953e705388fd3dc34b46998db",
+      "binding_revision": "fe3df4be3f8a956b448afc8d5a543d023de67e90ec2eab180c8af7ad3f8c5ddc",
+      "released_count": 50,
+      "selected_count": 10,
+      "one_based_positions": [
+        1,
+        5,
+        8,
+        9,
+        11,
+        21,
+        24,
+        26,
+        41,
+        48
+      ],
+      "canonical_task_ids": [
+        "0",
+        "4",
+        "7",
+        "8",
+        "10",
+        "20",
+        "23",
+        "25",
+        "40",
+        "47"
+      ]
+    },
+    "retail": {
+      "name": "retail_50",
+      "sha256": "dc7490f023d1bf9c345edf9c37a8e658298ac3a5be884e012bfb271b3678f2be",
+      "binding_revision": "e73f190f6820db05b0baa8472505f4676d3c40114bae0fe93f5fbd56d8321bf3",
+      "released_count": 50,
+      "selected_count": 10,
+      "one_based_positions": [
+        3,
+        6,
+        10,
+        15,
+        22,
+        31,
+        32,
+        34,
+        40,
+        49
+      ],
+      "canonical_task_ids": [
+        "11",
+        "16",
+        "21",
+        "30",
+        "47",
+        "64",
+        "65",
+        "68",
+        "80",
+        "107"
+      ]
+    },
+    "telecom": {
+      "name": "telecom_50",
+      "sha256": "c6376fe23ee7f8c5d94d38b2ba9864c638cfda25f4d4efd8a8dfb2ecdd9f9c03",
+      "binding_revision": "1fb3090c843b636beccba54b714eca4235d6ca673db54bfa32492805afd3ffbe",
+      "released_count": 50,
+      "selected_count": 10,
+      "one_based_positions": [
+        1,
+        2,
+        3,
+        6,
+        12,
+        22,
+        29,
+        40,
+        42,
+        48
+      ],
+      "canonical_task_ids": [
+        "[mobile_data_issue]airplane_mode_on|data_mode_off[PERSONA:None]",
+        "[mobile_data_issue]airplane_mode_on|bad_network_preference[PERSONA:Hard]",
+        "[mobile_data_issue]data_saver_mode_on|user_abroad_roaming_enabled_off[PERSONA:Easy]",
+        "[mobile_data_issue]data_mode_off|data_usage_exceeded|user_abroad_roaming_disabled_off[PERSONA:Hard]",
+        "[mobile_data_issue]bad_network_preference|bad_vpn|data_saver_mode_on|data_usage_exceeded|user_abroad_roaming_disabled_off[PERSONA:Easy]",
+        "[service_issue]break_apn_settings|overdue_bill_suspension|unseat_sim_card[PERSONA:Hard]",
+        "[mms_issue]break_app_storage_permission|data_usage_exceeded[PERSONA:Easy]",
+        "[mms_issue]break_apn_mms_setting|data_mode_off|data_usage_exceeded|user_abroad_roaming_disabled_on[PERSONA:Hard]",
+        "[mms_issue]airplane_mode_on|bad_network_preference|bad_wifi_calling|break_app_storage_permission|unseat_sim_card[PERSONA:Hard]",
+        "[mms_issue]airplane_mode_on|bad_network_preference|bad_wifi_calling|break_apn_mms_setting|break_app_sms_permission|data_mode_off|data_usage_exceeded|unseat_sim_card|user_abroad_roaming_enabled_off[PERSONA:None]"
+      ]
+    }
+  }
+}

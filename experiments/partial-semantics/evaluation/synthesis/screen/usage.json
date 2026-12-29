@@ -1,0 +1,15 @@
+{
+  "phase": "synDev",
+  "logical": 16536,
+  "modelCalls": 32668,
+  "unique": 4261,
+  "historical": 1472,
+  "new": 2789,
+  "wire": 2792,
+  "interrupt": 3,
+  "failed": 0,
+  "input": 3034065,
+  "output": 86781,
+  "arms": 26,
+  "variants": 3161
+}

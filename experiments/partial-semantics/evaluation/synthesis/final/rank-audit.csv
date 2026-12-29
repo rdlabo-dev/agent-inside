@@ -1,0 +1,14 @@
+arm,route,sort,localPart,sortReplay,trials,taskPass
+H-MN,direct,-,code,-,5,0
+H-MN,direct,-,measurement,-,9,0
+H-MN,omitted,-,-,-,5,5
+H-MN,schema,-,-,-,1,0
+H-MN,syntax,-,-,-,4,2
+P-B5L-MN,open,flat,-,-,2,1
+P-B5L-MN,syntax,nested_id,-,exact,18,15
+P-B5L-MN,syntax,nested_id,-,open,2,1
+P-B5L-MN,syntax,nested_one,-,exact,2,1
+P-H-MN,direct,-,code,-,5,0
+P-H-MN,direct,-,measurement,-,11,0
+P-H-MN,omitted,-,-,-,5,5
+P-H-MN,syntax,-,-,-,3,2

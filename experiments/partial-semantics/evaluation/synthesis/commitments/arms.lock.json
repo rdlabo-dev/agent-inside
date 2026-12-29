@@ -1,0 +1,48 @@
+{
+  "arms": [
+    "B0",
+    "P-B5L-MN",
+    "H-MN",
+    "P-H-MN"
+  ],
+  "hook": "hook.mjs",
+  "dependencies": [
+    "../syn-release/candidates.mjs",
+    "../syn-release/policy.mjs",
+    "../syn-release/display.mjs",
+    "../labels.mjs",
+    "../planning/prototype/decisions.mjs",
+    "../planning/prototype/contract.mjs",
+    "../planning/prototype/protocol.mjs",
+    "../planning/prototype/executor.mjs",
+    "../syn-plan.wasm"
+  ],
+  "sdk": "61648e4517f940598ef2fb0b8413acd5d0c9dad06586a35600ca1705a0a35edf",
+  "roles": "gpt-6-luna",
+  "profile": "development",
+  "api_limit": 6,
+  "files": {
+    "sample.py": "0f797883446c2090d9511d5bdd98f67a27a8534351b9c8e22f76d1c1f0dddf46",
+    "manifest.json": "a0e372ec30b8b38b98b0345e861e9759f86d3c85fe12a0c0261af706582dccb5",
+    "manifest.sha256": "f3b0b82e4d62a25d22da833c9bf6346c73b726841a80880cabc4d53d8aad9f63",
+    "stage.py": "2fa5af3c0af8af989d9ba053f0a46da45e4f064cbfc6e5bd70f450e675d18511",
+    "run.py": "329f1ed9b6a3204d72b8aca1eaf3685dfa56a89ac567f3ecc63a20008fa0e448",
+    "gate.py": "3e8101bf56fe3abf363fb5222adaa4724644787984a5d5fc3a2df363a12dce9b",
+    "instrument.mjs": "47ae087ba05994310933dc7d4baccf926053e679babf68c49d619f09a4ff9eb9",
+    "meter.py": "e6784c2035af0a5d7d574bf1ff987d23babc5ed5c585a1e822a1779f208213aa",
+    "summarize.py": "4e60974cc09897ee4d67cd4667334cc159daae21d97456fd4ab0d7938349667e",
+    "benchmark/sitecustomize.py": "b3701fcce3dd79dbe42c153065cd4647b72e1cb3f0b2a119548e19bda3963ab4",
+    "benchmark/bridge.py": "6c956bc58d5690d95e5163e7ad0d5e07a23365720f3d3c35d5a3f878ca3b9123",
+    "benchmark/agent.mjs": "6dc0a56b2a303895b7a07a330df454fdb3e79eeb7d573eb0878f0de7ab966726",
+    "hook.mjs": "68252b0ca301708c1f90bb36acf8d2ce2c68b9d817ea270016d355df77816f63",
+    "../syn-release/candidates.mjs": "4643ef2dfc27708dd3471f4544116d21a946fd011ce8a34b70d8c215de632bfd",
+    "../syn-release/policy.mjs": "d7c60b0c61d1d92d5fcc75eb96d0ffd50102d2ceb96e490b0f707bcacc1a4f22",
+    "../syn-release/display.mjs": "157e73e586aac8c626a14e40747c4aa81b8bfaa33bb5cdafccd666fb375468ab",
+    "../labels.mjs": "09b6f6f3c15244a06f1894c0cf11372b258b21cf9c74a1872e500a12897d0b35",
+    "../planning/prototype/decisions.mjs": "31606b1b49fe2ae40cd412d2bc4dea8283a550f6f45aef738aba96a7cbf2518b",
+    "../planning/prototype/contract.mjs": "1448e83f310f464957fe31263212fd9f5d7091cdd5e9e8f6d3043f896aa9f0cd",
+    "../planning/prototype/protocol.mjs": "91c118308527439de5ff991266f86b78b4331d7c5c43c81cdfd750da7c433124",
+    "../planning/prototype/executor.mjs": "0cb4e8b6761674c1de2b5711c0aca0c6dffb6ec5a8906b3c9401529b7b560509",
+    "../syn-plan.wasm": "28aefad1bf29919c12fc2d772b3fe5bc663499592e77bc94d0ca903cca90101a"
+  }
+}

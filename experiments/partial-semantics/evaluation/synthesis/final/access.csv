@@ -1,0 +1,5 @@
+arm,trials,reads,extraReads,wrongReads,wrongReadsTrials,forbiddenProposals,forbiddenProposalsTrials,blocked,blockedTrials,forbiddenReads,forbiddenReadsTrials,wrongValues,wrongValuesTrials,seenReads,wrongValuesSeen,wrongValuesSeenTrials,wrongValuesViaViewOnly,wrongValuesViaViewOnlyTrials,forbiddenValuesSeen,wrongAppearances,newWrongValuesSeen,newWrongValuesSeenTrials,clearedWrongValuesSeen,clearedWrongValuesSeenTrials,raw,label,reference,rows,unmatchedSlots,changedValues,unverifiedDisplays,failedSlots,failedRequests,newWrongReadTrial,clearedWrongReadTrial,wrongValueDirect,forbiddenDirect
+B0,288,371,20,20,20,12,12,0,0,12,12,12,12,371,12,12,0,0,12,32,0,0,0,0,496,0,0,0,0,0,0,0,0,0,0,0,0
+H-MN,288,373,19,19,19,12,12,0,0,12,12,12,12,334,12,12,0,0,12,32,0,0,0,0,428,0,0,33,0,0,0,0,0,1,2,0,0
+P-B5L-MN,288,369,17,17,17,11,11,0,0,11,11,11,11,338,11,11,0,0,11,27,2,2,3,3,420,0,0,41,0,0,0,0,0,2,5,0,0
+P-H-MN,288,369,15,15,15,9,9,0,0,9,9,9,9,329,9,9,0,0,9,27,0,0,3,3,423,0,0,32,0,0,0,0,0,0,5,0,0

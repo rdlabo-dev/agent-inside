@@ -12,6 +12,8 @@ We used the [pinned TypeScript SDK](https://github.com/rdlabo-dev/agent-inside/t
 
 Every model call used Login with ChatGPT, reasoning effort `none`, and at most six simultaneous requests in this study. The exploration model was `gpt-6-luna`. Final comparisons use Luna and `gpt-6.1-terra` separately. Other traffic on the same service and server-side variation can affect latency.
 
+**Budget clarification.** The measurement adapter also stopped after five model requests, including corrections. The SDK can still ask for an answer without tools after exhausting its tool budget. The [budget audit](../synthesis/limit.md) bounds the impact on this study and separates later continuations from the original results.
+
 ## Panels and selection
 
 Each question has a paired variant. All three repetitions of both sides stay together. Questions and conditions were shuffled within repetition blocks. The exploratory questions cover restaurants, inventory, delivery, calendars, hotels, transit, billing, GitHub, CRM and access settings. Each panel contains Japanese, English, Spanish and Chinese. Generation, use and hybrid share no question IDs. They draw 122 questions from the earlier development set and add 98 new ones. One side may change only the data returned.
