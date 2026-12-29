@@ -144,7 +144,7 @@ async function capture(question, catalog) {
   return body;
 }
 
-export async function plan(cells = cases()) {
+export async function plan(cells = cases(), repeats = 3) {
   const unique = new Map();
   for (const { question, catalog, ...row } of cells) {
     const body = await capture(question, catalog);
@@ -153,7 +153,7 @@ export async function plan(cells = cases()) {
     unique.get(serialized).checks.push(row);
   }
   const queue = [];
-  for (let repeat = 1; repeat <= 3; repeat++) {
+  for (let repeat = 1; repeat <= repeats; repeat++) {
     for (const [serialized, { body, checks }] of unique) {
       const id = createHash('sha256')
         .update(JSON.stringify([repeat, serialized]))

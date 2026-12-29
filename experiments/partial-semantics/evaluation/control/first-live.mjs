@@ -2,13 +2,14 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { model, plan } from './first.mjs';
-import { renderingPlan } from './rendering.mjs';
+import { renderingPlan, historyPlan } from './rendering.mjs';
 
 const [, , command, path, runner] = process.argv;
-if (!['smoke', 'run', 'rendering'].includes(command) || !path || !runner)
-  throw Error('Expected smoke|run|rendering FILE RELAY_MODULE');
+if (!['smoke', 'run', 'rendering', 'history'].includes(command) || !path || !runner)
+  throw Error('Expected smoke|run|rendering|history FILE RELAY_MODULE');
 const { run, read, decode } = await import(pathToFileURL(runner));
-const queue = command === 'rendering' ? (await renderingPlan()).fresh : await plan();
+const queue =
+  command === 'rendering' ? (await renderingPlan()).fresh : command === 'history' ? await historyPlan() : await plan();
 const seen = read(path);
 assert.equal(new Set(seen.map(r => r.id)).size, seen.length);
 for (const row of seen)
