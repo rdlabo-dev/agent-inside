@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.."
 export PATH="$PWD/.venv/bin:$PWD/node_modules/.bin:$PATH"
 # Optimize only the Wasm shipped with the SDK. Keep native builds on the release defaults.
 CARGO_PROFILE_RELEASE_OPT_LEVEL=z CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1 \
-  cargo rustc --locked --release --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown \
+  cargo rustc --locked --release --features talc --manifest-path runtime/Cargo.toml --target wasm32-unknown-unknown \
   -- --cfg inside_single_thread_sdk
 out=sdk/typescript/core/dist
 rm -rf "$out" sdk/typescript/mcp/dist sdk/typescript/auth/dist
