@@ -1,8 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { plan, grade } from './first.mjs';
+import { renderingPlan } from './rendering.mjs';
 
 const queue = await plan();
+
+test('evidence renderings preserve all controls, known values and repetitions', async () => {
+  const { queue: all, fresh } = await renderingPlan();
+  const existing = new Set(queue.map(j => j.id));
+  assert.equal(all.length, 174);
+  assert.equal(all.flatMap(j => j.checks).length, 264);
+  assert.equal(fresh.length, 108);
+  assert.deepEqual(
+    fresh,
+    all.filter(j => !existing.has(j.id)),
+  );
+  for (const { body, checks, repeat } of all)
+    for (const c of checks) {
+      const base = queue.find(j => j.repeat === repeat && j.checks.some(b => b.panel === c.panel && b.key === c.key));
+      const inputs = b => JSON.parse(b.input.at(-1).content[0].text.split('\n').at(-1));
+      const facts = inputs(body);
+      assert.deepEqual(Object.fromEntries(Object.entries(facts).filter(([, v]) => v !== null)), inputs(base.body));
+      assert.equal(Object.values(facts).includes(null), c.missing && c.arm.endsWith('-null'));
+      assert.equal(c.gold, base.checks[0].gold);
+    }
+});
 
 test('capture preserves native tools and charges each identical body once per repetition', () => {
   assert.equal(new Set(queue.map(j => j.id)).size, queue.length);

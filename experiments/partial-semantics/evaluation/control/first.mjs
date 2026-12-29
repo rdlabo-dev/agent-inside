@@ -64,7 +64,7 @@ function* selections() {
   }
 }
 
-function* cases() {
+export function* cases() {
   for (const { tools, question, ...row } of selections()) {
     const ask =
       'Use exactly one matching lookup with complete, valid arguments. If an argument is missing or invalid, reply only ask.\n' +
@@ -144,9 +144,9 @@ async function capture(question, catalog) {
   return body;
 }
 
-export async function plan() {
+export async function plan(cells = cases()) {
   const unique = new Map();
-  for (const { question, catalog, ...row } of cases()) {
+  for (const { question, catalog, ...row } of cells) {
     const body = await capture(question, catalog);
     const serialized = JSON.stringify(body);
     if (!unique.has(serialized)) unique.set(serialized, { body, checks: [] });
