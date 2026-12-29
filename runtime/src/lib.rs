@@ -24,9 +24,14 @@ mod python;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
-// The SDK ships single-threaded Wasm. Keep the platform allocator for native
-// builds and any Wasm target that shares memory between threads.
-#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]
+// Only the SDK build opts into an allocator without locking. Stable Rust
+// does not always expose atomics in target_feature for threaded Wasm.
+#[cfg(all(
+    inside_single_thread_sdk,
+    target_arch = "wasm32",
+    target_os = "unknown",
+    not(target_feature = "atomics")
+))]
 #[global_allocator]
 static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
 
