@@ -229,6 +229,12 @@ pub(super) struct Session {
     pub(super) approval_timeout_ms: Option<std::num::NonZeroU64>,
 }
 
+#[derive(Serialize)]
+pub(super) struct CatalogEntry {
+    pub(super) description: String,
+    pub(super) name: String,
+}
+
 #[derive(Deserialize)]
 pub(super) struct Tool {
     pub(super) name: String,

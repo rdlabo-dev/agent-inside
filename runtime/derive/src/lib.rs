@@ -115,7 +115,7 @@ pub fn from_value(input: TokenStream) -> TokenStream {
 }
 
 fn record(ctor: Tokens, fields: &[Field], strict: bool) -> Tokens {
-    let mut names = Vec::new();
+    let mut len = 0usize;
     let mut init = Vec::new();
     for field in fields {
         let member = &field.member;
@@ -126,8 +126,8 @@ fn record(ctor: Tokens, fields: &[Field], strict: bool) -> Tokens {
                 _ => quote!(Default::default()),
             }
         } else {
-            names.push(name);
-            let get = quote!(fields.remove(#name));
+            len += 1;
+            let get = quote!(crate::json::field(&mut fields, #name));
             let default = match field.attrs.default() {
                 attr::Default::None => None,
                 attr::Default::Default => Some(quote!(Default::default())),
@@ -141,9 +141,11 @@ fn record(ctor: Tokens, fields: &[Field], strict: bool) -> Tokens {
         };
         init.push(quote!(#member: #read));
     }
-    let check = strict.then(|| quote! { if !fields.is_empty() { return None; } });
+    let check = strict.then(|| {
+        quote! { if fields.as_object().is_some_and(|object| !object.is_empty()) { return None; } }
+    });
     quote! {
-        let mut fields = crate::json::fields(value, &[#(#names),*])?;
+        let mut fields = crate::json::fields(value, #len)?;
         let result = #ctor { #(#init),* };
         #check
         Some(result)
@@ -199,13 +201,15 @@ fn write_record(pattern: Tokens, fields: &[Field], tag: Option<(&str, &str)>) ->
     let mut members = Vec::new();
     let mut inserts = Tokens::new();
     if let Some((key, name)) = tag {
-        inserts.extend(quote!(object.insert(#key.into(), #name.into());));
+        inserts.extend(quote!(crate::json::insert(&mut object, #key, #name.into());));
     }
     for field in fields.iter().filter(|f| !f.attrs.skip_serializing()) {
         let member = &field.member;
         members.push(member);
         let key = field.attrs.name().serialize_name();
-        let insert = quote!(object.insert(#key.into(), crate::types::ToValue::to_value(#member)););
+        let insert = quote! {
+            crate::json::insert(&mut object, #key, crate::types::ToValue::to_value(#member));
+        };
         if let Some(skip) = field.attrs.skip_serializing_if() {
             inserts.extend(quote!(if !(#skip)(#member) { #insert }));
         } else {
