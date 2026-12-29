@@ -15,27 +15,25 @@ fn stored_bytes(tools: &[Value]) -> Option<usize> {
 
 impl Reads {
     pub(super) fn open(
-        input: &Value,
+        input: &mut Value,
         saved: &Value,
         tools: &[String],
         actions: &BTreeMap<String, ActionSpec>,
     ) -> Option<Self> {
-        let allowed = input["readBindings"]
-            .as_object()?
-            .iter()
-            .filter(|(name, id)| {
-                (id.is_null() || id.is_string())
-                    && tools.binary_search(name).is_ok()
-                    && !actions.contains_key(*name)
-            })
-            .map(|(k, v)| (k.to_owned(), v.clone()))
-            .collect::<BTreeMap<_, _>>();
+        let Value::Object(mut allowed) = input.get_mut("readBindings")?.take() else {
+            return None;
+        };
+        allowed.retain(|name, id| {
+            (id.is_null() || id.is_string())
+                && tools.binary_search(name).is_ok()
+                && !actions.contains_key(name)
+        });
         if allowed.is_empty() {
             return None;
         }
         let mut reads = Self {
             allowed,
-            previous: BTreeMap::new(),
+            previous: Vec::new(),
         };
         if let Some(messages) = saved["messages"].as_array()
             && saved["state"].get("action").is_none()
@@ -86,11 +84,19 @@ impl Reads {
                 if bytes > HISTORY_BYTES {
                     break;
                 }
-                reads.previous.insert(m["messageId"].as_u64()?, group);
+                reads.previous.push((m["messageId"].as_u64()?, group));
             }
         }
         Some(reads)
     }
+
+    // At most TURNS groups survive, so a short scan is enough.
+    fn group(&self, id: u64) -> Option<&[Value]> {
+        self.previous
+            .iter()
+            .find_map(|(saved, tools)| (*saved == id).then_some(tools.as_slice()))
+    }
+
     fn entries(&self, history: &[Value]) -> Option<Vec<Value>> {
         let mut current = Vec::new();
         for item in history {
@@ -124,8 +130,8 @@ impl Reads {
         {
             let mut toolset = if index == 0 {
                 std::mem::take(&mut current)
-            } else if let Some(group) = self.previous.get(&message["messageId"].as_u64()?) {
-                group.clone()
+            } else if let Some(group) = self.group(message["messageId"].as_u64()?) {
+                group.to_vec()
             } else {
                 continue;
             };
@@ -158,7 +164,7 @@ impl Reads {
             return;
         }
         for (msg, id) in dialogue.iter_mut().rev().zip(ids.iter().rev()) {
-            let Some(tools) = self.previous.get(id) else {
+            let Some(tools) = self.group(*id) else {
                 continue;
             };
             let mut pairs: Vec<_> = tools
@@ -177,5 +183,29 @@ impl Reads {
                 msg["previousReads"] = Value::Array(pairs);
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_registered_reads_keep_their_bindings() {
+        let mut input = json!({"readBindings":{
+            "lookup":"v1", "hours":null, "old":"v0", "book":null, "invalid":7
+        }});
+        let tools = ["book", "hours", "invalid", "lookup"].map(str::to_owned);
+        let actions = BTreeMap::from([(
+            "book".to_owned(),
+            ActionSpec {
+                id: "booking".to_owned(),
+            },
+        )]);
+        let reads = Reads::open(&mut input, &Value::Null, &tools, &actions).unwrap();
+        assert_eq!(
+            Value::Object(reads.allowed),
+            json!({"lookup":"v1", "hours":null})
+        );
     }
 }

@@ -1082,6 +1082,8 @@ mod tests {
         for raw in [
             "{".to_owned(),
             json!(current.to_string()).to_string(),
+            r#"[32,1,"Current",[]]"#.to_owned(),
+            r#"{"messageId":32,"summary":"A","summary":"B","goals":[]}"#.to_owned(),
             r#"{"messageId":32,"summary":"\ud800","goals":[]}"#.to_owned(),
         ] {
             check_recovery(open.clone(), raw);

@@ -119,7 +119,7 @@ pub(super) enum Status {
 }
 
 #[derive(Serialize, Deserialize)]
-#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
+#[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Action {
     Pending {
         #[serde(rename = "toolId")]
@@ -164,7 +164,7 @@ pub(super) struct Row {
     pub(super) replies: Vec<u64>,
     #[serde(skip)]
     pub(super) history: Vec<[String; 2]>,
-    #[serde(skip_serializing_if = "Option::is_none")]
+    #[serde(skip)]
     pub(super) action: Option<Action>,
     #[serde(skip)]
     pub(super) compression: Option<Compression>,
@@ -184,13 +184,25 @@ pub(super) struct Goal {
     pub(super) constraints: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize)]
+// Read the flat storage format directly. Flattening on input would buffer
+// every note field before decoding it a second time.
+#[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+pub(super) struct StoredNotes {
+    #[serde(rename = "messageId")]
+    pub(super) through: u64,
+    #[serde(default = "super::policy::legacy_version")]
+    pub(super) version: u8,
+    pub(super) summary: String,
+    pub(super) goals: Vec<Goal>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(from = "StoredNotes")]
 pub(super) struct Compression {
     // ID of the last assistant message covered by the notes.
     #[serde(rename = "messageId")]
     pub(super) through: u64,
-    #[serde(default = "super::policy::legacy_version")]
     pub(super) version: u8,
     #[serde(flatten)]
     pub(super) notes: Notes,
@@ -202,8 +214,8 @@ pub(super) struct ActionSpec {
 }
 
 pub(super) struct Reads {
-    pub(super) allowed: std::collections::BTreeMap<String, Value>,
-    pub(super) previous: std::collections::BTreeMap<u64, Vec<Value>>,
+    pub(super) allowed: serde_json::Map<String, Value>,
+    pub(super) previous: Vec<(u64, Vec<Value>)>,
 }
 
 pub(super) struct Session {

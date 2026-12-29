@@ -1,9 +1,22 @@
 // Only the strategy below knows the model's output format. The thread owns
 // retention and the bindings see a single tool-free text request.
 use super::policy;
-use super::types::{Action, Compression, CompressionOutcome, Notes};
+use super::types::{Action, Compression, CompressionOutcome, Notes, StoredNotes};
 use super::{Phase, Turn, types::Row};
 use serde_json::{Value, json};
+
+impl From<StoredNotes> for Compression {
+    fn from(stored: StoredNotes) -> Self {
+        Self {
+            through: stored.through,
+            version: stored.version,
+            notes: Notes {
+                summary: stored.summary,
+                goals: stored.goals,
+            },
+        }
+    }
+}
 
 impl Compression {
     pub(super) fn parse(text: &str, through: u64) -> Option<Self> {
