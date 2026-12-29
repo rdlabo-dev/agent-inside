@@ -3,11 +3,22 @@ import { readFile } from 'node:fs/promises';
 import * as core from './python/turn.js';
 import { mount } from './python/mount.js';
 
+function read(path) {
+  return readFile(path.replace('agent_inside/', '../sdk/python/agent_inside/').replace('examples/', ''), 'utf8');
+}
+
+export async function pythonMcpRuntime(py) {
+  const { loadMcp } = await import('./python/mcp-runtime.js');
+  if (!py) {
+    py = await loadPyodide();
+    await mount(py, core, read);
+  }
+  return loadMcp(py, read);
+}
+
 export async function pythonRuntime(py) {
   py ??= await loadPyodide();
-  await mount(py, core, path =>
-    readFile(path.replace('agent_inside/', '../sdk/python/agent_inside/').replace('examples/', ''), 'utf8'),
-  );
+  await mount(py, core, read);
   return py.globals.get('Session');
 }
 

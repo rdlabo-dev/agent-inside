@@ -1,9 +1,12 @@
+import { McpDemo } from './mcp';
+import { Offer } from './offer';
 import { Split } from './split';
 import { ui } from './ui-language';
 import { form, FormField, maxLength, pattern, required } from '@angular/forms/signals';
 import {
   Component,
   ElementRef,
+  DestroyRef,
   Injector,
   afterNextRender,
   computed,
@@ -33,7 +36,19 @@ type Panel = 'code' | 'inspector';
 
 @Component({
   selector: 'app-root',
-  imports: [Split, FormField, Toolbar, Code, Copy, Icon, MatButton, MatCard, MatSelectModule, MatButtonToggleModule],
+  imports: [
+    Offer,
+    Split,
+    FormField,
+    Toolbar,
+    Code,
+    Copy,
+    Icon,
+    MatButton,
+    MatCard,
+    MatSelectModule,
+    MatButtonToggleModule,
+  ],
   templateUrl: './playground.html',
   host: { '(window:keydown.escape)': 'expanded.set(null)' },
 })
@@ -109,6 +124,24 @@ class Playground {
     inspectDefinitions((this.language() === 'py' ? pythonDefinitions : definitions)[this.demoId()]),
   );
 
+  readonly booking = new McpDemo();
+  readonly stringify = JSON.stringify;
+  readonly staticPython = computed(() => this.language() === 'py' && this.demoId() !== 'restaurant');
+  readonly mcpJson = computed(() => {
+    switch (this.booking.tab()) {
+      case 'Host':
+        return this.booking.host();
+      case 'Request':
+        return this.booking.request();
+      default:
+        return this.preview().json;
+    }
+  });
+
+  constructor() {
+    inject(DestroyRef).onDestroy(() => this.booking.reset());
+  }
+
   selectFile(file: FileName) {
     this.file.set(file);
     if (file !== 'tools') this.selectMode(file);
@@ -117,7 +150,7 @@ class Playground {
   selectMode(mode: 'agent' | 'mcp') {
     this.mode.set(mode);
     if (this.file() !== 'tools') this.file.set(mode);
-    if (!this.mcp() && !this.session) this.start(this.demoId());
+    if (!this.mcp() && !this.session) this.startChat();
   }
 
   readonly raw = signal(false);
@@ -168,8 +201,15 @@ class Playground {
 
   start(id: Demo, initial?: string) {
     this.demoId.set(id);
+    this.booking.reset();
+    if (!this.mcp()) return this.startChat(initial);
     this.clear();
-    if (!this.mcp() && this.active() === 'Mock model') void this.ask(initial ?? this.demo().question);
+    if (id === 'restaurant' && initial === bookingRequest) void this.booking.start(this.language());
+  }
+
+  private startChat(initial?: string) {
+    this.clear();
+    if (this.active() === 'Mock model') void this.ask(initial ?? this.demo().question);
   }
 
   clear() {

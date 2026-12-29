@@ -1,0 +1,20 @@
+@let quote = booking();
+<div class="offer">
+  @if (quote.previous) { <small>{{ t('Simulated price change') }}</small> }
+  <table>
+    <thead><tr><th></th>
+      <th scope="col">{{ t(quote.previous ? 'Previously shown' : 'Current') }}</th>
+      <th scope="col">{{ t(quote.previous ? 'New offer' : 'Proposed') }}</th>
+    </tr></thead>
+    <tbody>
+      <tr><th scope="row">{{ t('Guests') }}</th><td>{{ quote.previous ? quote.to : quote.from }}</td><td>{{ quote.to }}</td></tr>
+      <tr><th scope="row">{{ t('Total') }}</th><td>${{ quote.previous ?? quote.saved.total }}</td><td>${{ quote.total }}</td></tr>
+    </tbody>
+  </table>
+  @if (active()) {
+    <div class="decisions" [class.renewed]="quote.previous">
+      <button matButton="filled" type="button" [disabled]="busy()" (click)="decision.emit(true)">{{ t('Approve') }}{{ quote.previous ? ' $' + quote.total : '' }}</button>
+      <button matButton="text" type="button" [disabled]="busy()" (click)="decision.emit(false)">{{ t('Decline') }}</button>
+    </div>
+  }
+</div>

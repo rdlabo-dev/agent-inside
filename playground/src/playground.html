@@ -48,19 +48,53 @@
     </div>
     @if (mcp()) {
       <div class="overflow-auto px-3 py-2 text-sm" tabindex="0" aria-label="{{ t('MCP tools') }}">
-        <p role="status">{{ language() === 'py' ? t('Read tools · Static Python preview') : t('tools/list · Captured at build time') }}</p>
-        @if (demoId() === 'shared') { <p>{{ t('Sample permission') }} · <code>inventory.read</code></p> }
-        @for (tool of preview().tools; track tool.name) {
-          <mat-card appearance="filled" role="article" class="my-3 p-4">
-            <h2 class="flex items-center gap-2"><code>{{ tool.name }}</code>
-              <small>{{ tool.readOnly ? t('Read only') : t('May write') }}</small>
-            </h2>
-            <p class="my-2">{{ tool.description }}</p>
-            <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-              <dt>{{ t('Input') }}</dt><dd>{{ t(tool.input) }}</dd>
-              <dt>{{ t('Output') }}</dt><dd>{{ t(tool.output) }}</dd>
-            </dl>
-          </mat-card>
+        @if (booking.step(); as step) {
+          <div class="mcp-booking">
+            <div class="flex items-center justify-between gap-2">
+              <code>{{ step.name }} · {{ stringify(step.args) }}</code>
+              <button matButton="text" (click)="booking.reset()">{{ t('Back to tools') }}</button>
+            </div>
+            <div class="reply" aria-live="polite">
+              <strong>{{ t('Host app') }}</strong>
+              @if (booking.offer(); as offer) {
+                <p>{{ offer.previous ? t('The price changed. Your original booking is still in place.') : t('Review the proposed change to your booking.') }}</p>
+                @for (id of [step.actionId!]; track id) {
+                  <app-offer [booking]="offer" [busy]="booking.busy()" (decision)="booking.decide(id, $event)" />
+                }
+              } @else {
+                <p>{{ step.status === 'executed' ? t('Booking updated.') : t('Action declined.') }}</p>
+              }
+            </div>
+            <p class="saved-booking">{{ t('Saved booking') }} · {{ step.saved.guests }} {{ t('guests') }} · ${{ step.saved.total }}</p>
+            @if (step.response && step.response.isError) {
+              <p class="mt-2">{{ t('The price change ended the MCP call. The host restored the new offer without retrying the MCP request.') }}</p>
+            }
+          </div>
+        } @else if (booking.busy()) {
+          <p role="status">{{ language() === 'py' ? t('Starting Python MCP server…') : t('Starting MCP server…') }}</p>
+          <button matButton="text" (click)="booking.reset()">{{ t('Cancel') }}</button>
+        } @else {
+          @if (booking.error()) { <p role="alert">{{ t(booking.error()) }}</p> }
+          <p role="status">{{ staticPython() ? t('Read tools · Static Python preview') : t('tools/list · Captured at build time') }}</p>
+          @if (demoId() === 'shared') { <p>{{ t('Sample permission') }} · <code>inventory.read</code></p> }
+          @for (tool of preview().tools; track tool.name) {
+            <mat-card appearance="filled" role="article" class="my-3 p-4">
+              <h2 class="flex items-center gap-2"><code>{{ tool.name }}</code>
+                <small>{{ tool.readOnly ? t('Read only') : t('May write') }}</small>
+              </h2>
+              <p class="my-2">{{ tool.description }}</p>
+              <dl class="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                <dt>{{ t('Input') }}</dt><dd>{{ t(tool.input) }}</dd>
+                <dt>{{ t('Output') }}</dt><dd>{{ t(tool.output) }}</dd>
+              </dl>
+              @if (!tool.readOnly && demoId() === 'restaurant') {
+                <div class="mt-3 flex flex-wrap items-center gap-3">
+                  <button matButton="filled" (click)="booking.start(language())">{{ t('Change booking') }}</button>
+                  <small>{{ t('Local data · No API key') }}</small>
+                </div>
+              }
+            </mat-card>
+          }
         }
       </div>
     }
@@ -71,25 +105,8 @@
           <div class="reply"><strong>Agent Inside</strong><p>{{ turn.message ? t(turn.answer) : turn.answer }}</p>
             @if (turn.trace?.booking; as booking) {
               @if (turn.trace?.finishReason === 'pending') {
-                <div class="offer">
-                  @if (booking.previous) { <small>{{ t('Simulated price change') }}</small> }
-                  <table>
-                    <thead><tr><th></th>
-                      <th scope="col">{{ t(booking.previous ? 'Previously shown' : 'Current') }}</th>
-                      <th scope="col">{{ t(booking.previous ? 'New offer' : 'Proposed') }}</th>
-                    </tr></thead>
-                    <tbody>
-                      <tr><th scope="row">{{ t('Guests') }}</th><td>{{ booking.previous ? booking.to : booking.from }}</td><td>{{ booking.to }}</td></tr>
-                      <tr><th scope="row">{{ t('Total') }}</th><td>${{ booking.previous ?? booking.saved.total }}</td><td>${{ booking.total }}</td></tr>
-                    </tbody>
-                  </table>
-                  @if ($last && deciding()) {
-                    <div class="decisions" [class.renewed]="booking.previous">
-                      <button matButton="filled" type="button" [disabled]="!!pending()" (click)="ask('Approve', turn.trace?.actionId)">{{ t('Approve') }}{{ booking.previous ? ' $' + booking.total : '' }}</button>
-                      <button matButton="text" type="button" [disabled]="!!pending()" (click)="ask('Decline', turn.trace?.actionId)">{{ t('Decline') }}</button>
-                    </div>
-                  }
-                </div>
+                <app-offer [booking]="booking" [active]="$last && deciding()" [busy]="!!pending()"
+                  (decision)="ask($event ? 'Approve' : 'Decline', turn.trace?.actionId)" />
               }
             }
           </div>
@@ -131,8 +148,17 @@
   <section aria-label="Inspector" class="inspect" [class.expanded]="expanded() === 'inspector'">
     <div class="bar">
       @if (mcp()) {
-        <span>{{ language() === 'py' ? t('Read preview') : 'tools/list · result.tools' }}</span>
-        <small class="ml-auto">JSON</small>
+        @if (booking.step()) {
+          <mat-button-toggle-group [hideSingleSelectionIndicator]="true" [attr.aria-label]="t('Inspector view')"
+            [value]="booking.tab()" (change)="booking.tab.set($event.value)">
+            @for (view of ['Tools', 'Request', 'Host']; track view) {
+              <mat-button-toggle [value]="view">{{ t(view) }}</mat-button-toggle>
+            }
+          </mat-button-toggle-group>
+        } @else {
+          <span>{{ staticPython() ? t('Read preview') : 'tools/list · result.tools' }}</span>
+        }
+        <small class="ml-auto">{{ booking.tab() === 'Host' ? t('Inspector') : 'JSON' }}</small>
       } @else {
         <span class="inspect-title"><app-icon name="inspect" /> Inspector</span>
         <mat-button-toggle-group [hideSingleSelectionIndicator]="true" aria-label="{{ t('Inspector view') }}" [value]="tab()" (change)="tab.set($event.value)">
@@ -156,13 +182,26 @@
         <button class="raw rounded-full text-sm" [disabled]="!detail()" [attr.aria-pressed]="raw()"
           (click)="raw.set(!raw())">JSON</button>
       }
-      <app-copy label="{{ t('Copy JSON') }}" [text]="mcp() ? preview().json : detail()?.json ?? ''" />
+      <app-copy label="{{ t('Copy JSON') }}" [text]="mcp() ? mcpJson() : detail()?.json ?? ''" />
       <button class="icon" [attr.aria-label]="expanded() === 'inspector' ? t('Restore split view') : t('Expand inspector')" (click)="expand('inspector')">
         <app-icon [name]="expanded() === 'inspector' ? 'shrink' : 'expand'" />
       </button>
     </div>
     @if (mcp()) {
-      <app-code [text]="preview().json" [wrap]="true" />
+      @if (booking.tab() === 'Host' && booking.step(); as step) {
+        <div class="trace mcp-host overflow-auto px-4 text-sm" tabindex="0">
+          <dl>
+            <dt>{{ t('Status') }}</dt><dd>{{ step.status }}</dd>
+            <dt>{{ t('Total') }}</dt><dd>${{ step.changes?.total?.after ?? step.saved.total }}</dd>
+            <dt>{{ t('MCP calls') }}</dt><dd>{{ step.calls }}</dd>
+            <dt>{{ t('Writes') }}</dt><dd>{{ step.writes }}</dd>
+            <dt>{{ t('Tool') }}</dt><dd>{{ step.tool }}</dd>
+            <dt>{{ t('Arguments') }}</dt><dd>{{ stringify(step.args) }}</dd>
+          </dl>
+        </div>
+      } @else {
+        <app-code [text]="mcpJson()" [wrap]="true" />
+      }
     } @else if (detail(); as current) {
       @if (raw()) {
         <app-code [text]="current.json" [wrap]="true" />
