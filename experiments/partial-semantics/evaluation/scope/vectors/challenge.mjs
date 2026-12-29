@@ -25,11 +25,11 @@ export function projections(input, controls = false) {
   return methods;
 }
 
-function* withIds({ panel, suite, id, input, question, required }) {
+function* withIds({ panel, suite, id, input, question, required }, controls = panel === 'challenge') {
   const block = panel === 'challenge' ? 'challenge' : 'ids';
   const key = i => 'r' + i;
   const target = required.map(key);
-  for (const [method, ids] of Object.entries(projections(input, block === 'challenge'))) {
+  for (const [method, ids] of Object.entries(projections(input, controls))) {
     const records = ids.map(key);
     const prompt = [
       'Use only the supplied records. Do not use tools.',
@@ -50,9 +50,9 @@ export function* cells() {
 
 // Identical prompts share a single draw, even between padding variants.
 // The digest fixes execution order without consulting methods or labels.
-export function jobs() {
+export function jobs(planned = cells()) {
   const calls = new Map();
-  for (const { prompt, target, records, ...cell } of cells()) {
+  for (const { prompt, target, records, ...cell } of planned) {
     const key = createHash('sha256').update(prompt).digest('hex');
     if (!calls.has(key)) calls.set(key, { key, prompt, records, target, cells: [] });
     const call = calls.get(key);
@@ -64,11 +64,21 @@ export function jobs() {
   return [...calls.values()].sort((a, b) => a.key.localeCompare(b.key));
 }
 
+// Exploratory completion of the original ID panel. Reuse every frozen draw.
+export function controlPlan() {
+  const all = jobs([...projectionCases()].flatMap(example => [...withIds(example, true)]));
+  const frozen = new Set(jobs().map(r => r.key));
+  return { all, additional: all.filter(r => !frozen.has(r.key)) };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , action, path] = process.argv;
   if (action === 'live' && path) await live(path, jobs());
-  else if (action === 'plan') {
-    for (const { key, prompt, cells } of jobs()) console.log(JSON.stringify({ key, prompt, cells }));
+  else if (action === 'controls' && path) await live(path, controlPlan().additional);
+  else if (action === 'plan' || action === 'control-plan') {
+    for (const { key, prompt, cells } of action === 'plan' ? jobs() : controlPlan().all) {
+      console.log(JSON.stringify({ key, prompt, cells }));
+    }
   } else {
     for (const [block, group] of Map.groupBy(jobs(), job => job.cells[0].block)) {
       console.log(block, group.length, 'calls for', group.flatMap(job => job.cells).length, 'conditions');
