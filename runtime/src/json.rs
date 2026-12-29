@@ -11,16 +11,20 @@ impl JsonText for Value {
 }
 
 // Older records may use a positional array. Even optional fields occupy a slot.
-pub(super) fn fields(value: Value, names: &[&str]) -> Option<Map<String, Value>> {
-    match value {
-        Value::Object(fields) => Some(fields),
-        Value::Array(items) if items.len() == names.len() => {
-            let mut fields = Map::new();
-            for (name, value) in names.iter().zip(items) {
-                fields.insert((*name).to_owned(), value);
-            }
-            Some(fields)
-        }
+pub(super) fn fields(mut value: Value, len: usize) -> Option<Value> {
+    match &mut value {
+        Value::Object(_) => (),
+        // Read in declaration order with pop(), without allocating a map or keys.
+        Value::Array(items) if items.len() == len => items.reverse(),
+        _ => return None,
+    }
+    Some(value)
+}
+
+pub(super) fn field(fields: &mut Value, name: &str) -> Option<Value> {
+    match fields {
+        Value::Object(fields) => fields.remove(name),
+        Value::Array(items) => items.pop(),
         _ => None,
     }
 }
@@ -55,6 +59,12 @@ impl FromValue for Map<String, Value> {
             return None;
         };
         Some(fields)
+    }
+}
+
+impl FromValue for u8 {
+    fn from_value(value: Option<Value>) -> Option<Self> {
+        u8::try_from(value?.as_u64()?).ok()
     }
 }
 
@@ -143,12 +153,16 @@ impl<T: ToValue> ToValue for Vec<T> {
     }
 }
 
-// Build JSON from values directly. The expressions own their inputs, so a
-// call site can move a finished message or choose to copy retained state.
+// Derived records and hand-written commands share the same key conversion
+// and insertion code.
+pub(super) fn insert(fields: &mut Map<String, Value>, name: &str, value: Value) {
+    fields.insert(name.into(), value);
+}
+
 macro_rules! object {
     ({ $($key:literal : $value:expr),+ $(,)? }) => {{
         let mut fields = serde_json::Map::new();
-        $(fields.insert($key.into(), ($value).into());)+
+        $(crate::json::insert(&mut fields, $key, ($value).into());)+
         serde_json::Value::Object(fields)
     }};
 }
@@ -193,6 +207,21 @@ mod tests {
             json!(["receipt","a",{"completed":null,"declined":null},null]),
         ] {
             assert!(Action::from_value(Some(bad)).is_none());
+        }
+    }
+
+    #[test]
+    fn positional_slots_keep_their_order_and_do_not_default_missing_values() {
+        let fields = json!(["abc", ["book"], null, 3, true]);
+        assert_eq!(
+            Row::from_value(Some(fields)).unwrap().to_value(),
+            json!({"id":"abc", "tools":["book"], "last":3, "structured":true})
+        );
+        for invalid in [
+            json!(["abc", ["book"], null, 3]),
+            json!(["abc", ["book"], null, 3, false, null]),
+        ] {
+            assert!(Row::from_value(Some(invalid)).is_none());
         }
     }
 

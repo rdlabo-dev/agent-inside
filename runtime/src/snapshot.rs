@@ -7,15 +7,17 @@ use crate::types::{Action, Compression, FromValue, Row, ToValue};
 use serde_json::Value;
 
 fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Option<String> {
-    let message = messages.next()?;
+    let mut message = messages.next()?;
     if message["messageId"].as_u64()? != id || message["role"] != role {
         return None;
     }
-    let text = message["content"].as_str()?;
+    let Value::String(text) = message.get_mut("content")?.take() else {
+        return None;
+    };
     // Older threads accepted questions under Rust's whitespace rules.
-    let valid =
-        !text.trim().is_empty() || (role == "user" && !super::http::trim_question(text).is_empty());
-    (valid && text.len() <= super::LIMIT).then(|| text.to_owned())
+    let valid = !text.trim().is_empty()
+        || (role == "user" && !super::http::trim_question(&text).is_empty());
+    (valid && text.len() <= super::LIMIT).then_some(text)
 }
 
 impl Row {
@@ -81,9 +83,7 @@ impl Row {
         row.compression = input
             .get("compressionJson")
             .and_then(Value::as_str)
-            // Serde also accepts positional arrays for structs. Snapshots require an object.
-            .filter(|notes| notes.trim_start().starts_with('{'))
-            .and_then(|notes| serde_json::from_str::<Compression>(notes).ok())
+            .and_then(Compression::restore)
             .filter(|c| {
                 c.version == COMPRESSION_FORMAT_VERSION
                     && c.through > 0

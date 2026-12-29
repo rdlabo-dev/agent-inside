@@ -171,14 +171,14 @@ pub(super) struct Row {
     pub(super) compression: Option<Compression>,
 }
 
-#[derive(Serialize, ToValue, Deserialize)]
+#[derive(Serialize, ToValue, FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Notes {
     pub(super) summary: String,
     pub(super) goals: Vec<Goal>,
 }
 
-#[derive(Serialize, ToValue, Deserialize)]
+#[derive(Serialize, ToValue, FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Goal {
     pub(super) goal: String,
@@ -187,7 +187,7 @@ pub(super) struct Goal {
 
 // Read the flat storage format directly. Flattening on input would buffer
 // every note field before decoding it a second time.
-#[derive(Deserialize)]
+#[derive(FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StoredNotes {
     #[serde(rename = "messageId")]
@@ -198,8 +198,7 @@ pub(super) struct StoredNotes {
     pub(super) goals: Vec<Goal>,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(from = "StoredNotes")]
+#[derive(Serialize)]
 pub(super) struct Compression {
     // ID of the last assistant message covered by the notes.
     #[serde(rename = "messageId")]
@@ -228,6 +227,12 @@ pub(super) struct Session {
     pub(super) actions: std::collections::BTreeMap<String, ActionSpec>,
     pub(super) next_id: String,
     pub(super) approval_timeout_ms: Option<std::num::NonZeroU64>,
+}
+
+#[derive(Serialize)]
+pub(super) struct CatalogEntry {
+    pub(super) description: String,
+    pub(super) name: String,
 }
 
 #[derive(Deserialize)]
