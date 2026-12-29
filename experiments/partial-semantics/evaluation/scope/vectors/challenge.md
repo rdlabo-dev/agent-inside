@@ -26,6 +26,9 @@ separate. A case count here cannot estimate success on real traffic.
 | Direct first, keep all | — | — | — | 8 + 8 = 16 |
 | Cosine order, keep all | — | — | — | 8 + 8 = 16 |
 
+Dashes indicate controls outside the primary plan. The [separate
+follow-up](controls.md) fills in the three remaining ID comparisons.
+
 The pilot called the model independently for each method. Subsequent
 runs used one draw per distinct prompt. The score requires the exact
 set, including all dependencies. An accurate value in the wrong format

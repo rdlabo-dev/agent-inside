@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { jobs } from './challenge.mjs';
+import { controlPlan, jobs } from './challenge.mjs';
 import { projectionCases, score, trials } from './live.mjs';
 import { objections } from './objections.mjs';
 
@@ -26,8 +26,8 @@ function verify(row, expected) {
   assert.deepEqual({ exact, lost, missed, extra }, score(expected, row.answer));
 }
 
-export function expand(log) {
-  const pending = new Map(jobs().map(job => [job.key, job]));
+export function expand(log, plan = jobs()) {
+  const pending = new Map(plan.map(job => [job.key, job]));
   const rows = [];
   for (const row of log) {
     const job = pending.get(row.key);
@@ -85,9 +85,9 @@ function outcomes(rows) {
   };
 }
 
-export function compare(rows) {
+export function compare(rows, baseline = 'directLinks') {
   const groups = Map.groupBy(rows, r => r.method);
-  const reference = new Map(groups.get('directLinks').map(r => [question(r), r]));
+  const reference = new Map(groups.get(baseline).map(r => [question(r), r]));
   const results = {};
   for (const [method, group] of groups) {
     const pair = { wins: 0, losses: 0, bothRight: 0, bothWrong: 0, same: 0, sameWins: 0, sameLosses: 0 };
@@ -104,7 +104,7 @@ export function compare(rows) {
       } else if (ref.exact) pair.bothRight++;
       else pair.bothWrong++;
     }
-    results[method] = { ...outcomes(group), ...(method === 'directLinks' ? {} : { pair }) };
+    results[method] = { ...outcomes(group), ...(method === baseline ? {} : { pair }) };
   }
   return results;
 }
@@ -135,9 +135,43 @@ export function report(log) {
   return result;
 }
 
+export function controlledRows(log, supplement) {
+  const { all, additional } = controlPlan();
+  expand(log);
+  expand(supplement, additional);
+  const replies = new Map([...log, ...supplement].map(r => [r.key, r]));
+  return expand(
+    all.map(({ key, cells }) => ({ ...replies.get(key), cells })),
+    all,
+  );
+}
+
+export function controls(log, supplement) {
+  const rows = controlledRows(log, supplement);
+  return {
+    additional: cost(supplement),
+    vsFull: compare(rows, 'full'),
+    vsDirectFirst: compare(rows, 'directFirst'),
+    vsNearest: compare(rows, 'nearestLinks'),
+    V3: compare(
+      rows.filter(r => r.suite === 'V3'),
+      'full',
+    ),
+    V4: compare(
+      rows.filter(r => r.suite === 'V4'),
+      'full',
+    ),
+  };
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const log = read(process.argv[3] ?? new URL('challenge.jsonl', import.meta.url));
-  if (process.argv[2] === 'audit') {
+  const [, , action, path, extra] = process.argv;
+  const log = read(path ?? new URL('challenge.jsonl', import.meta.url));
+  if (action === 'controls' || action === 'control-audit') {
+    const supplement = read(extra ?? new URL('controls.jsonl', import.meta.url));
+    if (action === 'controls') console.log(JSON.stringify(controls(log, supplement), null, 2));
+    else for (const row of controlledRows(log, supplement)) console.log(JSON.stringify(row));
+  } else if (action === 'audit') {
     for (const row of [...pilot(), ...expand(log)]) console.log(JSON.stringify(row));
   } else console.log(JSON.stringify(report(log), null, 2));
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { expand, report } from './review.mjs';
+import { controlledRows, expand, report } from './review.mjs';
 
 const log = readFileSync(new URL('challenge.jsonl', import.meta.url), 'utf8')
   .trim()
@@ -38,4 +38,24 @@ test('a dropped failure, duplicate trial, reassigned prompt or edited verdict in
   assert.throws(() => expand([...log, log[0]]), /duplicate/);
   assert.throws(() => expand(log.with(0, { ...log[0], cells: log[1].cells })), assert.AssertionError);
   assert.throws(() => expand(log.with(failure, { ...log[failure], exact: true })), assert.AssertionError);
+});
+
+test('the ordering supplement reuses every original ID observation without reassignment or another draw', () => {
+  const supplement = readFileSync(new URL('controls.jsonl', import.meta.url), 'utf8')
+    .trim()
+    .split('\n')
+    .map(JSON.parse);
+  const rows = controlledRows(log, supplement);
+  const original = expand(log).filter(r => r.block === 'ids');
+  assert.equal(supplement.length, 34);
+  assert.equal(rows.length, 126);
+  assert.equal(new Set(rows.map(r => r.key)).size, 78);
+  assert.equal(rows.filter(r => supplement.some(call => call.key === r.key)).length, 37);
+  const key = r => [r.suite, r.panel, r.id, r.method].join('/');
+  const included = new Map(rows.map(r => [key(r), r]));
+  assert.equal(included.size, rows.length);
+  for (const row of original) assert.deepEqual(included.get(key(row)), row);
+  for (const group of Map.groupBy(rows, r => [r.suite, r.panel, r.id].join('/')).values()) {
+    assert.equal(group.length, 7);
+  }
 });
