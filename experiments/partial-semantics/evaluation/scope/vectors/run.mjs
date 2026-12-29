@@ -19,18 +19,18 @@ export function cosine(left, right, typed) {
   return common / Math.sqrt(a.size * b.size);
 }
 
-function covers(query, item) {
+export function covers(query, item) {
   const features = new Set(atoms(item));
   return atoms(query).length > 0 && atoms(query).every(key => features.has(key));
 }
 
-function rank(query, items, typed, reverse) {
+export function rank(query, items, typed, reverse) {
   const scored = items.map((text, id) => ({ id, score: cosine(query, text, typed) }));
   if (reverse) scored.reverse();
   return scored.sort((a, b) => b.score - a.score);
 }
 
-function unique(ids) {
+export function unique(ids) {
   return ids.length === 1 ? String(ids[0]) : '-';
 }
 
@@ -57,12 +57,12 @@ export function closure(ids, items) {
   return [...kept].sort((a, b) => a - b);
 }
 
-function project({ query, items }, reverse) {
+export function projectIds({ query, items }, reverse = false) {
   const features = items.map(item => item.features);
   const ranked = rank(query, features, true, reverse);
   const top = ranked.slice(0, 2).map(r => r.id);
   const direct = features.flatMap((item, i) => (covers(query, item) ? [i] : []));
-  const methods = {
+  return {
     flat2: rank(query, features, false, reverse)
       .slice(0, 2)
       .map(r => r.id),
@@ -74,8 +74,16 @@ function project({ query, items }, reverse) {
     ),
     directLinks: closure(direct, items),
   };
+}
+
+// Preserve the original single-digit audit format for the frozen oracle fixtures.
+export function project(input, reverse) {
+  if (input.items.length > 10) throw Error('Use projectIds for multi-digit record IDs');
   return Object.fromEntries(
-    Object.entries(methods).map(([method, ids]) => [method, ids.sort((a, b) => a - b).join('') || '-']),
+    Object.entries(projectIds(input, reverse)).map(([method, ids]) => [
+      method,
+      ids.sort((a, b) => a - b).join('') || '-',
+    ]),
   );
 }
 
@@ -102,12 +110,12 @@ function compare(suite, { left, right, fields, observation }) {
   };
 }
 
-function evaluate(suite, input, reverse) {
+export function evaluate(suite, input, reverse) {
   if (input.right !== undefined) return compare(suite, input);
   return typeof input.items[0] === 'string' ? select(input, reverse) : project(input, reverse);
 }
 
-function classify(expected, answer) {
+export function classify(expected, answer) {
   if (typeof expected === 'boolean') {
     return expected ? (answer ? 'tp' : 'fn') : answer ? 'fp' : 'tn';
   }

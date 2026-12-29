@@ -1,17 +1,19 @@
 # Does similarity help when meaning is known?
 
-**Keep dependency expansion for a live test. Reject irreversible top-k
-pruning and cosine as a decision rule in these fixtures.** Comparing the
-same semantic features directly matched or beat the vector methods. The
-experiment does not establish a gain over the SDK, a learned embedding
-or an LLM. It changes no user or developer workflow.
+**Dependency expansion helps when the links are complete. Pruning can
+lose necessary facts when a single annotation is missing.** See the
+[paired model comparison](challenge.md) and [counterexamples for all
+eight tasks](sensitivity.md). On the original intact features below,
+direct comparison matched or beat the vector methods. The [ordering
+follow-up](controls.md) found the same 13 successes with three
+full-input orders. No SDK behavior or user workflow changed.
 
 ## Reproduce
 
 Run here with Node 22 or 24. The recorded run used 24.24.0.
 
 ```sh
-node --test ../*.test.mjs vectors.test.mjs
+node --test ../*.test.mjs *.test.mjs
 node run.mjs | diff - results.json
 node run.mjs audit > audit.jsonl
 node run.mjs export > cases.jsonl
@@ -21,13 +23,14 @@ node run.mjs export > cases.jsonl
 follow-ups. Audit emits all 334 method decisions, including failures and
 reversed tie order. Export emits 72 inputs without answers for subsequent
 experiments. Join by panel, suite and id. Use input alone as the fixture.
-These are semantic records, so author separate natural requests for a live
-test. The synthetic records contain no model calls, app writes or secrets.
+[The pilot](live.md) adds natural questions for V3 and V4. The oracle
+commands above make no model calls and perform no app writes.
 
 [Fixtures](fixtures.mjs) supply canonical concepts, roles and, for V3/V4,
 dependency edges. They also supply observed claims for V7. The scorer's
-expected labels are separate. No parser, training, language transfer,
-embedding quality, model tokens, latency or 100 KB build size is measured.
+expected labels are separate. The offline oracle does not measure parsing,
+training, language transfer, embedding quality, model tokens, latency or
+the 100 KB build size.
 This oracle removes recognition errors. It does not assume perfect ranking.
 
 [Methods](run.mjs) use binary sparse vectors. Flat features keep just values.
@@ -140,12 +143,12 @@ are available in the summary and audit respectively.
   cannot certify unrelated extra claims, contradictory duplicates or prose
   quality. It is not a general factuality verifier.
 
-## Next comparison
+## Live comparison
 
-Carry V3/V4 into the live run with full input, direct projection, direct
-projection with links, and ranked projection with links. Hold visible data
-and annotation quality fixed. Include the cost of handoffs. For V1/V2/V8,
-compare ordering alone against the original order without eliminating tools.
+[Compare four ways of passing evidence to a model](live.md) on all V3/V4
+questions, including handoffs and stress cases. The [live challenge](challenge.md)
+repeats the comparison with shared draws and incomplete annotations.
+For V1/V2/V8 see [ordering without pruning](sensitivity.md).
 For V5–V7, retain the structural control. Measure application success, input
 plus output tokens and total time separately. Reject any new disclosure,
 unauthorized action or silent loss of a required constraint.
