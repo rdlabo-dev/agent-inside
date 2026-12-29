@@ -6,6 +6,8 @@ Inspect what a small offline parser can recover from a request, a tool definitio
 
 A separate [oracle study](evaluation/oracle/README.md) supplies resolved intent and field roles to ask **which model calls could be skipped**. It includes a read-only simulation, [decisions on 24 hypotheses](evaluation/oracle/hypotheses.md) and [tests of wrong interpretations](evaluation/oracle/methods.md#what-if-the-interpretation-is-wrong). The parser did not supply those roles.
 
+The [live oracle protocol and experiments](evaluation/live-oracle/README.md) compare clarification, public references, evidence checks and representations across four languages.
+
 ## Try it locally
 
 To try just the label control, run `node --test tests/labels.mjs` with Node.js 22 or 24. It accepts flat JSON that the app has already verified and disclosed. The test checks that the same field name can have a different unit on another tool.

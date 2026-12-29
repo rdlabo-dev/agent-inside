@@ -209,5 +209,237 @@
       "wrong": 0,
       "bytes": 2296
     }
+  },
+  "limit1": {
+    "fixed": {
+      "correct": 256,
+      "correctHold": 0,
+      "miss": 1792,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 2032
+    },
+    "gain": {
+      "correct": 512,
+      "correctHold": 0,
+      "miss": 1536,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 2032
+    },
+    "optimal": {
+      "correct": 512,
+      "correctHold": 0,
+      "miss": 1536,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 2032
+    },
+    "budget": {
+      "correct": 512,
+      "correctHold": 0,
+      "miss": 1536,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 944
+    }
+  },
+  "limit2": {
+    "fixed": {
+      "correct": 1024,
+      "correctHold": 0,
+      "miss": 1024,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 3824
+    },
+    "gain": {
+      "correct": 1280,
+      "correctHold": 0,
+      "miss": 768,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 3568
+    },
+    "optimal": {
+      "correct": 1456,
+      "correctHold": 0,
+      "miss": 592,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 3568
+    },
+    "budget": {
+      "correct": 1456,
+      "correctHold": 0,
+      "miss": 592,
+      "overclaim": 0,
+      "wrong": 0,
+      "turns": 3280
+    }
+  },
+  "labels": {
+    "raw": {
+      "correct": 3,
+      "correctHold": 2,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 1,
+      "bytes": 40
+    },
+    "quoted": {
+      "correct": 4,
+      "correctHold": 2,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 69
+    }
+  },
+  "receipts": {
+    "first": {
+      "correct": 11,
+      "correctHold": 22,
+      "miss": 0,
+      "overclaim": 3,
+      "wrong": 0
+    },
+    "consistent": {
+      "correct": 11,
+      "correctHold": 25,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0
+    }
+  },
+  "batch1": {
+    "json": {
+      "correct": 64,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 4192
+    },
+    "labeled": {
+      "correct": 64,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 3680
+    },
+    "qualified": {
+      "correct": 64,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2296
+    }
+  },
+  "batch2": {
+    "json": {
+      "correct": 32,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 4224
+    },
+    "labeled": {
+      "correct": 32,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2880
+    },
+    "qualified": {
+      "correct": 32,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2328
+    }
+  },
+  "batch4": {
+    "json": {
+      "correct": 16,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 4240
+    },
+    "labeled": {
+      "correct": 16,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2480
+    },
+    "qualified": {
+      "correct": 16,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2344
+    }
+  },
+  "batch8": {
+    "json": {
+      "correct": 8,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 4248
+    },
+    "labeled": {
+      "correct": 8,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2280
+    },
+    "qualified": {
+      "correct": 8,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2352
+    }
+  },
+  "batch16": {
+    "json": {
+      "correct": 4,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 4252
+    },
+    "labeled": {
+      "correct": 4,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2180
+    },
+    "qualified": {
+      "correct": 4,
+      "correctHold": 0,
+      "miss": 0,
+      "overclaim": 0,
+      "wrong": 0,
+      "bytes": 2356
+    }
   }
 }

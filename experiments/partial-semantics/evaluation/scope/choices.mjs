@@ -28,24 +28,50 @@ export function* references() {
       ['北京', '1', '乙'],
     ],
   ];
-  const fields = ['city', 'gate', 'name'];
+  yield* describe(lists, false);
+}
+
+const fields = ['city', 'gate', 'name'];
+
+function readLabel(rows, text, quoted) {
+  if (text === null) return null;
+  const pairs = quoted
+    ? Object.entries(JSON.parse(text))
+    : [...text.matchAll(/(city|gate|name)=(.*?)(?= (?:city|gate|name)=|$)/gsu)].map(m => m.slice(1));
+  const found = rows.flatMap((r, i) => (pairs.every(([k, v]) => r[fields.indexOf(k)] === v) ? [i] : []));
+  return found.length === 1 ? found[0] : null;
+}
+
+export function* describe(lists, compareEncoding) {
   for (const rows of lists)
     for (const [target, row] of rows.entries()) {
       const gold = rows.some((r, i) => i !== target && r.every((v, j) => v === row[j])) ? null : target;
       const options = [];
       for (let mask = 1; mask < 8; mask++) {
         const cols = [0, 1, 2].filter(i => mask & (1 << i));
-        const text = cols.map(i => fields[i] + '=' + row[i]).join(' ');
-        const matches = rows.flatMap((r, i) => (cols.every(c => row[c] === r[c]) ? [i] : []));
-        options.push({ text, matches, bytes: Buffer.byteLength(text) });
+        const unique = !rows.some((r, i) => i !== target && cols.every(c => row[c] === r[c]));
+        const pairs = cols.map(i => [fields[i], row[i]]);
+        options.push({
+          unique,
+          raw: pairs.map(pair => pair.join('=')).join(' '),
+          quoted: JSON.stringify(Object.fromEntries(pairs)),
+        });
       }
-      const shortest = options.filter(o => o.matches.length === 1).sort((a, b) => a.bytes - b.bytes)[0];
+      const unique = options.filter(o => o.unique);
+      const shortest = key =>
+        unique.map(o => o[key]).sort((a, b) => Buffer.byteLength(a) - Buffer.byteLength(b))[0] ?? null;
+      const texts = compareEncoding
+        ? { raw: shortest('raw'), quoted: shortest('quoted') }
+        : {
+            name: options[3].unique ? options[3].raw : null,
+            full: options[6].unique ? options[6].raw : null,
+            shortest: shortest('raw'),
+          };
       const variants = {};
       const costs = {};
-      for (const [key, option] of Object.entries({ name: options[3], full: options[6], shortest })) {
-        const unique = option?.matches.length === 1;
-        variants[key] = unique ? option.matches[0] : null;
-        costs[key] = { bytes: unique ? option.bytes : 0, text: unique ? option.text : null };
+      for (const [key, text] of Object.entries(texts)) {
+        variants[key] = readLabel(rows, text, key === 'quoted');
+        costs[key] = { bytes: Buffer.byteLength(text ?? ''), text };
       }
       yield { input: { rows, target }, gold, variants, costs };
     }
@@ -58,9 +84,11 @@ function entropy(bits) {
 
 // A leaf is an answer shared by every remaining world. The construction
 // never sees which world the simulated user will pick.
-function tree(worlds, answers, policy) {
+function tree(worlds, answers, policy, limit) {
   const values = worlds.map(i => answers[i]);
-  if (values.every(v => v === values[0])) return { value: values[0], cost: 0 };
+  if (values.every(v => v === values[0])) return { value: values[0], cost: 0, solved: worlds.length };
+  const stop = { value: null, cost: 0, solved: 0 };
+  if (limit === 0) return stop;
   const splits = [];
   for (const bit of [1, 2, 4]) {
     const left = worlds.filter(i => !(i & bit));
@@ -68,36 +96,40 @@ function tree(worlds, answers, policy) {
     if (!left.length || !right.length) continue;
     const remaining =
       left.length * entropy(left.map(i => answers[i])) + right.length * entropy(right.map(i => answers[i]));
-    const no = tree(left, answers, policy);
-    const yes = tree(right, answers, policy);
-    splits.push({ bit, no, yes, remaining, cost: worlds.length + no.cost + yes.cost });
+    const no = tree(left, answers, policy, limit - 1);
+    const yes = tree(right, answers, policy, limit - 1);
+    splits.push({ bit, no, yes, remaining, solved: no.solved + yes.solved, cost: worlds.length + no.cost + yes.cost });
     if (policy === 'fixed') break;
   }
   if (policy === 'positive' && splits.every(s => s.remaining >= worlds.length * entropy(values))) {
     return { value: null, cost: 0 };
   }
+  if (policy === 'budget') {
+    return [...splits, stop].sort((a, b) => b.solved - a.solved || a.cost - b.cost)[0];
+  }
   const key = policy === 'optimal' ? 'cost' : 'remaining';
   return policy === 'fixed' ? splits[0] : splits.sort((a, b) => a[key] - b[key])[0];
 }
 
-export function* questions() {
+export function* questions(limit = 3) {
   // Each world is one user's three binary preferences. All 256 possible
   // Boolean mappings from preferences to a final answer, including constants.
   const worlds = Array.from({ length: 8 }, (_, i) => i);
   for (let mask = 0; mask < 256; mask++) {
     const answers = worlds.map(i => Number(Boolean(mask & (1 << i))));
-    const trees = ['fixed', 'positive', 'gain', 'optimal'].map(p => [p, tree(worlds, answers, p)]);
+    const policies = limit === 3 ? ['fixed', 'positive', 'gain', 'optimal'] : ['fixed', 'gain', 'optimal', 'budget'];
+    const trees = policies.map(p => [p, tree(worlds, answers, p, p === 'budget' ? limit : 3)]);
     for (const world of worlds) {
       const variants = {};
       const costs = {};
       for (const [policy, root] of trees) {
         let node = root;
         const asked = [];
-        while (node.bit) {
+        while (node.bit && asked.length < limit) {
           asked.push(node.bit);
           node = world & node.bit ? node.yes : node.no;
         }
-        variants[policy] = node.value;
+        variants[policy] = node.bit ? null : node.value;
         costs[policy] = { turns: asked.length, asked };
       }
       yield { input: { answers, world }, gold: answers[world], variants, costs };
@@ -105,7 +137,7 @@ export function* questions() {
   }
 }
 
-const templates = {
+export const templates = {
   en: ['Room', 'available', 'booked', 'today', 'tomorrow', 'observed', 'estimated'],
   ja: ['部屋', '空室', '予約済み', '今日', '明日', '確認済み', '推定'],
   es: ['Habitación', 'libre', 'reservada', 'hoy', 'mañana', 'confirmado', 'estimado'],

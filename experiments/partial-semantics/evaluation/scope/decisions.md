@@ -15,14 +15,15 @@ and [machine-readable results](decisions.json).
 From this directory on Node 22 or 24, run
 
 ```sh
-node --test probe.test.mjs decisions.test.mjs
+node --test probe.test.mjs decisions.test.mjs limits.test.mjs
 node decisions.mjs | diff - decisions.json
 node decisions.mjs audit > decisions.jsonl
 ```
 
-The last command emits 8,948 method evaluations including every failure,
+The last command emits 25,788 method evaluations (8,948 original and
+16,840 [additional evaluations](#limits-and-failure-cases)) including every failure,
 with inputs, gold, output, outcome and applicable path or text. Group by
-suite and id for paired comparisons. Measured on Node 24.24.0. There are
+suite and id for paired comparisons. Measured on Node 24.17.0. There are
 no network requests, writes to an app or model calls. No live token,
 latency, parser coverage or model accuracy claims follow from these tests.
 Only the rendering panel has localized text. The other seven start with
@@ -163,3 +164,69 @@ task success, total input plus output tokens and end-to-end time. Reject
 a path that leaks a field, carries a rejected proposal into a call or
 changes a consequential action. Simulated turns and byte counts cannot
 settle the deployment decision.
+
+## Limits and failure cases
+
+### What if the user will answer only one or two questions?
+
+Replay the same 2,048 cases per cap. Truncate each existing tree at the
+cap and withhold any unresolved answer. The budget planner instead maximizes
+the number of worlds with a definite answer within the cap, then minimizes
+total questions, including questions on unresolved paths. Each world has
+equal weight. The test independently enumerates all first questions and
+both follow-ups, including stopping on either branch.
+
+| Policy | Answers at cap 1 | Questions | Answers at cap 2 | Questions |
+| --- | ---: | ---: | ---: | ---: |
+| Fixed | 256 | 2,032 | 1,024 | 3,824 |
+| Greedy gain | 512 | 2,032 | 1,280 | 3,568 |
+| Truncated minimum-turn tree | 512 | 2,032 | 1,456 | 3,568 |
+| Plan within cap | 512 | 944 | 1,456 | 3,280 |
+
+The truncated minimum-turn tree already achieves maximum coverage here.
+Planning within the cap saves 1,088 and 288 questions respectively with
+zero wrong answers. In a parity task requiring all three bits, even two
+questions cannot settle the answer. The planner immediately holds. This
+assumes partial progress has no value after the cap. Unresolved cases
+count as misses because each simulated user has a definite answer.
+
+### Can the recipient recover the target?
+
+On six additional targets, the original shortest label for the city
+`A gate=B` becomes `city=A gate=B`. The reader selects a different row
+with city A and gate B. Raw labels resolve three correctly, misdirect one
+and hold twice. Minimizing the serialized JSON object instead resolves
+all four distinguishable targets and holds on both duplicates (69 bytes
+versus 40 for raw labels). Reject unescaped labels for arbitrary values.
+These fixtures include quotes and a newline. Neither method uses row IDs
+as labels.
+
+### When does a shared header pay off?
+
+Group consecutive facts within each language, separating records by one
+newline with no trailing separator. Charge the labeled tuple header once
+per batch. Decode each batch into ordered facts with a fixed reader for
+each format. All three recover all 64 facts at each size.
+
+| Facts per batch | JSON lines, bytes | Labeled tuples, bytes | Qualified phrases, bytes |
+| ---: | ---: | ---: | ---: |
+| 1 | 4,192 | 3,680 | 2,296 |
+| 2 | 4,224 | 2,880 | 2,328 |
+| 4 | 4,240 | 2,480 | 2,344 |
+| 8 | 4,248 | 2,280 | 2,352 |
+| 16 | 4,252 | 2,180 | 2,356 |
+
+Include both single records and batches in any live comparison. Tuples
+first win at eight among the sizes tested across all four languages
+combined. The phrase reader assumes the given vocabulary and single-word
+room names. Reader code and prompts are excluded from the byte counts.
+
+### Can multiple receipts establish a cause?
+
+Cross seven receipt lists and their distinct reversals with three event
+states (36 cases). Ignore unrelated targets, stale revisions and absent
+reasons. Choosing the first linked reason makes three unsupported claims
+when staff and weather conflict, including a two-to-one majority. Requiring
+agreement yields 11 correct responses and 25 correct holds. Repetition
+does not resolve a conflict. This assumes equal authority with no explicit
+supersession between receipts.

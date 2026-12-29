@@ -8,10 +8,9 @@ function select(suite, method) {
   return rows.filter(r => r.suite === suite && r.method === method);
 }
 
-test('the report reproduces all eight experiments', () => {
+test('the report reproduces the original experiments and their extensions', () => {
   const report = JSON.parse(readFileSync(new URL('decisions.json', import.meta.url), 'utf8'));
   assert.deepEqual(summarize(), report);
-  assert.equal(Object.keys(report).length, 8);
   for (const [suite, method] of Object.entries({
     focus: 'scoped',
     roles: 'directed',

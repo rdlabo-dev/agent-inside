@@ -2,6 +2,7 @@
 import { fileURLToPath } from 'node:url';
 import { decide } from './probe.mjs';
 import { questions, references, renderings } from './choices.mjs';
+import { batches, explain, labels, receipts } from './limits.mjs';
 
 const hold = null;
 
@@ -96,16 +97,7 @@ function* premise() {
   ];
   for (const [event, id, revision, reason, gold] of fixtures) {
     const linked = id === 'A' && revision === 2 && reason !== null;
-    const checked =
-      event === 'unknown'
-        ? hold
-        : event === 'ruled out'
-          ? linked
-            ? hold
-            : 'false premise'
-          : linked
-            ? reason
-            : 'reason unknown';
+    const checked = explain(event, linked ? reason : null);
     yield {
       input: { event, id, revision, reason },
       gold,
@@ -206,7 +198,21 @@ function* discourse() {
 }
 
 export function* audit() {
-  const suites = { focus, roles, premise, ellipsis, discourse, references, questions, renderings };
+  const suites = {
+    focus,
+    roles,
+    premise,
+    ellipsis,
+    discourse,
+    references,
+    questions,
+    renderings,
+    limit1: () => questions(1),
+    limit2: () => questions(2),
+    labels,
+    receipts,
+  };
+  for (const size of [1, 2, 4, 8, 16]) suites['batch' + size] = () => batches(size);
   for (const [suite, generate] of Object.entries(suites)) {
     let id = 0;
     for (const { input, gold, variants, costs } of generate()) {
