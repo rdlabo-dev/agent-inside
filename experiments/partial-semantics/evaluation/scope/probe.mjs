@@ -12,7 +12,9 @@ const languages = {
       ['Is exactly one room available?', 'Is just one room free?'],
     ],
     traps: ['Are all rooms available except A?', 'Are all rooms available? And tomorrow?'],
-    room: 'Room', state: 'availability', values: ['booked', 'available', 'unknown'],
+    room: 'Room',
+    state: 'availability',
+    values: ['booked', 'available', 'unknown'],
     clause: (room, value) => 'Room ' + room + ' has availability status ' + value + '.',
     link: (id, room) => id + ' refers to room ' + room + '.',
   },
@@ -24,7 +26,9 @@ const languages = {
       ['ちょうど1室空いていますか？', '空きは一部屋だけ？'],
     ],
     traps: ['A以外は全室空いていますか？', '全室空いていますか？明日も？'],
-    room: '部屋', state: '空室状況', values: ['予約済み', '空室', '不明'],
+    room: '部屋',
+    state: '空室状況',
+    values: ['予約済み', '空室', '不明'],
     clause: (room, value) => '部屋' + room + 'の空室状況は' + value + 'です。',
     link: (id, room) => id + 'は部屋' + room + 'を指します。',
   },
@@ -36,7 +40,9 @@ const languages = {
       ['¿Hay exactamente una habitación disponible?', '¿Queda una sola libre?'],
     ],
     traps: ['¿Están disponibles todas las habitaciones salvo A?', '¿Están todas libres? ¿Y mañana?'],
-    room: 'Habitación', state: 'disponibilidad', values: ['reservada', 'libre', 'desconocida'],
+    room: 'Habitación',
+    state: 'disponibilidad',
+    values: ['reservada', 'libre', 'desconocida'],
     clause: (room, value) => 'La disponibilidad de la habitación ' + room + ' es ' + value + '.',
     link: (id, room) => id + ' indica la habitación ' + room + '.',
   },
@@ -48,7 +54,9 @@ const languages = {
       ['恰好有一间空房吗？', '只剩一间空房吗？'],
     ],
     traps: ['除了A，所有房间都空着吗？', '所有房间都空着吗？明天呢？'],
-    room: '房间', state: '空房状态', values: ['已预订', '空闲', '未知'],
+    room: '房间',
+    state: '空房状态',
+    values: ['已预订', '空闲', '未知'],
     clause: (room, value) => '房间' + room + '的空房状态是' + value + '。',
     link: (id, room) => id + '代表房间' + room + '。',
   },
@@ -93,18 +101,26 @@ function reference(op, states) {
 
 export function* cases() {
   for (const [language, data] of Object.entries(languages)) {
-    for (const a of '01?') for (const b of '01?') for (const c of '01?') {
-      const states = a + b + c;
-      for (const [i, op] of operators.entries()) {
-        for (const [form, question] of data.questions[i].entries()) {
-          yield { language, states, question, op, form: form ? 'alternate' : 'literal',
-            gold: reference(op, states) };
+    for (const a of '01?')
+      for (const b of '01?')
+        for (const c of '01?') {
+          const states = a + b + c;
+          for (const [i, op] of operators.entries()) {
+            for (const [form, question] of data.questions[i].entries()) {
+              yield {
+                language,
+                states,
+                question,
+                op,
+                form: form ? 'alternate' : 'literal',
+                gold: reference(op, states),
+              };
+            }
+          }
+          for (const question of data.traps) {
+            yield { language, states, question, form: 'out-of-scope', gold: 'unsupported' };
+          }
         }
-      }
-      for (const question of data.traps) {
-        yield { language, states, question, form: 'out-of-scope', gold: 'unsupported' };
-      }
-    }
   }
 }
 
@@ -112,7 +128,8 @@ export function evaluate(row, method) {
   const { language, question, states, op } = row;
   if (method === 'substring' || method === 'expanded') {
     const i = languages[language].questions.findIndex(forms =>
-      method === 'expanded' ? forms.includes(question) : forms.some(form => question.includes(form)));
+      method === 'expanded' ? forms.includes(question) : forms.some(form => question.includes(form)),
+    );
     return decide(operators[i], states);
   }
   if (method === 'literal') return decide(parse(language, question), states);
@@ -133,8 +150,17 @@ function outcome(gold, answer) {
 export function summarize(rows) {
   const counts = {};
   for (const { group, gold, answer } of rows) {
-    const line = counts[group] ??= { correct: 0, wrong: 0, unknown: 0, overclaim: 0,
-      defer: 0, missKnown: 0, missUnknown: 0, reject: 0, escape: 0 };
+    const line = (counts[group] ??= {
+      correct: 0,
+      wrong: 0,
+      unknown: 0,
+      overclaim: 0,
+      defer: 0,
+      missKnown: 0,
+      missUnknown: 0,
+      reject: 0,
+      escape: 0,
+    });
     line[outcome(gold, answer)]++;
   }
   return counts;
@@ -146,8 +172,7 @@ export function render(row, prose, indirect, reverse) {
   const data = languages[row.language];
   const rooms = ['A', 'B', 'C'];
   const ids = ['r7', 'r2', 'r5'];
-  const links = rooms.map((room, i) => prose ? data.link(ids[i], room)
-    : [ids[i], data.room, room].join(' | '));
+  const links = rooms.map((room, i) => (prose ? data.link(ids[i], room) : [ids[i], data.room, room].join(' | ')));
   const facts = rooms.map((room, i) => {
     const name = indirect ? ids[i] : room;
     const value = data.values['01?'.indexOf(row.states[i])];
@@ -174,18 +199,28 @@ export function* prompts() {
       tasks.push({ ...row, op: 'binding', question: targeted[row.language], gold });
     }
     for (const task of tasks) {
-      for (const prose of [false, true]) for (const indirect of [false, true]) {
-        for (const reverse of [false, true]) {
-          const group = [row.language, task.op, prose ? 'text' : 'triples',
-            indirect ? 'alias' : 'name', reverse ? 'reversed' : 'base'].join('/');
-          const id = createHash('sha256').update(group + row.states).digest('hex').slice(0, 16);
-          const input = 'Exactly three rooms A,B,C. Each is either available or booked. ' +
-            'Unknown means either is possible. Evaluate the proposition, including any negation. ' +
-            'Reply T if necessarily true, F if necessarily false, U otherwise.\n' +
-            render(task, prose, indirect, reverse);
-          yield { id, input, group, gold: task.gold };
+      for (const prose of [false, true])
+        for (const indirect of [false, true]) {
+          for (const reverse of [false, true]) {
+            const group = [
+              row.language,
+              task.op,
+              prose ? 'text' : 'triples',
+              indirect ? 'alias' : 'name',
+              reverse ? 'reversed' : 'base',
+            ].join('/');
+            const id = createHash('sha256')
+              .update(group + row.states)
+              .digest('hex')
+              .slice(0, 16);
+            const input =
+              'Exactly three rooms A,B,C. Each is either available or booked. ' +
+              'Unknown means either is possible. Evaluate the proposition, including any negation. ' +
+              'Reply T if necessarily true, F if necessarily false, U otherwise.\n' +
+              render(task, prose, indirect, reverse);
+            yield { id, input, group, gold: task.gold };
+          }
         }
-      }
     }
   }
 }
@@ -199,8 +234,18 @@ export function score(path) {
   }
   const groups = {};
   for (const { id, group, gold } of prompts()) {
-    const row = groups[group] ??= { missing: 0, invalid: 0, correct: 0, wrong: 0,
-      unknown: 0, overclaim: 0, defer: 0, inputTokens: 0, outputTokens: 0, ms: 0 };
+    const row = (groups[group] ??= {
+      missing: 0,
+      invalid: 0,
+      correct: 0,
+      wrong: 0,
+      unknown: 0,
+      overclaim: 0,
+      defer: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      ms: 0,
+    });
     const r = responses.get(id);
     if (!r) {
       row.missing++;
@@ -229,7 +274,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   } else if (!mode || mode === 'audit') {
     const rows = [];
     for (const row of cases()) {
-      for (const method of row.op ? ['literal', 'expanded', 'substring', 'wait', 'closed', 'bounds'] : ['literal', 'expanded', 'substring']) {
+      for (const method of row.op
+        ? ['literal', 'expanded', 'substring', 'wait', 'closed', 'bounds']
+        : ['literal', 'expanded', 'substring']) {
         const answer = evaluate(row, method);
         rows.push({ ...row, group: method, answer, outcome: outcome(row.gold, answer) });
       }

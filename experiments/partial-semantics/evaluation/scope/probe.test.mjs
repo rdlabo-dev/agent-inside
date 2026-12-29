@@ -48,9 +48,15 @@ test('scoring preserves missing, invalid, duplicate and unsupported claims', t =
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const path = join(dir, 'responses');
   const rows = [...prompts()].filter(r => r.gold === 'U').slice(0, 2);
-  const lines = rows.map(({ id }, i) => JSON.stringify({
-    id, answer: i ? 'F' : 'maybe', inputTokens: 18, outputTokens: 1, ms: 4,
-  }));
+  const lines = rows.map(({ id }, i) =>
+    JSON.stringify({
+      id,
+      answer: i ? 'F' : 'maybe',
+      inputTokens: 18,
+      outputTokens: 1,
+      ms: 4,
+    }),
+  );
   writeFileSync(path, lines.join('\n'));
   const groups = Object.values(score(path));
   const total = key => groups.reduce((n, row) => n + row[key], 0);

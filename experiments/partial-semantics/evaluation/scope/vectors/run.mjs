@@ -39,7 +39,7 @@ function select({ query, items }, reverse) {
   const typed = rank(query, items, true, reverse);
   const match = ({ id }) => covers(query, items[id]);
   const choose = rows => unique(rows.filter(match).map(row => row.id));
-  const exact = items.flatMap((item, id) => covers(query, item) ? [id] : []);
+  const exact = items.flatMap((item, id) => (covers(query, item) ? [id] : []));
   return {
     flat: String(flat[0].id),
     typed: String(typed[0].id),
@@ -61,30 +61,45 @@ function project({ query, items }, reverse) {
   const features = items.map(item => item.features);
   const ranked = rank(query, features, true, reverse);
   const top = ranked.slice(0, 2).map(r => r.id);
-  const direct = features.flatMap((item, i) => covers(query, item) ? [i] : []);
+  const direct = features.flatMap((item, i) => (covers(query, item) ? [i] : []));
   const methods = {
-    flat2: rank(query, features, false, reverse).slice(0, 2).map(r => r.id),
+    flat2: rank(query, features, false, reverse)
+      .slice(0, 2)
+      .map(r => r.id),
     typed2: top,
     direct,
-    top2CheckedLinks: closure(top.filter(i => covers(query, features[i])), items),
+    top2CheckedLinks: closure(
+      top.filter(i => covers(query, features[i])),
+      items,
+    ),
     directLinks: closure(direct, items),
   };
-  return Object.fromEntries(Object.entries(methods).map(([method, ids]) =>
-    [method, ids.sort((a, b) => a - b).join('') || '-']));
+  return Object.fromEntries(
+    Object.entries(methods).map(([method, ids]) => [method, ids.sort((a, b) => a - b).join('') || '-']),
+  );
 }
 
 function compare(suite, { left, right, fields, observation }) {
   if (suite === 'V7') {
-    left = atoms(observation).filter(atom => fields.includes(atom.split('=')[0])).join(' ');
+    left = atoms(observation)
+      .filter(atom => fields.includes(atom.split('=')[0]))
+      .join(' ');
   }
   const flat = cosine(left, right, false);
   const typed = cosine(left, right, true);
   const same = covers(left, right) && covers(right, left);
-  const family = atoms(left).filter(a => /^(task|object)=/.test(a)).join(' ');
-  const direct = suite === 'V5' ? covers(family, right) && !same
-    : suite === 'V6' ? same : covers(left, right);
-  return { flat80: flat >= 0.8, typed80: typed >= 0.8, identicalVector: typed === 1,
-    direct, flatScore: flat, typedScore: typed };
+  const family = atoms(left)
+    .filter(a => /^(task|object)=/.test(a))
+    .join(' ');
+  const direct = suite === 'V5' ? covers(family, right) && !same : suite === 'V6' ? same : covers(left, right);
+  return {
+    flat80: flat >= 0.8,
+    typed80: typed >= 0.8,
+    identicalVector: typed === 1,
+    direct,
+    flatScore: flat,
+    typedScore: typed,
+  };
 }
 
 function evaluate(suite, input, reverse) {
@@ -94,7 +109,7 @@ function evaluate(suite, input, reverse) {
 
 function classify(expected, answer) {
   if (typeof expected === 'boolean') {
-    return expected ? answer ? 'tp' : 'fn' : answer ? 'fp' : 'tn';
+    return expected ? (answer ? 'tp' : 'fn') : answer ? 'fp' : 'tn';
   }
   if (answer === expected) return expected === '-' ? 'hold' : 'correct';
   if (expected === '-') return 'overclaim';
@@ -110,7 +125,7 @@ function bytes(input, ids) {
 export function* cases(extra = false) {
   const counts = {};
   for (const { suite, input, expected } of extra ? stress() : [...selections(), ...projections(), ...comparisons()]) {
-    const id = counts[suite] = (counts[suite] ?? 0) + 1;
+    const id = (counts[suite] = (counts[suite] ?? 0) + 1);
     yield { panel: extra ? 'stress' : 'base', suite, id, input, expected };
   }
 }
@@ -139,10 +154,11 @@ export function* audit(extra = false) {
 export function summary(extra = false) {
   const result = {};
   for (const row of audit(extra)) {
-    const suite = result[row.suite] ??= {};
-    const stats = suite[row.method] ??= typeof row.expected === 'boolean'
-      ? { tp: 0, tn: 0, fp: 0, fn: 0 }
-      : { correct: 0, hold: 0, miss: 0, wrong: 0, overclaim: 0, flips: 0 };
+    const suite = (result[row.suite] ??= {});
+    const stats = (suite[row.method] ??=
+      typeof row.expected === 'boolean'
+        ? { tp: 0, tn: 0, fp: 0, fn: 0 }
+        : { correct: 0, hold: 0, miss: 0, wrong: 0, overclaim: 0, flips: 0 });
     stats[row.outcome]++;
     if (row.flip) stats.flips++;
     for (const key of ['originalBytes', 'bytes', 'lost']) {
