@@ -1,3 +1,4 @@
+use inside_turn_derive::{FromValue, ToValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 #[cfg(target_arch = "wasm32")]
@@ -6,7 +7,7 @@ use wasm_bindgen::prelude::wasm_bindgen;
 pub(super) struct ChatFields;
 
 // Host-provided input for one turn only. Never part of a saved Session.
-#[derive(Default, Deserialize, Serialize)]
+#[derive(Default, FromValue, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Guidance {
     #[serde(skip_serializing)]
@@ -17,14 +18,14 @@ pub(super) struct Guidance {
     pub(super) ephemeral: Option<serde_json::Map<String, Value>>,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(FromValue, Serialize)]
 pub(super) struct Clock {
     pub(super) zone: String,
     pub(super) local: String,
     pub(super) weekday: String,
 }
 
-#[derive(Clone, Copy, Deserialize, Serialize)]
+#[derive(Clone, Copy, Deserialize, Serialize, ToValue)]
 #[serde(rename_all = "lowercase")]
 pub(super) enum Tier {
     Routine,
@@ -38,7 +39,7 @@ pub(super) struct Classification {
     pub(super) confidence: f64,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, ToValue)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum ClassificationOutcome {
     Selected,
@@ -46,7 +47,7 @@ pub(super) enum ClassificationOutcome {
     Invalid,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, ToValue)]
 pub(super) struct RoutingOutcome {
     pub(super) classification: ClassificationOutcome,
     pub(super) tier: Tier,
@@ -54,7 +55,7 @@ pub(super) struct RoutingOutcome {
     pub(super) confidence: Option<f64>,
 }
 
-#[derive(Clone, Copy, Serialize)]
+#[derive(Clone, Copy, ToValue)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum CompressionOutcome {
     Accepted,
@@ -101,7 +102,7 @@ pub struct Turn {
     pub(super) pending_compression: Option<CompressionOutcome>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(ToValue, FromValue)]
 pub(super) struct Terms {
     pub(super) revision: String,
     pub(super) summary: String,
@@ -110,7 +111,7 @@ pub(super) struct Terms {
     pub(super) warnings: Option<Vec<String>>,
 }
 
-#[derive(Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Copy, PartialEq, ToValue, FromValue)]
 #[serde(rename_all = "snake_case")]
 pub(super) enum Status {
     Completed,
@@ -118,8 +119,8 @@ pub(super) enum Status {
     NotExecuted,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(rename_all = "snake_case", deny_unknown_fields)]
+#[derive(ToValue, FromValue)]
+#[serde(tag = "state", rename_all = "snake_case", deny_unknown_fields)]
 pub(super) enum Action {
     Pending {
         #[serde(rename = "toolId")]
@@ -143,14 +144,13 @@ pub(super) enum Action {
     },
     Receipt {
         id: String,
-        #[serde(deserialize_with = "Status::from_receipt")]
         status: Status,
         #[serde(skip_serializing_if = "Option::is_none")]
         text: Option<String>,
     },
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(ToValue, FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Row {
     pub(super) id: String,
@@ -171,14 +171,14 @@ pub(super) struct Row {
     pub(super) compression: Option<Compression>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, ToValue, FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Notes {
     pub(super) summary: String,
     pub(super) goals: Vec<Goal>,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Serialize, ToValue, FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Goal {
     pub(super) goal: String,
@@ -187,7 +187,7 @@ pub(super) struct Goal {
 
 // Read the flat storage format directly. Flattening on input would buffer
 // every note field before decoding it a second time.
-#[derive(Deserialize)]
+#[derive(FromValue)]
 #[serde(deny_unknown_fields)]
 pub(super) struct StoredNotes {
     #[serde(rename = "messageId")]
@@ -198,8 +198,7 @@ pub(super) struct StoredNotes {
     pub(super) goals: Vec<Goal>,
 }
 
-#[derive(Serialize, Deserialize)]
-#[serde(from = "StoredNotes")]
+#[derive(Serialize)]
 pub(super) struct Compression {
     // ID of the last assistant message covered by the notes.
     #[serde(rename = "messageId")]
@@ -209,7 +208,7 @@ pub(super) struct Compression {
     pub(super) notes: Notes,
 }
 
-#[derive(Deserialize)]
+#[derive(FromValue)]
 pub(super) struct ActionSpec {
     pub(super) id: String,
 }
@@ -230,6 +229,12 @@ pub(super) struct Session {
     pub(super) approval_timeout_ms: Option<std::num::NonZeroU64>,
 }
 
+#[derive(Serialize)]
+pub(super) struct CatalogEntry {
+    pub(super) description: String,
+    pub(super) name: String,
+}
+
 #[derive(Deserialize)]
 pub(super) struct Tool {
     pub(super) name: String,
@@ -243,4 +248,16 @@ pub(super) struct Tool {
 pub(super) struct Handle {
     pub(super) turn: Turn,
     pub(super) output: std::ffi::CString,
+}
+
+pub(super) trait FromValue: Sized {
+    fn from_value(value: Option<Value>) -> Option<Self>;
+}
+
+pub(super) trait JsonText {
+    fn encoded(&self) -> String;
+}
+
+pub(super) trait ToValue {
+    fn to_value(&self) -> Value;
 }

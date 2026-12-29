@@ -2,71 +2,22 @@
 // Only IDs and execution state belong in state. Completed chat pairs have
 // consecutive IDs within the pair, with gaps allowed between pairs.
 use super::policy::COMPRESSION_FORMAT_VERSION;
-use super::types::{Action, Compression, Row, Status};
-use serde_json::{Value, json};
+use crate::json::object;
+use crate::types::{Action, Compression, FromValue, Row, ToValue};
+use serde_json::Value;
 
 fn read(messages: &mut impl Iterator<Item = Value>, id: u64, role: &str) -> Option<String> {
-    let message = messages.next()?;
+    let mut message = messages.next()?;
     if message["messageId"].as_u64()? != id || message["role"] != role {
         return None;
     }
-    let text = message["content"].as_str()?;
+    let Value::String(text) = message.get_mut("content")?.take() else {
+        return None;
+    };
     // Older threads accepted questions under Rust's whitespace rules.
-    let valid =
-        !text.trim().is_empty() || (role == "user" && !super::http::trim_question(text).is_empty());
-    (valid && text.len() <= super::LIMIT).then(|| text.to_owned())
-}
-
-impl Status {
-    // The original internally tagged decoder accepted both null and an
-    // empty object as the payload of a unit variant in a stored receipt.
-    pub(super) fn from_receipt<'de, D: serde::Deserializer<'de>>(
-        input: D,
-    ) -> Result<Self, D::Error> {
-        use serde::Deserialize;
-        let mut value = Value::deserialize(input)?;
-        if let Value::Object(fields) = &mut value
-            && fields.len() == 1
-            && let Some(payload) = fields.values_mut().next()
-            && payload.as_object().is_some_and(serde_json::Map::is_empty)
-        {
-            *payload = Value::Null;
-        }
-        Self::deserialize(value).map_err(serde::de::Error::custom)
-    }
-}
-
-impl Action {
-    // Use the parsed JSON as the enum buffer. Keep both forms accepted by
-    // the original decoder, with "state" in the object or the tag at index 0.
-    fn unpack(mut value: Value) -> Option<Self> {
-        use serde::Deserialize;
-        use serde::de::value::{MapAccessDeserializer, MapDeserializer, SeqDeserializer};
-
-        // A JSON object wrapper would reject positional fields. Give Serde
-        // the sequence directly so the same variant definitions check both.
-        if let Value::Array(items) = value {
-            let mut items = items.into_iter();
-            let tag = items.next()?;
-            let fields = SeqDeserializer::<_, serde_json::Error>::new(items);
-            let entry = MapDeserializer::new(std::iter::once((tag, fields)));
-            return Self::deserialize(MapAccessDeserializer::new(entry)).ok();
-        }
-        let Value::String(tag) = value.as_object_mut()?.remove("state")? else {
-            return None;
-        };
-        serde_json::from_value(Value::Object([(tag, value)].into_iter().collect())).ok()
-    }
-
-    fn snapshot(&self) -> Value {
-        // A struct variant serializes as one entry keyed by its variant name.
-        let Value::Object(entry) = json!(self) else {
-            unreachable!()
-        };
-        let (tag, mut fields) = entry.into_iter().next().unwrap();
-        fields["state"] = Value::String(tag);
-        fields
-    }
+    let valid = !text.trim().is_empty()
+        || (role == "user" && !super::http::trim_question(&text).is_empty());
+    (valid && text.len() <= super::LIMIT).then_some(text)
 }
 
 impl Row {
@@ -81,9 +32,9 @@ impl Row {
             (None, Some(raw)) => serde_json::from_str(raw.as_str()?).ok()?,
             (inline, None) => inline.unwrap_or_default(),
         };
-        let mut row: Row = serde_json::from_value(state).ok()?;
+        let mut row = Self::from_value(Some(state))?;
         if !action.is_null() {
-            row.action = Some(Action::unpack(action)?);
+            row.action = Some(Action::from_value(Some(action))?);
         }
         if row.last >= 1 << 53 {
             return None;
@@ -132,9 +83,7 @@ impl Row {
         row.compression = input
             .get("compressionJson")
             .and_then(Value::as_str)
-            // Serde also accepts positional arrays for structs. Snapshots require an object.
-            .filter(|notes| notes.trim_start().starts_with('{'))
-            .and_then(|notes| serde_json::from_str::<Compression>(notes).ok())
+            .and_then(Compression::restore)
             .filter(|c| {
                 c.version == COMPRESSION_FORMAT_VERSION
                     && c.through > 0
@@ -148,21 +97,30 @@ impl Row {
     pub(super) fn snapshot(&self, saved_through: u64) -> Value {
         let mut messages = Vec::new();
         for (&reply, [user, assistant]) in self.replies.iter().zip(&self.history) {
-            messages.push(json!({"messageId":reply-1,"role":"user","content":user}));
-            messages.push(json!({"messageId":reply,"role":"assistant","content":assistant}));
+            messages
+                .push(object!({ "messageId": reply-1, "role": "user", "content": user.as_str() }));
+            messages.push(
+                object!({ "messageId": reply, "role": "assistant", "content": assistant.as_str() }),
+            );
         }
         if let Some(Action::Pending { question, .. } | Action::Claimed { question, .. }) =
             &self.action
             && !question.is_empty()
         {
-            messages.push(json!({"messageId":self.last,"role":"user","content":question}));
+            messages.push(
+                object!({ "messageId": self.last, "role": "user", "content": question.as_str() }),
+            );
         }
-        let mut saved = json!({"state":self,"messages":messages,"added":self.last - saved_through});
+        let mut saved = object!({
+            "state": self.to_value(),
+            "messages": messages,
+            "added": self.last - saved_through,
+        });
         if let Some(action) = &self.action {
-            saved["state"]["action"] = action.snapshot();
+            saved["state"]["action"] = action.to_value();
         }
         // The IDs already live on the messages. Keep the count to detect missing pairs.
-        saved["state"]["pairs"] = json!(self.history.len());
+        saved["state"]["pairs"] = self.history.len().into();
         if let Some(c) = &self.compression {
             saved["compressionJson"] = serde_json::to_string(c).unwrap().into();
         }
@@ -173,6 +131,7 @@ impl Row {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn saved_actions_keep_their_wire_shape_in_both_storage_formats() {
@@ -205,12 +164,17 @@ mod tests {
             json!(["claimed", "booking.update", "a", "book"]),
             json!(["receipt", "a", "completed", "Booked"]),
         ] {
-            let named = Action::unpack(fields.clone()).unwrap().snapshot();
+            let named = Action::from_value(Some(fields.clone())).unwrap().to_value();
             assert_eq!(named["state"], fields[0]);
             assert_eq!(named["id"], "a");
-            assert_eq!(Action::unpack(named.clone()).unwrap().snapshot(), named);
+            assert_eq!(
+                Action::from_value(Some(named.clone())).unwrap().to_value(),
+                named
+            );
         }
-        assert!(Action::unpack(json!(["receipt", "a", "completed", "Booked", 1])).is_none());
+        assert!(
+            Action::from_value(Some(json!(["receipt", "a", "completed", "Booked", 1]))).is_none()
+        );
     }
 
     #[test]

@@ -1,4 +1,4 @@
-use super::types::ChatFields;
+use crate::types::{ChatFields, JsonText};
 use serde::de::{Deserializer, Error, MapAccess, Visitor};
 use serde_json::{Map, Value};
 
@@ -97,7 +97,7 @@ pub(super) fn request(bytes: &[u8], model: bool, storage: bool, actions: bool) -
     if !supported {
         return Some(r#"{"error":"thread_conflict"}"#.into());
     }
-    Some(Value::Object(body).to_string())
+    Some(Value::Object(body).encoded())
 }
 
 pub(super) fn status(reason: &str) -> u16 {

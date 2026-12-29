@@ -30,7 +30,9 @@ pub(super) fn valid(text: &str, model_input: bool) -> bool {
                     return false;
                 };
                 let (token, tail) = rest.split_at(numbers.byte_offset());
-                if token.contains(['.', 'e', 'E']) && !round_trips(token, number, model_input) {
+                if token.bytes().any(|b| matches!(b, b'.' | b'e' | b'E'))
+                    && !round_trips(token, number, model_input)
+                {
                     return false;
                 }
                 rest = tail;
@@ -51,7 +53,7 @@ pub(super) fn valid(text: &str, model_input: bool) -> bool {
 // and 19.9. Plain integer tokens keep the binding's own integer checks.
 fn round_trips(token: &str, number: f64, model_input: bool) -> bool {
     fn same(token: &str, rendered: &str) -> bool {
-        token == rendered || decimal(token) == decimal(rendered)
+        token == rendered || decimal(token).is_some_and(|n| Some(n) == decimal(rendered))
     }
     // A midpoint such as 70368744177664.125 prints with .12 in JSON
     // but .13 in Rust Display, used by Pydantic for Decimal fields.
@@ -60,21 +62,26 @@ fn round_trips(token: &str, number: f64, model_input: bool) -> bool {
         && (!model_input || same(token, &number.to_string()))
 }
 
-fn decimal(token: &str) -> Option<(String, i64)> {
-    let unsigned = token.trim_start_matches('-');
+// Both renderers print finite f64 values with at most 17 significant digits.
+// Drop trailing zeros first so even a long equivalent spelling fits in u64.
+fn decimal(token: &str) -> Option<(u64, i64)> {
+    let unsigned = token.strip_prefix('-').unwrap_or(token);
     let (mantissa, exponent) = unsigned.split_once(['e', 'E']).unwrap_or((unsigned, "0"));
-    let digits = mantissa.replace('.', "");
-    let significant = digits.trim_matches('0');
+    let significant = mantissa.trim_end_matches(['0', '.']);
     if significant.is_empty() {
-        return Some((String::new(), 0));
+        return Some((0, 0));
     }
-    let places = mantissa.split_once('.').map_or(0, |(_, tail)| tail.len());
-    let zeros = digits.len() - digits.trim_end_matches('0').len();
-    let power = exponent
-        .parse::<i64>()
-        .ok()?
-        .checked_add(zeros as i64 - places as i64)?;
-    Some((significant.to_owned(), power))
+    // Each retained digit shifts the decimal point one place to the left.
+    let mut shift = mantissa.find('.').unwrap_or(mantissa.len()) as i64;
+    let mut digits = 0u64;
+    for byte in significant.bytes().filter(|&b| b != b'.') {
+        digits = digits
+            .checked_mul(10)?
+            .checked_add(u64::from(byte - b'0'))?;
+        shift -= 1;
+    }
+    let power = exponent.parse::<i64>().ok()?.checked_add(shift)?;
+    Some((digits, power))
 }
 
 #[cfg(test)]
@@ -97,6 +104,15 @@ mod tests {
         assert!(valid(r#"[{"id":1,"info":{"id":2}},{"id":"\"id\":0"}]"#));
         assert!(!valid(r#"{"list":[{"id":1, "i\u0064" :2}]}"#));
         assert!(!valid(r#"{"id":NaN,"id":4}"#));
+    }
+
+    #[test]
+    fn decimal_padding_does_not_change_the_significand() {
+        let zeros = "0".repeat(40);
+        assert!(valid(&format!("12{zeros}.00e-40")));
+        assert!(valid(&format!("0.{zeros}12e42")));
+        assert!(!valid(&format!("12.{zeros}1")));
+        assert!(!valid("18446744073709551617e-20"));
     }
 
     #[test]
