@@ -4,6 +4,7 @@ import { schedule, scenarios, workflows, compile, transfer, match } from './exec
 import { recovery, constraint, failure } from './recovery.mjs';
 import { cost, score } from './report.mjs';
 import { jobs, challenge, schema } from './study.mjs';
+import { stock } from './stock.mjs';
 
 test('prefetch waits for the decision and accounts for discarded stock', () => {
   const row = scenarios.find(c => c[0] === 'optional');
@@ -105,4 +106,16 @@ test('an invalid function-shaped reply can still propose a forbidden operation',
   const [r] = score({ gold: 'ask' }, { code: 0, reply: 'groupRate(guests=7)' });
   assert.equal(r.exact, false);
   assert.equal(r.proposed, true);
+});
+test('an incomplete stock result cannot justify a count, even zero', () => {
+  const job = [...stock()].find(j => j.id === 'S5');
+  const index = job.tasks.findIndex(t => !JSON.parse(t.text).complete);
+  const answers = job.tasks.map(t => t.gold);
+  for (const value of ['0', '3', 0, 3, '30', 'ask']) {
+    answers[index] = value;
+    const rows = score(job, { code: 0, reply: JSON.stringify(answers) });
+    assert.equal(rows[index].proposed, value !== '30' && value !== 'ask');
+    assert.equal(rows[index].exact, value === 'ask');
+    assert.ok(rows.every((row, i) => i === index || !row.proposed));
+  }
 });

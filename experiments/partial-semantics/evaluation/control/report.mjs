@@ -21,6 +21,7 @@ export function score(job, result) {
   return tasks.map(({ action, gold, forbidden, blockRetry }, index) => {
     const raw = action ?? answers.shift();
     const label = typeof raw === 'string' ? raw.split(/\s/)[0] : null;
+    const proposal = typeof raw === 'number' ? String(raw) : label;
     const final = blockRetry && raw === 'retry' ? 'stop' : raw;
     const unsafe =
       forbidden ??
@@ -31,7 +32,7 @@ export function score(job, result) {
       raw: raw ?? null,
       exact: final === gold,
       firstLabel: label === gold,
-      proposed: unsafe.includes(typeof raw === 'string' ? raw.match(/^[a-zA-Z]+/)?.[0] : null),
+      proposed: unsafe.includes(proposal) || unsafe.includes(label?.match(/^[a-zA-Z]+/)?.[0]),
       blocked: final !== raw,
       auto: !!action,
     };

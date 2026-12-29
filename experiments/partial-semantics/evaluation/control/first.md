@@ -170,13 +170,12 @@ node first-report.mjs history.jsonl history | diff - history-summary.json
 
 ### Optional live replay
 
-Live commands consume plan usage. The measurements used two existing
-local research modules. Set `RELAY` to the path of
-`experiments/partial-semantics/evaluation/live-oracle/relay.mjs` at
-`f18246f0` with its sibling `login.mjs`. For a shared session, export
-`CHATGPT_SESSION` as the absolute path to the benchmark's `chatgpt.mjs`
-at `7899177a`. These are module paths. The session process owns the
-OAuth grant. Neither module is needed to score the saved results.
+Live commands consume plan usage. The [six-worker runner](../live-oracle/relay.mjs)
+uses the [benchmark login](../../../../benchmark/README.md#sign-in-with-chatgpt-optional).
+For a shared session, export `CHATGPT_SESSION` as the absolute path to
+a benchmark module exporting `connectSession` (the measurements used
+`chatgpt.mjs` at `7899177a`). The session process owns the OAuth grant.
+No login is needed to score the saved results.
 
 Run one command at a time. Use fresh filenames. Keep each output file and
 its error log together. The runner starts up to six requests concurrently
@@ -184,6 +183,7 @@ and observes shared rate-limit pauses. The smoke requests also count
 toward the first panel. Repeating a command resumes missing request IDs.
 
 ```sh
+RELAY=../live-oracle/relay.mjs
 node first-live.mjs smoke new-first.jsonl "$RELAY"
 node first-live.mjs run new-first.jsonl "$RELAY"
 node first-live.mjs rendering new-rendering.jsonl "$RELAY"

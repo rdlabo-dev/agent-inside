@@ -117,8 +117,10 @@ tests a finite store domain. It does not infer constraints from prose.
 K1 repeated the rejected store. K4 asked on denial instead of stopping.
 K2's four wrong store proposals came from one batch. K5's saved request
 depends on a whole batch becoming deterministic. Never repair a write.
-Each of the five injected premise errors in [the fault panel](counterexamples.mjs)
-induces a wrong K4 and K5 repair. The panel deliberately selects failure
+Four of the five injected errors in [the fault panel](counterexamples.mjs)
+cause wrong automatic repairs in both K4 and K5. When the second match
+is omitted, the proposal already matches the remaining candidate and
+neither policy repairs it. The panel deliberately selects failure
 mechanisms. Its frequency cannot be used as a prevalence estimate.
 
 In the [post hoc check](denial.jsonl), K0, K2 and K3 all answered ask
