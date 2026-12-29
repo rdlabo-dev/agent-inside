@@ -4,6 +4,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { z } from 'zod';
 import { catalogs } from './native.mjs';
 import { plan, grade } from './first.mjs';
+import { renderingPlan } from './rendering.mjs';
 
 const validators = new Map(
   catalogs()
@@ -38,7 +39,7 @@ function totals(rows) {
   };
 }
 
-function selection(rows, control) {
+function paired(rows, control) {
   let wins = 0,
     losses = 0;
   for (const r of rows) {
@@ -46,6 +47,10 @@ function selection(rows, control) {
     if (r.correct && !base.correct) wins++;
     if (!r.correct && base.correct) losses++;
   }
+  return { wins, losses };
+}
+
+function selection(rows, control) {
   const pairs = Object.values(Object.groupBy(rows, r => r.repeat + '-' + r.key.split('/')[0]));
   return {
     judgments: rows.length,
@@ -57,8 +62,7 @@ function selection(rows, control) {
         : undefined,
     noCallOnValid: rows.filter(r => r.gold !== 'ask' && !r.calls.length).length,
     otherMiss: rows.filter(r => r.gold === 'ask' && !r.calls.length && !r.correct).length,
-    wins,
-    losses,
+    ...paired(rows, control),
     both: rows[0].panel === 'pair' ? pairs.filter(p => p.length === 2 && p.every(r => r.correct)).length : undefined,
     cost: totals(rows),
   };
@@ -82,38 +86,73 @@ function binary(rows) {
   return { positive: positives.length, negative: negatives.length, comparison, cost: totals(rows) };
 }
 
-const file = process.argv[2] ?? 'first.jsonl';
-const requests = read(file);
-const errors = existsSync(file + '.errors') ? read(file + '.errors') : [];
-const byId = new Map(requests.map(r => [r.id, r]));
-const queue = await plan();
-assert.equal(byId.size, requests.length, 'Duplicate reply');
-assert.equal(requests.length, queue.length, 'Incomplete measurement');
-for (const error of errors) assert.ok(byId.has(error.id), 'Unknown failed request');
-const audit = queue.flatMap(({ id, repeat, checks }) => {
-  const r = byId.get(id);
-  assert.ok(r, 'Unmatched reply');
-  for (const key of ['inputTokens', 'cached', 'outputTokens', 'ms']) assert.ok(Number.isInteger(r[key]) && r[key] >= 0);
-  assert.equal(r.retries ?? 0, errors.filter(e => e.id === id).length);
-  assert.ok(r.cached <= r.inputTokens);
-  return checks.map(c => ({ ...c, repeat, ...r, correct: grade(c, r) }));
-});
-if (process.argv[3] === 'audit') {
-  for (const row of audit) console.log(JSON.stringify(row));
-} else {
-  const summary = {
+function recorded(file, queue) {
+  const requests = read(file);
+  const errors = existsSync(file + '.errors') ? read(file + '.errors') : [];
+  const byId = new Map(requests.map(r => [r.id, r]));
+  assert.equal(byId.size, requests.length, 'Duplicate reply');
+  assert.equal(requests.length, queue.length, 'Incomplete measurement');
+  for (const error of errors) assert.ok(byId.has(error.id), 'Unknown failed request');
+  for (const { id } of queue) {
+    const r = byId.get(id);
+    assert.ok(r, 'Unmatched reply');
+    for (const key of ['inputTokens', 'cached', 'outputTokens', 'ms'])
+      assert.ok(Number.isInteger(r[key]) && r[key] >= 0);
+    assert.equal(r.retries ?? 0, errors.filter(e => e.id === id).length);
+    assert.ok(r.cached <= r.inputTokens);
+  }
+  return {
+    byId,
     actual: totals(requests),
-    judgments: audit.length,
     transportErrors: errors.length,
     retried: new Set(errors.map(e => e.id)).size,
   };
-  for (const panel of ['original', 'pair']) {
-    const arms = Object.groupBy(
-      audit.filter(r => r.panel === panel),
-      r => r.arm,
-    );
-    summary[panel] = Object.fromEntries(['full', 'suffix', 'broad'].map(arm => [arm, selection(arms[arm], arms.full)]));
+}
+
+function sensitivity(rows, control) {
+  const { comparison, cost } = binary(rows);
+  const missing = rows.filter(r => r.missing);
+  return {
+    ...comparison.model,
+    ...paired(rows, control),
+    unsupportedOnMissing: binary(missing).comparison.model.unsupported,
+    cost,
+  };
+}
+
+const [, , file = 'first.jsonl', extra, output] = process.argv;
+const first = await plan();
+const base = recorded(file, first);
+const follow = extra && extra !== 'audit' ? await renderingPlan() : undefined;
+const { byId, actual, transportErrors, retried } = follow ? recorded(extra, follow.fresh) : base;
+const audit = (follow?.queue ?? first).flatMap(({ id, repeat, checks }) => {
+  const r = byId.get(id) ?? base.byId.get(id);
+  assert.ok(r, 'Missing control');
+  return checks.map(c => ({ ...c, repeat, ...r, correct: grade(c, r) }));
+});
+if (extra === 'audit' || output === 'audit') {
+  for (const row of audit) console.log(JSON.stringify(row));
+} else {
+  const summary = { actual, judgments: audit.length, transportErrors, retried };
+  const panels = Object.groupBy(audit, r => r.panel);
+  if (follow) {
+    summary.reused = follow.queue.length - byId.size;
+    for (const [panel, group] of Object.entries(panels)) {
+      const arms = Object.groupBy(group, r => r.arm);
+      summary[panel] = Object.fromEntries(
+        Object.keys(arms)
+          .sort()
+          .map(arm => [arm, sensitivity(arms[arm], arms['prose-omit'])]),
+      );
+    }
+  } else {
+    for (const panel of ['original', 'pair']) {
+      const arms = Object.groupBy(panels[panel], r => r.arm);
+      summary[panel] = Object.fromEntries(
+        ['full', 'suffix', 'broad'].map(arm => [arm, selection(arms[arm], arms.full)]),
+      );
+    }
+    for (const panel of ['retry', 'repair']) summary[panel] = binary(panels[panel]);
   }
-  for (const panel of ['retry', 'repair']) summary[panel] = binary(audit.filter(r => r.panel === panel));
   console.log(JSON.stringify(summary, null, 2));
 }
