@@ -24,7 +24,7 @@ function covers(query, item) {
   return atoms(query).length > 0 && atoms(query).every(key => features.has(key));
 }
 
-function rank(query, items, typed, reverse) {
+export function rank(query, items, typed, reverse) {
   const scored = items.map((text, id) => ({ id, score: cosine(query, text, typed) }));
   if (reverse) scored.reverse();
   return scored.sort((a, b) => b.score - a.score);
@@ -57,19 +57,24 @@ export function closure(ids, items) {
   return [...kept].sort((a, b) => a - b);
 }
 
-export function project({ query, items }, reverse) {
+export function projectIds({ query, items }, reverse = false) {
   const features = items.map(item => item.features);
   const ranked = rank(query, features, true, reverse);
   const top = ranked.slice(0, 2).map(r => r.id);
   const direct = features.flatMap((item, i) => covers(query, item) ? [i] : []);
-  const methods = {
+  return {
     flat2: rank(query, features, false, reverse).slice(0, 2).map(r => r.id),
     typed2: top,
     direct,
     top2CheckedLinks: closure(top.filter(i => covers(query, features[i])), items),
     directLinks: closure(direct, items),
   };
-  return Object.fromEntries(Object.entries(methods).map(([method, ids]) =>
+}
+
+// Preserve the original single-digit audit format for the frozen oracle fixtures.
+export function project(input, reverse) {
+  if (input.items.length > 10) throw Error('Use projectIds for multi-digit record IDs');
+  return Object.fromEntries(Object.entries(projectIds(input, reverse)).map(([method, ids]) =>
     [method, ids.sort((a, b) => a - b).join('') || '-']));
 }
 

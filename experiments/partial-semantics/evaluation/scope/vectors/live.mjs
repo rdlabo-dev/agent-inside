@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { cases, project } from './run.mjs';
+import { cases, projectIds } from './run.mjs';
 
 const questions = {
   V3: [
@@ -34,31 +34,37 @@ const stressQuestions = {
 const methods = ['full', 'direct', 'directLinks', 'top2CheckedLinks'];
 const model = 'gpt-6-luna';
 
-export function* trials() {
-  let offset = 0;
+export function* projectionCases() {
   for (const extra of [false, true]) {
     for (const { panel, suite, id, input, expected } of cases(extra)) {
       if (!(suite in questions)) continue;
-      const projections = { ...project(input, false), full: '-' };
       const question = (extra ? stressQuestions : questions)[suite][id - 1];
       if (!question) throw Error('Missing question');
-      const texts = ids => input.items.flatMap(({ text }, i) => (ids.includes(String(i)) ? [text] : []));
-      const target = texts(expected);
-      for (let i = 0; i < methods.length; i++) {
-        const method = methods[(offset + i) % methods.length];
-        const ids = projections[method];
-        const records = ids === '-' ? input.items.map(item => item.text) : texts(ids);
-        const prompt = [
-          'Use only the supplied records. Do not use tools.',
-          'Answer with a JSON array of verbatim record strings containing exactly the requested current facts.',
-          'Include available partial answers. Exclude unrelated, superseded and rejected facts. Return [] if unknown.',
-          question,
-          JSON.stringify(records),
-        ].join('\n');
-        yield { panel, suite, id, method, prompt, records, target };
-      }
-      offset++;
+      yield { panel, suite, id, input, question, required: expected === '-' ? [] : [...expected].map(Number) };
     }
+  }
+}
+
+export function* trials() {
+  let offset = 0;
+  for (const { panel, suite, id, input, question, required } of projectionCases()) {
+    const projections = { ...projectIds(input), full: [] };
+    const texts = ids => ids.map(i => input.items[i].text);
+    const target = texts(required);
+    for (let i = 0; i < methods.length; i++) {
+      const method = methods[(offset + i) % methods.length];
+      const ids = projections[method];
+      const records = ids.length ? texts(ids) : input.items.map(item => item.text);
+      const prompt = [
+        'Use only the supplied records. Do not use tools.',
+        'Answer with a JSON array of verbatim record strings containing exactly the requested current facts.',
+        'Include available partial answers. Exclude unrelated, superseded and rejected facts. Return [] if unknown.',
+        question,
+        JSON.stringify(records),
+      ].join('\n');
+      yield { panel, suite, id, method, prompt, records, target };
+    }
+    offset++;
   }
 }
 
@@ -119,11 +125,11 @@ async function measure(trial, cwd) {
   return { ...result, ...score(trial, result.answer), ms: Math.round(performance.now() - start) };
 }
 
-async function live(path) {
+export async function live(path, jobs = trials()) {
   appendFileSync(path, '', { flag: 'wx' });
   const cwd = mkdtempSync(tmpdir() + '/vectors-');
   try {
-    const queue = [...trials()];
+    const queue = [...jobs];
     const write = row => appendFileSync(path, JSON.stringify(row) + '\n');
     const first = await measure(queue.shift(), cwd);
     write(first);
