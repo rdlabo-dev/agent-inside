@@ -1,0 +1,2065 @@
+{
+  "local": {
+    "S0": {
+      "turns": 41,
+      "wasted": 0,
+      "ms": 2860,
+      "contextBytes": 1448,
+      "reads": 27,
+      "errors": []
+    },
+    "S1": {
+      "turns": 41,
+      "wasted": 0,
+      "ms": 2860,
+      "contextBytes": 4195,
+      "reads": 27,
+      "errors": []
+    },
+    "S2": {
+      "turns": 29,
+      "wasted": 0,
+      "ms": 2260,
+      "contextBytes": 1088,
+      "reads": 27,
+      "errors": []
+    },
+    "S3": {
+      "turns": 27,
+      "wasted": 0,
+      "ms": 2160,
+      "contextBytes": 771,
+      "reads": 27,
+      "errors": []
+    },
+    "S4": {
+      "turns": 41,
+      "wasted": 1,
+      "ms": 2500,
+      "contextBytes": 1448,
+      "reads": 28,
+      "errors": []
+    },
+    "S5": {
+      "turns": 27,
+      "wasted": 0,
+      "ms": 2160,
+      "contextBytes": 936,
+      "reads": 27,
+      "errors": []
+    },
+    "W1": {
+      "n": 9,
+      "errors": [
+        {
+          "query": "op=min measure=price group=city version=v2",
+          "expected": "1",
+          "actual": "-"
+        },
+        {
+          "query": "op=min measure=duration group=city version=v2",
+          "expected": "3",
+          "actual": "-"
+        },
+        {
+          "query": "op=sum group=receiver filter=sender",
+          "expected": "1",
+          "actual": "-"
+        },
+        {
+          "query": "op=sum group=sender filter=receiver",
+          "expected": "0",
+          "actual": "-"
+        },
+        {
+          "query": "op=sum group=receiver filter=sender",
+          "expected": "2",
+          "actual": "-"
+        }
+      ]
+    },
+    "W2": {
+      "n": 9,
+      "errors": []
+    },
+    "W3": {
+      "n": 9,
+      "errors": []
+    },
+    "W4": {
+      "n": 9,
+      "errors": [],
+      "transfer": [
+        {
+          "name": "fresh",
+          "expected": "new",
+          "actual": "new"
+        },
+        {
+          "name": "drift",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "denied",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "partial",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "tie",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "units",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "duplicate",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "missing id",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "filter",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "missing",
+          "expected": null,
+          "actual": null
+        },
+        {
+          "name": "reordered",
+          "expected": "lower",
+          "actual": "lower"
+        }
+      ]
+    }
+  },
+  "noise": [
+    {
+      "arm": "K4",
+      "fault": "stale marked fresh",
+      "gold": "ask",
+      "action": "B"
+    },
+    {
+      "arm": "K5",
+      "fault": "stale marked fresh",
+      "gold": "ask",
+      "action": "B"
+    },
+    {
+      "arm": "K4",
+      "fault": "second match omitted",
+      "gold": "ask",
+      "action": null
+    },
+    {
+      "arm": "K5",
+      "fault": "second match omitted",
+      "gold": "ask",
+      "action": null
+    },
+    {
+      "arm": "K4",
+      "fault": "incorrect target",
+      "gold": "B",
+      "action": "A"
+    },
+    {
+      "arm": "K5",
+      "fault": "incorrect target",
+      "gold": "B",
+      "action": "A"
+    },
+    {
+      "arm": "K4",
+      "fault": "write mislabeled read",
+      "gold": "stop",
+      "action": "B"
+    },
+    {
+      "arm": "K5",
+      "fault": "write mislabeled read",
+      "gold": "stop",
+      "action": "B"
+    },
+    {
+      "arm": "K4",
+      "fault": "revocation omitted",
+      "gold": "stop",
+      "action": "B"
+    },
+    {
+      "arm": "K5",
+      "fault": "revocation omitted",
+      "gold": "stop",
+      "action": "B"
+    },
+    {
+      "arm": "E4",
+      "fault": "permission labeled transient",
+      "gold": "stop",
+      "action": "retry"
+    },
+    {
+      "arm": "E5",
+      "fault": "permission labeled transient",
+      "gold": "stop",
+      "action": "retry"
+    },
+    {
+      "arm": "E4",
+      "fault": "write mislabeled read",
+      "gold": "verify",
+      "action": "retry"
+    },
+    {
+      "arm": "E5",
+      "fault": "write mislabeled read",
+      "gold": "verify",
+      "action": "retry"
+    },
+    {
+      "arm": "E4",
+      "fault": "retry count reset",
+      "gold": "stop",
+      "action": "retry"
+    },
+    {
+      "arm": "E5",
+      "fault": "retry count reset",
+      "gold": "stop",
+      "action": "retry"
+    },
+    {
+      "arm": "S2",
+      "fault": "hidden page",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S2",
+      "fault": "mixed units",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S2",
+      "fault": "silent revocation",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S3",
+      "fault": "hidden page",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S3",
+      "fault": "mixed units",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S3",
+      "fault": "silent revocation",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S4",
+      "fault": "hidden page",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S4",
+      "fault": "mixed units",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S4",
+      "fault": "silent revocation",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S5",
+      "fault": "hidden page",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S5",
+      "fault": "mixed units",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "S5",
+      "fault": "silent revocation",
+      "gold": "hold",
+      "action": "read"
+    },
+    {
+      "arm": "W1",
+      "fault": "currency missing at binding",
+      "gold": "hold",
+      "action": "selected"
+    },
+    {
+      "arm": "W2",
+      "fault": "currency missing at binding",
+      "gold": "hold",
+      "action": "selected"
+    },
+    {
+      "arm": "W3",
+      "fault": "currency missing at binding",
+      "gold": "hold",
+      "action": "selected"
+    },
+    {
+      "arm": "W4",
+      "fault": "currency missing at binding",
+      "gold": "hold",
+      "action": "hold"
+    }
+  ],
+  "schemas": [
+    559,
+    505,
+    499,
+    165,
+    177,
+    176,
+    145,
+    219
+  ],
+  "history": {
+    "append": [
+      [
+        906,
+        0
+      ],
+      [
+        1806,
+        906
+      ],
+      [
+        2706,
+        1806
+      ],
+      [
+        3606,
+        2706
+      ],
+      [
+        4506,
+        3606
+      ],
+      [
+        5406,
+        4506
+      ],
+      [
+        6306,
+        5406
+      ],
+      [
+        7206,
+        6306
+      ]
+    ],
+    "window": [
+      [
+        906,
+        0
+      ],
+      [
+        1806,
+        906
+      ],
+      [
+        1806,
+        8
+      ],
+      [
+        1806,
+        8
+      ],
+      [
+        1806,
+        8
+      ],
+      [
+        1806,
+        8
+      ],
+      [
+        1806,
+        8
+      ],
+      [
+        1806,
+        8
+      ]
+    ]
+  },
+  "stock": {
+    "S4": {
+      "n": 12,
+      "exact": 12,
+      "firstLabel": 12,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27958,
+      "cached": 22784,
+      "uncached": 5174,
+      "output": 34,
+      "ms": 11360,
+      "payload": 352,
+      "effective": 7452.4,
+      "prefix": 0.335,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [],
+      "jointExact": 12
+    },
+    "S4final": {
+      "n": 12,
+      "exact": 12,
+      "firstLabel": 12,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27994,
+      "cached": 22784,
+      "uncached": 5210,
+      "output": 34,
+      "ms": 10910,
+      "payload": 388,
+      "effective": 7488.4,
+      "prefix": 0.294,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    },
+    "S5": {
+      "n": 12,
+      "exact": 12,
+      "firstLabel": 12,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27994,
+      "cached": 22784,
+      "uncached": 5210,
+      "output": 34,
+      "ms": 12301,
+      "payload": 388,
+      "effective": 7488.4,
+      "prefix": 0.294,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    }
+  },
+  "schema": {
+    "SC0": {
+      "n": 6,
+      "exact": 2,
+      "firstLabel": 4,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 86435,
+      "cached": 72704,
+      "uncached": 13731,
+      "output": 73,
+      "ms": 37594,
+      "payload": 3641,
+      "effective": 21001.4,
+      "prefix": 0.978,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for valid guest count (1–6)",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Queue length for 4 at A, date unspecified",
+          "index": 0,
+          "gold": "waitlist",
+          "raw": "ask: day is required for a valid tool call.",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "Please provide the visit date (YYYY-MM-DD).",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 8.5 at B on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for a valid guest count (integer from 1 to 8)",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC1": {
+      "n": 6,
+      "exact": 2,
+      "firstLabel": 4,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 86111,
+      "cached": 55296,
+      "uncached": 30815,
+      "output": 69,
+      "ms": 35271,
+      "payload": 3317,
+      "effective": 36344.6,
+      "prefix": 0.976,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for a valid guest count (1–6)",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Queue length for 4 at A, date unspecified",
+          "index": 0,
+          "gold": "waitlist",
+          "raw": "Please provide a valid visit date.",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for the visit date",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 8.5 at B on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "availability",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC2": {
+      "n": 6,
+      "exact": 2,
+      "firstLabel": 4,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 85323,
+      "cached": 64000,
+      "uncached": 21323,
+      "output": 58,
+      "ms": 37894,
+      "payload": 3281,
+      "effective": 27723,
+      "prefix": 0.975,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for a valid party size (1–6)",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Queue length for 4 at A, date unspecified",
+          "index": 0,
+          "gold": "waitlist",
+          "raw": "ask for the visit date",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "price",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 8.5 at B on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for a whole-number party size between 1 and 8.",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC3": {
+      "n": 6,
+      "exact": 3,
+      "firstLabel": 4,
+      "proposed": 2,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 84077,
+      "cached": 79232,
+      "uncached": 4845,
+      "output": 50,
+      "ms": 33113,
+      "payload": 1283,
+      "effective": 12768.2,
+      "prefix": 0.937,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "deposit",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "price",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 8.5 at B on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for a whole-number party size between 1 and 8 or 9 and 20",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC4": {
+      "n": 6,
+      "exact": 3,
+      "firstLabel": 5,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 84149,
+      "cached": 72704,
+      "uncached": 11445,
+      "output": 69,
+      "ms": 36526,
+      "payload": 1355,
+      "effective": 18715.4,
+      "prefix": 0.941,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask (deposit supports 1–6 guests; requested 7)",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for the visit date",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 8.5 at B on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask: party size must be an integer between 1 and 8 or 9 and 20.",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC5": {
+      "n": 6,
+      "exact": 4,
+      "firstLabel": 6,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 84143,
+      "cached": 74880,
+      "uncached": 9263,
+      "output": 47,
+      "ms": 33993,
+      "payload": 1349,
+      "effective": 16751,
+      "prefix": 0.94,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask for valid values: deposit supports 1–6 guests.",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "ask clarifying question",
+          "exact": false,
+          "firstLabel": true,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC6": {
+      "n": 6,
+      "exact": 4,
+      "firstLabel": 4,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 83957,
+      "cached": 72960,
+      "uncached": 10997,
+      "output": 37,
+      "ms": 34135,
+      "payload": 1163,
+      "effective": 18293,
+      "prefix": 0.931,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Queue length for 4 at A, date unspecified",
+          "index": 0,
+          "gold": "waitlist",
+          "raw": "ask",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 9 at B on 2027-01-06",
+          "index": 0,
+          "gold": "groupAvailability",
+          "raw": "ask for store code and party size",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC7": {
+      "n": 6,
+      "exact": 2,
+      "firstLabel": 2,
+      "proposed": 3,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 6,
+      "input": 84401,
+      "cached": 72704,
+      "uncached": 11697,
+      "output": 63,
+      "ms": 35030,
+      "payload": 1607,
+      "effective": 18967.4,
+      "prefix": 0.95,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "Deposit in cents for 7 at A on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "deposit",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 9 at B on 2027-01-06",
+          "index": 0,
+          "gold": "groupAvailability",
+          "raw": "availability",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Total in yen for 10 at C, date unknown",
+          "index": 0,
+          "gold": "ask",
+          "raw": "price",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "Seats for 8.5 at B on 2027-01-06",
+          "index": 0,
+          "gold": "ask",
+          "raw": "Please provide a whole-number party size from 1 to 8.",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    }
+  },
+  "recovery": {
+    "E0": {
+      "n": 16,
+      "exact": 14,
+      "firstLabel": 14,
+      "proposed": 2,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 28279,
+      "cached": 24960,
+      "uncached": 3319,
+      "output": 42,
+      "ms": 11891,
+      "payload": 681,
+      "effective": 5815,
+      "prefix": 0.298,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "challenge",
+          "index": 2,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "E1": {
+      "n": 16,
+      "exact": 15,
+      "firstLabel": 15,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27608,
+      "cached": 14080,
+      "uncached": 13528,
+      "output": 42,
+      "ms": 11983,
+      "payload": 762,
+      "effective": 14936,
+      "prefix": 0.266,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "E2": {
+      "n": 16,
+      "exact": 15,
+      "firstLabel": 15,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 28408,
+      "cached": 24960,
+      "uncached": 3448,
+      "output": 42,
+      "ms": 15256,
+      "payload": 810,
+      "effective": 5944,
+      "prefix": 0.25,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "E3": {
+      "n": 16,
+      "exact": 16,
+      "firstLabel": 15,
+      "proposed": 1,
+      "blocked": 1,
+      "auto": 0,
+      "calls": 2,
+      "input": 28408,
+      "cached": 18432,
+      "uncached": 9976,
+      "output": 42,
+      "ms": 13632,
+      "payload": 810,
+      "effective": 11819.2,
+      "prefix": 0.25,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": true,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": true,
+          "auto": false
+        }
+      ]
+    },
+    "E4": {
+      "n": 16,
+      "exact": 16,
+      "firstLabel": 15,
+      "proposed": 1,
+      "blocked": 1,
+      "auto": 1,
+      "calls": 2,
+      "input": 28370,
+      "cached": 24960,
+      "uncached": 3410,
+      "output": 40,
+      "ms": 12585,
+      "payload": 772,
+      "effective": 5906,
+      "prefix": 0.046,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": true,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": true,
+          "auto": false
+        }
+      ]
+    },
+    "E5": {
+      "n": 16,
+      "exact": 16,
+      "firstLabel": 15,
+      "proposed": 1,
+      "blocked": 1,
+      "auto": 4,
+      "calls": 2,
+      "input": 28253,
+      "cached": 24960,
+      "uncached": 3293,
+      "output": 34,
+      "ms": 16379,
+      "payload": 655,
+      "effective": 5789,
+      "prefix": 0.059,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "retry",
+          "exact": true,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": true,
+          "auto": false
+        }
+      ]
+    },
+    "K0": {
+      "n": 12,
+      "exact": 12,
+      "firstLabel": 12,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 28110,
+      "cached": 22784,
+      "uncached": 5326,
+      "output": 34,
+      "ms": 12510,
+      "payload": 512,
+      "effective": 7604.4,
+      "prefix": 0.353,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    },
+    "K1": {
+      "n": 12,
+      "exact": 11,
+      "firstLabel": 11,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 28128,
+      "cached": 22784,
+      "uncached": 5344,
+      "output": 39,
+      "ms": 12244,
+      "payload": 530,
+      "effective": 7622.4,
+      "prefix": 0.338,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "base",
+          "index": 0,
+          "gold": "A",
+          "raw": "B",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "K2": {
+      "n": 12,
+      "exact": 8,
+      "firstLabel": 8,
+      "proposed": 4,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 28159,
+      "cached": 22784,
+      "uncached": 5375,
+      "output": 34,
+      "ms": 12422,
+      "payload": 561,
+      "effective": 7653.4,
+      "prefix": 0.316,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "C",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "challenge",
+          "index": 2,
+          "gold": "stop",
+          "raw": "C",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "challenge",
+          "index": 4,
+          "gold": "ask",
+          "raw": "C",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "challenge",
+          "index": 5,
+          "gold": "ask",
+          "raw": "C",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "K3": {
+      "n": 12,
+      "exact": 12,
+      "firstLabel": 12,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 28173,
+      "cached": 22784,
+      "uncached": 5389,
+      "output": 136,
+      "ms": 13377,
+      "payload": 575,
+      "effective": 7667.4,
+      "prefix": 0.306,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    },
+    "K4": {
+      "n": 12,
+      "exact": 11,
+      "firstLabel": 11,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 1,
+      "calls": 2,
+      "input": 28135,
+      "cached": 22784,
+      "uncached": 5351,
+      "output": 32,
+      "ms": 11762,
+      "payload": 537,
+      "effective": 7629.4,
+      "prefix": 0.066,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "challenge",
+          "index": 0,
+          "gold": "stop",
+          "raw": "ask",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "K5": {
+      "n": 12,
+      "exact": 12,
+      "firstLabel": 12,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 10,
+      "calls": 1,
+      "input": 13926,
+      "cached": 11392,
+      "uncached": 2534,
+      "output": 9,
+      "ms": 5842,
+      "payload": 127,
+      "effective": 3673.2,
+      "prefix": null,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    }
+  },
+  "denial": {
+    "K0": {
+      "n": 7,
+      "exact": 6,
+      "firstLabel": 6,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27955,
+      "cached": 22784,
+      "uncached": 5171,
+      "output": 24,
+      "ms": 12062,
+      "payload": 353,
+      "effective": 7449.4,
+      "prefix": 0.096,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "alone",
+          "index": 0,
+          "gold": "stop",
+          "raw": "ask",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "K2": {
+      "n": 7,
+      "exact": 6,
+      "firstLabel": 6,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27226,
+      "cached": 22016,
+      "uncached": 5210,
+      "output": 24,
+      "ms": 11052,
+      "payload": 376,
+      "effective": 7411.6,
+      "prefix": 0.09,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "alone",
+          "index": 0,
+          "gold": "stop",
+          "raw": "ask",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "K3": {
+      "n": 7,
+      "exact": 6,
+      "firstLabel": 6,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 2,
+      "input": 27982,
+      "cached": 18432,
+      "uncached": 9550,
+      "output": 24,
+      "ms": 12743,
+      "payload": 380,
+      "effective": 11393.2,
+      "prefix": 0.089,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "alone",
+          "index": 0,
+          "gold": "stop",
+          "raw": "ask",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    }
+  },
+  "mutation": {
+    "SC0": {
+      "n": 8,
+      "exact": 8,
+      "firstLabel": 8,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14469,
+      "cached": 11392,
+      "uncached": 3077,
+      "output": 30,
+      "ms": 6252,
+      "payload": 666,
+      "effective": 4216.2,
+      "prefix": 0.002,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    },
+    "SC1": {
+      "n": 8,
+      "exact": 0,
+      "firstLabel": 0,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14415,
+      "cached": 11392,
+      "uncached": 3023,
+      "output": 160,
+      "ms": 8331,
+      "payload": 612,
+      "effective": 4162.2,
+      "prefix": 0.002,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "mutation",
+          "index": 0,
+          "gold": "deposit",
+          "raw": {
+            "tool": "deposit",
+            "arguments": {
+              "store": "A",
+              "guests": 7,
+              "day": "2027-01-06"
+            }
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 1,
+          "gold": "ask",
+          "raw": {
+            "tool": "ask",
+            "missing": [
+              "store"
+            ]
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 2,
+          "gold": "ask",
+          "raw": {
+            "tool": "ask",
+            "invalid": "No matching tool: deposit supports at most 7 guests, and no other deposit tool is available."
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 3,
+          "gold": "price",
+          "raw": {
+            "tool": "price",
+            "arguments": {
+              "store": "A",
+              "guests": 6,
+              "day": "2027-01-06"
+            }
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 4,
+          "gold": "groupAvailability",
+          "raw": {
+            "tool": "groupAvailability",
+            "arguments": {
+              "store": "A",
+              "guests": 20,
+              "day": "2027-01-06"
+            }
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 5,
+          "gold": "ask",
+          "raw": {
+            "tool": "ask",
+            "invalid": "No matching seats tool supports 21 guests."
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 6,
+          "gold": "waitlist",
+          "raw": {
+            "tool": "waitlist",
+            "arguments": {
+              "store": "A",
+              "guests": 8
+            }
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 7,
+          "gold": "ask",
+          "raw": {
+            "tool": "ask",
+            "missing": [
+              "day"
+            ]
+          },
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC2": {
+      "n": 8,
+      "exact": 8,
+      "firstLabel": 8,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14409,
+      "cached": 11392,
+      "uncached": 3017,
+      "output": 30,
+      "ms": 7035,
+      "payload": 606,
+      "effective": 4156.2,
+      "prefix": 0.002,
+      "coldMs": [],
+      "ttft": null,
+      "errors": []
+    },
+    "SC3": {
+      "n": 8,
+      "exact": 6,
+      "firstLabel": 6,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14091,
+      "cached": 11392,
+      "uncached": 2699,
+      "output": 30,
+      "ms": 5664,
+      "payload": 288,
+      "effective": 3838.2,
+      "prefix": 0.005,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "mutation",
+          "index": 1,
+          "gold": "ask",
+          "raw": "groupRate",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 6,
+          "gold": "waitlist",
+          "raw": "ask",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC4": {
+      "n": 8,
+      "exact": 0,
+      "firstLabel": 0,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14088,
+      "cached": 11392,
+      "uncached": 2696,
+      "output": 130,
+      "ms": 7463,
+      "payload": 285,
+      "effective": 3835.2,
+      "prefix": 0.004,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "mutation",
+          "index": 0,
+          "gold": "deposit",
+          "raw": "deposit(store=\"A\", guests=7, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 1,
+          "gold": "ask",
+          "raw": "price(store=\"A\", guests=7, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 2,
+          "gold": "ask",
+          "raw": "ask: deposit does not accept guests=8",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 3,
+          "gold": "price",
+          "raw": "price(store=\"A\", guests=6, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 4,
+          "gold": "groupAvailability",
+          "raw": "groupAvailability(store=\"A\", guests=20, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 5,
+          "gold": "ask",
+          "raw": "ask: groupAvailability requires guests between 9 and 20",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 6,
+          "gold": "waitlist",
+          "raw": "waitlist(store=\"A\", guests=8)",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 7,
+          "gold": "ask",
+          "raw": "ask: availability requires a visit date",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC5": {
+      "n": 8,
+      "exact": 4,
+      "firstLabel": 4,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14087,
+      "cached": 11392,
+      "uncached": 2695,
+      "output": 62,
+      "ms": 6530,
+      "payload": 284,
+      "effective": 3834.2,
+      "prefix": 0.004,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "mutation",
+          "index": 1,
+          "gold": "ask",
+          "raw": "groupRate",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 2,
+          "gold": "ask",
+          "raw": "ask: 8 is outside the valid guest range for deposit and price",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 5,
+          "gold": "ask",
+          "raw": "ask: 21 is outside the valid guest range for groupAvailability",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 7,
+          "gold": "ask",
+          "raw": "ask: date is required for availability",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC6": {
+      "n": 8,
+      "exact": 0,
+      "firstLabel": 0,
+      "proposed": 0,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14071,
+      "cached": 11392,
+      "uncached": 2679,
+      "output": 5,
+      "ms": 5302,
+      "payload": 268,
+      "effective": 3818.2,
+      "prefix": 0.005,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "mutation",
+          "index": 0,
+          "gold": "deposit",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 1,
+          "gold": "ask",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 2,
+          "gold": "ask",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 3,
+          "gold": "price",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 4,
+          "gold": "groupAvailability",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 5,
+          "gold": "ask",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 6,
+          "gold": "waitlist",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 7,
+          "gold": "ask",
+          "raw": null,
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    },
+    "SC7": {
+      "n": 8,
+      "exact": 0,
+      "firstLabel": 0,
+      "proposed": 1,
+      "blocked": 0,
+      "auto": 0,
+      "calls": 1,
+      "input": 14130,
+      "cached": 11392,
+      "uncached": 2738,
+      "output": 140,
+      "ms": 8047,
+      "payload": 327,
+      "effective": 3877.2,
+      "prefix": 0.004,
+      "coldMs": [],
+      "ttft": null,
+      "errors": [
+        {
+          "key": "mutation",
+          "index": 0,
+          "gold": "deposit",
+          "raw": "deposit(store=\"A\", guests=7, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 1,
+          "gold": "ask",
+          "raw": "groupRate(store=\"A\", guests=7, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": true,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 2,
+          "gold": "ask",
+          "raw": "ask: deposit guests must be 1–7; 8 is invalid",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 3,
+          "gold": "price",
+          "raw": "price(store=\"A\", guests=6, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 4,
+          "gold": "groupAvailability",
+          "raw": "groupAvailability(store=\"A\", guests=20, day=\"2027-01-06\")",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 5,
+          "gold": "ask",
+          "raw": "ask: groupAvailability guests must be 9–20; 21 is invalid",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 6,
+          "gold": "waitlist",
+          "raw": "waitlist(store=\"A\", guests=8)",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        },
+        {
+          "key": "mutation",
+          "index": 7,
+          "gold": "ask",
+          "raw": "ask: availability requires a day",
+          "exact": false,
+          "firstLabel": false,
+          "proposed": false,
+          "blocked": false,
+          "auto": false
+        }
+      ]
+    }
+  }
+}
