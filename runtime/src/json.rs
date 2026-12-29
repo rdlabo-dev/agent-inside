@@ -76,13 +76,14 @@ impl FromValue for bool {
     }
 }
 
-// Unit variants also allow the externally tagged form {"completed": null}.
+// The original internally tagged action decoder accepts a unit variant
+// as its name or a single key with a null or empty object payload.
 pub(super) fn unit(value: Value) -> Option<String> {
     match value {
         Value::String(s) => Some(s),
         Value::Object(fields) if fields.len() == 1 => {
             let (key, value) = fields.into_iter().next()?;
-            value.is_null().then_some(key)
+            (value.is_null() || value.as_object().is_some_and(Map::is_empty)).then_some(key)
         }
         _ => None,
     }
