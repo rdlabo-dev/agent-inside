@@ -1,5 +1,7 @@
 # Can we answer before every room reports back?
 
+See also [eight follow-up oracle experiments and rejected alternatives](decisions.md).
+
 One booked room disproves “Are all rooms available?” even if two rooms have
 unknown status. The same evidence leaves “Is exactly one available?” open.
 This isolated synthetic study changes neither the SDK nor app workflows.
