@@ -24,6 +24,17 @@ mod python;
 #[cfg(target_arch = "wasm32")]
 use wasm_bindgen::prelude::*;
 
+// Only the SDK build opts into an allocator without locking. Stable Rust
+// does not always expose atomics in target_feature for threaded Wasm.
+#[cfg(all(
+    inside_single_thread_sdk,
+    target_arch = "wasm32",
+    target_os = "unknown",
+    not(target_feature = "atomics")
+))]
+#[global_allocator]
+static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
+
 fn classify(input: &Value) -> RoutingOutcome {
     let choice = input["text"]
         .as_str()
