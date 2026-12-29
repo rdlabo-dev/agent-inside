@@ -1,12 +1,16 @@
 # Partial semantics experiment
 
-Inspect what a small offline parser can recover from a request, a tool definition, its arguments and its result. This experiment is isolated from the SDK. It makes no model calls and executes no tools.
+Inspect what a small offline parser can recover from a request, a tool definition, its arguments and its result. These prototypes are isolated from the SDK. The offline commands use no model or live service.
 
 **Keeping the original field description beside the value was useful when the definition disappeared.** That operation needs no language analysis. The parser could check a few explicit conditions, but it could not reliably infer which field a person meant. See the [model comparisons and rejected alternatives](evaluation/live.md) and [offline scores](evaluation/README.md).
+
+A separate [oracle study](evaluation/oracle/README.md) supplies resolved intent and field roles to ask **which model calls could be skipped**. It includes a read-only simulation, [decisions on 24 hypotheses](evaluation/oracle/hypotheses.md) and [tests of wrong interpretations](evaluation/oracle/methods.md#what-if-the-interpretation-is-wrong). The parser did not supply those roles.
 
 ## Try it locally
 
 To try just the label control, run `node --test tests/labels.mjs` with Node.js 22 or 24. It accepts flat JSON that the app has already verified and disclosed. The test checks that the same field name can have a different unit on another tool.
+
+To try the oracle without a Rust build, run `node --test tests/oracle.mjs`. Recompute the main comparisons with `node evaluation/oracle/summarize.mjs`.
 
 With Node.js 22 or 24, Rust 1.100.1 and its `wasm32-unknown-unknown` target installed, run these commands in this directory. No credentials, external crates or npm packages are required.
 

@@ -31,7 +31,7 @@ try {
     throw Error('Runtime budget exceeded');
   mkdirSync(join(folder, 'dist'), { recursive: true });
   copyFileSync(file, join(folder, 'dist', 'partial.wasm'));
-  run(process.execPath, ['--test', 'tests/graph.mjs', 'tests/labels.mjs']);
+  run(process.execPath, ['--test', 'tests/graph.mjs', 'tests/labels.mjs', 'tests/oracle.mjs']);
 } finally {
   rmSync(target, { force: true, recursive: true });
 }

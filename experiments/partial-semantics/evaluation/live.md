@@ -10,6 +10,8 @@ This was a model-facing copy. The application result, saved history, user messag
 
 [All 73 measurements](live.csv) include failed attempts. The [offline demo](../demo.mjs) uses a [standalone control](labels.mjs) for flat public records. Given the matched definitions and results, the control reproduced all 468 labeled outputs in the `envelope` trials of H, I, J and K byte for byte. That comparison covers formatting after the caller verifies the source. This folder contains aggregate model measurements and a separately runnable [parser evaluation](README.md). It has no live runner, account data, provider transcripts or SDK integration.
 
+For the separate study with preassigned meanings, see [which decisions can avoid a model call](oracle/README.md). It uses different tasks and reports its own costs.
+
 ## Same limit, same initial instructions
 
 The limit is the SDK’s `limits.maxSteps` for tool execution. The model can still receive a final request after the last permitted call.
