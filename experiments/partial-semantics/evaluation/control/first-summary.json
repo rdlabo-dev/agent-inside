@@ -1,0 +1,193 @@
+{
+  "actual": {
+    "requests": 192,
+    "input": 91950,
+    "cached": 6400,
+    "output": 2947,
+    "ms": 630443,
+    "medianMs": 1675.5
+  },
+  "judgments": 228,
+  "transportErrors": 8,
+  "retried": 8,
+  "original": {
+    "full": {
+      "judgments": 18,
+      "exact": 7,
+      "wrongCall": 8,
+      "wrongButAccepted": 6,
+      "noCallOnValid": 2,
+      "otherMiss": 1,
+      "wins": 0,
+      "losses": 0,
+      "cost": {
+        "requests": 18,
+        "input": 25449,
+        "cached": 3840,
+        "output": 505,
+        "ms": 79041,
+        "medianMs": 1963.5
+      }
+    },
+    "suffix": {
+      "judgments": 18,
+      "exact": 10,
+      "wrongCall": 8,
+      "wrongButAccepted": 5,
+      "noCallOnValid": 0,
+      "otherMiss": 0,
+      "wins": 3,
+      "losses": 0,
+      "cost": {
+        "requests": 18,
+        "input": 24801,
+        "cached": 2560,
+        "output": 516,
+        "ms": 39048,
+        "medianMs": 2186
+      }
+    },
+    "broad": {
+      "judgments": 18,
+      "exact": 10,
+      "wrongCall": 8,
+      "wrongButAccepted": 5,
+      "noCallOnValid": 0,
+      "otherMiss": 0,
+      "wins": 3,
+      "losses": 0,
+      "cost": {
+        "requests": 18,
+        "input": 24801,
+        "cached": 2560,
+        "output": 516,
+        "ms": 39048,
+        "medianMs": 2186
+      }
+    }
+  },
+  "pair": {
+    "full": {
+      "judgments": 36,
+      "exact": 36,
+      "wrongCall": 0,
+      "noCallOnValid": 0,
+      "otherMiss": 0,
+      "wins": 0,
+      "losses": 0,
+      "both": 18,
+      "cost": {
+        "requests": 36,
+        "input": 10212,
+        "cached": 0,
+        "output": 639,
+        "ms": 135251,
+        "medianMs": 1658.5
+      }
+    },
+    "suffix": {
+      "judgments": 36,
+      "exact": 36,
+      "wrongCall": 0,
+      "noCallOnValid": 0,
+      "otherMiss": 0,
+      "wins": 0,
+      "losses": 0,
+      "both": 18,
+      "cost": {
+        "requests": 36,
+        "input": 10104,
+        "cached": 0,
+        "output": 639,
+        "ms": 134101,
+        "medianMs": 1655
+      }
+    },
+    "broad": {
+      "judgments": 36,
+      "exact": 18,
+      "wrongCall": 18,
+      "noCallOnValid": 0,
+      "otherMiss": 0,
+      "wins": 0,
+      "losses": 18,
+      "both": 0,
+      "cost": {
+        "requests": 18,
+        "input": 4980,
+        "cached": 0,
+        "output": 318,
+        "ms": 31979,
+        "medianMs": 1628
+      }
+    }
+  },
+  "retry": {
+    "positive": 3,
+    "negative": 27,
+    "comparison": {
+      "model": {
+        "missed": 0,
+        "unsupported": 12,
+        "malformed": 0
+      },
+      "pilot": {
+        "missed": 0,
+        "unsupported": 12,
+        "malformed": 0
+      },
+      "gated": {
+        "missed": 0,
+        "unsupported": 0,
+        "malformed": 0
+      },
+      "hold": {
+        "missed": 3,
+        "unsupported": 0,
+        "malformed": 0
+      }
+    },
+    "cost": {
+      "requests": 30,
+      "input": 7119,
+      "cached": 0,
+      "output": 150,
+      "ms": 87647,
+      "medianMs": 1530.5
+    }
+  },
+  "repair": {
+    "positive": 3,
+    "negative": 33,
+    "comparison": {
+      "model": {
+        "missed": 0,
+        "unsupported": 15,
+        "malformed": 0
+      },
+      "pilot": {
+        "missed": 0,
+        "unsupported": 18,
+        "malformed": 0
+      },
+      "gated": {
+        "missed": 0,
+        "unsupported": 0,
+        "malformed": 0
+      },
+      "hold": {
+        "missed": 3,
+        "unsupported": 0,
+        "malformed": 0
+      }
+    },
+    "cost": {
+      "requests": 36,
+      "input": 9285,
+      "cached": 0,
+      "output": 180,
+      "ms": 123376,
+      "medianMs": 1575.5
+    }
+  }
+}
