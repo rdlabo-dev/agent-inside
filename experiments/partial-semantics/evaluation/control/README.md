@@ -4,6 +4,10 @@ This pilot tests 26 variants on synthetic reads. The SDK is unchanged.
 No trial invoked a business tool. A wrong proposal, a simulated read and a
 committed action have different consequences. Only the first two occur here.
 
+For the next 26-variant comparison, see the [revised priorities](priorities.md)
+and [offline checks on native requests, retry and repair](evidence.md).
+The pilot results below retain the original protocol.
+
 See the [protocol and amendments](protocol.md), [all scores](results.json)
 and raw responses for [schema selection](schema.jsonl), [mutated schemas](mutation.jsonl),
 [recovery](recovery.jsonl) and [stock](stock.jsonl). The tasks are small
@@ -181,7 +185,8 @@ All 91 requests reported cached input, leaving the cold sample empty.
 
 ## Reproduction
 
-Use Node 24 in this directory. The checked-in JSONL files and token counts
+Use Node 24 in this directory. The follow-up tests use the dependencies
+from `npm ci` at the repository root. The checked-in JSONL files and token counts
 suffice to rescore without a login. The JSON includes every incorrect
 decision, forbidden proposal, simulated fault and missing metric. The
 generators contain the questions, expected labels and exact prompt text.
