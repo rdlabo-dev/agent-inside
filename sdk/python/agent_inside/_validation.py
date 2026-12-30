@@ -371,6 +371,30 @@ def validate_output(adapter, raw, *, by_name=None):
     return output_validator(adapter).validate_json(raw, strict=True, by_name=by_name)
 
 
+def input_issue(error):
+    issues = error.errors(include_input=False, include_context=False, include_url=False)
+    if not issues:
+        return {}
+    code = issues[0]["type"]
+    issue = {"path": issues[0]["loc"]}
+    if code in ("int_type", "float_type", "bool_type", "string_type", "list_type", "dict_type", "model_type"):
+        issue["kind"] = "type"
+    elif code in ("enum", "literal_error"):
+        issue["kind"] = "choice"
+    elif code in (
+        "greater_than",
+        "greater_than_equal",
+        "less_than",
+        "less_than_equal",
+        "too_long",
+        "too_short",
+        "string_too_long",
+        "string_too_short",
+    ):
+        issue["kind"] = "range"
+    return issue
+
+
 def validate_arguments(inputs, args, *, direct=False, proposal=False):
     validator = _input_validator(inputs, direct)
     if direct and not proposal:

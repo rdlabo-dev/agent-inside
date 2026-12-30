@@ -4,6 +4,7 @@ mod http;
 mod model_json;
 mod policy;
 mod reads;
+mod repair;
 mod snapshot;
 mod thread;
 mod types;
@@ -536,6 +537,9 @@ impl Turn {
                         .is_some_and(|text| text.len() > LIMIT) =>
             {
                 json!({"stop":"limit"})
+            }
+            Phase::Generate if input.get("invalidCall").is_some() => {
+                self.generate(&repair::correction(&input["invalidCall"]))
             }
             // Only malformed answer text can be repaired against a schema.
             Phase::Generate | Phase::AnswerOnly if self.structured && input.is_null() => {

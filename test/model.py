@@ -113,9 +113,24 @@ async def main():
     fixed = await Agent(chat(repair, model="local"), tools=[tables]).run("price", output=Answer)
     assert fixed.output == {"total": 20000}
 
-    # Invalid tool arguments cannot be repaired as a structured answer.
+    # Schema repair keeps tools available. Malformed calls still stop immediately.
     calls.clear()
-    fn = Item(name="tables", arguments='{"guests":"four"}')
+    replies = iter(['{"guests":"privateNote"}', '{"guests":4}', None])
+
+    def retry_call(*, messages, tools, **kwargs):
+        assert tools and "privateNote" not in json.dumps(messages)
+        args = next(replies)
+        if args is None:
+            return Item(choices=[Item(message=Item(content='{"total":20000}', tool_calls=[]))])
+        if args == '{"guests":4}':
+            assert "Wrong type: guests" in messages[0]["content"]
+        return Item(choices=[Item(message=Item(tool_calls=[Item(function=Item(name="tables", arguments=args))]))])
+
+    result = await Agent(chat(retry_call, model="local"), tools=[tables]).run("Price for four?", output=Answer)
+    assert result.output == {"total": 20000} and calls == [4]
+
+    calls.clear()
+    fn = Item(name="tables", arguments="{")
     invalid_call = AsyncMock(return_value=Item(choices=[Item(message=Item(tool_calls=[Item(function=fn)]))]))
     with TestCase().assertRaises(AgentError) as stopped:
         await Agent(chat(invalid_call, model="local"), tools=[tables]).run("Draft a booking", output=Answer)

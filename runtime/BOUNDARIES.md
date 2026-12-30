@@ -77,9 +77,12 @@ the shared runtime can make it from facts the host already has.
   a fallback after a stream fails to open.
 - Validate tool input and check access before dispatch. Rust bounds the
   proposal together with current read evidence and suppresses duplicate calls.
-  For structured replies, report rejected calls as null and schema mismatches
-  as `invalidOutput`. Rust stops on a rejected call and permits a tool-free
-  repair of malformed answer text within the remaining steps.
+  For a visible tool whose arguments fail validation, send `invalidCall`
+  with the offered input schema, original arguments and first issue path
+  and category. Rust names only declared fields and retries within the
+  remaining steps, including for structured replies. Malformed structured
+  responses still stop on null. Only `invalidOutput` requests a tool-free
+  repair of malformed answer text.
 - Measure serialized requests in the host. Combine model request
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns

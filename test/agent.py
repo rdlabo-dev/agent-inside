@@ -5,15 +5,26 @@ from datetime import datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace as Item
-from typing import Annotated, TypedDict
+from typing import Annotated, Literal, TypedDict
 from unittest import TestCase
 from unittest.mock import patch
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat
-from pydantic import AfterValidator, Field
+from pydantic import AfterValidator, BaseModel, Field
 from tools import booking, calls, tables
 from turn import capture
+
+
+class Group(BaseModel):
+    area: Literal["window", "bar"]
+    size: Annotated[int, Field(le=8)]
+
+
+@tool()
+def seating(groups: list[Group]) -> bool:
+    """Check seating for groups"""
+    raise AssertionError("Invalid input executed")
 
 
 @tool()
@@ -67,6 +78,8 @@ async def check(case, clock=None):
     def create(*, model, messages, tools=None):
         nonlocal generates
         step = case["steps"].pop(0)
+        if "feedback" in case:
+            assert (case["feedback"] in messages[0]["content"]) == (generates == 1)
         if "tiers" in case:
             assert model == case["tiers"].pop(0)
         assert messages[1]["content"] == request_text
@@ -144,7 +157,7 @@ async def check(case, clock=None):
         limits=limits,
         time_zone=case.get("timeZone"),
         logger=logger,
-        tools=[tables, booking, page, party, deposit],
+        tools=[tables, booking, page, party, deposit, seating],
     )
     try:
         streamed = agent.stream(

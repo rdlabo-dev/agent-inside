@@ -143,6 +143,13 @@
     "calls": []
   },
   {
+    "question": "Find a table without guessing my party size.",
+    "steps": [["tables", {}], "How many guests?"],
+    "feedback": "Invalid input for tables. Missing required field: guests (integer). Use known details or ask the user. Do not guess.",
+    "text": "How many guests?",
+    "calls": []
+  },
+  {
     "question": "A table for four?",
     "logs": ["generate", "generate", "read", "generate", "turn"],
     "steps": [["tables", {}], ["tables", { "guests": 4 }], "$result"],
@@ -150,7 +157,22 @@
     "calls": [4]
   },
   {
+    "question": "Check seating for four. Ask me which area if needed.",
+    "steps": [[["tables", {"guests": 4}], ["seating", {"groups": [{"area": "privateNote", "size": 4}]}]], "Which area?"],
+    "feedback": "Invalid choice: groups[0].area (string)",
+    "text": "Which area?",
+    "calls": []
+  },
+  {
+    "question": "Check window seating for nine.",
+    "steps": [["seating", {"groups": [{"area": "window", "size": 9}]}], "This lookup supports at most eight guests per group."],
+    "feedback": "Outside allowed range: groups[0].size (integer)",
+    "text": "This lookup supports at most eight guests per group.",
+    "calls": []
+  },
+  {
     "question": "Four guests",
+    "feedback": "Invalid input for tables. Wrong type: guests (integer). Correct the type without changing the requested value.",
     "steps": [["tables", { "guests": "4" }], ["tables", { "guests": 4 }], "$result"],
     "text": "20000",
     "calls": [4]

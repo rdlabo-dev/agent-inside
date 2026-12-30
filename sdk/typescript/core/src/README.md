@@ -1,6 +1,6 @@
 # Core
 
-schema.ts converts tool schemas, checks JSON numbers and keeps validated inputs separate from the original arguments for saved lookups.
+schema.ts converts tool schemas, extracts issue paths and categories for Rust, checks JSON numbers and keeps validated inputs separate from the original arguments for saved lookups.
 
 provider.ts extracts input and output token counts from each model response. usage.ts accumulates them with the shared runtime and supplies the same totals to results, turn logs and budget checks.
 

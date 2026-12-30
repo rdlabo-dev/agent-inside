@@ -51,6 +51,7 @@ from ._validation import (
     _ModelSchema,
     _ProposalOverflow,
     dump_result,
+    input_issue,
     validate_arguments,
     validate_output,
 )
@@ -846,6 +847,11 @@ class Agent:
                     parsed = validate_arguments(fn.inputs, args, proposal=True)
                 except _ProposalOverflow:
                     return _Stop("error"), []
+                except ValidationError as error:
+                    issue = input_issue(error)
+                    return {
+                        "invalidCall": {"name": name, "args": args, "schema": specs[name]["inputSchema"], **issue}
+                    }, []
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})

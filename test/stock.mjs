@@ -20,6 +20,10 @@ function fixture({ missing, invalid }) {
     modelId: 'fixture',
     async doGenerate({ tools, prompt }) {
       assert.ok(tools.some(tool => tool.name === 'stock'));
+      if (step === 1 && (missing || invalid)) {
+        assert.ok(prompt[0].content.includes(missing ? 'Missing required field: sku' : 'Invalid choice: sku'));
+        assert.ok(!JSON.stringify(prompt).includes('green'));
+      }
       let part;
       if (step++ < (invalid ? 2 : 1)) {
         const sku = missing ? undefined : invalid && step === 1 ? 'green' : 'red';

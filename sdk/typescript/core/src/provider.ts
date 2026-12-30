@@ -91,8 +91,8 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     const { messages, user } = prompt(cmd.generate, question, cmd.history);
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
     if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
-    options.tools = [...visible].map(([name, tool]) => ({
-      type: 'function',
+    const tools = [...visible].map(([name, tool]) => ({
+      type: 'function' as const,
       name,
       description:
         tool.read && !compact
@@ -100,11 +100,13 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           : tool.description,
       inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
     }));
+    options.tools = tools;
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
     const bytes = jsonBytes(options);
     return {
       bytes,
+      tools,
       async send(signal?: AbortSignal, observer?: StreamObserver) {
         signal?.throwIfAborted();
         for (const { mediaType, data, filename } of files) {
