@@ -107,9 +107,9 @@ Suppose the app needs a supplier ID, but people checking a wine price only need 
 
 Call the original function in the authorized part of the app that needs the full record. Keep private names, examples and defaults out of the public schema and description. MCP clients can read structured results even when you customize the displayed text.
 
-### Describe ambiguous output fields
+## Describe ambiguous output fields
 
-Is `price: 3200` the price of a glass or a bottle? Does it include tax? To help the model answer accurately, add a short description where the name and type leave room for doubt. Here, only `price` needs one.
+Is `price: 3200` the price of a glass or a bottle? Does it include tax? To help the model answer accurately, describe only what the field name and type leave unclear. Reuse an existing description if it answers those questions.
 
 <!-- text=tools-field-description -->
 Use Zod's `.describe()` on `price` in `outputSchema`. The tool's `description` tells the model what it can look up.
@@ -139,9 +139,16 @@ const wine = tool({
 console.log(await wine({ id: 1 })) // { name: 'Riesling', price: 3200 }
 ```
 
-The tool still returns `3200` as a number. With the definition in view, the model has enough information to answer “¥3,200 per bottle, tax included.” If the price can be per glass or per bottle, return that information with each price.
+The tool still returns `3200` as a number. Use a field description for facts that hold for every result. If the serving size varies, return it alongside each price.
 
-The final request can omit tool definitions once the agent reaches its tool step limit. The SDK does not copy descriptions into results automatically. In [three tests](../concepts/benchmarks.md#output-field-descriptions), repeating existing descriptions alongside the values at that point raised task success by 5.6 to 42.7 percentage points and increased total tokens by 2.3% to 6.5%.
+Check your agent with two questions about the same result.
+
+| Question | What to check |
+| --- | --- |
+| “How much is a bottle of wine 1 with tax?” | The answer gives ¥3,200 per bottle, including tax. |
+| “How much is a glass of wine 1?” | The answer says the glass price is unknown and gives no estimate. |
+
+[See the experiment on output field descriptions](../concepts/benchmarks.md#output-field-descriptions).
 
 ## Test a tool
 
