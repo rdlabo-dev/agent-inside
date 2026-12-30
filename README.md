@@ -155,3 +155,13 @@ See how the [harness handles a turn](docs/concepts/agent-loop.md), how to
 - [MCP and authorization](docs/README.md#mcp)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)
+
+## Sponsored
+
+<div align="center">
+  <img src="https://exa.imgix.net/site/brand/exa-mark-email.png" alt="Exa logo" width="100">
+  <p>
+    Sponsored by <strong>Exa</strong>, the search engine for AI.
+    <a href="https://exa.ai/?utm_source=github&utm_medium=readme&utm_campaign=oss_builder_grant&utm_content=oss_b261d64c23bc6c5842eb0cf5357289ed">Try Exa Search →</a>
+  </p>
+</div>
