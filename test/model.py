@@ -2348,6 +2348,12 @@ async def argument_boundaries():
         """Check the amount."""
         raise AssertionError("Non-finite value reached the tool")
 
+    # A custom model can bypass the provider's JSON decoder.
+    invalid = {"calls": [{"name": "amount", "args": {"value": "\ud800"}}]}
+    model = Item(generate=AsyncMock(side_effect=[invalid, {"text": "Try again"}]))
+    result = await Agent(model, tools=[amount]).run("Check the amount")
+    assert result.output == "Try again" and model.generate.await_count == 2
+
     for literal in ("NaN", "Infinity", "-Infinity", "1e999", "-1e-999", '"\ud800"'):
         attempts = []
 

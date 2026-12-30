@@ -849,9 +849,11 @@ class Agent:
                     return _Stop("error"), []
                 except ValidationError as error:
                     issue = input_issue(fn.inputs, error)
-                    return {
-                        "invalidCall": {"name": name, "args": args, "schema": specs[name]["inputSchema"], **issue}
-                    }, []
+                    if issue is None:
+                        return None, []
+                    if issue:
+                        issue.update(args=args, schema=specs[name]["inputSchema"])
+                    return {"invalidCall": {"name": name, **issue}}, []
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})

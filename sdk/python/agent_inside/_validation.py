@@ -382,14 +382,18 @@ def validate_output(adapter, raw, *, by_name=None):
 
 
 def input_issue(inputs, error):
-    _, wire_locations = _input_checks(inputs, False, False)
-    if not wire_locations:
-        return {}
     issues = error.errors(include_input=False, include_context=False, include_url=False)
     if not issues:
         return {}
     code = issues[0]["type"]
-    issue = {"path": issues[0]["loc"]}
+    path = issues[0]["loc"]
+    # An undecodable document cannot be included in the next turn receipt.
+    if code == "json_invalid" and not path:
+        return None
+    _, wire_locations = _input_checks(inputs, False, False)
+    if not wire_locations or not path:
+        return {}
+    issue = {"path": path}
     if code in ("int_type", "float_type", "bool_type", "string_type", "list_type", "dict_type", "model_type"):
         issue["kind"] = "type"
     elif code in ("enum", "literal_error"):
