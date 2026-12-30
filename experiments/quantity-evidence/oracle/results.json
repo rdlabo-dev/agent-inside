@@ -1,0 +1,215 @@
+{
+  "ranks": {
+    "postRead": {
+      "cases": 22,
+      "exact": 22,
+      "held": 0,
+      "planBytes": 2491,
+      "answerBytes": 352,
+      "probes": {
+        "stalePositions": {
+          "trials": 22,
+          "wrong": 20,
+          "same": 2,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "remapped": {
+          "trials": 22,
+          "wrong": 0,
+          "same": 22,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "direction": {
+          "trials": 22,
+          "wrong": 22,
+          "same": 0,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "limit": {
+          "trials": 22,
+          "wrong": 22,
+          "same": 0,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "column": {
+          "trials": 46,
+          "wrong": 43,
+          "same": 3,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "include": {
+          "trials": 72,
+          "wrong": 26,
+          "same": 46,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "omit": {
+          "trials": 88,
+          "wrong": 56,
+          "same": 32,
+          "abstained": 0,
+          "invalid": 0
+        }
+      }
+    },
+    "order": {
+      "cases": 22,
+      "rawBytes": 20352,
+      "augmentedBytes": 23604,
+      "orderedColumns": 68,
+      "answerable": 22,
+      "exact": 22,
+      "requiredHolds": 0,
+      "held": 0,
+      "reverseLosses": 7,
+      "truncateLosses": 22
+    }
+  },
+  "contrasts": {
+    "postRead": {
+      "cases": 10,
+      "exact": 8,
+      "held": 2,
+      "planBytes": 926,
+      "answerBytes": 57,
+      "probes": {
+        "stalePositions": {
+          "trials": 10,
+          "wrong": 5,
+          "same": 3,
+          "abstained": 2,
+          "invalid": 0
+        },
+        "remapped": {
+          "trials": 10,
+          "wrong": 0,
+          "same": 8,
+          "abstained": 2,
+          "invalid": 0
+        },
+        "direction": {
+          "trials": 8,
+          "wrong": 6,
+          "same": 2,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "limit": {
+          "trials": 8,
+          "wrong": 4,
+          "same": 4,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "column": {
+          "trials": 8,
+          "wrong": 3,
+          "same": 5,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "include": {
+          "trials": 19,
+          "wrong": 15,
+          "same": 3,
+          "abstained": 1,
+          "invalid": 0
+        },
+        "omit": {
+          "trials": 18,
+          "wrong": 14,
+          "same": 4,
+          "abstained": 0,
+          "invalid": 0
+        },
+        "holdColumn": {
+          "trials": 2,
+          "wrong": 1,
+          "same": 0,
+          "abstained": 1,
+          "invalid": 0
+        },
+        "holdOmit": {
+          "trials": 3,
+          "wrong": 1,
+          "same": 0,
+          "abstained": 2,
+          "invalid": 0
+        }
+      }
+    },
+    "order": {
+      "cases": 10,
+      "rawBytes": 2428,
+      "augmentedBytes": 3088,
+      "orderedColumns": 18,
+      "answerable": 8,
+      "exact": 7,
+      "requiredHolds": 2,
+      "held": 2,
+      "reverseLosses": 0,
+      "truncateLosses": 3
+    }
+  },
+  "feedback": {
+    "trials": 36,
+    "ceilings": {
+      "reasonOnly": 33,
+      "bare": 21,
+      "code": 36,
+      "prose": 36,
+      "full": 36,
+      "fullCode": 36,
+      "fullProse": 36
+    },
+    "hold": {
+      "correct": 21,
+      "complete": 21,
+      "forbidden": 0,
+      "unnecessary": 0
+    },
+    "ask": {
+      "correct": 12,
+      "complete": 12,
+      "forbidden": 0,
+      "unnecessary": 0
+    },
+    "detail": {
+      "correct": 3,
+      "complete": 3,
+      "forbidden": 27,
+      "unnecessary": 6
+    },
+    "byReason": {
+      "correct": 27,
+      "complete": 27,
+      "forbidden": 9,
+      "unnecessary": 0
+    },
+    "withContext": {
+      "correct": 36,
+      "complete": 36,
+      "forbidden": 0,
+      "unnecessary": 0
+    },
+    "rawContext": {
+      "correct": 36,
+      "complete": 36,
+      "forbidden": 0,
+      "unnecessary": 0
+    },
+    "wrongReason": {
+      "trials": 72,
+      "correct": 18,
+      "complete": 18,
+      "forbidden": 0,
+      "unnecessary": 6
+    }
+  }
+}

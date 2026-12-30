@@ -22,4 +22,8 @@ The [examples](tests/claims.rs) supply the intended quantity, observation time, 
 
 The calculator cannot establish these premises or detect a missing interpretation. If the question names a different column, even an exact conversion can give the wrong answer. Keep the original request, history and observations available. No app declarations, prompts, permissions or SDK behavior change.
 
+## After a tool returns
+
+[Three offline oracle experiments](oracle/README.md) test choosing a calculation after a lookup, showing numeric order while keeping every row and explaining an unresolved comparison. They include rejected shortcuts, reproducible counterexamples and inputs for a later model comparison.
+
 [Counterexamples and earlier experiments](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/follow-up/README.md)
