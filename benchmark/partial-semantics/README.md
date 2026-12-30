@@ -4,15 +4,17 @@ A print log records the same work as **2,790 printed sides** and **1,395 sheets*
 
 The strongest results came from keeping the meaning of an observed value and computing a fixed answer **when the field and operation were already known**. We could not reliably recover those choices from the request. None of the three finalists qualified for adoption in the SDK.
 
+See [Rejected approaches](rejected.md) for the counterexamples, the 28 oracle decisions and the conditions that would justify another test.
+
 ## What the model could see
 
 | Change | Successful trials with Luna | Decision |
 | --- | --- | --- |
-| Repeat existing public field descriptions alongside results after tool definitions disappear | 43 → 84 of 96, 84 → 92 of 144, 23 → 39 of 48 | Retain as a comparison. Total tokens rose in all three sets. Time varied. Every variant in the first set made a read on all 12 trials that prohibited it. |
+| Repeat existing public field descriptions alongside results after tool definitions disappear | 43 → 84 of 96, 84 → 92 of 144, 23 → 39 of 48 | Retain as a comparison. In separate tests, [both SDK prototypes](rejected.md#automatic-field-descriptions) changed all 72 ordinary second requests and could resend stripped descriptions. |
 | Send the full graph at every step | 15 → 66 of 96 at a one-step limit, 63 → 58 of 96 at three | Reject as a default. With three steps total tokens rose from 79,420 to 365,241. |
 | Resolve references in the SDK before presenting the same facts | 29 → 38 of 44, or 37 with extra prose | Investigate further. Nine gains and no losses for resolution alone, across 15 problem structures. The study stopped during development, before confirmation. |
 
-[Field descriptions](../../docs/concepts/benchmarks.md#output-field-descriptions) were already available to both arms. These runs cannot tell us the effect of asking developers to write new descriptions. See the [presentation controls](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live.md) and [incomplete reference study](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live-oracle/handoff.md).
+[Field descriptions](../../docs/concepts/benchmarks.md#output-field-descriptions) were already available to both arms. Repeating them increased total tokens on all three sets. Median time moved in both directions. In H every variant read on all 12 trials that prohibited it. These runs cannot tell us the effect of asking developers to write new descriptions. See the [presentation controls](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live.md) and [incomplete reference study](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live-oracle/handoff.md).
 
 ## What if the harness already understood the request?
 
