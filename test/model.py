@@ -270,6 +270,34 @@ async def restore_output():
 asyncio.run(restore_output())
 
 
+async def input_locations(*, by_alias=True, by_name=False):
+    class Group(BaseModel):
+        model_config = ConfigDict(loc_by_alias=by_alias, validate_by_name=by_name)
+        guests: int = Field(alias="partySize")
+        partySize: str = Field(alias="area")
+
+    @tool()
+    def seating(group: Group) -> str:
+        """Look up seats."""
+        raise AssertionError("Invalid group executed")
+
+    args = {"group": {"partySize": 4, "area": 5}}
+    if by_name:
+        del args["group"]["area"]
+    steps = [{"calls": [{"name": "seating", "args": args}]}, {"text": "Which area?"}]
+    model = Item(generate=AsyncMock(side_effect=steps))
+    await Agent(model, tools=[seating]).run("Seats for four?")
+    hint = model.generate.await_args.kwargs["system"]
+    assert "Invalid input for seating" in hint and "partySize" not in hint
+    if by_alias and not by_name:
+        assert "group.area (string)" in hint
+
+
+asyncio.run(input_locations())
+asyncio.run(input_locations(by_alias=False))
+asyncio.run(input_locations(by_name=True))
+
+
 async def measured_value():
     value = 1 + 2**-17
 

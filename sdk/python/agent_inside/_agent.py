@@ -848,7 +848,7 @@ class Agent:
                 except _ProposalOverflow:
                     return _Stop("error"), []
                 except ValidationError as error:
-                    issue = input_issue(error)
+                    issue = input_issue(fn.inputs, error)
                     return {
                         "invalidCall": {"name": name, "args": args, "schema": specs[name]["inputSchema"], **issue}
                     }, []
