@@ -1,4 +1,6 @@
-# Partial semantics experiment
+# Partial semantics research archive
+
+**The original ranking was withdrawn.** All three finalists relied on extra application declarations. Read the [follow-up and failure cases](evaluation/follow-up/README.md) before interpreting the results. The [historical PR description](evaluation/record.md) also preserves experiments that had no separate report.
 
 Inspect what a small offline parser can recover from a request, a tool definition, its arguments and its result. These prototypes are isolated from the SDK. The offline commands use no model or live service.
 

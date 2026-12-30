@@ -1,6 +1,6 @@
 # Choosing how to process a tool result
 
-**Adopt the full plan with a shorter opening and reversible result display (`P-B5L-MN`) as the next research prototype. Keep the ordinary SDK as the default.** The full plan won eight more trials than the SDK, largely on sums with a strict or inclusive cutoff. It used 2.3% more tokens, took 0.9% longer at the median and twice re-read the old target after a correction where the SDK asked for clarification. No candidate met the [deployment criteria](PLAN.md).
+**The original ranking selected `P-B5L-MN` for research. We [withdrew that recommendation](../follow-up/README.md) because all three finalists needed extra application declarations.** The full plan won eight more trials than the SDK, largely on sums with a strict or inclusive cutoff. It used 2.3% more tokens, took 0.9% longer at the median and twice re-read the old target after a correction where the SDK asked for clarification. No candidate met the [deployment criteria](PLAN.md).
 
 ## Final order on unseen questions
 
@@ -23,7 +23,7 @@ We screened [24 combinations and two diagnostic controls](screen.md) on English 
 
 | Decision | What the evidence supports |
 | --- | --- |
-| Adopt for research | Keep the model-selected read and the full calculation plan in the same request. When the result is complete, summing a column after filtering on a different one is the strongest example. [Check the boundary and missing-data cases](results.md). |
+| Original research choice, later withdrawn | Keep the model-selected read and the full calculation plan in the same request. When the result is complete, summing a column after filtering on a different one is the strongest example. [Check the boundary and missing-data cases](results.md). |
 | Reject as defaults | The [full semantic graph, hard pruning and inferred read shortcuts](previous.md) respectively cost more, lost required facts or proposed reads outside the request. The compact contract also left out required answer fields. Supplied Oracle plans remain useful as upper bounds only. |
 | Useful alone, reject together | In the [matched filtering experiment](../oracle/hypotheses.md), filtering alone improved 173 to 209 passes out of 240. Combining it with ranking and column removal fell to 172. The 53 lost successes all lacked fields the visible tool definition still required. |
 
