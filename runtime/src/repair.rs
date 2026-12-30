@@ -8,11 +8,19 @@ fn identifier(value: &Value) -> Option<&str> {
     })
 }
 
+// Follow one local reference per segment, including the final field.
+fn resolve<'a>(root: &'a Value, schema: &'a Value) -> Option<&'a Value> {
+    match schema["$ref"].as_str() {
+        Some(reference) => root.pointer(reference.strip_prefix('#')?),
+        None => Some(schema),
+    }
+}
+
 // A validator may report arbitrary keys, including keys from transformed data.
 // Only name fields declared in the schema offered for this request.
 fn field(issue: &Value) -> Option<(String, &Value, bool)> {
     let root = &issue["schema"];
-    let mut schema = root;
+    let mut schema = resolve(root, root)?;
     let mut raw = &issue["args"];
     let mut path = String::new();
     let parts = issue["path"].as_array()?;
@@ -20,13 +28,10 @@ fn field(issue: &Value) -> Option<(String, &Value, bool)> {
         return None;
     }
     for (i, part) in parts.iter().enumerate() {
-        if let Some(reference) = schema["$ref"].as_str() {
-            schema = root.pointer(reference.strip_prefix('#')?)?;
-        }
         if let Some(index) = part.as_u64() {
             let index = usize::try_from(index).ok()?;
             raw = raw.as_array()?.get(index)?;
-            schema = schema.get("items")?;
+            schema = resolve(root, schema.get("items")?)?;
             path.push_str(&format!("[{index}]"));
         } else {
             let key = identifier(part)?;
@@ -34,7 +39,7 @@ fn field(issue: &Value) -> Option<(String, &Value, bool)> {
                 path.push('.');
             }
             path.push_str(key);
-            let child = schema["properties"].get(key)?;
+            let child = resolve(root, schema["properties"].get(key)?)?;
             let Some(value) = raw.as_object()?.get(key) else {
                 return (i + 1 == parts.len() && schema["required"].as_array()?.contains(part))
                     .then_some((path, child, true));
@@ -89,6 +94,18 @@ pub(super) fn correction(issue: &Value) -> String {
 mod tests {
     use super::correction;
     use serde_json::json;
+
+    #[test]
+    fn reused_field_keeps_its_type_when_missing_or_invalid() {
+        let mut issue = json!({
+            "name":"tables","path":["guests"],"args":{},"kind":"type",
+            "schema":{"required":["guests"],"properties":{"guests":{"$ref":"#/$defs/count"}},
+                      "$defs":{"count":{"type":"integer"}}}
+        });
+        assert!(correction(&issue).contains("Missing required field: guests (integer)"));
+        issue["args"] = json!({"guests":"four"});
+        assert!(correction(&issue).contains("Wrong type: guests (integer)"));
+    }
 
     #[test]
     fn diagnostic_only_names_declared_fields_and_known_types() {
