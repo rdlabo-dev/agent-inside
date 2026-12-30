@@ -99,19 +99,10 @@ With permission `none`, the check returns `False`. A direct call to `tables` rai
 
 Suppose the app needs a supplier ID, but people checking a wine price only need its name and price. Keep the full record in the app. Select the allowed fields inside the read before the result reaches chat or MCP. A validator can accept extra fields and leave them in place.
 
-Call the original function in the authorized part of the app that needs the full record. Keep private names, examples and defaults out of the public schema and description. MCP clients can read structured results even when you customize the displayed text.
-
-## Describe ambiguous output fields
-
-Is `price: 3200` the price of a glass or a bottle? Does it include tax? To help the model answer accurately, describe only what the field name and type leave unclear. Reuse an existing description if it answers those questions.
-
-Use `Annotated` with Pydantic's `Field(description=...)` on `price` in the return type, `PublicWine`. The function's docstring tells the model what it can look up.
-
 ```python id=tools-public-fields
-from typing import Annotated, TypedDict
+from typing import TypedDict
 
 from agent_inside import tool
-from pydantic import Field
 
 class Wine(TypedDict):
     id: int
@@ -124,27 +115,18 @@ def find_wine(id: int) -> Wine:
 
 class PublicWine(TypedDict):
     name: str
-    price: Annotated[int, Field(description="Price per bottle in JPY, including tax")]
+    price: int
 
 @tool(enabled=True)
 def wine(id: int) -> PublicWine:
-    """Look up a wine and its public price."""
+    """Look up a wine and its public price in JPY."""
     record = find_wine(id)
     return {"name": record["name"], "price": record["price"]}
 
 print(wine(1))  # {'name': 'Riesling', 'price': 3200}
 ```
 
-The tool still returns `3200` as a number. Use a field description for facts that hold for every result. If the serving size varies, return it alongside each price.
-
-Check your agent with two questions about the same result.
-
-| Question | What to check |
-| --- | --- |
-| “How much is a bottle of wine 1 with tax?” | The answer gives ¥3,200 per bottle, including tax. |
-| “How much is a glass of wine 1?” | The answer says the glass price is unknown and gives no estimate. |
-
-[See the experiment on output field descriptions](../concepts/benchmarks.md#output-field-descriptions).
+A direct call to the tool also returns only those fields. Call the original function in the authorized part of the app that needs the full record. Keep private names, examples and defaults out of the public schema and description. MCP clients can read structured results even when you customize the displayed text.
 
 ## Test a tool
 
@@ -239,3 +221,37 @@ To exercise the full chat and approval flow, [test your agent offline](../testin
 You reused `find_tables`, added input and output validation, and checked access for each user. You tested all three behaviors without a model or API key.
 
 As you add tools, each can define its own behavior and access rules. The same implementation and tests cover direct calls, chat, and MCP.
+
+## Best practices
+
+### Describe ambiguous output fields
+
+Suppose your agent quotes ¥3,200 for a glass of Riesling. That's the bottle price.
+
+First, call the [wine tool](#return-only-public-fields) directly. If the amount is wrong, fix the lookup. In this example the tool returns the correct amount, `3200`, and specifies yen. It leaves the serving size unclear.
+
+If every price is for one bottle and includes tax, describe that once on `price`. Skip this step if the schema already says so.
+
+Use `Annotated` with Pydantic's `Field(description=...)` in the public return type. Leave the app's `Wine` record and the `wine` function unchanged.
+
+```diff id=tools-describe-price
+- from typing import TypedDict
++ from typing import Annotated, TypedDict
++ from pydantic import Field
+
+  class PublicWine(TypedDict):
+      name: str
+-     price: int
++     price: Annotated[int, Field(description="Per bottle, including tax")]
+```
+
+The description leaves the returned data unchanged. Ask your agent both questions before and after the change.
+
+| Question | What to check |
+| --- | --- |
+| “For wine #1, how much is a bottle including tax?” | The answer gives ¥3,200 per bottle, including tax. |
+| “For wine #1, how much is a glass?” | The answer says the glass price is unknown and gives no estimate. |
+
+If the serving size varies or must always be available, add a field such as `per` to the public output schema and return it alongside the price. The SDK can omit the schema from a model request to fit the [request size limit](../reference/context.md#limits).
+
+[See the experiment on output field descriptions](../concepts/benchmarks.md#output-field-descriptions).

@@ -119,14 +119,10 @@ app = create_mcp_server(
 - For chat, pass `context` and `storage` as keyword arguments to `agent.run()`.
 - For MCP, the `authenticated_guest` function supplied as `context` returns the authenticated user's details for each request.
 
-<!-- text=tools-field-description -->
-Use `Annotated` with Pydantic's `Field(description=...)` on `price` in the return type, `PublicWine`. The function's docstring tells the model what it can look up.
-
 ```python id=tools-public-fields
-from typing import Annotated, TypedDict
+from typing import TypedDict
 
 from agent_inside import tool
-from pydantic import Field
 
 class Wine(TypedDict):
     id: int
@@ -139,13 +135,27 @@ def find_wine(id: int) -> Wine:
 
 class PublicWine(TypedDict):
     name: str
-    price: Annotated[int, Field(description="Price per bottle in JPY, including tax")]
+    price: int
 
 @tool(enabled=True)
 def wine(id: int) -> PublicWine:
-    """Look up a wine and its public price."""
+    """Look up a wine and its public price in JPY."""
     record = find_wine(id)
     return {"name": record["name"], "price": record["price"]}
 
 print(wine(1))  # {'name': 'Riesling', 'price': 3200}
+```
+
+<!-- text=tools-field-description -->
+Use `Annotated` with Pydantic's `Field(description=...)` in the public return type. Leave the app's `Wine` record and the `wine` function unchanged.
+
+```diff id=tools-describe-price
+- from typing import TypedDict
++ from typing import Annotated, TypedDict
++ from pydantic import Field
+
+  class PublicWine(TypedDict):
+      name: str
+-     price: int
++     price: Annotated[int, Field(description="Per bottle, including tax")]
 ```
