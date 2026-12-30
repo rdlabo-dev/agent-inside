@@ -122,6 +122,8 @@ app = create_mcp_server(
 ```python id=tools-public-fields
 from typing import TypedDict
 
+from agent_inside import tool
+
 class Wine(TypedDict):
     id: int
     name: str
@@ -142,4 +144,18 @@ def wine(id: int) -> PublicWine:
     return {"name": record["name"], "price": record["price"]}
 
 print(wine(1))  # {'name': 'Riesling', 'price': 3200}
+```
+
+<!-- text=tools-field-description -->
+Use `Annotated` with Pydantic's `Field(description=...)` in the public return type. Leave the app's `Wine` record and the `wine` function unchanged.
+
+```diff id=tools-describe-price
+- from typing import TypedDict
++ from typing import Annotated, TypedDict
++ from pydantic import Field
+
+  class PublicWine(TypedDict):
+      name: str
+-     price: int
++     price: Annotated[int, Field(description="Per bottle, including tax")]
 ```

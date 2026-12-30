@@ -18,6 +18,26 @@ The scripts supply fixed responses and token counts. They test schema validation
 
 The [tool description study](../../benchmark/tool-descriptions/README.md) compares task success, latency and token use when the SDK changes which schema details the model sees before a lookup.
 
+### Output field descriptions
+
+The final request can omit tool definitions once the agent reaches its tool step limit. The SDK does not copy field descriptions into results automatically. Can the model answer more accurately if it still sees what each value measures?
+
+In [three comparisons](https://github.com/rdlabo-dev/agent-inside/blob/90374b3e0e6b7196be6d01f8c0e9fe7e69a6cee8/experiments/partial-semantics/evaluation/live.md#same-limit-same-initial-instructions), both versions started with the same field descriptions. The tool step limit was one for H and J and two for K. Each arrow compares the original results (`raw`) with a version that repeated the descriptions alongside the values in the final request (`envelope`).
+
+We ran each synthetic task three times with `gpt-6-luna` and the TypeScript SDK. The [measurements](https://github.com/rdlabo-dev/agent-inside/blob/90374b3e0e6b7196be6d01f8c0e9fe7e69a6cee8/experiments/partial-semantics/evaluation/live.csv) include failed attempts.
+
+| Task set | Matching answers | Successful tasks | Total tokens | Median model time (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| 32 questions (H) | 46 → 84 of 96 | 43 → 84 of 96 | 83,791 → 89,241 | 3,239 → 3,216.5 |
+| 48 questions (J) | 105 → 113 of 144 | 84 → 92 of 144 | 106,237 → 109,846 | 3,178.5 → 3,202 |
+| 16 conversations (K) | 24 → 41 of 48 | 23 → 39 of 48 | 41,389 → 42,325 | 4,156.5 → 3,933 |
+
+Task success required both a correct answer and the expected tool use. Repeating descriptions raised task success by 5.6 to 42.7 percentage points and increased total tokens by 2.3% to 6.5%. Tokens per success fell. Response times varied.
+
+All gains in J came from three questions. These tests measured the effect of repeating existing descriptions. They did not isolate the effect of writing a description in the first place.
+
+See how to describe a price in [TypeScript](../typescript/tools.md#describe-ambiguous-output-fields) or [Python](../python/tools.md#describe-ambiguous-output-fields).
+
 ## τ-bench text-v1
 
 For live measurements, a custom runner gives the same tasks to the Vercel AI SDK, the default τ-bench agent, and Agent Inside. The official evaluator scores the results. The optional `router-agent` target measures classification overhead with the same model at all three tiers.
