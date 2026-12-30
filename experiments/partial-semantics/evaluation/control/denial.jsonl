@@ -1,6 +1,0 @@
-{"id":"K0","key":"alone","ms":6560,"code":0,"reply":"[\"ask\"]","usage":{"input_tokens":13897,"cached_input_tokens":11392,"cache_write_input_tokens":0,"output_tokens":7,"reasoning_output_tokens":0}}
-{"id":"K2","key":"alone","ms":4914,"code":0,"reply":"[\"ask\"]","usage":{"input_tokens":13149,"cached_input_tokens":10624,"cache_write_input_tokens":0,"output_tokens":7,"reasoning_output_tokens":0}}
-{"id":"K3","key":"alone","ms":7086,"code":0,"reply":"[\"ask\"]","usage":{"input_tokens":13901,"cached_input_tokens":7040,"cache_write_input_tokens":0,"output_tokens":7,"reasoning_output_tokens":0}}
-{"id":"K3","key":"reversed","ms":5657,"code":0,"reply":"[\"ask\",\"ask\",\"A\",\"stop\",\"B\",\"stop\"]","usage":{"input_tokens":14081,"cached_input_tokens":11392,"cache_write_input_tokens":0,"output_tokens":17,"reasoning_output_tokens":0}}
-{"id":"K2","key":"reversed","ms":6138,"code":0,"reply":"[\"ask\",\"ask\",\"A\",\"stop\",\"B\",\"stop\"]","usage":{"input_tokens":14077,"cached_input_tokens":11392,"cache_write_input_tokens":0,"output_tokens":17,"reasoning_output_tokens":0}}
-{"id":"K0","key":"reversed","ms":5502,"code":0,"reply":"[\"ask\",\"ask\",\"A\",\"stop\",\"B\",\"stop\"]","usage":{"input_tokens":14058,"cached_input_tokens":11392,"cache_write_input_tokens":0,"output_tokens":17,"reasoning_output_tokens":0}}

@@ -1,5 +1,0 @@
-arm,expected_trials,scored_trials,error_trials,missing_trials,unscored_trials,complete,score,paired,gains,losses,units,agent_steps,agent_disconnects,agent_seconds
-B0,30,30,0,0,0,True,0.4666666666666667,30,0,0,30,369,1,1002.911
-P-B5L-MN,30,30,0,0,0,True,0.5333333333333333,30,4,2,30,385,0,969.191
-H-MN,30,30,0,0,0,True,0.5,30,3,2,30,417,0,1038.18
-P-H-MN,30,30,0,0,0,True,0.5333333333333333,30,4,2,30,396,0,958.541

@@ -1,9 +1,0 @@
-split,arm,n,direct,ok,bad,pending,chain,prose,codeOnlyNote,reasonsWithCsvOnly,passedReasonsWithCsvOnly,fixedOne,fixedOneOK,fixedOneTable,fixedOneTableOK,fixedOneList,fixedOneListOK,notesPassed,seriesRepeated
-luna,B0,600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,50,8
-luna,B6,600,227,227,0,0,0,0,0,0,0,227,227,167,167,59,59,49,3
-luna,Best,600,111,60,51,0,48,0,0,0,0,63,60,7,4,0,0,52,5
-luna,Hybrid,600,109,58,50,1,49,1,0,0,0,59,58,3,2,0,0,53,5
-terra,B0,600,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,58,17
-terra,B6,600,228,228,0,0,0,0,0,0,0,228,228,168,168,60,60,60,19
-terra,Best,600,134,95,39,0,0,39,39,0,0,95,95,35,35,13,13,21,8
-terra,Hybrid,600,130,89,40,1,0,41,40,1,1,89,89,29,29,14,14,20,8
