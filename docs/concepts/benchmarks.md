@@ -38,6 +38,10 @@ All gains in J came from three questions. These tests measured the effect of rep
 
 See how to describe a price in [TypeScript](../typescript/tools.md#describe-ambiguous-output-fields) or [Python](../python/tools.md#describe-ambiguous-output-fields).
 
+## Computing an answer from tool results
+
+A print log records 2,790 printed sides and 1,395 sheets. Which number answers the question? The [partial semantics study](../../benchmark/partial-semantics/README.md) compares preserving field meanings, asking the model to choose a calculation and supplying the correct calculation in advance. It also shows when the evidence is insufficient to answer.
+
 ## τ-bench text-v1
 
 For live measurements, a custom runner gives the same tasks to the Vercel AI SDK, the default τ-bench agent, and Agent Inside. The official evaluator scores the results. The optional `router-agent` target measures classification overhead with the same model at all three tiers.
