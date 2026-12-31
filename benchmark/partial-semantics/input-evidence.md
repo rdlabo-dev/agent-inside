@@ -17,7 +17,7 @@ The [earlier comparison](README.md) supplied the missing field to the clarificat
 
 History matching caught all 26 development and 30 evaluation premature Luna batches. Terra had none. The fixtures used literal dates. Two of 90 paired requests to reuse or refresh a result produced identical calls despite opposite instructions. Blocking repeats lost 90 requested refreshes.
 
-In a separate scripted control using the TypeScript and Python SDKs, requiring an active app search prevented all six unwanted reads in each SDK. It also blocked two of six requested reads, both chat-only. An app can supply a day when it owns the active search. A passive selection alone cannot establish a request to search.
+In a separate scripted control using the TypeScript and Python SDKs, requiring an active app search and a matching date prevented all six unwanted reads in each SDK. Two of those proposals had an active search but the wrong date. It also blocked two of six requested reads, both chat-only. An app can supply a day when it owns the active search. A passive selection alone cannot establish a request to search.
 
 ## Which repairs survived a conversation?
 
