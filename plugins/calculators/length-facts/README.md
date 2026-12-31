@@ -1,34 +1,81 @@
-# Check a length against a limit
+# Check whether a length meets a limit
 
-Start with the lookup your app already uses. Describe each public number and
-its unit in the output schema. For example, a rope lookup might return this
-record.
+A rope measures 135 cm end to end. Only **120 cm is usable**. A customer
+needs at least 120 cm of usable rope. Should you include it?
 
-| Field | Description | Value |
-| --- | --- | ---: |
-| `total` | Total length of the rope (mm) | 1350 |
-| `usable` | Usable length of the rope (cm) | 120 |
-| `price` | Price (USD) | 8 |
+| What the customer asks for | Correct answer | Why |
+| --- | --- | --- |
+| At least 120 cm of usable rope | Yes | Exactly 120 cm qualifies. |
+| Over 120 cm of usable rope | No | Exactly 120 cm falls short. |
+| Over 120 cm in total | Yes | The full rope measures 135 cm. |
 
-Try asking whether the usable length is **at least** 120 cm, then whether
-it is **over** 120 cm. If your agent handles both questions reliably, keep
-the lookup as it is. If it misses the boundary, try the local calculator
-on the same examples.
+If the agent recommends this rope for **over** 120 cm of usable length,
+it might have used the total length or counted equality as “over”.
+**Fix the field descriptions first.** If the model still mishandles
+the comparison, the experimental `length-facts` plugin can calculate
+the result locally.
+
+## Make the two lengths clear in the tool
+
+Suppose `readRope` returns `{"total":1350,"usable":120,"price":8}`. The
+warehouse stores total length in millimeters and usable length in
+centimeters. Keep the values and the rest of the record.
+
+**TypeScript** · Describe both measurements in the
+[Zod output schema](../../../docs/typescript/tools.md#describe-ambiguous-output-fields).
+
+```diff
+- total: z.int(),
+- usable: z.int(),
++ total: z.int().describe('Total length of the rope (mm)'),
++ usable: z.int().describe('Usable length of the rope (cm)'),
+```
+
+**Python** · In the [public return type](../../../docs/python/tools.md#describe-ambiguous-output-fields)
+of `read_rope`, use `Annotated` from `typing` and `Field` from `pydantic`.
+
+```diff
+- total: int
+- usable: int
++ total: Annotated[int, Field(description="Total length of the rope (mm)")]
++ usable: Annotated[int, Field(description="Usable length of the rope (cm)")]
+```
+
+Try the three questions above with the tool alone. Change `usable` to
+119, then 121, keeping `total` fixed. If the answers follow the right
+field and switch at the right point, **skip the plugin**.
+
+If the app already checks a cut against stock, waste allowances or minimum
+order sizes, expose that decision through the tool. A length comparison
+alone cannot promise a customer that a cut is available.
+
+## Why try a calculator?
+
+In a [live test of field descriptions](../../../benchmark/partial-semantics/measurements.md#describe-the-reading-first),
+Terra saw an opening of `1.28` and withheld both answers. Adding meters
+to the tool definition was enough to get “no” for **wider than 128 cm**
+and “yes” for **at least 128 cm**. No plugin ran.
+
+Other errors survived a clear label. In an [earlier cord experiment](../../../benchmark/partial-semantics/measurements.md#what-a-calculation-changed),
+the model twice selected an extra roll for a 120 cm cut despite seeing the
+unit. Adding `120 cm = 1200 mm` fixed both attempts. That experiment tested
+a conversion. It did not measure this package's comparisons.
+
+**Coverage is narrow.** In a separate [check of this package](../../../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added),
+it supplied **10 of 32** expected calculations, missed 22 and stayed
+silent on all 32 controls. It handled “Is the usable length less than
+72 cm?” but missed “Is the cord at least 90 cm long from end to end?”
+That check measured what reached a scripted model. We have no live
+accuracy or speed estimate for this package.
 
 ## Try it with the existing tool
 
-Follow the [local setup](../../README.md#build-and-check), then build just
-this calculator from the repository root.
+Use a read-only agent. The SDK skips calculations on turns that offer
+actions, include files or screen context, or request a typed reply.
 
-```sh
-npm run build:plugin -- length-facts
-```
-
-Install the local `@agent-inside/length-facts` tarball for TypeScript or the
-`agent-inside-length-facts` wheel for Python alongside the matching SDK
-from this checkout. Each package includes the length calculator runtime.
-Keep the same model, tool definition and access checks. Enable the
-calculator only on the agent that needs it.
+[Build and install the local SDK and calculator](../../README.md#install-a-local-package)
+from this checkout with `name=length-facts`. Keep your existing
+model and lookup.
 
 ```js
 import { createAgent } from '@agent-inside/core';
@@ -48,45 +95,32 @@ def rope_agent(model, read_rope):
     return Agent(model, tools=[read_rope], plugins=[length_facts()])
 ```
 
-The calculator checks the question against public field descriptions before
-seeing the selected values. Only install code you trust with the question
-and those readings. The model receives the original record and, when one
-field matches, a fact for each row read during the current read-only turn.
+The model gets the original record and, when the calculator can match a
+single length, an extra fact for each row. It still chooses the final
+answer. The calculation uses no extra model call. It leaves the tool
+result, saved readings and MCP response unchanged.
 
-| Question | Extra fact for the example |
+| Question with `usable` back at 120 | Extra fact for the model |
 | --- | --- |
 | Is the usable length of the rope at least 120 cm? | `usable(cm)>=120: true` |
 | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` |
-| 全長は120cm以上ですか？ | `total(cm)>=120: true` |
-| Which ropes have a usable length of at least 120 cm? | `usable(cm)>=120: true` |
-| Which ropes are at least 120 cm long? | None. Both lengths fit the question. |
-| Is the combined length over 120 cm? | None. Each reading describes one object. |
+| Is the total length of the rope over 120 cm? | `total(cm)>120: true` |
+| Which ropes are at least 120 cm long? | None. Both lengths are plausible. |
+| Is the combined length over 120 cm? | None. The calculator checks individual readings. |
 
-The same rule applies to Japanese descriptions. Suppose a tool reports
-`ロープの全長（mm）` and `ロープ有効長（mm）`. Asking
-`全長が120cm以上のロープを教えて` compares the total for each rope.
-`どのロープが120センチ以上？` leaves both plausible, so the model receives
-the ordinary tool result without a calculation.
-
-The same ambiguity remains if a description omits the object, as in
-`有効長（mm）`, or uses a different article, as in `Usable length of a rope`.
-If both fields remain plausible, the SDK stops before sending either value
-to the calculator. Even on its own, an incomplete description cannot support
-a comparison that specifically names the missing object or kind of length.
-
-For a cutting request, both the question and measurement must identify
-the roll. For example, “Which rolls can supply a continuous 120 cm piece?”
-can use `Remaining roll length (mm)`. A reading of 850 mm yields
-`remaining=85cm` for a field named `remaining`. The app still determines
-availability and which objects the readings describe. The calculation
-uses no extra model call and leaves the tool result and saved history intact.
+Omit `plugins` to repeat the test with the same model and tool. Compare
+the final answers, especially when a question leaves the choice of length
+open. Skipping a calculation does not force the model to clarify.
+Use trusted plugins only. They can see the question, public field
+descriptions and selected readings.
 
 ## Check the boundary offline
 
 After installation, try one public reading without a model,
 network connection or credentials. Both examples print `usable(cm)>=120: true`
-followed by `usable(cm)>120: false`. The SDK supplies the readings when an
-agent runs the tool.
+followed by `usable(cm)>120: false`. These examples call the calculator
+directly. During an agent run the SDK supplies the readings and checks
+whether more than one field matches.
 
 Save the TypeScript example as `check-length.mts` and run
 `node check-length.mts` with Node 24.
@@ -119,36 +153,16 @@ for bound in ("at least", "over"):
 
 ## What the tests cover
 
-The recognizer accepts a limited set of English and Japanese questions.
-It skips negation, corrections, multiple clauses and unrelated measurements.
-For example, it skips a diameter check on a 120 cm piece. It also misses
-valid requests with a separate introductory sentence. A previous version
-carried a length past a correction to diameter even without punctuation.
-The [regressions](runtime/tests.rs) include that failure and contrast total, usable
-and end-to-end measurements.
-
-The original 21 [offline cases](test/cases.json) expected 14 notes across 10
-questions. Three now produce no note.
-
-- In `unobserved` the calculator added `ホースの全長(mm), 有効長は未記載`.
-  One total length cannot establish whether another field reports usable length.
-- In `piece-en` and `piece-ja` it gave `length=120cm` based on total cable
-  length. That does not tell us how much remains on a roll. The same rule
-  could even give `desk=140cm` for a question about rolls. Bare sizes and
-  cutting requests without an identified roll also skip the conversion.
-
-The first revision expected 19 notes across 13 of 30 questions. Review
-also found that the shorter label `ロープ有効長` could disappear from the
-candidate set and leave only total length. Both spellings now compete.
-A second issue hid a matching field when its key contained a hyphen.
-Whether a key can be printed in a comparison no longer determines which
-measurements compete.
-An explicit comparison works even when the units match. A conversion
-that would repeat the given value still adds nothing.
-
-The expanded 51 cases expect 41 notes across 24 questions and no notes for
-27 questions. Additional [competing fields](test/choices.json) check which values
-reach the calculator. The [TypeScript](test/typescript.mts) and [Python](test/python.py) checks exercise
-the installed calculators without a model. The shared replay checks what
-a scripted model receives. These checks leave live answer quality, token
-use and latency unmeasured.
+- The calculator recognizes some English and Japanese questions. It
+  skips negation, corrections and unrelated measurements. When two
+  fields plausibly match, the SDK sends neither value to the calculator.
+- For “Which rolls can supply a continuous 120 cm piece?”, a field named
+  `remaining` described as `Remaining roll length (mm)` can turn 850 mm
+  into `remaining=85cm`. A roll's original length says nothing about how
+  much is left, so it cannot support that calculation.
+- The [51 examples](test/cases.json), [18 field choices](test/choices.json)
+  and [Rust tests](runtime/tests.rs) include near misses such as a
+  correction from length to diameter. The [TypeScript](test/typescript.mts)
+  and [Python](test/python.py) checks use the installed packages. The
+  [agent checks](../../README.md#build-and-check) verify which facts reach
+  the next model request.
