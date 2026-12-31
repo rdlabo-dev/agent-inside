@@ -1,6 +1,6 @@
 import { loadTurn } from '#turn';
 import type { Turn } from '#turn';
-import type { ReadFactsPlugin, ReadMeasurement } from './types.js';
+import type { Catalog, Entry, ReadFactsPlugin, ReadMeasurement } from './types.js';
 
 export function registerReadPlugins(plugins: readonly ReadFactsPlugin[] = []) {
   if (!Array.isArray(plugins)) throw new TypeError('Expected an array of read plugins');
@@ -10,11 +10,17 @@ export function registerReadPlugins(plugins: readonly ReadFactsPlugin[] = []) {
   let remaining = Turn.body_limit();
   try {
     for (const plugin of plugins) {
-      const { id, provideReadFacts } = plugin;
+      const { id, provideReadFacts, matchesField } = plugin;
       if (typeof id !== 'string' || id.length >= remaining || typeof provideReadFacts !== 'function')
         throw new TypeError('Expected a plugin ID and provideReadFacts method');
+      if (matchesField !== undefined && typeof matchesField !== 'function')
+        throw new TypeError('Expected a matchesField method');
       remaining -= id.length + 1;
-      registered.push({ id, provideReadFacts: provideReadFacts.bind(plugin) });
+      registered.push({
+        id,
+        matchesField: matchesField?.bind(plugin),
+        provideReadFacts: provideReadFacts.bind(plugin),
+      });
     }
   } catch (cause) {
     throw new TypeError('Invalid read plugin', { cause });
@@ -23,28 +29,81 @@ export function registerReadPlugins(plugins: readonly ReadFactsPlugin[] = []) {
     throw new TypeError('Invalid or duplicate read plugin ID');
 
   return function forTurn(turn: Turn, question: string, checkAccess: () => void) {
-    let cached: { measurement: string; facts?: readonly string[] } | undefined;
-    return function readFacts(schema: string) {
-      // Recheck the current schema on every generation, even when retrying the same reads.
-      const measurement = turn.read_measurement(schema);
-      if (!measurement) return;
-      if (!cached || cached.measurement !== measurement) {
-        const replies = collect(registered, question, measurement, checkAccess);
-        const facts = replies?.length && turn.read_facts(JSON.stringify(replies));
-        cached = { measurement, facts: facts ? JSON.parse(facts) : undefined };
+    let cached: { fields: string; facts?: readonly (string | null)[] } | undefined;
+    return function readFacts(history: Entry[], outputs: ReadonlyMap<string, string>, answerReads?: Catalog) {
+      const schemas = new Map<string, string>();
+      for (const row of history) {
+        if (!('call' in row) || schemas.has(row.call.name)) continue;
+        const { name } = row.call;
+        let schema = outputs.get(name);
+        // Refresh only used definitions when the final reply offers no tools.
+        const tool = answerReads?.get(name);
+        if (tool?.read) {
+          try {
+            schema = JSON.stringify(tool.outputSchema());
+          } catch {
+            return;
+          }
+        }
+        if (!schema) return;
+        schemas.set(name, schema);
+      }
+      if (!schemas.size) return;
+      const fields = turn.read_fields(JSON.stringify(Object.fromEntries(schemas)), registered.length);
+      if (!fields) return;
+      // History is append-only within one turn. Rust includes the read count in the key.
+      if (cached?.fields !== fields) {
+        const replies = collect(registered, question, turn, JSON.parse(fields).fields, checkAccess);
+        const facts = replies && turn.read_facts(replies);
+        cached = { fields, facts: facts ? JSON.parse(facts) : undefined };
       }
       return cached.facts;
     };
   };
 }
 
-function collect(plugins: readonly ReadFactsPlugin[], question: string, measurement: string, checkAccess: () => void) {
-  const { field, description, values }: Omit<ReadMeasurement, 'question'> = JSON.parse(measurement);
-  const replies: [string, string[]][] = [];
+function collect(
+  plugins: readonly ReadFactsPlugin[],
+  question: string,
+  turn: Turn,
+  fields: [string, string][],
+  checkAccess: () => void,
+) {
+  const selections: (boolean[] | null)[] = [];
+  for (const { matchesField } of plugins) {
+    if (!matchesField) {
+      selections.push(null);
+      continue;
+    }
+    const matches = [];
+    for (const [field, description] of fields) {
+      checkAccess();
+      try {
+        const result: unknown = matchesField(question, field, description);
+        if (result instanceof Promise) void result.catch(() => {});
+        if (typeof result !== 'boolean') return;
+        matches.push(result);
+      } catch {
+        return;
+      }
+    }
+    selections.push(matches);
+  }
+  const measurement = turn.read_measurement(JSON.stringify(selections));
+  if (!measurement) return;
+  const {
+    field,
+    description,
+    values,
+    column,
+    plugins: selected,
+  }: Omit<ReadMeasurement, 'question'> & { column: number; plugins: number[] } = JSON.parse(measurement);
+  const replies: [string, string[], boolean][] = [];
   const Turn = loadTurn();
   const limit = Turn.text_limit();
   let remaining = Turn.body_limit();
-  for (const { id, provideReadFacts } of plugins) {
+  for (const index of selected) {
+    const { id, provideReadFacts, matchesField } = plugins[index];
     checkAccess();
     const input = Object.freeze({ question, field, description, values: Object.freeze([...values]) });
     try {
@@ -64,10 +123,10 @@ function collect(plugins: readonly ReadFactsPlugin[], question: string, measurem
         remaining -= fact.length;
         facts.push(fact);
       }
-      replies.push([id, facts]);
+      replies.push([id, facts, !!matchesField]);
     } catch {
       return;
     }
   }
-  return replies;
+  if (replies.length) return JSON.stringify([column, replies]);
 }

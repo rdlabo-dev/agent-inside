@@ -13,7 +13,7 @@ import type {
 } from '@ai-sdk/provider';
 import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
 
-function prompt(system: string, question: string, history: Entry[], facts?: readonly string[]) {
+function prompt(system: string, question: string, history: Entry[], facts?: readonly (string | null)[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
   function addRead({ call, result }: Extract<Entry, { call: unknown }>, toolCallId: string, fact?: string) {
     const ref = { toolCallId, toolName: call.name };
@@ -45,7 +45,7 @@ function prompt(system: string, question: string, history: Entry[], facts?: read
   let index = 0;
   for (const entry of history) {
     if ('call' in entry) {
-      addRead(entry, 'read' + index, facts?.[index]);
+      addRead(entry, 'read' + index, facts?.[index] ?? undefined);
       index++;
     }
   }
@@ -122,7 +122,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     return {
       bytes,
       outputs,
-      includeFacts(facts: readonly string[], fits: (bytes: number) => boolean) {
+      includeFacts(facts: readonly (string | null)[], fits: (bytes: number) => boolean) {
         const annotated = prompt(system, question, cmd.history, facts);
         if (fits(jsonBytes({ ...options, prompt: annotated.messages }))) {
           view = annotated;

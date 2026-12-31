@@ -5,22 +5,35 @@ import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 
 const { cases, ids, setups } = panel;
 
-async function journey(options, row, registered, revoke = false) {
+export async function journey(options, row, registered, shape, revoke = false) {
   const [id, question, field, description, tokens] = row;
   const values = tokens.map(token => JSON.parse(token));
   let allowed = true;
   const executions = [],
     requests = [];
   const output = values.includes(null) ? z.number().nullable() : z.number();
+  const columns = { [field]: output.describe(description) };
+  const records = values.map(value => ({ [field]: value }));
+  for (const [other, [label, value]] of Object.entries(row[6] ?? {})) {
+    columns[other] = z.number().nullable().describe(label);
+    records[0][other] = value;
+  }
+  if (shape === 'record' || shape === 'list') {
+    columns.title = z.string();
+    columns.priceJPY = z.number().describe('Price including tax (JPY)');
+    records.forEach((item, i) => Object.assign(item, { title: 'Offer ' + i, priceJPY: 3200 + i }));
+  }
+  const record = z.object(columns);
+  const reads = shape === 'list' && values.length ? [{ items: records }] : records;
   const readMeasure = tool({
     enabled: () => allowed,
     description: 'Read a measurement',
     inputSchema: z.object({ slot: z.number() }),
-    outputSchema: z.object({ [field]: output.describe(description) }),
+    outputSchema: shape === 'list' ? z.object({ items: z.array(record) }) : record,
     execute({ slot }) {
       executions.push(slot);
       if (revoke) allowed = false;
-      return { [field]: values[slot], privateTag: 'must-never-cross' };
+      return { ...reads[slot], privateTag: 'must-never-cross' };
     },
   });
   const scripted = {
@@ -28,7 +41,7 @@ async function journey(options, row, registered, revoke = false) {
       const call = !requests.length && values.length > 0;
       requests.push(JSON.parse(JSON.stringify(options)));
       const content = call
-        ? values.map((_, slot) => ({
+        ? reads.map((_, slot) => ({
             type: 'tool-call',
             toolCallId: 'call' + slot,
             toolName: 'readMeasure',
@@ -53,16 +66,16 @@ async function journey(options, row, registered, revoke = false) {
   assert.equal(result.usage.requests, requests.length);
   assert.deepEqual(
     executions,
-    values.map((_, slot) => slot),
+    reads.map((_, slot) => slot),
   );
   const saved = (await storage.load(result.threadId)).messages;
   assert.equal(saved[0].content, question);
   const tools = saved.at(-1).tools ?? [];
   // The SDK excludes non-portable integers from persisted read history.
-  const portable = values.every(n => Math.abs(n) < 2 ** 53) ? values : [];
+  const portable = values.every(n => Math.abs(n) < 2 ** 53) ? reads : [];
   assert.deepEqual(
     tools.map(t => t.output),
-    JSON.parse(JSON.stringify(portable.map(n => ({ [field]: n })))),
+    JSON.parse(JSON.stringify(portable)),
   );
   assert.doesNotMatch(JSON.stringify([requests, saved]), /must-never-cross/);
   const notes = [];
@@ -77,28 +90,41 @@ async function journey(options, row, registered, revoke = false) {
   return { requests, notes, saved, reads: executions.length, savedReads: tools.length };
 }
 
-export async function replay(options) {
-  const report = [];
-  for (const row of cases) {
-    const [id, , field, , , expected] = row;
-    const base = await journey(options, row, []);
-    assert.deepEqual(base.notes, []);
-    for (const configuration of setups.slice(1)) {
-      const result = await journey(options, row, configuration);
-      const wanted =
-        expected && configuration.includes(expected[0])
-          ? expected.slice(1).map(fact => ({ plugin: expected[0], field, fact }))
-          : [];
-      assert.deepEqual(result.notes, wanted, id);
-      assert.deepEqual(result.requests[0], base.requests[0], id);
-      if (!wanted.length) assert.deepEqual(result.requests, base.requests, id);
-      assert.deepEqual(result.saved, base.saved, id);
-      report.push([id, configuration, result.notes, result.reads, result.requests.length, result.savedReads]);
+export async function replay(options, installed = false) {
+  const all = {};
+  for (const shape of installed ? ['single', 'record', 'list'] : ['legacy']) {
+    const report = [];
+    for (const row of cases) {
+      const [id, , field, description, , expected] = row;
+      const base = await journey(options, row, [], shape);
+      assert.deepEqual(base.notes, []);
+      for (const configuration of setups.slice(1)) {
+        const result = await journey(options, row, configuration, shape);
+        let wanted = [];
+        if (expected && configuration.includes(expected[0])) {
+          const note = { plugin: expected[0], field };
+          if (installed) note.description = description;
+          const facts = expected.slice(1);
+          wanted = shape === 'list' ? [{ ...note, array: 'items', facts }] : facts.map(fact => ({ ...note, fact }));
+        }
+        assert.deepEqual(result.notes, wanted, id);
+        assert.deepEqual(result.requests[0], base.requests[0], id);
+        if (!wanted.length) assert.deepEqual(result.requests, base.requests, id);
+        assert.deepEqual(result.saved, base.saved, id);
+        report.push([id, configuration, result.notes, result.reads, result.requests.length, result.savedReads]);
+      }
     }
+    all[shape] = report;
   }
   const first = cases.find(row => row[4].length);
-  await journey(options, [...first.slice(0, 4), first[4].slice(0, 1), null], ids, true);
-  console.log(JSON.stringify(report));
+  await journey(
+    options,
+    [...first.slice(0, 4), first[4].slice(0, 1), null],
+    ids,
+    installed ? 'record' : 'legacy',
+    true,
+  );
+  console.log(JSON.stringify(installed ? all : all.legacy));
 }
 
 if (import.meta.main) {

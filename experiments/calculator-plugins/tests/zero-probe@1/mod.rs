@@ -1,8 +1,12 @@
 // Only copied into a temporary build. Never available to the normal package.
 use crate::types::Measurement;
 
+pub(crate) fn matches_field(question: &str, _field: &str, description: &str) -> bool {
+    question == format!("Is {description} zero?")
+}
+
 pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>> {
-    if input.question != format!("Is {} zero?", input.description) {
+    if !matches_field(input.question, input.field, input.description) {
         return None;
     }
     Some(

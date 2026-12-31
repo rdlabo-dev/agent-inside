@@ -7,6 +7,7 @@ pub struct Measurement<'a> {
 
 pub(crate) struct Plugin {
     pub id: &'static str,
+    pub matches_field: fn(&str, &str, &str) -> bool,
     pub calculate: fn(&Measurement<'_>) -> Option<Vec<String>>,
 }
 

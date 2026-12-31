@@ -387,12 +387,10 @@ export function runtime<C extends object>({
           reset();
           if (!connection) throw new Error('Unexpected inference');
           const { compress, classify, tier } = cmd;
-          const visible = new Map(compress || classify ? [] : visibleTools(context));
+          let visible = new Map(compress || classify ? [] : visibleTools(context));
           if (!compress && !classify) checkAccess(visible);
-          const first = readFacts && !compress && !classify && cmd.history[0];
-          const readName = first && 'call' in first ? first.call.name : undefined;
-          const answerRead = cmd.answerOnly && readName ? visible.get(readName) : undefined;
-          if (cmd.answerOnly) visible.clear();
+          const answerReads = cmd.answerOnly ? visible : undefined;
+          if (cmd.answerOnly) visible = new Map();
           else if (!session) for (const name of visible.keys()) requiredTools.add(name);
           let request =
             compress || classify
@@ -406,17 +404,8 @@ export function runtime<C extends object>({
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
           // Only add facts if the complete request fits. Never displace a schema or a saved read.
-          if (!limitReason && readFacts && readName) {
-            let schema = request.outputs.get(readName);
-            if (answerRead?.read) {
-              // This tool-free reply needs a fresh definition only for the optional calculation.
-              try {
-                schema = JSON.stringify(answerRead.outputSchema());
-              } catch {
-                schema = undefined;
-              }
-            }
-            const facts = schema && readFacts(schema);
+          if (!limitReason && readFacts && !compress && !classify) {
+            const facts = readFacts(cmd.history, request.outputs, answerReads);
             if (facts) request.includeFacts(facts, bytes => !checkSize(bytes));
           }
           let compact = false;

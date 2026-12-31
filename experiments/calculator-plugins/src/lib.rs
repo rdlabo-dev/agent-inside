@@ -44,6 +44,15 @@ pub fn dimension(description: &str) -> Option<String> {
     )
 }
 
+// Resolve an explicit target from public metadata before receiving any readings.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
+#[cfg_attr(feature = "pyo3", pyfunction)]
+pub fn matches_field(id: &str, question: &str, field: &str, description: &str) -> bool {
+    PLUGINS
+        .iter()
+        .any(|p| p.id == id && (p.matches_field)(question, field, description))
+}
+
 // The package binds the IDs. Callers supply only verified, current read data.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
 #[cfg_attr(feature = "pyo3", pyfunction)]
@@ -106,6 +115,7 @@ fn run<'a>(
 fn _calculators(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(registered, module)?)?;
     module.add_function(wrap_pyfunction!(dimension, module)?)?;
+    module.add_function(wrap_pyfunction!(matches_field, module)?)?;
     module.add_function(wrap_pyfunction!(evaluate, module)?)
 }
 
@@ -124,10 +134,12 @@ mod tests {
         };
         let other = Plugin {
             id: "test-only@1",
+            matches_field: |_, _, _| false,
             calculate: |m| Some(m.values.iter().map(|v| format!("{}s", v)).collect()),
         };
         let second = &Plugin {
             id: "second@1",
+            matches_field: |_, _, _| false,
             calculate: |_| Some(vec!["another".into()]),
         };
         assert_eq!(
@@ -150,10 +162,12 @@ mod tests {
         for plugin in [
             Plugin {
                 id: "short",
+                matches_field: |_, _, _| false,
                 calculate: |_| Some(vec!["only one".into()]),
             },
             Plugin {
                 id: "empty",
+                matches_field: |_, _, _| false,
                 calculate: |_| Some(vec!["first".into(), " ".into()]),
             },
         ] {

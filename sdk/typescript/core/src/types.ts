@@ -410,7 +410,7 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 
 type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 
-/** The current question and every eligible reading so far, in read order. Values are canonical decimal strings. */
+/** One field of fresh reads, in tool-call and row order. Values are canonical decimal strings. */
 export type ReadMeasurement = {
   readonly question: string;
   readonly field: string;
@@ -422,6 +422,8 @@ export type ReadMeasurement = {
 export type ReadFactsPlugin = {
   /** Unique versioned name, for example `unit-conversion@1`. */
   readonly id: string;
+  /** Match a described numeric field without its values. Omit for single-field records on a fresh turn only. */
+  matchesField?(question: string, field: string, description: string): boolean;
   /** Return one nonblank fact per value or decline with undefined. Multiple answers discard all facts. */
   provideReadFacts(measurement: ReadMeasurement): readonly string[] | undefined;
 };
@@ -434,7 +436,7 @@ export type ModelOptions = (
       router: Model;
     }
 ) & {
-  /** Only register plugins allowed to see the full question and all eligible readings. Facts go to the model only. */
+  /** Trusted local calculators may see the question, numeric field descriptions and the values of one matched field. */
   plugins?: readonly ReadFactsPlugin[];
   limits?: {
     /** Steps per question (1–255, default 5). If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. */
