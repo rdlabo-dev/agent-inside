@@ -1,3 +1,5 @@
+use alloc::string::String;
+
 pub struct Measurement<'a> {
     pub question: &'a str,
     pub field: &'a str,

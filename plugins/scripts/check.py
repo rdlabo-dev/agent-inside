@@ -94,7 +94,6 @@ def verify(app, plugins, env, examples=False):
     tsc = [
         BIN / "tsc",
         "--strict",
-        "--skipLibCheck",
         "--noEmit",
         "--allowImportingTsExtensions",
         "--resolveJsonModule",
@@ -107,15 +106,19 @@ def verify(app, plugins, env, examples=False):
         for plugin in plugins:
             shutil.copyfile(plugin / "test/typescript.mts", app / "example.mts")
             shutil.copyfile(plugin / "test/python.py", app / "example.py")
-            run(*tsc, "example.mts", cwd=app, env=env)
+            declarations = sorted((app / "node_modules/@agent-inside" / plugin.name / "lib").rglob("*.d.ts"))
+            assert declarations, plugin.name
+            run(*tsc, "example.mts", *declarations, cwd=app, env=env)
             run("node", "example.mts", cwd=app, env=env)
             run(sys.executable, "-B", "example.py", cwd=app, env=env)
-    run(*tsc, "tests/installed.mts", cwd=app, env=env)
+    run(*tsc, "--skipLibCheck", "tests/installed.mts", cwd=app, env=env)
     run(
         BIN / "esbuild",
         "tests/installed.mts",
         "--bundle",
         "--platform=browser",
+        # Exercise the embedded decoder even when Node runs this bundle.
+        "--define:globalThis.process=undefined",
         "--format=esm",
         "--outfile=browser.mjs",
         cwd=app,

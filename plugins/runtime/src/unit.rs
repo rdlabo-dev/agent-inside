@@ -1,6 +1,6 @@
 use crate::types::{Dimension, Number, Unit};
 use Dimension::*;
-use std::borrow::Cow;
+use alloc::borrow::Cow;
 
 // Only fold full-width ASCII in the temporary view. Never rewrite the message.
 pub fn normalize(s: &str) -> Cow<'_, str> {
@@ -61,7 +61,7 @@ pub fn split(s: &str) -> Option<(Unit, &str)> {
             if s.get(..name.len())
                 .is_some_and(|p| p.eq_ignore_ascii_case(name))
             {
-                let mut tail = &s[name.len()..];
+                let mut tail = s.get(name.len()..)?;
                 if name.is_ascii() {
                     tail = tail.strip_prefix(['s', 'S']).unwrap_or(tail);
                     if !boundary(tail) {
@@ -100,7 +100,7 @@ pub fn split_phrase<'a>(text: &'a str, separator: &str) -> Option<(&'a str, &'a 
         .as_bytes()
         .windows(separator.len().max(1))
         .rposition(|part| part.eq_ignore_ascii_case(separator.as_bytes()))?;
-    Some((&text[..index], &text[index + separator.len()..]))
+    Some((text.get(..index)?, text.get(index + separator.len()..)?))
 }
 
 // Read the stored unit only from the public field description.
@@ -135,7 +135,14 @@ pub fn definition(description: &str) -> Option<(&str, Unit)> {
 }
 
 impl Unit {
-    pub fn convert(self, mut value: Number, to: Unit) -> Option<Number> {
+    // A calculator limited to metric lengths can omit general division.
+    // Reject any residual ratio instead of rounding it.
+    pub fn convert_decimal(self, mut value: Number, to: Unit) -> Option<Number> {
+        let (factor, divisor) = self.scale_value(&mut value, to)?;
+        (factor == divisor).then_some(value)
+    }
+
+    fn scale_value(self, value: &mut Number, to: Unit) -> Option<(u32, u32)> {
         if self.dimension != to.dimension {
             return None;
         }
@@ -150,6 +157,11 @@ impl Unit {
             divisor /= 10;
             value.places += 1
         }
+        Some((factor, divisor))
+    }
+
+    pub fn convert(self, mut value: Number, to: Unit) -> Option<Number> {
+        let (factor, divisor) = self.scale_value(&mut value, to)?;
         if factor == divisor {
             return Some(value);
         }
@@ -199,6 +211,35 @@ mod tests {
                 .convert(Number::parse("1").unwrap(), minutes)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn decimal_scales_preserve_significant_digits_and_decline_other_ratios() {
+        let mm = named("mm").unwrap();
+        let km = named("km").unwrap();
+        for (from, to, literal, expected) in [
+            (mm, km, "1200", "0.0012"),
+            (km, mm, "0.000125", "125"),
+            (km, mm, "0.0012", "1200"),
+            (mm, km, "0", "0"),
+            (
+                mm,
+                km,
+                "0.000000000000000000000000000000000001",
+                "0.000000000000000000000000000000000000000001",
+            ),
+        ] {
+            let value = Number::parse(literal).unwrap();
+            assert_eq!(from.convert_decimal(value, to).unwrap().decimal(), expected);
+        }
+        let sixty = Number::parse("60").unwrap();
+        assert!(
+            named("s")
+                .unwrap()
+                .convert_decimal(sixty, named("min").unwrap())
+                .is_none()
+        );
+        assert!(mm.convert_decimal(sixty, named("mg").unwrap()).is_none());
     }
 
     #[test]

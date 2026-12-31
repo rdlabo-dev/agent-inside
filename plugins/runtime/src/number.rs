@@ -1,4 +1,5 @@
 use crate::types::Number;
+use alloc::string::{String, ToString};
 
 impl Number {
     pub fn parse(s: &str) -> Option<Self> {
@@ -25,20 +26,11 @@ impl Number {
     }
 
     pub fn decimal(self) -> String {
-        let places = self.places;
+        let raw = self.raw.to_string();
         if self.raw == 0 {
-            return "0".to_string();
+            return raw;
         }
-        let mut text = self.raw.to_string();
-        if places <= 0 {
-            text.extend(std::iter::repeat_n('0', (-places) as usize));
-            return text;
-        }
-        let places = places as usize;
-        if places >= text.len() {
-            text = "0".repeat(places + 1 - text.len()) + &text;
-        }
-        text.insert(text.len() - places, '.');
-        text.trim_end_matches('0').trim_end_matches('.').to_string()
+        let point = raw.len() as i64 - i64::from(self.places);
+        crate::decimal::render(raw.trim_end_matches('0'), point)
     }
 }

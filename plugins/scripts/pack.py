@@ -1,6 +1,5 @@
 """Build one selected calculator. The SDK and sibling packages are never rebuilt."""
 
-import base64
 import json
 import os
 import shutil
@@ -30,8 +29,7 @@ def typescript(plugin, stage, out, env):
     shutil.copytree(HERE / "sdk/typescript", shared)
     wasm = stage / "wasm"
     shutil.copyfile(wasm / "engine.d.ts", shared / "engine.d.ts")
-    binary = base64.b64encode((wasm / "engine_bg.wasm").read_bytes()).decode("ascii")
-    (shared / "binary.ts").write_text(f"const binary: string = '{binary}';\nexport default binary;\n")
+    (shared / "binary.d.ts").write_text("export default function decode(): Uint8Array<ArrayBuffer>;\n")
     core = json.loads((ROOT / "sdk/typescript/core/package.json").read_text())
     manifest = {
         "name": f"@agent-inside/{plugin.name}",
@@ -40,7 +38,7 @@ def typescript(plugin, stage, out, env):
         "license": core["license"],
         "type": "module",
         "sideEffects": False,
-        "files": ["lib"],
+        "files": ["lib", "!lib/_runtime/*.d.ts"],
         "imports": {"#calculator": "./lib/_runtime/host.js"},
         "exports": {".": {"types": "./lib/index.d.ts", "default": "./lib/index.js"}},
         "peerDependencies": {core["name"]: core["version"]},
@@ -56,9 +54,9 @@ def typescript(plugin, stage, out, env):
         )
     )
     run(BIN / "tsc", "-p", ".", cwd=package)
-    for ext in ["js", "d.ts"]:
-        shutil.copyfile(wasm / f"engine.{ext}", package / f"lib/_runtime/engine.{ext}")
-    shutil.copyfile(ROOT / "LICENSE", package / "LICENSE")
+    run("node", HERE / "scripts/pack-wasm.mjs", wasm, package / "lib/_runtime", cwd=package)
+    notices = (RUNTIME / "WASM-NOTICES").read_text(encoding="utf-8")
+    (package / "LICENSE").write_text(notices + "\n" + (ROOT / "LICENSE").read_text(), encoding="utf-8")
     run("npm", "pack", "--ignore-scripts", "--offline", "--silent", "--pack-destination", out, cwd=package, env=env)
 
 
@@ -86,6 +84,8 @@ def python(plugin, stage, out, env):
         "build",
         "--release",
         "--locked",
+        "--compression-level",
+        "9",
         "-i",
         sys.executable,
         "-o",
@@ -137,6 +137,7 @@ def build(plugin, stage, target):
         "wasm-bindgen",
         "--target",
         "web",
+        "--omit-default-module-path",
         "--out-name",
         "engine",
         "--out-dir",
@@ -159,6 +160,7 @@ def build(plugin, stage, target):
         "--strip-debug",
         "--strip-producers",
         "-Oz",
+        "--converge",
         "-o",
         binary,
         cwd=RUNTIME,

@@ -114,6 +114,13 @@ individually. Upgrade the SDK and the official calculators you use together
 to the same version. Installing both calculators includes two copies of
 the shared arithmetic.
 
+The package check allows 38,000 bytes of optimized Wasm per official
+calculator, leaving 24,000 bytes for SDK support in a 100,000-byte budget
+for two calculators. This counts raw Wasm before npm compression. It
+also checks the initial two pages of linear memory and storage reuse on
+repeat calls. These checks apply to the packages built here. They impose
+no limit on a calculator object defined in your app.
+
 ## Add a calculator
 
 For an official calculator, start from [zero-probe](test/zero-probe/).
@@ -135,7 +142,10 @@ An app can pass a local calculator object directly.
 
 Keep recognition and arithmetic in the [Rust module](runtime/src/lib.rs).
 Use the shared [decimal](../runtime/src/decimal.rs) and [unit](runtime/src/unit.rs)
-helpers where appropriate. Use the SDK bindings for language-specific
+helpers where appropriate. The Wasm target uses `no_std` with `alloc`.
+Use `alloc` for strings and collections and `core` for library functions.
+Keep the parser iterative so that the stack stays bounded. Use the SDK
+bindings for language-specific
 validation and copy options at construction. A filter must apply during
 field selection and calculation.
 
