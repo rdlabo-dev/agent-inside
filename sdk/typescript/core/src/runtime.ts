@@ -485,12 +485,14 @@ export function runtime<C extends object>({
             try {
               const parsed = await check(answer, raw);
               if (parsed.issues) {
-                input = {
-                  invalidOutput: true,
-                  raw: response.text,
-                  schema: outputSchema,
-                  issues: parsed.issues.slice(0, 3).map(validationIssue),
-                };
+                input = /\p{Surrogate}/u.test(response.text)
+                  ? { invalidOutput: true }
+                  : {
+                      invalidOutput: true,
+                      raw: response.text,
+                      schema: outputSchema,
+                      issues: parsed.issues.slice(0, 3).map(validationIssue),
+                    };
                 continue;
               }
               output = parsed.value;

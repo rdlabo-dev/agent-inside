@@ -53,14 +53,18 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
   assert.equal(projections, 1);
 }
 
-// A validator can report a path that cannot cross the UTF-8 turn boundary.
-{
-  const output = z.object({ qty: z.int() }).refine(v => v.qty > 0, { path: ['\ud800'] });
-  const replies = ['{"qty":0}', '{"qty":1}'];
+// Optional diagnostics must not break a retry at the UTF-8 turn boundary.
+for (const [output, invalid, detailed] of [
+  [z.object({ qty: z.int() }).refine(v => v.qty > 0, { path: ['\ud800'] }), '{"qty":0}', false],
+  [z.object({ qty: z.int() }), '{"qty":"\ud800"}', false],
+  [z.object({ qty: z.int() }), '{"qty":"🍷"}', true],
+]) {
+  const replies = [invalid, '{"qty":1}'];
   const model = {
     async doGenerate({ prompt, tools }) {
       if (replies.length === 1) {
         assert.match(prompt[0].content, /Invalid answer format/);
+        assert.equal(prompt[0].content.includes('Wrong type: qty (integer)'), detailed);
         assert.deepEqual(tools, []);
       }
       return { content: [{ type: 'text', text: replies.shift() }] };
