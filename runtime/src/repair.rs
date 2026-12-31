@@ -18,7 +18,7 @@ fn resolve<'a>(root: &'a Value, schema: &'a Value) -> Option<&'a Value> {
 
 // Descend through a nullable container only when there is a single
 // non-null branch. Never infer which of several record types was meant.
-fn container<'a>(root: &'a Value, mut schema: &'a Value, part: &Value) -> Option<&'a Value> {
+fn answer_container<'a>(root: &'a Value, mut schema: &'a Value, part: &Value) -> Option<&'a Value> {
     for _ in 0..8 {
         let declared = match part.as_str() {
             Some(key) => schema["properties"].get(key),
@@ -47,7 +47,12 @@ fn container<'a>(root: &'a Value, mut schema: &'a Value, part: &Value) -> Option
 
 // A validator may report arbitrary keys, including keys from transformed data.
 // Only name fields declared in the schema offered for this request.
-fn field<'a>(root: &'a Value, mut raw: &Value, issue: &Value) -> Option<(String, &'a Value, bool)> {
+fn field<'a>(
+    root: &'a Value,
+    mut raw: &'a Value,
+    issue: &Value,
+    follow_unions: bool,
+) -> Option<(String, &'a Value, Option<&'a Value>)> {
     let mut schema = resolve(root, root)?;
     let mut path = String::new();
     let parts = issue["path"].as_array()?;
@@ -55,7 +60,9 @@ fn field<'a>(root: &'a Value, mut raw: &Value, issue: &Value) -> Option<(String,
         return None;
     }
     for (i, part) in parts.iter().enumerate() {
-        schema = container(root, schema, part)?;
+        if follow_unions {
+            schema = answer_container(root, schema, part)?;
+        }
         if let Some(index) = part.as_u64() {
             let index = usize::try_from(index).ok()?;
             raw = raw.as_array()?.get(index)?;
@@ -70,37 +77,50 @@ fn field<'a>(root: &'a Value, mut raw: &Value, issue: &Value) -> Option<(String,
             let child = resolve(root, schema["properties"].get(key)?)?;
             let Some(value) = raw.as_object()?.get(key) else {
                 return (i + 1 == parts.len() && schema["required"].as_array()?.contains(part))
-                    .then_some((path, child, true));
+                    .then_some((path, child, None));
             };
             raw = value;
             schema = child;
         }
     }
-    Some((path, schema, false))
+    Some((path, schema, Some(raw)))
 }
 
 fn describe(
     issue: &Value,
     mut path: String,
     schema: &Value,
-    missing: bool,
+    raw: Option<&Value>,
 ) -> (String, &'static str) {
+    // A type error can come from a validator after it transformed the input.
+    // Compare the submitted JSON with the type the model was shown.
+    let kind = schema["type"].as_str().unwrap_or_default();
+    let matches = match kind {
+        "string" => Some(raw.is_some_and(Value::is_string)),
+        "integer" => Some(
+            raw.and_then(Value::as_f64)
+                .is_some_and(|n| n.fract() == 0.0),
+        ),
+        "number" => Some(raw.is_some_and(Value::is_number)),
+        "boolean" => Some(raw.is_some_and(Value::is_boolean)),
+        "object" => Some(raw.is_some_and(Value::is_object)),
+        "array" => Some(raw.is_some_and(Value::is_array)),
+        "null" => Some(raw.is_some_and(Value::is_null)),
+        _ => None,
+    };
     let date = issue["kind"] == "format" && schema["format"] == "date";
     if date {
         path.push_str(" (date)");
-    } else if let Some(
-        kind @ ("string" | "integer" | "number" | "boolean" | "object" | "array" | "null"),
-    ) = schema["type"].as_str()
-    {
+    } else if matches.is_some() {
         path.push_str(&format!(" ({kind})"));
     }
     let (problem, advice) = match issue["kind"].as_str() {
         _ if date => ("Invalid format", "Use the requested date format."),
-        _ if missing => (
+        _ if raw.is_none() => (
             "Missing required field",
             "Use known details or ask the user. Do not guess.",
         ),
-        Some("type") => (
+        Some("type") if matches == Some(false) => (
             "Wrong type",
             "Correct the type without changing the requested value.",
         ),
@@ -125,10 +145,12 @@ pub(super) fn correction(issue: &Value) -> String {
         return super::INVALID_CALL.into();
     };
     let prefix = format!("Invalid input for {name}.");
-    let Some((path, schema, missing)) = field(&issue["schema"], &issue["args"], issue) else {
+    // A tool retry can act on guessed values. Keep it on direct properties and
+    // items. Branch details are reserved for tool-free answer repair.
+    let Some((path, schema, value)) = field(&issue["schema"], &issue["args"], issue, false) else {
         return format!("{prefix} Check the offered arguments or ask for missing details.");
     };
-    let (problem, advice) = describe(issue, path, schema, missing);
+    let (problem, advice) = describe(issue, path, schema, value);
     format!("{prefix} {problem} {advice}")
 }
 
@@ -143,7 +165,7 @@ pub(super) fn answer_details(report: &Value) -> Option<String> {
     let mut paths = Vec::new();
     let mut details = String::new();
     for issue in report["issues"].as_array()?.iter().take(3) {
-        let Some((path, schema, missing)) = field(&schema, &raw, issue) else {
+        let Some((path, schema, value)) = field(&schema, &raw, issue, true) else {
             continue;
         };
         if paths.contains(&path) {
@@ -151,7 +173,7 @@ pub(super) fn answer_details(report: &Value) -> Option<String> {
         }
         paths.push(path.clone());
         details.push(' ');
-        details.push_str(&describe(issue, path, schema, missing).0);
+        details.push_str(&describe(issue, path, schema, value).0);
     }
     (!details.is_empty()).then_some(details)
 }
@@ -185,20 +207,32 @@ mod tests {
     }
 
     #[test]
-    fn nullable_reference_is_unambiguous_but_alternative_records_are_not() {
+    fn only_tool_free_answers_follow_unambiguous_nullable_references() {
         let mut report = json!({
             "name":"price", "args":{"booking":{"guests":"privateValue"}},
             "path":["booking","guests"],"kind":"type",
             "schema":{"properties":{"booking":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/party"}]}},
                 "$defs":{"party":{"allOf":[{"properties":{"guests":{"type":"integer"}}}]}}}
         });
-        assert!(correction(&report).contains("Wrong type: booking.guests (integer)"));
+        let details = |report: &serde_json::Value| {
+            super::answer_details(&json!({
+                "schema":report["schema"].to_string(),
+                "raw":report["args"].to_string(),
+                "issues":[{"path":report["path"],"kind":report["kind"]}]
+            }))
+        };
+        assert!(!correction(&report).contains("booking.guests"));
+        assert!(
+            details(&report)
+                .unwrap()
+                .contains("Wrong type: booking.guests (integer)")
+        );
         report["schema"]["properties"]["booking"]["oneOf"][0] =
             json!({"properties":{"guests":{"type":"string"}}});
-        assert!(!correction(&report).contains("integer"));
+        assert_eq!(details(&report), None);
         report["schema"]["$defs"]["party"] = json!({"anyOf":[{"$ref":"#/$defs/party"}]});
         report["schema"]["properties"]["booking"]["oneOf"][0] = json!({"type":"null"});
-        assert!(!correction(&report).contains("guests"));
+        assert_eq!(details(&report), None);
     }
 
     #[test]

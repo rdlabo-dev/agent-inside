@@ -81,9 +81,11 @@ the shared runtime can make it from facts the host already has.
   with the offered input schema, original arguments and first issue path
   and category. Only `invalidOutput` requests a tool-free repair of answer
   text. For schema failures include the answer schema, raw JSON and up to
-  three issue paths and categories. Rust only names declared fields and known
-  types in corrections. Never send rejected values or validator messages
-  back to the model. A null structured response still stops the turn.
+  three issue paths and categories. For tool calls, follow explicit properties,
+  items and local references. Only tool-free answer repair can also follow a
+  single non-null branch. Report a type mismatch only when the original
+  JSON value conflicts with a declared type. Never send rejected values or
+  validator messages back to the model. A null structured response still stops the turn.
 - Measure serialized requests in the host. Combine model request
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns

@@ -141,7 +141,7 @@ for (const scenario of cases) {
           assert.match(prompt[0].content, /Wrong type: guests/);
           assert.equal(prompt.at(-1).content[0].output.value.totalJPY, 20000);
         }
-        step = text;
+        step = scenario.modelAnswer ?? text;
       } else if (++generates === (scenario.maxSteps ?? 5) + 1) {
         assert.deepEqual(tools, []);
       } else {
@@ -208,9 +208,10 @@ for (const scenario of cases) {
     tools: { tables, booking, page, party, deposit, seating },
   });
   const run = (async () => {
+    const guests = scenario.structured === 'guestText' ? z.string().transform(Number).pipe(z.int()) : z.int();
     const reply = agent.stream(question, {
       context,
-      output: scenario.structured ? z.strictObject({ guests: z.int(), date: z.iso.date() }) : undefined,
+      output: scenario.structured ? z.strictObject({ guests, date: z.iso.date() }) : undefined,
       tokenBudget: scenario.tokenBudget,
       timeZone: scenario.overrideZone,
       instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),

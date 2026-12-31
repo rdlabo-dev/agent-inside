@@ -803,6 +803,31 @@ mod tests {
     }
 
     #[test]
+    fn nullable_input_feedback_does_not_displace_an_earlier_read() {
+        fn retry(bytes: usize, issue: &Value) -> Value {
+            let mut turn = Turn::new();
+            turn.step("null");
+            turn.step(r#"{"calls":[{"name":"report","args":{}}]}"#);
+            turn.step(&json!({"result":"s".repeat(bytes)}).to_string());
+            serde_json::from_str(&turn.step(&json!({"invalidCall":issue}).to_string())).unwrap()
+        }
+
+        let mut issue = json!({
+            "name":"lookup", "args":{"booking":{"guests":"4"}},
+            "path":["booking","guests"], "kind":"type"
+        });
+        let remaining = LIMIT - retry(0, &issue).to_string().len();
+        issue["schema"] = json!({"properties":{"booking":{"anyOf":[
+            {"properties":{"guests":{"type":"integer"}}},{"type":"null"}
+        ]}}});
+        let cmd = retry(remaining, &issue);
+        assert!(cmd["generate"].is_string());
+        assert_eq!(cmd["history"][0]["result"], "s".repeat(remaining));
+        assert!(cmd.get("answerOnly").is_none());
+        assert_eq!(retry(remaining + 1, &issue)["stop"], "limit");
+    }
+
+    #[test]
     fn tool_free_hints_require_consistent_read_definitions_and_yield_to_evidence() {
         let cents = r#"{"description":"amount in cents"}"#;
         for other in [
