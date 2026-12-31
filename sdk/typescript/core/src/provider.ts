@@ -85,14 +85,14 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     cmd: Inference,
     question: string,
     visible: Catalog,
-    { files, output, compact }: { files: readonly Attachment[]; output?: JSONSchema7; compact?: boolean },
+    { files, output, compact }: { files: readonly Attachment[]; output?: string; compact?: boolean },
   ) {
     if (cmd.screen) question = cmd.screen + question;
     const system = compact ? cmd.generate : (cmd.hintedGenerate ?? cmd.generate);
     const { messages, user } = prompt(system, question, cmd.history);
     const outputs = new Map<string, string>();
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
-    if (output) options.responseFormat = { type: 'json', name: 'answer', schema: structuredClone(output) };
+    if (output) options.responseFormat = { type: 'json', name: 'answer', schema: JSON.parse(output) };
     const tools = [...visible].map(([name, tool]) => {
       let description = tool.description;
       if (tool.read && !compact) {

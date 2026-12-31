@@ -19,6 +19,56 @@ assert.throws(() => createAgent({ model: { ...unused, reviewer: unused } }), /re
 assert.throws(() => createAgent(Object.create({ model: unused, storage: {} })), /storage/);
 await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ images: [] })), /files/);
 
+// The model and repair diagnostics must see the same JSON projection, even
+// if a provider edits its copy of the response schema before returning.
+{
+  const fields = z.strictObject({ guests: z.int() });
+  const wire = { type: 'object', properties: { guests: { type: 'integer' } } };
+  let projections = 0;
+  class BookingSchema {
+    type = 'object';
+    internal = 'privateNote';
+    toJSON(key) {
+      assert.equal(key, 'schema');
+      projections++;
+      return wire;
+    }
+  }
+  const output = {
+    '~standard': {
+      ...fields['~standard'],
+      jsonSchema: { input: () => new BookingSchema() },
+    },
+  };
+  const replies = ['{"guests":"4"}', '{"guests":4}'];
+  const model = {
+    async doGenerate({ prompt, responseFormat }) {
+      assert.deepEqual(responseFormat.schema, wire);
+      if (replies.length === 1) assert.match(prompt[0].content, /Wrong type: guests \(integer\)/);
+      responseFormat.schema.properties.guests.type = 'string';
+      return { content: [{ type: 'text', text: replies.shift() }] };
+    },
+  };
+  assert.deepEqual((await createAgent({ model }).run('Four guests', { output })).output, { guests: 4 });
+  assert.equal(projections, 1);
+}
+
+// A validator can report a path that cannot cross the UTF-8 turn boundary.
+{
+  const output = z.object({ qty: z.int() }).refine(v => v.qty > 0, { path: ['\ud800'] });
+  const replies = ['{"qty":0}', '{"qty":1}'];
+  const model = {
+    async doGenerate({ prompt, tools }) {
+      if (replies.length === 1) {
+        assert.match(prompt[0].content, /Invalid answer format/);
+        assert.deepEqual(tools, []);
+      }
+      return { content: [{ type: 'text', text: replies.shift() }] };
+    },
+  };
+  assert.deepEqual((await createAgent({ model }).run('One', { output })).output, { qty: 1 });
+}
+
 // Reject overflow and ambiguous integer IDs before running validators.
 for (const literal of ['1e999', '9007199254740993', '[-9007199254740993]']) {
   const validated = [];

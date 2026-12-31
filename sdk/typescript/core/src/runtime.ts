@@ -6,7 +6,7 @@ import {
   validate,
   check,
   finiteNumber,
-  jsonSchema,
+  answerSchema,
 } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
@@ -238,9 +238,7 @@ export function runtime<C extends object>({
     }
     let { signal } = controls;
     if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
-    const outputSchema = answer ? jsonSchema(answer, 'input') : undefined;
-    const answerDefinition = JSON.stringify(outputSchema);
-    if (answer && outputSchema?.type !== 'object') throw new TypeError('Expected object output');
+    const outputSchema = answer ? answerSchema(answer) : undefined;
     const Turn = loadTurn();
     signal?.throwIfAborted();
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
@@ -490,7 +488,7 @@ export function runtime<C extends object>({
                 input = {
                   invalidOutput: true,
                   raw: response.text,
-                  schema: answerDefinition,
+                  schema: outputSchema,
                   issues: parsed.issues.slice(0, 3).map(validationIssue),
                 };
                 continue;
