@@ -1,4 +1,5 @@
 import { bookingTests } from './booking.test.js';
+import { readFile } from 'node:fs/promises';
 import { loadPyodide } from 'pyodide';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +25,12 @@ function trackDeadlines(t) {
 
 const py = await loadPyodide();
 const create = await pythonRuntime(py);
+
+test('Python read facts follow the installed SDK contract in Wasm', async () => {
+  for (const file of ['read_facts.py', 'read-facts.json'])
+    py.FS.writeFile(file, await readFile(new URL('../test/' + file, import.meta.url), 'utf8'));
+  await py.runPythonAsync('import read_facts\nawait read_facts.main()');
+});
 
 test('Python usage outside the shared integer range stays unknown in Wasm', () => {
   py.runPython(`
