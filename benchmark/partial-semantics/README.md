@@ -16,6 +16,8 @@ See [Rejected approaches](rejected.md) for the counterexamples, the 28 oracle de
 
 [Field descriptions](../../docs/concepts/benchmarks.md#output-field-descriptions) were already available to both arms. Repeating them increased total tokens on all three sets. Median time moved in both directions. In H every variant read on all 12 trials that prohibited it. These runs cannot tell us the effect of asking developers to write new descriptions. See the [presentation controls](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live.md) and [incomplete reference study](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live-oracle/handoff.md).
 
+Column descriptions can also change how the model restates a request. In a [separate extraction study](request-extraction/README.md), Luna retained the requested subject and property in 89.1% of trials with the question alone, 76.3% with column names and descriptions, and 76.8% with the rows as well.
+
 ## What if the harness already understood the request?
 
 An **oracle** supplied the interpretation, including field roles, restrictions and answer format. The harness still had to use authorized observations. It received no answer key. Across development and evaluation, the annotations identified the required reads for 386 of 400 questions. Obtaining that interpretation cost nothing in this simulation.
