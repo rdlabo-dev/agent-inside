@@ -28,8 +28,9 @@ const declarations = [
   },
 ];
 
-const sdkSource = ['sdk/typescript/*/src/**/*.ts'];
-const typeFiles = ['sdk/typescript/*/src/**/types.ts'];
+const sdkRoots = ['sdk/typescript/*/src', 'plugins/sdk/typescript', 'plugins/{calculators,test}/*/sdk/typescript'];
+const sdkSource = sdkRoots.map(root => `${root}/**/*.ts`);
+const typeFiles = sdkRoots.map(root => `${root}/**/types.ts`);
 
 export default defineConfig(
   { linterOptions: { noInlineConfig: true } },

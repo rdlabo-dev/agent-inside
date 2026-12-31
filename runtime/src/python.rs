@@ -29,6 +29,12 @@ impl Turn {
         self.read_measurement(selections)
     }
 
+    #[staticmethod]
+    #[pyo3(name = "read_fact_size")]
+    fn py_read_fact_size(fact: &str) -> usize {
+        Self::read_fact_size(fact)
+    }
+
     #[pyo3(name = "read_facts")]
     fn py_read_facts(&self, replies: &str) -> Option<String> {
         self.read_facts(replies)

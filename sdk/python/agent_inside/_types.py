@@ -15,15 +15,18 @@ class ReadMeasurement(NamedTuple):
 
 
 class ReadFactsPlugin(Protocol):
-    """A trusted local calculator with a unique versioned ID such as even-count@1.
+    """A trusted local calculator with a unique, stable ID such as unit-conversion.
 
-    Optionally define matches_field(question, field, description) -> bool to select a
-    described numeric field before seeing values. Otherwise only single-field records
-    on a fresh turn are eligible.
+    Only one field may match across plugins. The agent uses a calculation when
+    exactly one matching plugin returns a complete, valid response.
     """
 
     @property
     def id(self) -> str: ...
+
+    def matches_field(self, question: str, field: str, description: str, /) -> bool:
+        """Select a described numeric field synchronously before seeing any values."""
+        ...
 
     def provide_read_facts(self, measurement: ReadMeasurement, /) -> tuple[str, ...] | None:
         """Return one nonblank fact per reading synchronously, or None to decline."""

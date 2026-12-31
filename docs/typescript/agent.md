@@ -164,7 +164,7 @@ const getBooking = tool({
   enabled: (context: Context) =>
     context.permission === 'readonly' || context.permission === 'readwrite',
   inputSchema: z.object({ bookingId: z.string() }),
-  outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  outputSchema: z.object({ guests: z.int().describe('Party size'), total: z.number().describe('Total in USD') }),
   execute: ({ bookingId }, { context }: ToolContext<Context>) => {
     if (context.userId !== 'U1' || bookingId !== 'B42') {
       throw new Error('Booking not found')
@@ -285,7 +285,7 @@ The thread doesn’t store attachments. To ask about the photo again, attach it 
 
 First check the [tool definition](tools.md). Give each quantity a clear name, unit and scope in the public output schema. If the app already computes the answer, return it there. Try the agent with those tools alone. Stop here if it answers reliably.
 
-For example, a booking lookup returns a table number, a deposit and the party size. The model can read all three but sometimes miscounts when arranging guests in pairs. A local calculator can supply just the pairing result. It adds no model call. The model still gets the original record, and the app saves that record unchanged.
+For example, the booking lookup above returns the party size and the total in dollars. Suppose your model sometimes miscounts when arranging guests in pairs. A local calculator can supply just the pairing result. It adds no model call. The model still gets the original record, and the app saves that record unchanged.
 
 <!-- text=agent-plugin-install -->
 If you already have a trusted calculator, pass it alongside the same tools. With your model, `getBooking` tool and `guestPairs` calculator, use `createAgent({ model, tools: { getBooking }, plugins: [guestPairs] })`. Compare the same questions with and without that option.
@@ -293,15 +293,15 @@ If you already have a trusted calculator, pass it alongside the same tools. With
 <details>
 <summary>Write and test a local calculator</summary>
 
-This example handles one question. The agent checks the question and the public field descriptions first. Only the calculator matching the party size receives its values. Changing the question to ask about the deposit should leave the ordinary request intact.
+Ask “Can every guest on booking B42 sit in a pair?” with the same authenticated context as above. If the model looks up B42, the calculator receives the party size and adds `all paired` for the two guests. Asking for the total leaves the request unchanged. The standalone check below uses five guests to test the other outcome.
 
 ```ts id=agent-plugin
 import type { ReadFactsPlugin } from '@agent-inside/core'
 
 const guestPairs = {
-  id: 'guest-pairs@1',
+  id: 'guest-pairs',
   matchesField(question, _field, description) {
-    return question === 'Can every guest sit in a pair?' && description === 'Party size'
+    return question === 'Can every guest on booking B42 sit in a pair?' && description === 'Party size'
   },
   provideReadFacts({ values }) {
     if (values.some(n => n.includes('.'))) return
@@ -310,7 +310,7 @@ const guestPairs = {
 } satisfies ReadFactsPlugin
 
 const reading = {
-  question: 'Can every guest sit in a pair?', field: 'guests',
+  question: 'Can every guest on booking B42 sit in a pair?', field: 'guests',
   description: 'Party size', values: ['5'],
 }
 if (guestPairs.matchesField(reading.question, reading.field, reading.description)) {
@@ -318,9 +318,9 @@ if (guestPairs.matchesField(reading.question, reading.field, reading.description
 }
 ```
 
-- Use a unique lowercase name with a positive version. Return one nonblank string per value synchronously, or return `undefined` to skip. Keep both methods deterministic and free of side effects.
-- The SDK considers described numeric fields in a record, an array of records or an array inside a record. Values are nonnegative decimal strings in call and row order. Without a field matcher a calculator only receives single-field records from one tool in a fresh conversation.
-- A new lookup starts the calculation again from all eligible original readings in this turn. Missing values, multiple matching columns, conflicting answers, exceptions and oversized notes leave the ordinary request intact.
+- Give the calculator a stable, unique ID. Start with a lowercase English letter and use lowercase letters, digits and single hyphens between words. Keep the version in the package. Return one nonblank string per value synchronously, or return `undefined` to skip. Keep both methods deterministic and free of side effects.
+- The SDK considers described numeric fields in a record, an array of records or an array inside a record. Values are nonnegative decimal strings in call and row order. Every calculator must match a field before it receives any values.
+- A new lookup starts the calculation again from all eligible original readings in this turn. Missing values, multiple matching columns, competing replies and an oversized request leave the ordinary request intact. A callback that throws or returns malformed data loses its contribution. Other calculators can still supply a single valid answer.
 - Only use in-process code you trust with the full question, field descriptions and selected values. The SDK checks access before callbacks and inference. Only new authorized reads are eligible, including in a resumed conversation. Incomplete batches, turns with actions, files, screen data and typed responses skip calculation.
 
 </details>

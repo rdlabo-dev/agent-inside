@@ -108,13 +108,20 @@ A stage reported while a turn is running.
 
 ### `ReadFactsPlugin`
 
-A trusted local calculator with a unique versioned ID such as even-count@1.
+A trusted local calculator with a unique, stable ID such as unit-conversion.
 
-Optionally define matches_field(question, field, description) -> bool to select a
-described numeric field before seeing values. Otherwise only single-field records
-on a fresh turn are eligible.
+Only one field may match across plugins. The agent uses a calculation when
+exactly one matching plugin returns a complete, valid response.
 
 - `id: str`
+
+### `plugin.matches_field`
+
+Select a described numeric field synchronously before seeing any values.
+
+```text
+plugin.matches_field(question: str, field: str, description: str, /)
+```
 
 ### `plugin.provide_read_facts`
 

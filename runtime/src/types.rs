@@ -72,7 +72,7 @@ pub(super) struct ReadColumn<'a> {
     pub(super) array: Option<String>,
     pub(super) list: bool,
     pub(super) integer: bool,
-    pub(super) simple: bool,
+    pub(super) width: usize,
 }
 
 pub(super) enum Phase {

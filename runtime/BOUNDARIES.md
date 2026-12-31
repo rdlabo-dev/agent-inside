@@ -101,11 +101,12 @@ the shared runtime can make it from facts the host already has.
   Before generation, pass the currently visible schemas for this turn's
   authorized reads to `Turn.read_fields`. Match the question against described
   numeric fields without sending values to calculators. Give `Turn.read_measurement`
-  one row of matches per plugin, or null for an original single-field plugin.
+  one row of matches per plugin. If a matcher fails, discard its entire row
+  of matches.
   Rust requires a single column and all its values in call and row order.
   Only matched plugins get that column. Earlier exchanges never contribute.
   Recheck access before each callback and model request. `Turn.read_facts`
-  pairs a single complete reply with the selected records and leaves other
+  pairs the sole valid reply with the selected records and leaves other
   results alone. Use that copy only for generation.
   Omit all notes first if the request is too large. Never write them to storage.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.

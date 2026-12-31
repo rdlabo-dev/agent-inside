@@ -14,12 +14,12 @@ async function journey(row, plugins, access) {
   const calls = [];
   const requests = [];
   const output = row.nullable || values.includes(null) ? z.number().nullable() : z.number();
-  const cost = z.int().describe(costDescription);
+  const cost = z.int().describe(row.itemSchema ? description : costDescription);
   const fields = shape ? { label: z.string().describe('Product name'), cost } : {};
   const value = shape === 'array' && values.flat().includes(null) ? output.optional() : output;
   const item = z.object({ ...fields, [field]: undescribed ? value : value.describe(description) });
   let outputSchema = item;
-  if (shape === 'array') outputSchema = z.array(item);
+  if (shape === 'array') outputSchema = z.array(row.itemSchema ? item.meta(row.itemSchema) : item);
   if (shape === 'items')
     outputSchema = z.object({ items: z.array(item), count: z.int().describe(boxCountDescription) });
 
@@ -62,7 +62,7 @@ async function journey(row, plugins, access) {
   const another = mixed === 'price' ? tool({ ...definition, outputSchema: z.object({ cost }) }) : measure;
   const model = {
     async doGenerate(options) {
-      if (prior && (!shape || calls.length)) return { content: [{ type: 'text', text: 'Earlier answer' }] };
+      if (prior && calls.length) return { content: [{ type: 'text', text: 'Earlier answer' }] };
       const batch = prior ? [fixtures.previousCount] : reads[requests.length];
       if (!prior) requests.push(JSON.parse(JSON.stringify(options)));
       if (!batch) return { content: [{ type: 'text', text: 'done' }] };
@@ -119,9 +119,13 @@ async function journey(row, plugins, access) {
   return { saved, requests };
 }
 
-function calculator(field, inputs = []) {
+function calculator(field, inputs = [], candidates = []) {
   return {
     id: measurements[field].plugin,
+    matchesField(...args) {
+      candidates.push(args);
+      return args[1] === field && args[2] === measurements[field].description;
+    },
     provideReadFacts(input) {
       inputs.push(input);
       const { values } = input;
@@ -131,7 +135,19 @@ function calculator(field, inputs = []) {
   };
 }
 
-const other = { id: 'other@1', provideReadFacts: () => undefined };
+// A failed plugin cannot suppress a valid calculation, regardless of registration order.
+async function checkIsolation(row, baseline, failures) {
+  const good = calculator(row.field);
+  const expected = await journey(row, [good]);
+  assert.notDeepEqual(expected, baseline);
+  for (const broken of failures) {
+    assert.deepEqual(await journey(row, [broken]), baseline);
+    assert.deepEqual(await journey(row, [broken, good]), expected);
+    assert.deepEqual(await journey(row, [good, broken]), expected);
+  }
+}
+
+const other = { id: 'other2', matchesField: () => true, provideReadFacts: () => undefined };
 const model = {
   async doGenerate() {
     throw Error('unexpected request');
@@ -139,7 +155,8 @@ const model = {
 };
 for (const plugins of [
   [other, { ...other }],
-  [{ id: other.id }],
+  [{ id: other.id, provideReadFacts: other.provideReadFacts }],
+  [{ id: other.id, matchesField: other.matchesField }],
   [{ ...other, matchesField: true }],
   [{ ...other, matchesField: null }],
   ...invalidIds.map(id => [{ ...other, id }]),
@@ -153,21 +170,15 @@ for (const row of [...cases, ...selection]) {
   const inputs = [];
   const candidates = [];
   const unexpectedInputs = [];
-  const reader = calculator(field, inputs);
-  if (shape)
-    reader.matchesField = (...args) => {
-      candidates.push(args);
-      return args[1] === field && args[2] === description;
-    };
-  const legacy = calculator('seconds', unexpectedInputs);
-  const declined = { ...legacy, id: other.id, matchesField: () => false };
-  const actual = await journey(row, shape ? [legacy, declined, reader] : [other, reader]);
+  const reader = calculator(field, inputs, candidates);
+  const declined = { ...calculator(field, unexpectedInputs), id: other.id, matchesField: () => false };
+  const actual = await journey(row, [declined, reader]);
   assert.deepEqual(unexpectedInputs, []);
-  if (shape) {
-    const metadata = [
-      [question, 'cost', costDescription],
-      [question, field, description],
-    ];
+  if (row.itemSchema || row.schemaError || row.undescribed || row.tokenBudget || row.executed) {
+    assert.deepEqual(candidates, []);
+  } else {
+    const metadata = [[question, field, description]];
+    if (shape) metadata.push([question, 'cost', costDescription]);
     if (shape === 'items') metadata.push([question, field, boxCountDescription]);
     assert.deepEqual(
       new Set(candidates.map(args => JSON.stringify(args))),
@@ -191,7 +202,7 @@ for (const row of [...cases, ...selection]) {
       assert.equal(part.output.type, 'text');
       const lines = part.output.value.split('\n');
       assert.equal(lines.length, 2);
-      const calculation = shape ? { plugin, field, description, ...fact } : { plugin, field, fact };
+      const calculation = { plugin, field, description, ...(typeof fact === 'string' ? { fact } : fact) };
       assert.deepEqual(JSON.parse(lines[1]), { calculation });
       part.output = { type: 'json', value: JSON.parse(lines[0]) };
     }
@@ -199,7 +210,7 @@ for (const row of [...cases, ...selection]) {
   assert.deepEqual(actual, await journey(row, []));
 }
 
-// A non-match, ambiguity or a broken selector must never release a value.
+// A non-match or competing columns must never release a value.
 const [box] = selection;
 const plain = await journey(box, []);
 
@@ -208,16 +219,14 @@ function matchesCount(_, name) {
 }
 
 function fail() {
-  throw Error('failed selection');
+  throw Error('plugin failed');
 }
 
 for (const selectors of [
   [() => false],
   [() => true],
   [matchesCount, (_, name) => name === 'cost'],
-  [matchesCount, (_, name) => (name === 'count' ? 1 : false)],
-  [matchesCount, async () => false],
-  [matchesCount, fail],
+  [matchesCount, () => true],
 ]) {
   const inputs = [];
   const plugins = selectors.map((matchesField, i) => ({
@@ -227,6 +236,16 @@ for (const selectors of [
   assert.deepEqual(await journey(box, plugins), plain);
   assert.deepEqual(inputs, []);
 }
+
+// A failed match discards even a previous vote for a different column.
+const brokenInputs = [];
+const selectors = [(_, name) => name === 'cost' || 1, async () => false, fail];
+await checkIsolation(
+  box,
+  plain,
+  selectors.map(matchesField => ({ ...calculator('seconds', brokenInputs), matchesField })),
+);
+assert.deepEqual(brokenInputs, []);
 
 const revokedInputs = [];
 const access = { allowed: true, matches: 0 };
@@ -249,12 +268,10 @@ const conflict = { ...other, provideReadFacts: () => fixtures.conflict };
 assert.deepEqual(await journey(pair, [conflict, even]), baseline);
 assert.deepEqual(await journey(pair, [even, conflict]), baseline);
 
-for (const provideReadFacts of [
+const callbacks = [
   async () => fixtures.conflict,
   ...badResults.map(result => () => result),
-  () => {
-    throw Error('failed calculation');
-  },
+  fail,
   input => {
     input.values[0] = '3';
   },
@@ -262,18 +279,28 @@ for (const provideReadFacts of [
     input.field = 'private';
   },
   () => ['x'.repeat(65536), 'y'],
-]) {
-  const rival = { ...other, provideReadFacts };
-  for (const plugins of [[rival], [even, rival], [rival, even]])
-    assert.deepEqual(await journey(pair, plugins), baseline);
-}
+];
+await checkIsolation(
+  pair,
+  baseline,
+  callbacks.map(provideReadFacts => ({ ...other, provideReadFacts })),
+);
 
 const { revoked, budget } = fixtures;
+await checkIsolation(
+  budget,
+  await journey(budget, []),
+  fixtures.invalidLargeFacts.map(([text, length]) => ({
+    ...other,
+    provideReadFacts: ({ values }) => values.map(() => text.repeat(length)),
+  })),
+);
 for (const [when, expected] of Object.entries(revoked.seen)) {
   const access = { when, allowed: true };
   const seen = [];
   const plugins = ['first', 'last'].map(name => ({
-    id: name + '@1',
+    id: name,
+    matchesField: matchesCount,
     provideReadFacts() {
       seen.push(name);
       if (when === name) access.allowed = false;
@@ -288,7 +315,8 @@ for (const [when, expected] of Object.entries(revoked.seen)) {
 const fact = 'x'.repeat(budget.factSize);
 const sizes = [];
 const large = {
-  id: 'long@1',
+  id: 'long',
+  matchesField: matchesCount,
   provideReadFacts({ values }) {
     sizes.push(values.length);
     return values.map(() => fact);
