@@ -1,4 +1,20 @@
 //! One calculator shared by its TypeScript and Python bindings.
+#![cfg_attr(target_arch = "wasm32", no_std)]
+
+extern crate alloc;
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
+
+#[cfg(target_arch = "wasm32")]
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo<'_>) -> ! {
+    core::arch::wasm32::unreachable()
+}
+
+// Our Wasm modules own their memory and run on one thread.
+#[cfg(all(target_arch = "wasm32", not(target_feature = "atomics")))]
+#[global_allocator]
+static ALLOCATOR: talc::wasm::WasmDynamicTalc = talc::wasm::new_wasm_dynamic_allocator();
+
 #[path = "../../../runtime/src/decimal.rs"]
 mod decimal;
 mod number;
@@ -14,7 +30,7 @@ use pyo3::prelude::*;
 // A factory may restrict the accepted physical quantities. Reuse the exact
 // source-unit parser, including its ambiguity checks, in both bindings.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
-#[cfg_attr(feature = "pyo3", pyfunction)]
+#[cfg_attr(feature = "pyo3", pyfunction(signature = (description, /)))]
 pub fn dimension(description: &str) -> Option<String> {
     use types::Dimension::*;
     let source = unit::definition(&unit::normalize(description))?.1;
@@ -32,13 +48,13 @@ pub fn dimension(description: &str) -> Option<String> {
 
 // Resolve an explicit target from public metadata before receiving any readings.
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
-#[cfg_attr(feature = "pyo3", pyfunction)]
+#[cfg_attr(feature = "pyo3", pyfunction(signature = (question, field, description, /)))]
 pub fn matches_field(question: &str, field: &str, description: &str) -> bool {
     calculator::matches_field(question, field, description)
 }
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
-#[cfg_attr(feature = "pyo3", pyfunction)]
+#[cfg_attr(feature = "pyo3", pyfunction(signature = (question, field, description, tokens, /)))]
 pub fn evaluate(
     question: &str,
     field: &str,
@@ -53,10 +69,10 @@ pub fn evaluate(
     {
         return None;
     }
-    let values: Vec<_> = tokens
-        .iter()
-        .map(|s| decimal::canonical(s))
-        .collect::<Option<_>>()?;
+    let mut values = tokens;
+    for token in &mut values {
+        *token = decimal::canonical(token)?;
+    }
     let input = Measurement {
         question,
         field,

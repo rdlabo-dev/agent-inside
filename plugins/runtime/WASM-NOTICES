@@ -1,0 +1,8 @@
+The MIT license below also covers these WebAssembly dependencies.
+
+talc                         Copyright © 2023 Shaun Beautement
+allocator-api2
+lock_api                     Copyright (c) 2016 The Rust Project Developers
+scopeguard                   Copyright (c) 2016-2019 Ulrik Sverdrup "bluss" and scopeguard developers
+wasm-bindgen and cfg-if      Copyright (c) 2014 Alex Crichton
+once_cell

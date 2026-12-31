@@ -114,17 +114,27 @@ individually. Upgrade the SDK and the official calculators you use together
 to the same version. Installing both calculators includes two copies of
 the shared arithmetic.
 
+The package check allows 38,000 bytes of optimized Wasm per official
+calculator, leaving 24,000 bytes for SDK support in a 100,000-byte budget
+for two calculators. This counts raw Wasm before npm compression. It
+also checks the initial two pages of linear memory and storage reuse on
+repeat calls. These checks apply to the packages built here. They impose
+no limit on a calculator object defined in your app.
+
 ## Add a calculator
 
 For an official calculator, start from [zero-probe](test/zero-probe/).
-Create one directory under `calculators/`. Use the same ID in both factories.
-The build and SDK never need a new branch for the name.
+Create one directory under `calculators/`. Its name is the ID both factories
+return. The [package check](scripts/check.py) derives the export names from
+that directory and calls each factory without arguments. Supply defaults
+for any options. These naming conventions apply to official packages only.
+An app can pass a local calculator object directly.
 
 | File | What belongs here |
 | --- | --- |
 | `runtime/mod.rs` | Select a field and calculate the complete batch in Rust. Keep declarations in `runtime/types.rs` when needed. |
-| `sdk/typescript/index.ts` | Export a factory such as `zeroProbe()`. Put aliases and interfaces in `types.ts`. The compiler emits the declarations. |
-| `sdk/python/__init__.py` | Export the corresponding `zero_probe()`. Put data and type declarations in `_types.py`. |
+| `sdk/typescript/index.ts` | Export a camelCase factory. For `mass-converter`, `massConverter()` must work without arguments. Put aliases and interfaces in `types.ts`. The compiler emits the declarations. |
+| `sdk/python/__init__.py` | Export a snake_case factory. For `mass-converter`, `mass_converter()` must work without arguments. Put data and type declarations in `_types.py`. |
 | `test/cases.json` | Shared positive and negative examples. Each row has a case ID, question, field, public description, serialized number tokens and expected answer. Use `null` for a skip or an array of the ID followed by one fact per token. |
 | `test/choices.json` | Optional competing columns. Give a question, field-to-description-and-value pairs, and the expected field and fact or `null` for no disclosure. |
 | `test/typescript.mts` and `test/python.py` | Exercise the same examples and factory options against the installed packages. |
@@ -132,7 +142,10 @@ The build and SDK never need a new branch for the name.
 
 Keep recognition and arithmetic in the [Rust module](runtime/src/lib.rs).
 Use the shared [decimal](../runtime/src/decimal.rs) and [unit](runtime/src/unit.rs)
-helpers where appropriate. Use the SDK bindings for language-specific
+helpers where appropriate. The Wasm target uses `no_std` with `alloc`.
+Use `alloc` for strings and collections and `core` for library functions.
+Keep the parser iterative so that the stack stays bounded. Use the SDK
+bindings for language-specific
 validation and copy options at construction. A filter must apply during
 field selection and calculation.
 
