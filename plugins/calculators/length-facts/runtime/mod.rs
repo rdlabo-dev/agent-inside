@@ -6,6 +6,7 @@ mod types;
 
 use crate::types::{Dimension::Length, Measurement, Number, Unit};
 use crate::unit;
+use alloc::{borrow::ToOwned, string::String, vec::Vec};
 use types::{Check, Evidence, Field, Scope};
 
 pub(crate) fn matches_field(question: &str, field: &str, description: &str) -> bool {
@@ -57,12 +58,15 @@ pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>> {
         .values
         .iter()
         .map(|value| {
-            let number = check.stored.convert(Number::parse(value)?, check.target)?;
+            let number = check
+                .stored
+                .convert_decimal(Number::parse(value)?, check.target)?;
             if let Some((op, amount, literal)) = &check.comparison {
                 let pass = satisfies(number, op, *amount)?;
-                return Some(format!("{field}({symbol}){op}{literal}: {pass}"));
+                let result = if pass { ": true" } else { ": false" };
+                return Some(String::from(field) + "(" + symbol + ")" + op + literal + result);
             }
-            Some(format!("{field}={}{symbol}", number.decimal()))
+            Some(String::from(field) + "=" + &number.decimal() + symbol)
         })
         .collect()
 }
@@ -200,6 +204,16 @@ fn japanese(label: &str) -> Option<Field<'_>> {
     measured(scope, noun)
 }
 
+// Only short literal phrases are searched. Exact UTF-8 bytes preserve case and word order.
+fn contains_phrase(text: &str, phrase: &str) -> bool {
+    let needle = phrase.as_bytes();
+    needle.is_empty()
+        || text
+            .as_bytes()
+            .windows(needle.len())
+            .any(|part| part.first() == needle.first() && part == needle)
+}
+
 fn measured(scope: Scope, noun: &str) -> Option<Field<'_>> {
     if noun.is_ascii() {
         if noun.split(' ').count() > 2 || !noun.split(' ').all(object_word) {
@@ -226,7 +240,7 @@ fn measured(scope: Scope, noun: &str) -> Option<Field<'_>> {
             "推定",
         ]
         .iter()
-        .any(|s| noun.contains(s))
+        .any(|s| contains_phrase(noun, s))
     {
         return None;
     }

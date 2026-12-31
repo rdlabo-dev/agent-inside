@@ -451,6 +451,15 @@ fn changing_word_order_keeps_the_object_and_time_constraints() {
 }
 
 #[test]
+fn a_partial_field_match_still_checks_the_entire_comparison() {
+    let matches = |q| matches_field(q, "total", "全長（mm）");
+    // The omitted object can be a contender, but the operation must be clear.
+    assert!(matches("全長が120cm以上のロープ"));
+    assert!(!matches("全長が120cm以上でないロープ"));
+    assert!(!matches("全長が120cm以上か未満か"));
+}
+
+#[test]
 fn do_not_guess_units_or_hide_qualifiers() {
     for desc in [
         "",

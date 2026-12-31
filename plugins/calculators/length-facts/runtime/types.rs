@@ -1,4 +1,5 @@
 use crate::types::{Number, Unit};
+use alloc::string::String;
 
 #[derive(PartialEq)]
 pub(super) enum Scope {

@@ -1,5 +1,5 @@
 use super::{
-    measured, prefix, subject, suffix,
+    contains_phrase, measured, prefix, subject, suffix,
     types::{Evidence, Field, Quantity, Scope},
     without_article,
 };
@@ -30,9 +30,6 @@ pub(super) fn single_clause(text: &str) -> Option<&str> {
 
 pub(super) fn resolve<'a>(clause: &'a str, field: &Field<'_>) -> Option<(Quantity<'a>, Evidence)> {
     let q = quantity(clause)?;
-    if negated(q.before) || negated(q.after) {
-        return None;
-    }
     let requested = requested(&q, field)?;
     let mut evidence = Evidence::Confirmed;
     if requested.scope != Scope::Unspecified && requested.scope != field.scope {
@@ -46,6 +43,19 @@ pub(super) fn resolve<'a>(clause: &'a str, field: &Field<'_>) -> Option<(Quantit
             Some(other) if !same_name(name, other) => return None,
             None => evidence = Evidence::Possible,
             _ => {}
+        }
+    }
+    // Only scan for negation and competing comparisons after the field
+    // and the complete request match. Long unrelated clauses stop above.
+    if negated(q.before) || negated(q.after) {
+        return None;
+    }
+    if q.operator.is_some() && !q.after.is_empty() {
+        let tail = q.after.to_ascii_lowercase();
+        if COMPARISONS.iter().any(|&(en, ja, op)| {
+            contains_phrase(&tail, ja) || contains_phrase(&tail, op) || contains_phrase(&tail, en)
+        }) {
+            return None;
         }
     }
     Some((q, evidence))
@@ -197,12 +207,11 @@ fn length_ending(tail: &str) -> bool {
     tail.is_empty() || tail.eq_ignore_ascii_case("long") || tail.eq_ignore_ascii_case("in length")
 }
 
-fn separate(text: &str, marker: &str) -> bool {
-    text.get(..text.len().saturating_sub(marker.len()))
-        .is_some_and(|head| {
-            text[head.len()..].eq_ignore_ascii_case(marker)
-                && !head.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_')
-        })
+fn before_marker<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
+    let (head, tail) = text.split_at_checked(text.len().checked_sub(marker.len())?)?;
+    (tail.eq_ignore_ascii_case(marker)
+        && !head.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+    .then_some(head)
 }
 
 const COMPARISONS: [(&str, &str, &str); 8] = [
@@ -231,12 +240,8 @@ fn comparison<'a>(
         ("exceed", ">"),
         ("exceeds", ">"),
     ] {
-        if separate(left, phrase) {
-            return Some((
-                left[..left.len() - phrase.len()].trim_end(),
-                Some(op),
-                right,
-            ));
+        if let Some(head) = before_marker(left, phrase) {
+            return Some((head.trim_end(), Some(op), right));
         }
     }
     for (word, op) in [
@@ -249,7 +254,7 @@ fn comparison<'a>(
         }
     }
     let mut choices = COMPARISONS.into_iter().filter_map(|(word, suffix, op)| {
-        let head = separate(left, word).then(|| &left[..left.len() - word.len()]);
+        let head = before_marker(left, word);
         let tail = right.strip_prefix(suffix);
         (head.is_some() || tail.is_some()).then(|| {
             (
@@ -267,7 +272,7 @@ fn comparison<'a>(
         .map(|item| item.2)
         .find(|op| left.ends_with(op))
     {
-        return Some((left[..left.len() - op.len()].trim_end(), Some(op), right));
+        return Some((left.strip_suffix(op)?.trim_end(), Some(op), right));
     }
     Some(match right.to_ascii_lowercase().as_str() {
         "or longer" | "or more" => (left, Some(">="), ""),
@@ -281,8 +286,8 @@ fn quantity(text: &str) -> Option<Quantity<'_>> {
     let mut rest = text;
     let mut found = None;
     while let Some(i) = rest.find(|c: char| c.is_ascii_digit()) {
-        let number = &rest[i..];
-        let left = &text[..text.len() - number.len()];
+        let number = rest.get(i..)?;
+        let left = text.get(..text.len() - number.len())?;
         rest = number.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
         // A serial such as B42 does not supply a quantity. An additional
         // number, even in a different unit, can change the operation.
@@ -291,19 +296,10 @@ fn quantity(text: &str) -> Option<Quantity<'_>> {
         }
         let suffix = rest.trim_start_matches([' ', '\t']);
         let (unit, tail) = unit::split(suffix)?;
-        let amount = &number[..number.len() - rest.len()];
+        let amount = number.get(..number.len() - rest.len())?;
         let (before, operator, after) = comparison(left, tail)?;
         if unit.dimension != Length || found.is_some() {
             return None;
-        }
-        if operator.is_some() {
-            let tail = after.to_ascii_lowercase();
-            if COMPARISONS
-                .iter()
-                .any(|&(en, ja, op)| tail.contains(ja) || tail.contains(op) || tail.contains(en))
-            {
-                return None;
-            }
         }
         found = Some(Quantity {
             unit,
@@ -324,5 +320,5 @@ fn negated(s: &str) -> bool {
             .any(|n| word.eq_ignore_ascii_case(n))
     }) || ["ない", "なく", "ません", "ず", "n't", "n’t"]
         .iter()
-        .any(|n| s.contains(n))
+        .any(|n| contains_phrase(s, n))
 }
