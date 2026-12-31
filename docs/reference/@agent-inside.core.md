@@ -597,6 +597,30 @@ Unique versioned name, for example `unit-conversion@1`.
 
 #### Methods
 
+##### matchesField()?
+
+```ts
+matchesField?(
+   question: string,
+   field: string,
+   description: string
+): boolean;
+```
+
+Match a described numeric field without its values. Omit for single-field records on a fresh turn only.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `question` | `string` |
+| `field` | `string` |
+| `description` | `string` |
+
+###### Returns
+
+`boolean`
+
 ##### provideReadFacts()
 
 ```ts
@@ -623,7 +647,7 @@ readonly `string`[] \| `undefined`
 type ReadMeasurement = object;
 ```
 
-The current question and every eligible reading so far, in read order. Values are canonical decimal strings.
+One field of fresh reads, in tool-call and row order. Values are canonical decimal strings.
 
 #### Properties
 

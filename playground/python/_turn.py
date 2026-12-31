@@ -30,8 +30,11 @@ class Turn:
     def step(self, value):
         return self.turn.step(value)
 
-    def read_measurement(self, schema):
-        return self.turn.read_measurement(schema)
+    def read_fields(self, schemas, count):
+        return self.turn.read_fields(schemas, count)
+
+    def read_measurement(self, selections):
+        return self.turn.read_measurement(selections)
 
     def read_facts(self, replies):
         return self.turn.read_facts(replies)

@@ -24,7 +24,7 @@ fn main() {
         let path = dir.join(id).join("mod.rs");
         modules.push_str(&format!("#[path = {path:?}] mod plugin_{i};\n"));
         entries.push_str(&format!(
-            "Plugin {{ id: {id:?}, calculate: plugin_{i}::calculate }},\n"
+            "Plugin {{ id: {id:?}, matches_field: plugin_{i}::matches_field, calculate: plugin_{i}::calculate }},\n"
         ));
     }
     let out = env::var("OUT_DIR").unwrap();

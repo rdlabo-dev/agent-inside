@@ -12,6 +12,10 @@
       "plugin": "minutes@1"
     }
   },
+  "box": { "label": "Green tea", "cost": 1250 },
+  "costDescription": "Unit price",
+  "boxCountDescription": "Number of boxes",
+  "previousCount": 91,
   "cases": [
     { "field": "count", "reads": [[4, 3]], "snapshots": [["4", "3"]], "facts": [["true", "false"]] },
     {
@@ -37,6 +41,36 @@
     { "field": "count", "reads": [[4], [-1]], "snapshots": [["4"]], "facts": [["true"], null] },
     { "field": "count", "reads": [[4, null]], "snapshots": [], "facts": [null] },
     { "field": "count", "reads": [[4, 3]], "mixed": true, "snapshots": [], "facts": [null] }
+  ],
+  "selection": [
+    { "shape": "box", "nullable": true, "reads": [[4]], "snapshots": [["4"]], "facts": [[{ "fact": "true" }]] },
+    { "shape": "box", "nullable": true, "reads": [[4, null]], "snapshots": [], "facts": [null] },
+    {
+      "shape": "array",
+      "reads": [[[4, 3]], [[7]]],
+      "snapshots": [["4", "3"], ["4", "3", "7"]],
+      "facts": [
+        [{ "facts": ["true", "false"] }],
+        [{ "facts": ["true", "false"] }, { "facts": ["false"] }]
+      ]
+    },
+    {
+      "shape": "items",
+      "maxSteps": 1,
+      "reads": [[[7, 8]]],
+      "snapshots": [["7", "8"]],
+      "facts": [[{ "array": "items", "facts": ["false", "true"] }]]
+    },
+    {
+      "shape": "box",
+      "reads": [[1250, 3]],
+      "mixed": "price",
+      "snapshots": [["3"]],
+      "facts": [[null, { "fact": "false" }]]
+    },
+    { "shape": "box", "reads": [[3]], "resumed": true, "snapshots": [["3"]], "facts": [[null, { "fact": "false" }]] },
+    { "shape": "box", "reads": [[4, 3]], "mixed": true, "snapshots": [], "facts": [null] },
+    { "shape": "array", "reads": [[[4, null]]], "snapshots": [], "facts": [null] }
   ],
   "revoked": {
     "field": "count",

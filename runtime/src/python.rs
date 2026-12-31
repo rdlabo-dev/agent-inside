@@ -19,9 +19,14 @@ impl Turn {
         Self::valid_read_plugins(ids)
     }
 
+    #[pyo3(name = "read_fields")]
+    fn py_read_fields(&self, schemas: &str, count: usize) -> Option<String> {
+        self.read_fields(schemas, count)
+    }
+
     #[pyo3(name = "read_measurement")]
-    fn py_read_measurement(&self, schema: &str) -> Option<String> {
-        self.read_measurement(schema)
+    fn py_read_measurement(&self, selections: &str) -> Option<String> {
+        self.read_measurement(selections)
     }
 
     #[pyo3(name = "read_facts")]

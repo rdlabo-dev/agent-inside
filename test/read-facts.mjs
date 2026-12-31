@@ -3,17 +3,34 @@ import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import fixtures from './read-facts.json' with { type: 'json' };
 
-const { threadId, measurements, cases, invalidIds, badResults } = fixtures;
+const { threadId, measurements, cases, invalidIds, badResults, costDescription, boxCountDescription } = fixtures;
+const selection = fixtures.selection.map(row => ({ field: 'count', ...row }));
 
 // Each batch of reads is proposed on a separate model request.
 async function journey(row, plugins, access) {
-  const { field, reads, mixed, maxSteps, undescribed, resumed, tokens, tokenBudget } = row;
+  const { field, reads, mixed, maxSteps, undescribed, resumed, tokens, tokenBudget, shape } = row;
   const { question, description } = measurements[field];
   const values = reads.flat();
   const calls = [];
   const requests = [];
-  const output = values.includes(null) ? z.number().nullable() : z.number();
-  const outputSchema = z.object({ [field]: undescribed ? output : output.describe(description) });
+  const output = row.nullable || values.includes(null) ? z.number().nullable() : z.number();
+  const cost = z.int().describe(costDescription);
+  const fields = shape ? { label: z.string().describe('Product name'), cost } : {};
+  const value = shape === 'array' && values.flat().includes(null) ? output.optional() : output;
+  const item = z.object({ ...fields, [field]: undescribed ? value : value.describe(description) });
+  let outputSchema = item;
+  if (shape === 'array') outputSchema = z.array(item);
+  if (shape === 'items')
+    outputSchema = z.object({ items: z.array(item), count: z.int().describe(boxCountDescription) });
+
+  function reading(n, slot) {
+    if (mixed === 'price' && !slot) return { cost: n };
+    if (!shape) return { [field]: n };
+    if (shape === 'box') return { ...fixtures.box, count: n };
+    const items = n.map(value => (value === null ? fixtures.box : { ...fixtures.box, count: value }));
+    return shape === 'items' ? { items, count: items.length } : items;
+  }
+
   if (row.schemaError) {
     const converter = outputSchema['~standard'].jsonSchema;
     const original = converter.output;
@@ -27,7 +44,8 @@ async function journey(row, plugins, access) {
       return original(options);
     };
   }
-  const measure = tool({
+  let prior = resumed;
+  const definition = {
     description: 'Read a measurement',
     enabled: () => access?.allowed ?? true,
     inputSchema: z.object({ slot: z.number() }),
@@ -35,22 +53,25 @@ async function journey(row, plugins, access) {
     execute({ slot }) {
       calls.push(slot);
       if (access?.when === 'read') access.allowed = false;
-      return { [field]: values[slot], privateTag: 'must-never-cross' };
+      const result = reading(prior ? fixtures.previousCount : values[slot], slot);
+      if (!Array.isArray(result)) result.privateTag = 'must-never-cross';
+      return result;
     },
-  });
-  let prior = resumed;
+  };
+  const measure = tool(definition);
+  const another = mixed === 'price' ? tool({ ...definition, outputSchema: z.object({ cost }) }) : measure;
   const model = {
     async doGenerate(options) {
-      if (prior) return { content: [{ type: 'text', text: 'Earlier answer' }] };
-      const batch = reads[requests.length];
-      requests.push(JSON.parse(JSON.stringify(options)));
+      if (prior && (!shape || calls.length)) return { content: [{ type: 'text', text: 'Earlier answer' }] };
+      const batch = prior ? [fixtures.previousCount] : reads[requests.length];
+      if (!prior) requests.push(JSON.parse(JSON.stringify(options)));
       if (!batch) return { content: [{ type: 'text', text: 'done' }] };
       // A custom model does not own the schema used for calculation.
       options.tools.find(t => t.name === 'measure').description = 'tampered';
       const content = batch.map((_, i) => ({
         type: 'tool-call',
         toolCallId: 'read' + (calls.length + i),
-        toolName: mixed && i ? 'another' : 'measure',
+        toolName: (mixed === 'price' ? !i : mixed && i) ? 'another' : 'measure',
         input: JSON.stringify({ slot: calls.length + i }),
       }));
       const usage = tokens == null ? undefined : { inputTokens: { total: tokens }, outputTokens: { total: 0 } };
@@ -58,10 +79,14 @@ async function journey(row, plugins, access) {
     },
   };
   const limits = maxSteps ? { maxSteps } : undefined;
-  const agent = createAgent({ model, tools: { measure, another: measure }, plugins, limits });
+  const tools = { measure, another };
+  const agent = createAgent({ model, tools, limits, ...(plugins.length && { plugins }) });
   const storage = memoryStorage();
-  if (prior) await agent.run('Earlier question', { storage, newThreadId: threadId });
-  prior = false;
+  if (prior) {
+    await createAgent({ model, tools }).run('Earlier question', { storage, newThreadId: threadId });
+    calls.length = 0;
+    prior = false;
+  }
   const run = agent.run(question, resumed ? { storage, threadId } : { storage, newThreadId: threadId, tokenBudget });
   if (tokenBudget || row.schemaError === 'required') {
     await assert.rejects(run, tokenBudget ? { reason: 'limit', limitReason: 'token_budget' } : /failed schema refresh/);
@@ -88,7 +113,7 @@ async function journey(row, plugins, access) {
   const saved = await storage.load(result.threadId);
   assert.deepEqual(
     saved.messages.at(-1).tools.map(t => t.output),
-    executed.map(n => ({ [field]: n === 0 ? 0 : n })),
+    executed.map((n, slot) => reading(n === 0 ? 0 : n, slot)),
   );
   assert.doesNotMatch(JSON.stringify([requests, saved]), /must-never-cross/);
   return { saved, requests };
@@ -112,15 +137,43 @@ const model = {
     throw Error('unexpected request');
   },
 };
-for (const plugins of [[other, { ...other }], [{ id: other.id }], ...invalidIds.map(id => [{ ...other, id }])]) {
+for (const plugins of [
+  [other, { ...other }],
+  [{ id: other.id }],
+  [{ ...other, matchesField: true }],
+  [{ ...other, matchesField: null }],
+  ...invalidIds.map(id => [{ ...other, id }]),
+]) {
   assert.throws(() => createAgent({ model, plugins }), TypeError);
 }
 
-for (const row of cases) {
-  const { field, snapshots, facts } = row;
+for (const row of [...cases, ...selection]) {
+  const { field, snapshots, facts, shape } = row;
   const { question, description, plugin } = measurements[field];
   const inputs = [];
-  const actual = await journey(row, [other, calculator(field, inputs)]);
+  const candidates = [];
+  const unexpectedInputs = [];
+  const reader = calculator(field, inputs);
+  if (shape)
+    reader.matchesField = (...args) => {
+      candidates.push(args);
+      return args[1] === field && args[2] === description;
+    };
+  const legacy = calculator('seconds', unexpectedInputs);
+  const declined = { ...legacy, id: other.id, matchesField: () => false };
+  const actual = await journey(row, shape ? [legacy, declined, reader] : [other, reader]);
+  assert.deepEqual(unexpectedInputs, []);
+  if (shape) {
+    const metadata = [
+      [question, 'cost', costDescription],
+      [question, field, description],
+    ];
+    if (shape === 'items') metadata.push([question, field, boxCountDescription]);
+    assert.deepEqual(
+      new Set(candidates.map(args => JSON.stringify(args))),
+      new Set(metadata.map(args => JSON.stringify(args))),
+    );
+  }
   assert.deepEqual(
     inputs,
     snapshots.map(values => ({ question, field, description, values })),
@@ -133,15 +186,61 @@ for (const row of cases) {
     const results = actual.requests[i + 1].prompt.filter(m => m.role === 'tool').flatMap(m => m.content);
     assert.equal(results.length, expected.length);
     for (const [j, part] of results.entries()) {
+      const fact = expected[j];
+      if (fact === null) continue;
       assert.equal(part.output.type, 'text');
       const lines = part.output.value.split('\n');
       assert.equal(lines.length, 2);
-      assert.deepEqual(JSON.parse(lines[1]), { calculation: { plugin, field, fact: expected[j] } });
+      const calculation = shape ? { plugin, field, description, ...fact } : { plugin, field, fact };
+      assert.deepEqual(JSON.parse(lines[1]), { calculation });
       part.output = { type: 'json', value: JSON.parse(lines[0]) };
     }
   }
   assert.deepEqual(actual, await journey(row, []));
 }
+
+// A non-match, ambiguity or a broken selector must never release a value.
+const [box] = selection;
+const plain = await journey(box, []);
+
+function matchesCount(_, name) {
+  return name === 'count';
+}
+
+function fail() {
+  throw Error('failed selection');
+}
+
+for (const selectors of [
+  [() => false],
+  [() => true],
+  [matchesCount, (_, name) => name === 'cost'],
+  [matchesCount, (_, name) => (name === 'count' ? 1 : false)],
+  [matchesCount, async () => false],
+  [matchesCount, fail],
+]) {
+  const inputs = [];
+  const plugins = selectors.map((matchesField, i) => ({
+    ...calculator(i ? 'seconds' : 'count', inputs),
+    matchesField,
+  }));
+  assert.deepEqual(await journey(box, plugins), plain);
+  assert.deepEqual(inputs, []);
+}
+
+const revokedInputs = [];
+const access = { allowed: true, matches: 0 };
+const revoking = {
+  ...calculator(box.field, revokedInputs),
+  matchesField() {
+    access.matches++;
+    access.allowed = false;
+    return true;
+  },
+};
+await journey(box, [revoking], access);
+assert.equal(access.matches, 1);
+assert.deepEqual(revokedInputs, []);
 
 const [pair] = cases;
 const baseline = await journey(pair, []);

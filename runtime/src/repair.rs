@@ -9,10 +9,26 @@ fn identifier(value: &Value) -> Option<&str> {
 }
 
 // Follow one local reference per segment, including the final field.
-fn resolve<'a>(root: &'a Value, schema: &'a Value) -> Option<&'a Value> {
+pub(super) fn resolve<'a>(root: &'a Value, schema: &'a Value) -> Option<&'a Value> {
     match schema["$ref"].as_str() {
         Some(reference) => root.pointer(reference.strip_prefix('#')?),
         None => Some(schema),
+    }
+}
+
+pub(super) fn single_branch(schema: &Value) -> Option<&Value> {
+    if let Some(union) = schema.get("anyOf").or_else(|| schema.get("oneOf")) {
+        let mut candidates = union.as_array()?.iter().filter(|s| s["type"] != "null");
+        let only = candidates.next()?;
+        if candidates.next().is_some() {
+            return None;
+        }
+        Some(only)
+    } else {
+        let [only] = schema["allOf"].as_array()?.as_slice() else {
+            return None;
+        };
+        Some(only)
     }
 }
 
@@ -27,19 +43,7 @@ fn answer_container<'a>(root: &'a Value, mut schema: &'a Value, part: &Value) ->
         if declared.is_some() {
             return Some(schema);
         }
-        let branch = if let Some(union) = schema.get("anyOf").or_else(|| schema.get("oneOf")) {
-            let mut candidates = union.as_array()?.iter().filter(|s| s["type"] != "null");
-            let only = candidates.next()?;
-            if candidates.next().is_some() {
-                return None;
-            }
-            only
-        } else {
-            let [only] = schema["allOf"].as_array()?.as_slice() else {
-                return None;
-            };
-            only
-        };
+        let branch = single_branch(schema)?;
         schema = resolve(root, branch)?;
     }
     None

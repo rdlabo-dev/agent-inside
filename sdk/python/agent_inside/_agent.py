@@ -542,10 +542,10 @@ class Agent:
             emitted = True
             _observer.on_text(delta)
 
-        last_measurement = notes = None
+        last_fields = notes = None
 
-        async def infer(cmd, tools, turn=None, read_schema=None):
-            nonlocal last_measurement, notes
+        async def infer(cmd, tools, turn=None, read_schemas=None):
+            nonlocal last_fields, notes
             purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
             prompt = cmd.get("compress", question)
             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=cmd["history"])
@@ -566,17 +566,19 @@ class Agent:
             adapted = isinstance(model, ChatAdapter)
             # Recheck the schema on retries, without rerunning plugins for the same readings.
             if (
-                read_schema is not None
+                read_schemas
                 and Turn.limit_reason(question_bytes, 0, totals.total_tokens, token_budget) is None
-                and (measurement := turn.read_measurement(read_schema))
+                and (fields := turn.read_fields(_dump_schema(read_schemas), len(self._plugins)))
             ):
-                if measurement != last_measurement:
-                    last_measurement = measurement
-                    notes = read_facts(self._plugins, turn, measurement, question, has_access)
+                if fields != last_fields:
+                    last_fields = fields
+                    notes = read_facts(self._plugins, turn, json.loads(fields)["fields"], question, has_access)
                 if notes is not None:
-                    kwargs["history"] = [
-                        dict(row, result=_CalculatedRead(result) if adapted else result)
-                        for row, result in zip(cmd["history"], notes, strict=True)
+                    # Only the current turn has fresh reads. Preserve prior dialogue and unrelated results.
+                    prior = len(cmd["history"]) - len(notes)
+                    kwargs["history"] = cmd["history"][:prior] + [
+                        dict(row, result=_CalculatedRead(result) if adapted else result) if result is not None else row
+                        for row, result in zip(cmd["history"][prior:], notes, strict=True)
                     ]
             limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
             if _observer is not None and purpose != "classify":
@@ -858,23 +860,28 @@ class Agent:
             visible = dict(self._visible_tools(context))
             if not has_access(list(visible)):
                 raise PermissionError("Access denied")
-            read_name = read_schema = None
-            if self._plugins and cmd["history"]:
-                read_name = cmd["history"][0].get("call", {}).get("name")
-            if cmd.get("answerOnly"):
-                if read_name in visible:
-                    # A tool-free reply needs this definition only for the optional calculation.
-                    try:
-                        # Escape lone surrogates so Rust can decline malformed optional JSON.
-                        read_schema = json.dumps(_output_schema(visible[read_name]))
-                    except Exception:
-                        read_schema = None
-                visible.clear()
+            answer_reads = visible if cmd.get("answerOnly") else None
+            if answer_reads is not None:
+                visible = {}
             disclosed_tools.update(visible)
             specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-            if read_name in specs and "outputSchema" in specs[read_name]:
-                read_schema = _dump_schema(specs[read_name]["outputSchema"])
-            response = await infer(cmd, specs, turn, read_schema)
+            read_schemas = {}
+            if self._plugins:
+                for row in cmd["history"]:
+                    if "call" not in row or (name := row["call"]["name"]) in read_schemas:
+                        continue
+                    if answer_reads is not None:
+                        # Refresh only used definitions for this optional tool-free reply.
+                        try:
+                            schema = _dump_schema(_output_schema(answer_reads[name]))
+                            schema.encode()  # Skip ill-formed Unicode before crossing the optional native boundary.
+                            read_schemas[name] = schema
+                        except Exception:
+                            read_schemas.clear()
+                            break
+                    elif name in specs and "outputSchema" in specs[name]:
+                        read_schemas[name] = _dump_schema(specs[name]["outputSchema"])
+            response = await infer(cmd, specs, turn, read_schemas)
             value, proposed = self._validate_calls(response, visible, specs)
             if isinstance(value, _Stop):
                 return value

@@ -283,35 +283,47 @@ The thread doesn’t store attachments. To ask about the photo again, attach it 
 
 ### Add a calculated fact after a lookup
 
-A plugin can add a calculation to the result the model sees. The agent still runs the original tool and saves its original output. There’s no extra model call for the calculation.
+First check the [tool definition](tools.md). Give each quantity a clear name, unit and scope in the public output schema. If the app already computes the answer, return it there. Try the agent with those tools alone. Stop here if it answers reliably.
+
+For example, a booking lookup returns a table number, a deposit and the party size. The model can read all three but sometimes miscounts when arranging guests in pairs. A local calculator can supply just the pairing result. It adds no model call. The model still gets the original record, and the app saves that record unchanged.
 
 <!-- text=agent-plugin-install -->
-Pass a trusted calculator in `plugins` when you create the agent, for example `createAgent({ model, tools: { getPartySize }, plugins: [guestPairs] })`. Here `getPartySize` is your existing lookup returning one numeric field `guests` described as `Party size`. To write `guestPairs` yourself, implement `provideReadFacts`. Try it offline first.
+If you already have a trusted calculator, pass it alongside the same tools. With your model, `getBooking` tool and `guestPairs` calculator, use `createAgent({ model, tools: { getBooking }, plugins: [guestPairs] })`. Compare the same questions with and without that option.
+
+<details>
+<summary>Write and test a local calculator</summary>
+
+This example handles one question. The agent checks the question and the public field descriptions first. Only the calculator matching the party size receives its values. Changing the question to ask about the deposit should leave the ordinary request intact.
 
 ```ts id=agent-plugin
 import type { ReadFactsPlugin } from '@agent-inside/core'
 
-const question = 'Can every guest sit in a pair?'
-const guestPairs: ReadFactsPlugin = {
+const guestPairs = {
   id: 'guest-pairs@1',
-  provideReadFacts(input) {
-    if (input.question !== question || input.field !== 'guests' ||
-        input.description !== 'Party size' || input.values.some(n => n.includes('.'))) return
-    return input.values.map(n => Number(n) % 2 === 0 ? 'all paired' : 'one left over')
+  matchesField(question, _field, description) {
+    return question === 'Can every guest sit in a pair?' && description === 'Party size'
   },
-}
+  provideReadFacts({ values }) {
+    if (values.some(n => n.includes('.'))) return
+    return values.map(n => Number(n) % 2 === 0 ? 'all paired' : 'one left over')
+  },
+} satisfies ReadFactsPlugin
 
-console.log(guestPairs.provideReadFacts({
-  question, field: 'guests', description: 'Party size', values: ['5'],
-})?.[0]) // one left over
+const reading = {
+  question: 'Can every guest sit in a pair?', field: 'guests',
+  description: 'Party size', values: ['5'],
+}
+if (guestPairs.matchesField(reading.question, reading.field, reading.description)) {
+  console.log(guestPairs.provideReadFacts(reading)?.[0]) // one left over
+}
 ```
 
-Each registered plugin can see the full question and **all** eligible readings, including values read on earlier steps of this turn. Only enable in-process code you trust with that data. A filter inside the plugin cannot restrict what it sees.
+- Use a unique lowercase name with a positive version. Return one nonblank string per value synchronously, or return `undefined` to skip. Keep both methods deterministic and free of side effects.
+- The SDK considers described numeric fields in a record, an array of records or an array inside a record. Values are nonnegative decimal strings in call and row order. Without a field matcher a calculator only receives single-field records from one tool in a fresh conversation.
+- A new lookup starts the calculation again from all eligible original readings in this turn. Missing values, multiple matching columns, conflicting answers, exceptions and oversized notes leave the ordinary request intact.
+- Only use in-process code you trust with the full question, field descriptions and selected values. The SDK checks access before callbacks and inference. Only new authorized reads are eligible, including in a resumed conversation. Incomplete batches, turns with actions, files, screen data and typed responses skip calculation.
 
-- Use a unique lowercase name with a positive version, such as `guest-pairs@1`. The agent rejects duplicates.
-- Use one tool with an unchanged output schema and one described numeric field in a fresh read-only conversation. The hook skips incomplete batches, resumed conversations, actions, files, screen data and typed responses. Values are nonnegative decimal strings in read order.
-- Return one nonblank string per reading synchronously, or return `undefined` to skip. Keep the calculation deterministic and free of side effects. Two answers, a malformed result or an exception discard all notes.
-- When more results arrive, the agent starts again from all the original readings. If notes would exceed the request limit, it drops them first. Check permissions and business rules in the app as usual.
+</details>
 
 ### Get a typed response
 

@@ -25,7 +25,7 @@ pub fn normalize(s: &str) -> Cow<'_, str> {
 #[rustfmt::skip]
 const UNITS: &[(&str, Dimension, u32, &[&str])] = &[
     ("mm", Length, 1, &["millimeter","millimetre","ミリメートル"]),
-    ("cm", Length, 10, &["centimeter","centimetre","センチメートル"]),
+    ("cm", Length, 10, &["centimeter","centimetre","センチメートル","センチ"]),
     ("km", Length, 1_000_000, &["kilometer","kilometre","キロメートル"]),
     ("m", Length, 1_000, &["meter","metre","メートル"]),
     ("mg", Mass, 1, &["milligram","ミリグラム"]),
@@ -80,7 +80,7 @@ pub fn named(word: &str) -> Option<Unit> {
     rest.is_empty().then_some(unit)
 }
 
-// Only a single disclosed field can supply the stored unit.
+// Read the stored unit only from the public field description.
 pub fn definition(description: &str) -> Option<(&str, Unit)> {
     if description.chars().any(char::is_control) {
         return None;
