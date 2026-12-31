@@ -461,14 +461,34 @@ for (const [output, total, expected] of [
   assert.equal(transforms, 1);
 }
 
-// Invalid arguments cannot satisfy a structured response contract.
+// Schema repair keeps tools available. Malformed calls still stop immediately.
+{
+  calls.length = 0;
+  const replies = [
+    { type: 'tool-call', toolName: 'tables', input: '{"guests":"privateNote"}' },
+    { type: 'tool-call', toolName: 'tables', input: '{"guests":4}' },
+    { type: 'text', text: '{"total":20000}' },
+  ];
+  const model = {
+    async doGenerate({ prompt, tools }) {
+      assert.ok(tools.length);
+      assert.ok(!JSON.stringify(prompt).includes('privateNote'));
+      if (replies.length === 2) assert.match(prompt[0].content, /Wrong type: guests/);
+      return { content: [replies.shift()] };
+    },
+  };
+  const result = await createAgent({ model, tools: { tables } }).run('Price for four?', { output });
+  assert.deepEqual(result.output, { total: 20000 });
+  assert.deepEqual(calls, [4]);
+}
+
 {
   calls.length = 0;
   let attempts = 0;
   const model = {
     async doGenerate() {
       attempts++;
-      return { content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":"four"}' }] };
+      return { content: [{ type: 'tool-call', toolName: 'tables', input: '{' }] };
     },
   };
   await assert.rejects(createAgent({ model, tools: { tables } }).run('Draft a booking', { output }), {

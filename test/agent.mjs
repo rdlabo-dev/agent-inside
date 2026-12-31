@@ -35,6 +35,15 @@ import cases from './cases.json' with { type: 'json' };
   assert.deepEqual((await createAgent({ model, tools: { lookup, range } }).run('Hello', { output })).output, {});
 }
 
+const seating = tool({
+  description: 'Check seating for groups',
+  inputSchema: z.object({
+    groups: z.array(z.object({ area: z.enum(['window', 'bar']), size: z.int().max(8, 'privateNote') })),
+  }),
+  outputSchema: z.boolean(),
+  execute: assert.fail,
+});
+
 const deposit = tool({
   description: 'Check a deposit',
   inputSchema: z.object({ amount: z.number() }),
@@ -98,6 +107,7 @@ for (const scenario of cases) {
     async doGenerate({ prompt, tools }) {
       let step = steps.shift();
       assert.ok(step);
+      if (scenario.feedback) assert.equal(prompt[0].content.includes(scenario.feedback), generates === 1);
       assert.equal(prompt[1].content[0].text, requestText);
       if (clock) {
         clock.mock.mockImplementation(() => Date.parse(scenario.instant) + 86400000);
@@ -174,7 +184,7 @@ for (const scenario of cases) {
     limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
     logger,
-    tools: { tables, booking, page, party, deposit },
+    tools: { tables, booking, page, party, deposit, seating },
   });
   const run = (async () => {
     const reply = agent.stream(question, {

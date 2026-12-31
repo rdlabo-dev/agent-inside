@@ -264,10 +264,11 @@ def _validator(source, original, *, inputs=None, direct=False, fallback=False):
     # built, Python may already have combined True with 1 or "01" with "1".
     changes = references = 0
     fallback_refs = False
+    wire_locations = True
     can_rebuild = "_use_prebuilt" in signature(SchemaValidator).parameters
 
     def protect(node, fallback):
-        nonlocal changes, references, fallback_refs
+        nonlocal changes, references, fallback_refs, wire_locations
         if isinstance(node, list):
             return [protect(item, fallback) for item in node]
         if isinstance(node, tuple):
@@ -278,6 +279,12 @@ def _validator(source, original, *, inputs=None, direct=False, fallback=False):
         # Field names can themselves be "default", "metadata" or "type".
         if not isinstance(kind, str):
             return {name: protect(field, fallback) for name, field in node.items()}
+        # An internal name can be another field's wire alias. Do not guess which
+        # model in a nested collection or union produced an ambiguous location.
+        if kind in ("model", "dataclass", "typed-dict"):
+            config = node.get("config") or {}
+            if config.get("loc_by_alias") is False or config.get("validate_by_name"):
+                wire_locations = False
         before = changes, references
         # An extra error here could silently remove a booking or replace its value.
         if inputs is not None and kind == "default" and node.get("on_error") in ("omit", "default"):
@@ -347,28 +354,62 @@ def _validator(source, original, *, inputs=None, direct=False, fallback=False):
         return core_schema.no_info_wrap_validator_function(_distinct_value, schema, ref=schema.pop("ref", None))
 
     schema = protect(source, fallback)
-    if not changes:
-        return original
-    # Existing nested model validators do not contain the checks above.
-    # The Pydantic version bundled with Pyodide lacks this constructor option.
-    if can_rebuild:
-        return SchemaValidator(schema, _use_prebuilt=False)
-    return SchemaValidator(schema)
+    validator = original
+    if changes:
+        # Existing nested model validators do not contain the checks above.
+        # The Pydantic version bundled with Pyodide lacks this constructor option.
+        validator = SchemaValidator(schema, _use_prebuilt=False) if can_rebuild else SchemaValidator(schema)
+    return validator, wire_locations
+
+
+def _input_validator(inputs, direct, fallback=False):
+    return _input_checks(inputs, direct, fallback)[0]
 
 
 @lru_cache
-def _input_validator(inputs, direct, fallback=False):
+def _input_checks(inputs, direct, fallback):
     return _validator(
         inputs.__pydantic_core_schema__, inputs.__pydantic_validator__, inputs=inputs, direct=direct, fallback=fallback
     )
 
 
 def output_validator(adapter):
-    return _validator(adapter.core_schema, adapter.validator)
+    return _validator(adapter.core_schema, adapter.validator)[0]
 
 
 def validate_output(adapter, raw, *, by_name=None):
     return output_validator(adapter).validate_json(raw, strict=True, by_name=by_name)
+
+
+def input_issue(inputs, error):
+    issues = error.errors(include_input=False, include_context=False, include_url=False)
+    if not issues:
+        return {}
+    code = issues[0]["type"]
+    path = issues[0]["loc"]
+    # An undecodable document cannot be included in the next turn receipt.
+    if code == "json_invalid" and not path:
+        return None
+    _, wire_locations = _input_checks(inputs, False, False)
+    if not wire_locations or not path:
+        return {}
+    issue = {"path": path}
+    if code in ("int_type", "float_type", "bool_type", "string_type", "list_type", "dict_type", "model_type"):
+        issue["kind"] = "type"
+    elif code in ("enum", "literal_error"):
+        issue["kind"] = "choice"
+    elif code in (
+        "greater_than",
+        "greater_than_equal",
+        "less_than",
+        "less_than_equal",
+        "too_long",
+        "too_short",
+        "string_too_long",
+        "string_too_short",
+    ):
+        issue["kind"] = "range"
+    return issue
 
 
 def validate_arguments(inputs, args, *, direct=False, proposal=False):

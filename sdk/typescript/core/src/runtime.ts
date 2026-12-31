@@ -1,4 +1,13 @@
-import { modelNumber, CheckedInput, unchanged, validate, check, finiteNumber, jsonSchema } from './schema.js';
+import {
+  inputIssue,
+  modelNumber,
+  CheckedInput,
+  unchanged,
+  validate,
+  check,
+  finiteNumber,
+  jsonSchema,
+} from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
 import { usage, record } from './usage.js';
@@ -269,7 +278,7 @@ export function runtime<C extends object>({
           guidance: { instructions, ephemeral, clock },
         };
       try {
-        for (;;) {
+        steps: for (;;) {
           signal?.throwIfAborted();
           checkAccess();
           const toolData =
@@ -447,8 +456,15 @@ export function runtime<C extends object>({
             const schema = visible.get(call.name)!.inputSchema;
             const parsed = await check(schema, structuredClone(call.args));
             if (parsed.issues) {
-              response = null;
-              break;
+              input = {
+                invalidCall: {
+                  name: call.name,
+                  args: call.args,
+                  schema: request.tools.find(tool => tool.name === call.name)?.inputSchema,
+                  ...inputIssue(parsed.issues[0]),
+                },
+              };
+              continue steps;
             }
             checked.push(new CheckedInput(schema, parsed.value));
           }

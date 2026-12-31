@@ -113,9 +113,24 @@ async def main():
     fixed = await Agent(chat(repair, model="local"), tools=[tables]).run("price", output=Answer)
     assert fixed.output == {"total": 20000}
 
-    # Invalid tool arguments cannot be repaired as a structured answer.
+    # Schema repair keeps tools available. Malformed calls still stop immediately.
     calls.clear()
-    fn = Item(name="tables", arguments='{"guests":"four"}')
+    replies = iter(['{"guests":"privateNote"}', '{"guests":4}', None])
+
+    def retry_call(*, messages, tools, **kwargs):
+        assert tools and "privateNote" not in json.dumps(messages)
+        args = next(replies)
+        if args is None:
+            return Item(choices=[Item(message=Item(content='{"total":20000}', tool_calls=[]))])
+        if args == '{"guests":4}':
+            assert "Wrong type: guests" in messages[0]["content"]
+        return Item(choices=[Item(message=Item(tool_calls=[Item(function=Item(name="tables", arguments=args))]))])
+
+    result = await Agent(chat(retry_call, model="local"), tools=[tables]).run("Price for four?", output=Answer)
+    assert result.output == {"total": 20000} and calls == [4]
+
+    calls.clear()
+    fn = Item(name="tables", arguments="{")
     invalid_call = AsyncMock(return_value=Item(choices=[Item(message=Item(tool_calls=[Item(function=fn)]))]))
     with TestCase().assertRaises(AgentError) as stopped:
         await Agent(chat(invalid_call, model="local"), tools=[tables]).run("Draft a booking", output=Answer)
@@ -253,6 +268,34 @@ async def restore_output():
 
 
 asyncio.run(restore_output())
+
+
+async def input_locations(*, by_alias=True, by_name=False):
+    class Group(BaseModel):
+        model_config = ConfigDict(loc_by_alias=by_alias, validate_by_name=by_name)
+        guests: int = Field(alias="partySize")
+        partySize: str = Field(alias="area")
+
+    @tool()
+    def seating(group: Group) -> str:
+        """Look up seats."""
+        raise AssertionError("Invalid group executed")
+
+    args = {"group": {"partySize": 4, "area": 5}}
+    if by_name:
+        del args["group"]["area"]
+    steps = [{"calls": [{"name": "seating", "args": args}]}, {"text": "Which area?"}]
+    model = Item(generate=AsyncMock(side_effect=steps))
+    await Agent(model, tools=[seating]).run("Seats for four?")
+    hint = model.generate.await_args.kwargs["system"]
+    assert "Invalid input for seating" in hint and "partySize" not in hint
+    if by_alias and not by_name:
+        assert "group.area (string)" in hint
+
+
+asyncio.run(input_locations())
+asyncio.run(input_locations(by_alias=False))
+asyncio.run(input_locations(by_name=True))
 
 
 async def measured_value():
@@ -2304,6 +2347,12 @@ async def argument_boundaries():
     def amount(value: float) -> float:
         """Check the amount."""
         raise AssertionError("Non-finite value reached the tool")
+
+    # A custom model can bypass the provider's JSON decoder.
+    invalid = {"calls": [{"name": "amount", "args": {"value": "\ud800"}}]}
+    model = Item(generate=AsyncMock(side_effect=[invalid, {"text": "Try again"}]))
+    result = await Agent(model, tools=[amount]).run("Check the amount")
+    assert result.output == "Try again" and model.generate.await_count == 2
 
     for literal in ("NaN", "Infinity", "-Infinity", "1e999", "-1e-999", '"\ud800"'):
         attempts = []
