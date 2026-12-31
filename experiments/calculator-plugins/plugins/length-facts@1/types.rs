@@ -1,15 +1,17 @@
-use crate::types::Unit;
+use crate::types::{Number, Unit};
 
 #[derive(PartialEq)]
 pub(super) enum Scope {
+    Unspecified,
     Total,
     Usable,
+    EndToEnd,
+    Remaining,
 }
 
 pub(super) struct Field<'a> {
-    pub label: &'a str,
-    pub unit: Unit,
-    pub scope: Option<Scope>,
+    pub noun: Option<&'a str>,
+    pub scope: Scope,
 }
 
 pub(super) struct Quantity<'a> {
@@ -20,4 +22,14 @@ pub(super) struct Quantity<'a> {
     pub after: &'a str,
 }
 
-pub(super) type Mention = (Scope, &'static str, &'static str);
+pub(super) enum Evidence {
+    Possible,
+    Confirmed,
+}
+
+pub(super) struct Check {
+    pub evidence: Evidence,
+    pub stored: Unit,
+    pub target: Unit,
+    pub comparison: Option<(&'static str, Number, String)>,
+}

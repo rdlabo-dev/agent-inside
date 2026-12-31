@@ -1,74 +1,109 @@
-# Check a length for each read
+# Check a length against a limit
 
-`length-facts@1` checks a single bound against each public length, in read
-order. The caller must already know which objects the reads describe. At a
-threshold of 120 cm, 120 mm fails and 1,200 mm passes. Asking for **over**
-120 cm excludes the second rope too.
+Start with the lookup your app already uses. Describe each public number and
+its unit in the output schema. For example, a rope lookup might return this
+record.
+
+| Field | Description | Value |
+| --- | --- | ---: |
+| `total` | Total length of the rope (mm) | 1350 |
+| `usable` | Usable length of the rope (cm) | 120 |
+| `price` | Price (USD) | 8 |
+
+Try asking whether the usable length is **at least** 120 cm, then whether
+it is **over** 120 cm. If your agent handles both questions reliably, keep
+the lookup as it is. If it misses the boundary, try the local calculator
+on the same examples.
+
+## Try it with the existing tool
 
 Build the [local archives](../../README.md#run-the-experiment) and install
-them with this checkout's SDK. Add `plugins: [lengthFacts()]` to `createAgent`
-in TypeScript, or `plugins=[length_facts()]` to `Agent` in Python. Keep your
-existing model and lookup. Only install a trusted plugin that may see the
-full question and every eligible reading.
-
-Try the bound directly in the consumer app without a model.
+them with this checkout's SDK. Keep the same model, tool definition and
+access checks. Enable the calculator only on the agent that needs it.
 
 ```js
+import { createAgent } from '@agent-inside/core';
 import { lengthFacts } from '@agent-inside/plugins';
 
-const plugin = lengthFacts();
-const reading = {
-  field: 'length',
-  description: 'Total length of the rope in millimeters.',
-  values: ['120', '1200'],
-};
-function facts(question) {
-  return plugin.provideReadFacts({ question, ...reading });
+export function ropeAgent(model, readRope) {
+  return createAgent({ model, tools: { readRope }, plugins: [lengthFacts()] });
 }
-
-console.log(facts('at least 120 cm')); // ['length(cm)>=120: false', 'length(cm)>=120: true']
-console.log(facts('Is the combined length at least 120 cm?')); // undefined
 ```
 
 ```python
-from agent_inside import ReadMeasurement
+from agent_inside import Agent
 from agent_inside_plugins import length_facts
 
-plugin = length_facts()
 
-
-def facts(question):
-    return plugin.provide_read_facts(
-        ReadMeasurement(question, "length", "Total length of the rope in millimeters.", ("120", "1200"))
-    )
-
-
-print(facts("at least 120 cm"))  # ('length(cm)>=120: false', 'length(cm)>=120: true')
-print(facts("Is the combined length at least 120 cm?"))  # None
+def rope_agent(model, read_rope):
+    return Agent(model, tools=[read_rope], plugins=[length_facts()])
 ```
 
-The recognizer covers a small set of English and Japanese phrases. It uses the
-unit in the field description and skips same-unit arithmetic. When the user asks
-about usable length but the field reports total length, it flags the missing
-measurement. For a requested piece, it can give the converted length without
-deciding availability. It never totals, ranks or selects the reads.
+The calculator checks the question against public field descriptions before
+seeing the selected values. Only install code you trust with the question
+and those readings. The model receives the original record and, when one
+field matches, a fact for each row read during the current read-only turn.
 
-An earlier version carried a bound past a correction to diameter. The prototype
-then skipped multi-clause questions and limited the text after Japanese nouns.
-This also skips legitimate requests with an introductory sentence. During this
-port we found that `今の残りから120cm取れますか間違えた直径で` still produced a
-length conversion after the user corrected the request. This version accepts
-only `取れますか`, `取れる` or `取れます` as the complete ending of that form
-and skips the corrected request. See the [regression tests](tests.rs).
+| Question | Extra fact for the example |
+| --- | --- |
+| Is the usable length of the rope at least 120 cm? | `usable(cm)>=120: true` |
+| Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` |
+| 全長は120cm以上ですか？ | `total(cm)>=120: true` |
+| Which ropes have a usable length of at least 120 cm? | `usable(cm)>=120: true` |
+| Which ropes are at least 120 cm long? | None. Both lengths fit the question. |
+| Is the combined length over 120 cm? | None. Each reading describes one object. |
 
-Review exposed another failure. A size in “check the diameter of the 120 cm
-piece” triggered a length conversion. The same happened with an unrelated
-Japanese subject before `から`. A piece request now needs an explicit cutting
-or supply question in English or a reference to the remaining stock in
-Japanese. Other wordings can be missed.
+The same rule applies to Japanese descriptions. Suppose a tool reports
+`ロープの全長（mm）` and `ロープ有効長（mm）`. Asking
+`全長が120cm以上のロープを教えて` compares the total for each rope.
+`どのロープが120センチ以上？` leaves both plausible, so the model receives
+the ordinary tool result without a calculation.
 
-The first 16 [offline cases](cases.json) include five follow-ups added after
-the original correction failure. Eight expect 12 notes in total and eight
-expect no notes. Five additional regressions cover the piece requests above.
-Two expect a conversion and three expect none. These cases check the input
-of a scripted model. Live accuracy, token cost and latency remain unmeasured.
+The same ambiguity remains if a description omits the object, as in
+`有効長（mm）`, or uses a different article, as in `Usable length of a rope`.
+If both fields remain plausible, the SDK stops before sending either value
+to the calculator. Even on its own, an incomplete description cannot support
+a comparison that specifically names the missing object or kind of length.
+
+For a cutting request, both the question and measurement must identify
+the roll. For example, “Which rolls can supply a continuous 120 cm piece?”
+can use `Remaining roll length (mm)`. A reading of 850 mm yields
+`remaining=85cm` for a field named `remaining`. The app still determines
+availability and which objects the readings describe. The calculation
+uses no extra model call and leaves the tool result and saved history intact.
+
+## What the tests cover
+
+The recognizer accepts a limited set of English and Japanese questions.
+It skips negation, corrections, multiple clauses and unrelated measurements.
+For example, it skips a diameter check on a 120 cm piece. It also misses
+valid requests with a separate introductory sentence. A previous version
+carried a length past a correction to diameter even without punctuation.
+The [regressions](tests.rs) include that failure and contrast total, usable
+and end-to-end measurements.
+
+The original 21 [offline cases](cases.json) expected 14 notes across 10
+questions. Three now produce no note.
+
+- In `unobserved` the calculator added `ホースの全長(mm), 有効長は未記載`.
+  One total length cannot establish whether another field reports usable length.
+- In `piece-en` and `piece-ja` it gave `length=120cm` based on total cable
+  length. That does not tell us how much remains on a roll. The same rule
+  could even give `desk=140cm` for a question about rolls. Bare sizes and
+  cutting requests without an identified roll also skip the conversion.
+
+The first revision expected 19 notes across 13 of 30 questions. Review
+also found that the shorter label `ロープ有効長` could disappear from the
+candidate set and leave only total length. Both spellings now compete.
+A second issue hid a matching field when its key contained a hyphen.
+Whether a key can be printed in a comparison no longer determines which
+measurements compete.
+An explicit comparison works even when the units match. A conversion
+that would repeat the given value still adds nothing.
+
+The expanded 51 cases expect 41 notes across 24 questions and no notes for
+27 questions. Additional [competing fields](choices.json) check which values
+reach the calculator. The [Node](test.mjs) and [Python](test.py) checks exercise
+the installed calculators without a model. The shared replay checks what
+a scripted model receives. These checks leave live answer quality, token
+use and latency unmeasured.
