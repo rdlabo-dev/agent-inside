@@ -1,6 +1,6 @@
 import type { ReadFactsPlugin } from '@agent-inside/core';
 import * as engine from './engine.js';
-import binary from './binary.js';
+import decode from './binary.js';
 import type { Filter } from './types.js';
 
 let loaded = false;
@@ -8,7 +8,7 @@ let loaded = false;
 export function calculator(id: string, accepts?: Filter): ReadFactsPlugin {
   function acceptsDescription(description: string) {
     if (!loaded) {
-      engine.initSync({ module: Uint8Array.from(atob(binary), c => c.charCodeAt(0)) });
+      engine.initSync({ module: decode() });
       loaded = true;
     }
     return !accepts || accepts(engine, description);

@@ -1,5 +1,6 @@
 // Only copied into a temporary build. Never available to the normal package.
 use crate::types::Measurement;
+use alloc::{format, string::String, vec::Vec};
 
 pub(crate) fn matches_field(question: &str, _field: &str, description: &str) -> bool {
     question == format!("Is {description} zero?")

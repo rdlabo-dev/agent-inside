@@ -1,4 +1,7 @@
 //! Canonicalize the visible JSON number, without first converting it to f64.
+extern crate alloc;
+use self::alloc::string::String;
+
 const MAX: &str = "9007199254740991";
 
 fn digits(s: &str) -> bool {
@@ -19,7 +22,9 @@ pub(crate) fn canonical(token: &str) -> Option<String> {
     if !digits(whole) || whole.len() > 1 && whole.starts_with('0') {
         return None;
     }
-    let raw = [whole, fraction].concat();
+    let mut raw = String::with_capacity(whole.len() + fraction.len());
+    raw.push_str(whole);
+    raw.push_str(fraction);
     let significant = raw.trim_start_matches('0');
     if significant.is_empty() {
         return Some("0".into());
@@ -35,27 +40,34 @@ pub(crate) fn canonical(token: &str) -> Option<String> {
     if !(-35..=16).contains(&point) || significant.len() > 38 {
         return None;
     }
-    let s = if point <= 0 {
-        let zeros = (-point) as usize;
-        if 2 + zeros + significant.len() > 38 {
-            return None;
-        }
-        ["0.", &"0".repeat(zeros), significant].concat()
-    } else {
-        let point = point as usize;
-        if point >= significant.len() {
-            [significant, &"0".repeat(point - significant.len())].concat()
-        } else {
-            if significant.len() == 38 {
-                return None;
-            }
-            [&significant[..point], ".", &significant[point..]].concat()
-        }
-    };
+    let s = render(significant, point);
+    if s.len() > 38 {
+        return None;
+    }
     if point == 16 && s.as_str() > MAX {
         return None;
     }
     Some(s)
+}
+
+// Both callers supply a bounded decimal point and ASCII digits with no
+// trailing zeros. A unit conversion may shift beyond the input token limits.
+pub(crate) fn render(digits: &str, point: i64) -> String {
+    let mut text = String::with_capacity(38);
+    if point <= 0 {
+        text.push_str("0.");
+        text.extend(core::iter::repeat_n('0', (-point) as usize));
+        text.push_str(digits);
+    } else {
+        let point = point as usize;
+        text.push_str(digits);
+        if point < digits.len() {
+            text.insert(point, '.');
+        } else {
+            text.extend(core::iter::repeat_n('0', point - digits.len()));
+        }
+    }
+    text
 }
 
 #[cfg(test)]
