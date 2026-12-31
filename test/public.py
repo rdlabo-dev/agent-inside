@@ -38,7 +38,10 @@ def closed_cases(result: Result[str], event: StreamEvent, stage: ProgressStage, 
 
 
 class Parity:
-    id = "even-count@1"
+    id = "even-count"
+
+    def matches_field(self, question: str, field: str, description: str) -> bool:
+        return field == "count" and description == "Item count"
 
     def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
         assert_type(reading.values, tuple[str, ...])
@@ -114,6 +117,7 @@ async def check(show: bool) -> None:
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
     parity: ReadFactsPlugin = Parity()
+    assert_type(parity.matches_field("Can I pair up all the items?", "count", "Item count"), bool)
     Agent(model, plugins=[parity])
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
     assert_type(generated, int | None)

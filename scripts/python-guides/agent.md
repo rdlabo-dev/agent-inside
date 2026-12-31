@@ -30,10 +30,10 @@ from agent_inside import ReadMeasurement
 
 
 class GuestPairs:
-    id = "guest-pairs@1"
+    id = "guest-pairs"
 
     def matches_field(self, question: str, field: str, description: str) -> bool:
-        return question == "Can every guest sit in a pair?" and description == "Party size"
+        return question == "Can every guest on booking B42 sit in a pair?" and description == "Party size"
 
     def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
         if any("." in n for n in reading.values):
@@ -41,7 +41,7 @@ class GuestPairs:
         return tuple("all paired" if int(n) % 2 == 0 else "one left over" for n in reading.values)
 
 
-reading = ReadMeasurement("Can every guest sit in a pair?", "guests", "Party size", ("5",))
+reading = ReadMeasurement("Can every guest on booking B42 sit in a pair?", "guests", "Party size", ("5",))
 pairs = GuestPairs()
 if pairs.matches_field(reading.question, reading.field, reading.description):
     facts = pairs.provide_read_facts(reading)
@@ -92,7 +92,9 @@ if thread_id:
 
 ```python id=agent-get-booking
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal, TypedDict
+
+from pydantic import Field
 
 @dataclass
 class Context:
@@ -101,11 +103,9 @@ class Context:
 
 context: Context = Context("U1", "readonly")
 
-from typing import TypedDict
-
 class Booking(TypedDict):
-    guests: int
-    total: int
+    guests: Annotated[int, Field(description="Party size")]
+    total: Annotated[int, Field(description="Total in USD")]
 
 @tool(enabled=lambda context: context.permission in ("readonly", "readwrite"))
 def get_booking(booking_id: str, *, context: Context) -> Booking:

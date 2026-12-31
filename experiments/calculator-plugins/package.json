@@ -1,7 +1,0 @@
-{
-  "name": "@agent-inside/plugins",
-  "version": "0.0.0-experiment",
-  "private": true,
-  "type": "module",
-  "exports": "./index.mjs"
-}

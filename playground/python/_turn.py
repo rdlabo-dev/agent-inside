@@ -19,6 +19,12 @@ class Turn:
     limit_reason = staticmethod(wasm.Turn.limit_reason)
 
     @staticmethod
+    def read_fact_size(fact):
+        # Reject lone surrogates before the JavaScript bridge replaces them.
+        fact.encode()
+        return wasm.Turn.read_fact_size(fact)
+
+    @staticmethod
     def usage(left, right):
         # Pyodide otherwise sends large integers as BigInt to an f64 binding.
         value = wasm.Turn.usage(float(left), float(right))

@@ -37,35 +37,25 @@ impl Turn {
         Some(json!({"fields":fields,"reads":self.history.len()}).to_string())
     }
 
-    // A missing matcher keeps the original single-field, fresh-turn boundary.
     // Never resolve ambiguity by registration order or by trying values.
     pub fn read_measurement(&self, selections: &str) -> Option<String> {
         if selections.len() > REQUEST_LIMIT {
             return None;
         }
-        let selections: Vec<Option<Vec<bool>>> = serde_json::from_str(selections).ok()?;
+        let selections: Vec<Vec<bool>> = serde_json::from_str(selections).ok()?;
         let columns = self.columns(None)?;
         let mut selected = None;
         let mut plugins = Vec::new();
         for (i, matches) in selections.iter().enumerate() {
-            let index = if let Some(matches) = matches {
-                if matches.len() != columns.len() {
-                    return None;
-                }
-                let mut indices = matches.iter().enumerate().filter(|(_, m)| **m);
-                let Some((index, _)) = indices.next() else {
-                    continue;
-                };
-                if indices.next().is_some() {
-                    return None;
-                }
-                index
-            } else if columns.first()?.simple {
-                0
-            } else {
+            if matches.len() != columns.len() {
+                return None;
+            }
+            let Some(index) = matches.iter().position(|m| *m) else {
                 continue;
             };
-            if selected.replace(index).is_some_and(|other| other != index) {
+            if matches[index + 1..].contains(&true)
+                || selected.replace(index).is_some_and(|other| other != index)
+            {
                 return None;
             }
             plugins.push(i);
@@ -79,7 +69,7 @@ impl Turn {
             }
             for row in column.rows(&entry["result"])? {
                 let row = row.as_object()?;
-                if column.simple && row.len() != 1 {
+                if row.len() > column.width {
                     return None;
                 }
                 let value = decimal::canonical(&row.get(&column.field)?.as_number()?.to_string())?;
@@ -99,24 +89,32 @@ impl Turn {
         )
     }
 
+    // Validate one bounded string before it can spend a different plugin's
+    // budget. Include JSON escaping, quotes and the following separator.
+    pub fn read_fact_size(fact: &str) -> usize {
+        if !valid_fact(fact) {
+            return 0;
+        }
+        serde_json::to_string(fact).map_or(0, |encoded| encoded.len() + 1)
+    }
+
     // Pair facts with the original rows. Never modify the authoritative
     // record, earlier exchanges, or reads from other tools.
     pub fn read_facts(&self, replies: &str) -> Option<String> {
         if replies.len() > REQUEST_LIMIT {
             return None;
         }
-        let (index, replies): (usize, Vec<(String, Vec<String>, bool)>) =
+        let (index, replies): (usize, Vec<(String, Vec<String>)>) =
             serde_json::from_str(replies).ok()?;
-        let [(plugin, facts, matched)] = replies.as_slice() else {
-            return None;
-        };
-        if !plugin_id::valid(plugin) || facts.iter().any(|s| s.trim().is_empty() || s.len() > LIMIT)
-        {
-            return None;
-        }
         let columns = self.columns(None)?;
         let column = columns.get(index)?;
-        if !matched && !column.simple {
+        // A faulty calculator cannot invalidate another complete reply.
+        // Never decide between two valid answers by registration order.
+        let mut valid = replies.iter().filter(|(id, facts)| {
+            plugin_id::valid(id) && !facts.is_empty() && facts.iter().all(|s| valid_fact(s))
+        });
+        let (plugin, facts) = valid.next()?;
+        if valid.next().is_some() {
             return None;
         }
         let mut facts = facts.as_slice();
@@ -130,10 +128,8 @@ impl Turn {
             let result = &entry["result"];
             let (chunk, rest) = facts.split_at_checked(column.rows(result)?.len())?;
             facts = rest;
-            let mut note = json!({"plugin": plugin, "field":column.field});
-            if *matched {
-                note["description"] = json!(column.description);
-            }
+            let mut note =
+                json!({"plugin":plugin, "field":column.field, "description":column.description});
             if let Some(key) = &column.array {
                 note["array"] = json!(key);
             }
@@ -153,10 +149,43 @@ impl Turn {
     }
 }
 
+fn valid_fact(fact: &str) -> bool {
+    fact.len() <= LIMIT && !fact.trim().is_empty()
+}
+
+// Resolving a reference or a union must not hide another field declaration.
+// Keep annotations and definition tables, but require a single structural key.
+fn wrapper(schema: &Value) -> Option<&Value> {
+    let structural = schema.as_object()?.keys().filter(|key| {
+        !matches!(
+            key.as_str(),
+            "$schema"
+                | "$defs"
+                | "definitions"
+                | "$comment"
+                | "title"
+                | "description"
+                | "default"
+                | "examples"
+                | "deprecated"
+                | "readOnly"
+                | "writeOnly"
+        )
+    });
+    (structural.count() == 1).then_some(schema)
+}
+
 // A nullable quantity can still compete with another column. Never choose
 // a branch based on the recorded value (including when it is null).
 fn declared<'a>(root: &'a Value, field: &'a Value) -> Option<&'a Value> {
-    let mut schema = resolve(root, field)?;
+    let dereference = |s: &'a Value| {
+        if s.get("$ref").is_some() {
+            resolve(root, wrapper(s)?)
+        } else {
+            Some(s)
+        }
+    };
+    let mut schema = dereference(field)?;
     // One nullable wrapper and a local reference are enough for the SDK
     // schemas. Abstain on deeper or ambiguous unions, even in a sibling.
     let composed = |s: &Value| {
@@ -165,7 +194,7 @@ fn declared<'a>(root: &'a Value, field: &'a Value) -> Option<&'a Value> {
             .any(|key| s.get(key).is_some())
     };
     if composed(schema) {
-        schema = resolve(root, single_branch(schema)?)?;
+        schema = dereference(single_branch(wrapper(schema)?)?)?;
     }
     if composed(schema)
         || schema.get("$ref").is_some()
@@ -237,11 +266,6 @@ impl Turn {
                 let Some(fields) = item["properties"].as_object() else {
                     return Some(());
                 };
-                let simple = !list
-                    && self.read_outputs.len() == 1
-                    && fields.len() == 1
-                    && self.session.as_ref().is_none_or(|s| s.saved_through == 0)
-                    && root["type"] == "object";
                 for (field, property) in fields {
                     let declared = declared(&root, property)?;
                     let Some(kind @ ("integer" | "number")) = kind(declared) else {
@@ -265,9 +289,7 @@ impl Turn {
                         integer: kind == "integer",
                         array: array.map(str::to_owned),
                         list,
-                        simple: simple
-                            && property["type"].is_string()
-                            && property.get("$ref").is_none(),
+                        width: fields.len(),
                     });
                 }
                 Some(())
@@ -305,7 +327,7 @@ mod tests {
 
     fn snapshot(turn: &Turn, current: &str) -> Option<String> {
         turn.read_fields(&json!({"price":current}).to_string(), 1)?;
-        turn.read_measurement("[null]")
+        turn.read_measurement("[[true]]")
     }
 
     #[test]
@@ -339,6 +361,8 @@ mod tests {
     fn an_unsupported_alternative_must_not_remove_a_competing_column() {
         for alternative in [
             json!({"type":["string","number"]}),
+            json!({"$ref":"#/properties/cost","type":"number"}),
+            json!({"oneOf":[{"type":"integer"}],"allOf":[{"type":"number"}]}),
             json!({"anyOf":[{"type":"null"},{"oneOf":[{"type":"number"},{"type":"string"}]}]}),
         ] {
             let mut schema: Value = serde_json::from_str(CENTS).unwrap();

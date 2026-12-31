@@ -79,7 +79,11 @@ type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' 
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
 
 const parity: ReadFactsPlugin = {
-  id: 'even-count@1',
+  id: 'even-count',
+  matchesField(question, field, description) {
+    [question, field, description] satisfies [string, string, string];
+    return field === 'count' && description === 'Item count';
+  },
   provideReadFacts(reading) {
     reading satisfies ReadMeasurement;
     // @ts-expect-error plugins cannot change public readings
@@ -88,8 +92,12 @@ const parity: ReadFactsPlugin = {
   },
 };
 createAgent({ model, plugins: [parity] });
-// @ts-expect-error the hook is synchronous
-createAgent({ model, plugins: [{ id: 'async@1', provideReadFacts: async () => ['true'] }] });
+// @ts-expect-error plugins must select a field before receiving values
+createAgent({ model, plugins: [{ id: parity.id, provideReadFacts: parity.provideReadFacts }] });
+// @ts-expect-error field selection is synchronous
+createAgent({ model, plugins: [{ ...parity, matchesField: async () => true }] });
+// @ts-expect-error calculations are synchronous
+createAgent({ model, plugins: [{ ...parity, provideReadFacts: async () => ['true'] }] });
 
 const storage: ThreadStorage = memoryStorage();
 const goal: CompressionGoal = { goal: 'Dinner', constraints: ['Four guests'] };

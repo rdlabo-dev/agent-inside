@@ -16,6 +16,7 @@
     "guides": "node scripts/guides.mjs",
     "prebuild": "npm run guides && node scripts/api.mjs",
     "build": "sh scripts/build.sh",
+    "build:plugin": ".venv/bin/python -B plugins/scripts/check.py",
     "test": "npm run test:source && npm run test:packages",
     "test:source": "sh scripts/check-source.sh",
     "test:packages": "sh scripts/check-packages.sh",
