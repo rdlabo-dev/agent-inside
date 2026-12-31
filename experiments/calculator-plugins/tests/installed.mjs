@@ -19,7 +19,7 @@ for (const plugin of browser.plugins) {
 
 const byId = new Map(plugins.map(plugin => [plugin.id, plugin]));
 // An ambiguous field must be rejected before its values reach a calculator.
-for (const row of panel.choices) {
+async function checkChoice(row, shape) {
   const [id, , first, description, , expected, others] = row;
   const plugin = byId.get(id);
   const received = [];
@@ -31,15 +31,19 @@ for (const row of panel.choices) {
     },
   };
   const options = (model, plugins) => ({ model, plugins });
-  const control = await journey(options, row, [], 'record');
-  const result = await journey(options, row, [observed], 'record');
+  const control = await journey(options, row, [], shape);
+  const result = await journey(options, row, [observed], shape);
   assert.deepEqual(received, expected ? [expected[0]] : [], row[1]);
   if (!expected) assert.deepEqual(result, control);
   else {
     const [field, fact] = expected;
-    assert.deepEqual(result.notes, [
-      { plugin: id, field, fact, description: field === first ? description : others[field][0] },
-    ]);
+    const note = { plugin: id, field, description: field === first ? description : others[field][0] };
+    assert.deepEqual(result.notes, [shape === 'list' ? { ...note, array: 'items', facts: [fact] } : { ...note, fact }]);
+    assert.deepEqual(result.saved, control.saved);
   }
+}
+for (const row of panel.choices) {
+  await checkChoice(row, 'record');
+  await checkChoice(row, 'list');
 }
 await replay((model, ids) => ({ model, plugins: ids.map(id => byId.get(id)) }), true);

@@ -80,6 +80,29 @@ pub fn named(word: &str) -> Option<Unit> {
     rest.is_empty().then_some(unit)
 }
 
+// Sentence case and title case vary by word. Keep codes (AX-17), initialisms
+// and internal capitalization intact, including in a multi-word subject.
+pub fn same_name(text: &str, label: &str) -> bool {
+    text.eq_ignore_ascii_case(label)
+        && text.split(' ').zip(label.split(' ')).all(|(a, b)| {
+            a == b
+                || (a.len() > 1
+                    && a.as_bytes()[0].is_ascii_alphabetic()
+                    && a.as_bytes()[1..] == b.as_bytes()[1..]
+                    && a.as_bytes()[1..].iter().all(u8::is_ascii_lowercase))
+        })
+}
+
+// Only the grammatical separator is case insensitive. Preserve the
+// original subject codes and unit symbols on either side.
+pub fn split_phrase<'a>(text: &'a str, separator: &str) -> Option<(&'a str, &'a str)> {
+    let index = text
+        .as_bytes()
+        .windows(separator.len().max(1))
+        .rposition(|part| part.eq_ignore_ascii_case(separator.as_bytes()))?;
+    Some((&text[..index], &text[index + separator.len()..]))
+}
+
 // Read the stored unit only from the public field description.
 pub fn definition(description: &str) -> Option<(&str, Unit)> {
     if description.chars().any(char::is_control) {
@@ -97,7 +120,7 @@ pub fn definition(description: &str) -> Option<(&str, Unit)> {
     {
         stem.rsplit_once('を')?
     } else {
-        text.rsplit_once(" in ")?
+        split_phrase(text, " in ")?
     };
     let label = label.trim();
     if label.is_empty()
@@ -176,6 +199,23 @@ mod tests {
                 .convert(Number::parse("1").unwrap(), minutes)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn ordinary_words_can_change_case_without_renaming_codes() {
+        assert!(same_name("Shipping Box", "shipping box"));
+        assert!(same_name("Panel AB", "panel AB"));
+        for label in ["panel ab", "Panel Ab", "panel aB"] {
+            assert!(!same_name("Panel AB", label));
+        }
+        assert!(!same_name("AX-17", "ax-17"));
+    }
+
+    #[test]
+    fn only_fold_the_separator_in_a_description() {
+        let (name, unit) = definition("AX-17 Mass In Kilograms").unwrap();
+        assert_eq!((name, unit.symbol), ("AX-17 Mass", "kg"));
+        assert!(definition("AX-17 Mass In KG").is_none());
     }
 
     #[test]

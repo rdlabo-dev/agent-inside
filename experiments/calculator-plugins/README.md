@@ -99,8 +99,8 @@ must match the entire disabled request. Every calculator runs on its own.
 Combined builds also run all calculators in both registration orders.
 The installed SDKs replay each case with a single field, with product names
 and prices, and with an `items` list. These are three views of the same
-problem. Optional `choices.json` cases test competing fields in one record
-and assert which calculator actually receives values.
+problem. Optional `choices.json` cases test competing fields in a record
+and in an `items` list. They assert which calculator receives values.
 
 `dist/observations.json` records the case ID, enabled IDs, notes, read count,
 model request count and saved read count. The disabled baseline is checked
