@@ -39,7 +39,7 @@ We used AFM 3 Core on macOS 27.2.1, one greedy pass per condition, fresh session
 | H4 ask a fixed question on H3 holds | 16 | 1 | 0 | 38 |
 | Simple, apply H4 checks to H0 after inspecting results | 17 | 1 | 0 | 24 |
 
-Costs include shared proposals in each row. G1 improved overall correctness while increasing forbidden reads. G3 rejected eight correct calls citing zero and one citing the wrong message. G5 accepted all five holds, restoring three forbidden reads at a cost of 2,755 extra tokens. On six separate forced proposals, G3 and G4 both allowed a superseded date, a negated date and an unwanted refresh. G5 also allowed an invented date.
+Costs include shared proposals in each row. G1 improved overall correctness while increasing forbidden reads. G3 rejected eight correct calls citing zero and one citing the wrong message. G5 accepted all five holds, restoring three forbidden reads at a cost of 2,275 extra tokens (2,220 input and 55 output). On six separate forced proposals, G3 and G4 both allowed a superseded date, a negated date and an unwanted refresh. G5 also allowed an invented date.
 
 H1 added 14 calls and lost a correct alternative date. No planner asked spontaneously. H4 and the exploratory simpler check asked in three of five required cases. Both recovered on all three scripted replies, costing six and three additional calls respectively. Both still searched when asked to clarify between two dates and chose reuse when a day was rejected. The relative check covered only English today and tomorrow. The exploratory result uses the same cases and provides no independent confirmation.
 
