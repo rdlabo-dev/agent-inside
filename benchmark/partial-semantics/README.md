@@ -73,6 +73,8 @@ The [follow-up](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a
 
 In an offline replay of the same 240 table trials, leaving just boundary inclusion unknown (`edge`) still allowed 203 successes with 444,768 tokens, up from 173 with 528,309. Also hiding whether to keep or remove matches (`edgeInvert`) left 173 successes with 524,919 tokens. Hiding only AND versus OR (`connector`) yielded 188 with 491,322. Agreement helps only if the alternatives include the user's actual meaning. These are conditional estimates with no new timing measurements.
 
+Can a check catch a plan about the wrong subject? In a [separate verification study](plan-verification/README.md), 148 of 156 unsupported plans that passed a quote check would have worked for another subject. The study also measures how often rejecting a proposal leads to a correct answer.
+
 ## Earlier prototypes
 
 The prototypes measured different tasks. Attachment precision counts correct links among proposed links. Recall counts how many reference links the parser recovered. Neither measures whether a tool answered the right question.
