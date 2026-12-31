@@ -410,6 +410,22 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 
 type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 
+/** The current question and every eligible reading so far, in read order. Values are canonical decimal strings. */
+export type ReadMeasurement = {
+  readonly question: string;
+  readonly field: string;
+  readonly description: string;
+  readonly values: readonly string[];
+};
+
+/** A trusted local calculator. Keep the method synchronous, deterministic and free of side effects. */
+export type ReadFactsPlugin = {
+  /** Unique versioned name, for example `unit-conversion@1`. */
+  readonly id: string;
+  /** Return one nonblank fact per value or decline with undefined. Multiple answers discard all facts. */
+  provideReadFacts(measurement: ReadMeasurement): readonly string[] | undefined;
+};
+
 export type ModelOptions = (
   | { model: Model | ModelTiers; router?: never }
   | {
@@ -418,6 +434,8 @@ export type ModelOptions = (
       router: Model;
     }
 ) & {
+  /** Only register plugins allowed to see the full question and all eligible readings. Facts go to the model only. */
+  plugins?: readonly ReadFactsPlugin[];
   limits?: {
     /** Steps per question (1–255, default 5). If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. */
     maxSteps?: number;

@@ -26,6 +26,10 @@ class _IncompleteResponse(RuntimeError):
         self.usage = usage
 
 
+class _CalculatedRead(str):
+    """The runtime has already formatted the original JSON and a calculation as model text."""
+
+
 class ChatAdapter:
     """The agent records detailed usage while public methods return totals."""
 

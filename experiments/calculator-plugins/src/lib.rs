@@ -1,4 +1,5 @@
 //! One read-only measurement contract for both experimental bindings.
+#[path = "../../../runtime/src/decimal.rs"]
 mod decimal;
 mod number;
 pub mod types;
@@ -22,6 +23,25 @@ fn valid(ids: &[String]) -> bool {
             .iter()
             .enumerate()
             .all(|(i, id)| !ids[..i].contains(id) && PLUGINS.iter().any(|p| p.id == id))
+}
+
+// A factory may restrict the accepted physical quantities. Reuse the exact
+// source-unit parser, including its ambiguity checks, in both bindings.
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen::prelude::wasm_bindgen)]
+#[cfg_attr(feature = "pyo3", pyfunction)]
+pub fn dimension(description: &str) -> Option<String> {
+    use types::Dimension::*;
+    let source = unit::definition(&unit::normalize(description))?.1;
+    Some(
+        match source.dimension {
+            Length => "length",
+            Mass => "mass",
+            Volume => "volume",
+            Duration => "duration",
+            Energy => "energy",
+        }
+        .to_owned(),
+    )
 }
 
 // The package binds the IDs. Callers supply only verified, current read data.
@@ -85,6 +105,7 @@ fn run<'a>(
 #[pymodule]
 fn _calculators(module: &Bound<'_, PyModule>) -> PyResult<()> {
     module.add_function(wrap_pyfunction!(registered, module)?)?;
+    module.add_function(wrap_pyfunction!(dimension, module)?)?;
     module.add_function(wrap_pyfunction!(evaluate, module)?)
 }
 

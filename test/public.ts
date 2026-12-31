@@ -57,6 +57,8 @@ import type {
   LogEntry,
   ProgressStage,
   Read,
+  ReadFactsPlugin,
+  ReadMeasurement,
   Restored,
   StreamEvent,
   StreamResult,
@@ -75,6 +77,19 @@ type _Event = Check<Same<StreamEvent['type'], 'progress' | 'text' | 'reset'>>;
 type _Stage = Check<Same<ProgressStage, 'compress' | 'generate' | 'tool' | 'read' | 'preview'>>;
 type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' | 'thread_conflict'>>;
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
+
+const parity: ReadFactsPlugin = {
+  id: 'even-count@1',
+  provideReadFacts(reading) {
+    reading satisfies ReadMeasurement;
+    // @ts-expect-error plugins cannot change public readings
+    reading.values[0] = '2';
+    return reading.values.map(value => String(Number(value) % 2 === 0));
+  },
+};
+createAgent({ model, plugins: [parity] });
+// @ts-expect-error the hook is synchronous
+createAgent({ model, plugins: [{ id: 'async@1', provideReadFacts: async () => ['true'] }] });
 
 const storage: ThreadStorage = memoryStorage();
 const goal: CompressionGoal = { goal: 'Dinner', constraints: ['Four guests'] };

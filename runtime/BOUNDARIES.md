@@ -97,6 +97,14 @@ the shared runtime can make it from facts the host already has.
   Rust keeps one definition per read name for tool-free answers in this
   turn. Use `hintedGenerate` when present. Drop it before saved results if
   the request exceeds the size limit. Keep it out of history and evidence.
+- For an agent with local calculators, check the IDs with `Turn.valid_read_plugins`.
+  After authorized reads and before generation, pass the current visible output
+  schema to `Turn.read_measurement`. Rust requires the same single described
+  numeric field across the fresh read-only turn. Pass only that snapshot and
+  the question to trusted synchronous plugins. Recheck access before each
+  callback and model request. `Turn.read_facts` accepts a single complete reply
+  and pairs it with the original results. Use that copy only for generation.
+  Omit all notes first if the request is too large. Never write them to storage.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections. Classification and
   compression leave the count unchanged. A completed or duplicate read on

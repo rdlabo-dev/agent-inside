@@ -13,15 +13,17 @@ import type {
 } from '@ai-sdk/provider';
 import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
 
-function prompt(system: string, question: string, history: Entry[]) {
+function prompt(system: string, question: string, history: Entry[], facts?: readonly string[]) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
-  function addRead({ call, result }: Extract<Entry, { call: unknown }>, toolCallId: string) {
+  function addRead({ call, result }: Extract<Entry, { call: unknown }>, toolCallId: string, fact?: string) {
     const ref = { toolCallId, toolName: call.name };
     // Some providers flatten both text and JSON results into one string.
     const output =
-      typeof result === 'string'
-        ? { type: 'text' as const, value: `'${result}'` }
-        : { type: 'json' as const, value: result };
+      fact !== undefined
+        ? { type: 'text' as const, value: fact }
+        : typeof result === 'string'
+          ? { type: 'text' as const, value: `'${result}'` }
+          : { type: 'json' as const, value: result };
     messages.push(
       { role: 'assistant', content: [{ type: 'tool-call', ...ref, input: call.args }] },
       { role: 'tool', content: [{ type: 'tool-result', ...ref, output }] },
@@ -42,7 +44,10 @@ function prompt(system: string, question: string, history: Entry[]) {
   messages.push(user);
   let index = 0;
   for (const entry of history) {
-    if ('call' in entry) addRead(entry, 'read' + index++);
+    if ('call' in entry) {
+      addRead(entry, 'read' + index, facts?.[index]);
+      index++;
+    }
   }
   return { messages, user };
 }
@@ -89,9 +94,9 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
   ) {
     if (cmd.screen) question = cmd.screen + question;
     const system = compact ? cmd.generate : (cmd.hintedGenerate ?? cmd.generate);
-    const { messages, user } = prompt(system, question, cmd.history);
+    let view = prompt(system, question, cmd.history);
     const outputs = new Map<string, string>();
-    const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
+    const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: view.messages };
     if (output) options.responseFormat = { type: 'json', name: 'answer', schema: JSON.parse(output) };
     const tools = [...visible].map(([name, tool]) => {
       let description = tool.description;
@@ -117,6 +122,13 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     return {
       bytes,
       outputs,
+      includeFacts(facts: readonly string[], fits: (bytes: number) => boolean) {
+        const annotated = prompt(system, question, cmd.history, facts);
+        if (fits(jsonBytes({ ...options, prompt: annotated.messages }))) {
+          view = annotated;
+          options.prompt = view.messages;
+        }
+      },
       inputSchema(name: string) {
         const definitions: typeof tools = JSON.parse(offered);
         return definitions.find(tool => tool.name === name)?.inputSchema;
@@ -124,7 +136,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
       async send(signal?: AbortSignal, observer?: StreamObserver) {
         signal?.throwIfAborted();
         for (const { mediaType, data, filename } of files) {
-          user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
+          view.user.content.push({ type: 'file', mediaType, filename, data: { type: 'data', data: data.slice() } });
         }
         if (
           observer &&

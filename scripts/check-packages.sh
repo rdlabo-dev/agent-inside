@@ -42,6 +42,8 @@ extract_lookup ts docs/typescript/README.md quickstart-define-tables > "$tmp/loo
 extract_lookup ts docs/typescript/README.md quickstart-call-tables >> "$tmp/lookup.mts"
 extract_lookup python docs/python/README.md quickstart-define-tables > "$tmp/lookup.py"
 extract_lookup python docs/python/README.md quickstart-call-tables >> "$tmp/lookup.py"
+extract_lookup ts docs/typescript/agent.md agent-plugin > "$tmp/plugin.mts"
+extract_lookup python docs/python/agent.md agent-plugin > "$tmp/plugin.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
 cp examples/typescript/testing.mts examples/python/testing.py "$tmp/"
 root=$PWD
@@ -71,6 +73,8 @@ test "$(node readme.mjs)" = '19:00, 20:00'
 test "$(python readme.py)" = '19:00, 20:00'
 test "$(node lookup.mts)" = '19:00, 20:00'
 test "$(python lookup.py)" = '19:00, 20:00'
+test "$(node plugin.mts)" = 'one left over'
+test "$(python plugin.py)" = 'one left over'
 python -B test/quickstart.py
 node test/direct.mjs
 node test/app-journeys.mjs
@@ -83,8 +87,8 @@ if [ "${1:-}" = --updates ]; then
   python -c 'from importlib.metadata import version; print("mcp", version("mcp"), "pydantic", version("pydantic"))'
 fi
 python -B test/python_guides.py
-python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py booking.py testing.py
-tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts booking.mts testing.mts
+python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py plugin.py booking.py testing.py
+tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts plugin.mts booking.mts testing.mts
 tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
 # Check inferred exports after moving declarations away from their source and its relative imports.
@@ -94,6 +98,8 @@ node test/compat/consumer.ts
 python -B test/compat/consumer.py
 node test/agent.mjs
 python -B test/agent.py
+node test/read-facts.mjs
+python -B test/read_facts.py
 node test/stream.mjs
 python -B test/stream.py
 node test/model.mjs
