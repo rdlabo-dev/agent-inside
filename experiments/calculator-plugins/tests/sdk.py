@@ -6,6 +6,7 @@ from copy import deepcopy
 from typing import Annotated, TypedDict
 
 from agent_inside import Agent, memory_storage, tool
+from calculators import same_json
 from contract import CASES, IDS, SETUPS
 from pydantic import Field
 from turn import for_turn
@@ -53,9 +54,8 @@ async def journey(row, plugins, revoke=False):
     assert saved[0]["content"] == question
     tools = saved[-1].get("tools", [])
     portable = values if all(n is None or abs(n) < 2**53 for n in values) else []
-    assert [t["output"] for t in tools] == [{field: n} for n in portable], (name, tools, values)
+    assert same_json([t["output"] for t in tools], [{field: n} for n in portable]), (name, tools, values)
     assert "must-never-cross" not in json.dumps([requests, saved])
-    assert "calculation" not in json.dumps(saved)
     notes = []
     for entry in requests[-1]["history"]:
         output = entry["result"]
@@ -64,24 +64,25 @@ async def journey(row, plugins, revoke=False):
         original, note = output.split("\n")
         assert json.loads(original) == tools[len(notes)]["output"]
         notes.append(json.loads(note)["calculation"])
-    return requests, notes, tools
+    return requests, notes, saved, len(tools)
 
 
 async def main():
     report = []
     for row in CASES:
         name, _, field, _, _, expected = row
-        base, empty, saved = await journey(row, [])
+        base, empty, baseline_messages, _ = await journey(row, [])
         assert not empty
         for ids in SETUPS[1:]:
-            requests, notes, tools = await journey(row, ids)
+            requests, notes, saved, saved_reads = await journey(row, ids)
             wanted = []
             if expected and expected[0] in ids:
                 wanted = [dict(plugin=expected[0], field=field, fact=fact) for fact in expected[1:]]
             assert notes == wanted, (name, ids, notes, wanted)
-            assert base[0] == requests[0] and saved == tools
-            assert wanted or requests == base
-            report.append([name, ids, notes, len(row[4]), len(requests), len(tools)])
+            assert same_json(saved, baseline_messages), (name, ids)
+            assert same_json(base[0], requests[0])
+            assert wanted or same_json(requests, base)
+            report.append([name, ids, notes, len(row[4]), len(requests), saved_reads])
     first = next(row for row in CASES if row[4])
     await journey([*first[:4], first[4][:1], None], IDS, True)
     print(json.dumps(report))

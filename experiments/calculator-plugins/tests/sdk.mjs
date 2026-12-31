@@ -66,7 +66,6 @@ async function journey(row, registered, revoke = false) {
     JSON.parse(JSON.stringify(portable.map(n => ({ [field]: n })))),
   );
   assert.doesNotMatch(JSON.stringify([requests, saved]), /must-never-cross/);
-  assert.doesNotMatch(JSON.stringify(saved), /calculation/);
   const notes = [];
   for (const block of requests.at(-1).prompt.filter(v => v.role === 'tool')) {
     const output = block.content[0].output;
@@ -76,7 +75,7 @@ async function journey(row, registered, revoke = false) {
     assert.deepEqual(JSON.parse(original), tools[notes.length].output);
     notes.push(JSON.parse(note).calculation);
   }
-  return { requests, notes, tools, reads: executions.length };
+  return { requests, notes, saved, reads: executions.length, savedReads: tools.length };
 }
 
 if (import.meta.main) {
@@ -94,8 +93,8 @@ if (import.meta.main) {
       assert.deepEqual(result.notes, wanted, id);
       assert.deepEqual(result.requests[0], base.requests[0], id);
       if (!wanted.length) assert.deepEqual(result.requests, base.requests, id);
-      assert.deepEqual(result.tools, base.tools, id);
-      report.push([id, configuration, result.notes, result.reads, result.requests.length, result.tools.length]);
+      assert.deepEqual(result.saved, base.saved, id);
+      report.push([id, configuration, result.notes, result.reads, result.requests.length, result.savedReads]);
     }
   }
   const first = cases.find(row => row[4].length);

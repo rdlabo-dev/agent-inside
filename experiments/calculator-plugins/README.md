@@ -64,7 +64,9 @@ provides no isolation for third-party code.
 [Node](tests/sdk.mjs) and [Python](tests/sdk.py) each check the expected
 notes, original saved values, hidden fields, revocation, tool calls and
 scripted requests. A skipped calculation must preserve the entire model
-request. Each case runs disabled, individually enabled, and with all
+request. All saved messages must match the disabled run structurally, even
+when a question contains the word `calculation`. Each case runs disabled,
+individually enabled, and with all
 calculators in both orders when there is more than one. The runner compares
 both SDKs and records active rows in `dist/observations.json`. Each row
 contains the case ID, enabled IDs, notes, read count, model request count
