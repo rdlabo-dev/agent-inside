@@ -65,6 +65,16 @@ pub(super) enum CompressionOutcome {
     SkippedOversizedPair,
 }
 
+pub(super) struct ReadColumn<'a> {
+    pub(super) tool: &'a str,
+    pub(super) field: String,
+    pub(super) description: String,
+    pub(super) array: Option<String>,
+    pub(super) list: bool,
+    pub(super) integer: bool,
+    pub(super) simple: bool,
+}
+
 pub(super) enum Phase {
     Classify,
     Compress {

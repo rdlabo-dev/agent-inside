@@ -23,27 +23,30 @@ Run examples that use `await` inside your app’s async handler. Close the clien
 | `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
 
 <!-- text=agent-plugin-install -->
-Pass a trusted calculator in `plugins` when you create the agent, for example `Agent(model, tools=[get_party_size], plugins=[GuestPairs()])`. Here `get_party_size` is your existing lookup returning one numeric field `guests` described as `Party size`. To write `GuestPairs` yourself, implement `provide_read_facts`. Try it offline first.
+If you already have a trusted calculator, pass it alongside the same tools. With your model, `get_booking` tool and `GuestPairs` class, use `Agent(model, tools=[get_booking], plugins=[GuestPairs()])`. Compare the same questions with and without that option.
 
 ```python id=agent-plugin
 from agent_inside import ReadMeasurement
-
-question = "Can every guest sit in a pair?"
 
 
 class GuestPairs:
     id = "guest-pairs@1"
 
+    def matches_field(self, question: str, field: str, description: str) -> bool:
+        return question == "Can every guest sit in a pair?" and description == "Party size"
+
     def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
-        if (reading.question != question or reading.field != "guests" or
-                reading.description != "Party size" or any("." in n for n in reading.values)):
+        if any("." in n for n in reading.values):
             return None
         return tuple("all paired" if int(n) % 2 == 0 else "one left over" for n in reading.values)
 
 
-facts = GuestPairs().provide_read_facts(ReadMeasurement(question, "guests", "Party size", ("5",)))
-if facts:
-    print(facts[0])  # one left over
+reading = ReadMeasurement("Can every guest sit in a pair?", "guests", "Party size", ("5",))
+pairs = GuestPairs()
+if pairs.matches_field(reading.question, reading.field, reading.description):
+    facts = pairs.provide_read_facts(reading)
+    if facts:
+        print(facts[0])  # one left over
 ```
 
 ```python id=agent-conversation

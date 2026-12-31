@@ -145,8 +145,19 @@ def check_packages(project, packages, expected):
             "--format=esm",
             "--outfile=browser.mjs",
         )
-        assert json.loads(run("node", "tests/installed.mjs", capture=True)) == expected
-        assert json.loads(run(sys.executable, "-B", "tests/installed.py", capture=True)) == expected
+        installed = json.loads(run("node", "tests/installed.mjs", capture=True))
+        assert installed == json.loads(run(sys.executable, "-B", "tests/installed.py", capture=True))
+        assert installed["single"] == installed["record"]
+        # The old model wrapper did not attach the originating field description.
+        descriptions = {row[0]: row[3] for row in json.loads((dist / "panel.json").read_text())["cases"]}
+        assert installed["single"] == [
+            [case, ids, [dict(note, description=descriptions[case]) for note in notes], *counts]
+            for case, ids, notes, *counts in expected
+        ]
+        assert len(installed["list"]) == len(expected)
+        (dist / "installed-observations.json").write_text(
+            json.dumps(installed, ensure_ascii=False, separators=(",", ":"))
+        )
         for file, command in [("test.mjs", ["node"]), ("test.py", [sys.executable, "-B"])]:
             for test in sorted((project / "plugins").glob(f"*/{file}")):
                 shutil.copyfile(test, app / file)

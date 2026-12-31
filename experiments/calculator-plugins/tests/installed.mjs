@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { replay } from './sdk.mjs';
+import { replay, journey } from './sdk.mjs';
 import panel from '../dist/panel.json' with { type: 'json' };
 
 // Factories must work in applications that have not yet enabled Wasm.
@@ -18,4 +18,32 @@ for (const plugin of browser.plugins) {
 }
 
 const byId = new Map(plugins.map(plugin => [plugin.id, plugin]));
-await replay((model, ids) => ({ model, plugins: ids.map(id => byId.get(id)) }));
+// An ambiguous field must be rejected before its values reach a calculator.
+async function checkChoice(row, shape) {
+  const [id, , first, description, , expected, others] = row;
+  const plugin = byId.get(id);
+  const received = [];
+  const observed = {
+    ...plugin,
+    provideReadFacts(input) {
+      received.push(input.field);
+      return plugin.provideReadFacts(input);
+    },
+  };
+  const options = (model, plugins) => ({ model, plugins });
+  const control = await journey(options, row, [], shape);
+  const result = await journey(options, row, [observed], shape);
+  assert.deepEqual(received, expected ? [expected[0]] : [], row[1]);
+  if (!expected) assert.deepEqual(result, control);
+  else {
+    const [field, fact] = expected;
+    const note = { plugin: id, field, description: field === first ? description : others[field][0] };
+    assert.deepEqual(result.notes, [shape === 'list' ? { ...note, array: 'items', facts: [fact] } : { ...note, fact }]);
+    assert.deepEqual(result.saved, control.saved);
+  }
+}
+for (const row of panel.choices) {
+  await checkChoice(row, 'record');
+  await checkChoice(row, 'list');
+}
+await replay((model, ids) => ({ model, plugins: ids.map(id => byId.get(id)) }), true);

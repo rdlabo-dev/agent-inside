@@ -17,11 +17,18 @@ PROBE = "zero-probe@1"
 
 def plan(project):
     """Load independent expectations before any scripted runs."""
-    ids, cases = [], []
+    ids, cases, choices = [], [], []
     for folder in sorted((project / "plugins").iterdir()):
         if not folder.is_dir():
             continue
         ids.append(folder.name)
+        competing = folder / "choices.json"
+        if competing.is_file():
+            for question, fields, expected in json.loads(competing.read_text()):
+                field = next(iter(fields))
+                description, value = fields.pop(field)
+                assert fields and (expected is None or expected[0] == field or expected[0] in fields)
+                choices.append([folder.name, question, field, description, [json.dumps(value)], expected, fields])
         rows = json.loads((folder / "cases.json").read_text())
         assert any(row[-1] is None for row in rows) and any(row[-1] for row in rows), folder
         for name, question, field, label, tokens, expected in rows:
@@ -32,7 +39,7 @@ def plan(project):
     setups = [[]] + [[name] for name in ids]
     if len(ids) > 1:
         setups.extend([ids, ids[::-1]])
-    (project / "dist/panel.json").write_text(json.dumps(dict(ids=ids, cases=cases, setups=setups)))
+    (project / "dist/panel.json").write_text(json.dumps(dict(ids=ids, cases=cases, choices=choices, setups=setups)))
     return cases, setups
 
 

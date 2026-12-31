@@ -110,6 +110,10 @@ A stage reported while a turn is running.
 
 A trusted local calculator with a unique versioned ID such as even-count@1.
 
+Optionally define matches_field(question, field, description) -> bool to select a
+described numeric field before seeing values. Otherwise only single-field records
+on a fresh turn are eligible.
+
 - `id: str`
 
 ### `plugin.provide_read_facts`
@@ -122,7 +126,7 @@ plugin.provide_read_facts(measurement: ReadMeasurement, /)
 
 ### `ReadMeasurement`
 
-The question and all readings of one described field, in read order as decimal strings.
+The question and one field of fresh reads, in tool-call and row order as decimal strings.
 
 - `question: str`
 - `field: str`
