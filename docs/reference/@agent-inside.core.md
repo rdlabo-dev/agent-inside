@@ -577,6 +577,82 @@ readonly outputSchema: Schema;
 
 ***
 
+### ReadFactsPlugin
+
+```ts
+type ReadFactsPlugin = object;
+```
+
+A trusted local calculator. Keep the method synchronous, deterministic and free of side effects.
+
+#### Properties
+
+##### id
+
+```ts
+readonly id: string;
+```
+
+Unique versioned name, for example `unit-conversion@1`.
+
+#### Methods
+
+##### provideReadFacts()
+
+```ts
+provideReadFacts(measurement: ReadMeasurement): readonly string[] | undefined;
+```
+
+Return one nonblank fact per value or decline with undefined. Multiple answers discard all facts.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `measurement` | [`ReadMeasurement`](#readmeasurement) |
+
+###### Returns
+
+readonly `string`[] \| `undefined`
+
+***
+
+### ReadMeasurement
+
+```ts
+type ReadMeasurement = object;
+```
+
+The current question and every eligible reading so far, in read order. Values are canonical decimal strings.
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+##### field
+
+```ts
+readonly field: string;
+```
+
+##### question
+
+```ts
+readonly question: string;
+```
+
+##### values
+
+```ts
+readonly values: readonly string[];
+```
+
+***
+
 ### Restored
 
 ```ts

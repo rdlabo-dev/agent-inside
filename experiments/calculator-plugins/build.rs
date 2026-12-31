@@ -1,6 +1,9 @@
 //! Compile the reviewed source tree into a fixed list. No runtime discovery.
 use std::{env, fs, path::Path};
 
+#[path = "../../runtime/src/plugin_id.rs"]
+mod plugin_id;
+
 fn main() {
     println!("cargo:rerun-if-changed=plugins");
     let root = env::var("CARGO_MANIFEST_DIR").unwrap();
@@ -10,18 +13,7 @@ fn main() {
         let entry = entry.unwrap();
         if entry.file_type().unwrap().is_dir() {
             let id = entry.file_name().into_string().unwrap();
-            let (name, version) = id.split_once('@').expect("expected name@version");
-            assert!(
-                !name.is_empty()
-                    && name
-                        .bytes()
-                        .all(|b| b.is_ascii_lowercase() || b == b'-' || b.is_ascii_digit())
-            );
-            assert!(
-                !version.starts_with('0')
-                    && version.parse::<u32>().is_ok()
-                    && version.bytes().all(|b| b.is_ascii_digit())
-            );
+            assert!(plugin_id::valid(&id), "expected name@version");
             ids.push(id);
         }
     }

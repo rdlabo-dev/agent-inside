@@ -13,12 +13,14 @@ from uuid import uuid4
 from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
-from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
+from ._callbacks import ChatAdapter, _CalculatedRead, _IncompleteResponse, resolve, tool_description
 from ._limits import Limit, PreflightLimit, check_request, omit_optional, record, usage
 from ._log import emit, finish, observe
+from ._plugins import bind_plugins, read_facts
 from ._storage import Conversation
 from ._stream import stream_turn
 from ._types import (
+    ReadFactsPlugin,
     Restored,
     Result,
     StreamResult,
@@ -144,6 +146,14 @@ def _json_number(token):
     return int(value) if value.is_integer() else value
 
 
+def _output_schema(fn):
+    return fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
+
+
+def _dump_schema(schema):
+    return json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+
+
 def _local_clock(zone: str):
     from datetime import datetime
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -204,6 +214,7 @@ class Agent:
 
     With routine, reasoning and advanced models, pass router to classify each question
     with a separate model. By default the routine model handles classification.
+    Register only trusted plugins allowed to see the complete question and all eligible readings.
     """
 
     def __init__(
@@ -214,6 +225,7 @@ class Agent:
         limits: _AgentLimits | None = None,
         time_zone: str | None = None,
         tools: _Tools = (),
+        plugins: Sequence[ReadFactsPlugin] = (),
         version: str | None = None,
         logger: logging.Logger | None = None,
     ):
@@ -248,6 +260,7 @@ class Agent:
         self._router = router
         from ._turn import Turn
 
+        self._plugins = bind_plugins(plugins)
         self._tools = {}
         self._actions = {}
         facts = []
@@ -283,7 +296,7 @@ class Agent:
             del inputs["title"]
         spec = {"description": entry["description"], "inputSchema": inputs}
         if name not in self._actions:
-            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
+            spec["outputSchema"] = _output_schema(fn)
         return spec
 
     @overload
@@ -529,13 +542,16 @@ class Agent:
             emitted = True
             _observer.on_text(delta)
 
-        async def infer(cmd, tools):
+        last_measurement = notes = None
+
+        async def infer(cmd, tools, turn=None, read_schema=None):
+            nonlocal last_measurement, notes
             purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
             prompt = cmd.get("compress", question)
             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=cmd["history"])
 
             def shrink(error):
-                return omit_optional(kwargs, error, question_bytes, tools if adapted else None, cmd["generate"])
+                return omit_optional(kwargs, error, question_bytes, tools if adapted else None, cmd)
 
             if purpose is None:
                 if "screen" in cmd:
@@ -548,6 +564,20 @@ class Agent:
             else:
                 model = self._tiers[tier] if tier else self._model
             adapted = isinstance(model, ChatAdapter)
+            # Recheck the schema on retries, without rerunning plugins for the same readings.
+            if (
+                read_schema is not None
+                and Turn.limit_reason(question_bytes, 0, totals.total_tokens, token_budget) is None
+                and (measurement := turn.read_measurement(read_schema))
+            ):
+                if measurement != last_measurement:
+                    last_measurement = measurement
+                    notes = read_facts(self._plugins, turn, measurement, question, has_access)
+                if notes is not None:
+                    kwargs["history"] = [
+                        dict(row, result=_CalculatedRead(result) if adapted else result)
+                        for row, result in zip(cmd["history"], notes, strict=True)
+                    ]
             limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
             if _observer is not None and purpose != "classify":
                 limits["on_ready"] = lambda: progress(purpose or "generate")
@@ -806,7 +836,7 @@ class Agent:
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
                 if schema is not None:
-                    value["outputSchema"] = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+                    value["outputSchema"] = _dump_schema(schema)
                 unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
@@ -828,10 +858,24 @@ class Agent:
             visible = dict(self._visible_tools(context))
             if not has_access(list(visible)):
                 raise PermissionError("Access denied")
+            read_name = read_schema = None
+            if self._plugins and cmd["history"]:
+                read_name = cmd["history"][0].get("call", {}).get("name")
             if cmd.get("answerOnly"):
+                if read_name in visible:
+                    # A tool-free reply needs this definition only for the optional calculation.
+                    try:
+                        # Escape lone surrogates so Rust can decline malformed optional JSON.
+                        read_schema = json.dumps(_output_schema(visible[read_name]))
+                    except Exception:
+                        read_schema = None
                 visible.clear()
             disclosed_tools.update(visible)
-            value, proposed = await self._model_step(cmd, visible, infer)
+            specs = {name: self._spec(name, fn) for name, fn in visible.items()}
+            if read_name in specs and "outputSchema" in specs[read_name]:
+                read_schema = _dump_schema(specs[read_name]["outputSchema"])
+            response = await infer(cmd, specs, turn, read_schema)
+            value, proposed = self._validate_calls(response, visible, specs)
             if isinstance(value, _Stop):
                 return value
             if adapter and value is not None and "text" in value:
@@ -854,9 +898,7 @@ class Agent:
                 except (TypeError, ValueError):
                     return _Stop("error")
 
-    async def _model_step(self, cmd, visible, infer):
-        specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-        value = await infer(cmd, specs)
+    def _validate_calls(self, value, visible, specs):
         if isinstance(value, dict) and "calls" in value:
             calls, proposed = [], []
             try:

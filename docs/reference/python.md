@@ -10,9 +10,10 @@ Create a chat agent with a model and optional tools.
 
 With routine, reasoning and advanced models, pass router to classify each question
 with a separate model. By default the routine model handles classification.
+Register only trusted plugins allowed to see the complete question and all eligible readings.
 
 ```text
-Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[ReadFactsPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -104,6 +105,29 @@ Original text with a stable, increasing ID within this thread.
 
 A stage reported while a turn is running.
 
+
+### `ReadFactsPlugin`
+
+A trusted local calculator with a unique versioned ID such as even-count@1.
+
+- `id: str`
+
+### `plugin.provide_read_facts`
+
+Return one nonblank fact per reading synchronously, or None to decline.
+
+```text
+plugin.provide_read_facts(measurement: ReadMeasurement, /)
+```
+
+### `ReadMeasurement`
+
+The question and all readings of one described field, in read order as decimal strings.
+
+- `question: str`
+- `field: str`
+- `description: str`
+- `values: tuple[str, ...]`
 
 ### `Restored`
 

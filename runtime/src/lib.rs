@@ -1,8 +1,11 @@
 mod catalog;
 mod compression;
+mod decimal;
 mod http;
 mod model_json;
+mod plugin_id;
 mod policy;
+mod read_facts;
 mod reads;
 mod repair;
 mod snapshot;
@@ -79,6 +82,7 @@ impl Turn {
             session: None,
             remaining: policy::DEFAULT_MAX_STEPS,
             history: vec![],
+            incomplete_reads: false,
             read_outputs: Default::default(),
             queued: Default::default(),
             pending_routing: None,
@@ -484,16 +488,18 @@ impl Turn {
                 self.queued.clear();
                 return self.generate("invalid input");
             };
-            // The first call already consumed its step at generation.
-            if self.queued.len() > usize::from(self.remaining) {
-                continue;
-            }
             if batch && self.session.as_ref().is_some_and(|s| s.is_action(name)) {
                 skipped_change = true;
             } else if !self.queued.iter().any(|(_, prior)| *prior == call)
                 && !self.history.iter().any(|entry| entry["call"] == call)
             {
-                self.queued.push_back((index, call));
+                // The first call already consumed its step at generation.
+                // A truncated batch must not look like a complete measurement.
+                if self.queued.len() > usize::from(self.remaining) {
+                    self.incomplete_reads = true;
+                } else {
+                    self.queued.push_back((index, call));
+                }
             }
         }
         let Some(first) = self.queued.pop_front() else {
@@ -603,10 +609,11 @@ impl Turn {
             } => self.claimed(call, revision, expires, input),
             Phase::Outcome => self.outcome(input),
             Phase::Read(call) if input.get("result").is_some() => {
-                if input["readOK"] != true
-                    && let Some(reads) = self.session.as_mut().and_then(|s| s.reads.as_mut())
-                {
-                    reads.allowed.clear();
+                if input["readOK"] != true {
+                    self.incomplete_reads = true;
+                    if let Some(reads) = self.session.as_mut().and_then(|s| s.reads.as_mut()) {
+                        reads.allowed.clear();
+                    }
                 }
                 // One definition cannot describe results from conflicting or omitted schemas.
                 if let Some(name) = call_name(&call) {

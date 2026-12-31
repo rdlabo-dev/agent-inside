@@ -9,10 +9,9 @@ from agent_inside import Agent, memory_storage, tool
 from calculators import same_json
 from contract import CASES, IDS, SETUPS
 from pydantic import Field
-from turn import for_turn
 
 
-async def journey(row, plugins, revoke=False):
+async def journey(make_agent, row, plugins, revoke=False):
     name, question, field, description, tokens, _ = row
     values = [json.loads(t) for t in tokens]
     executions, requests = [], []
@@ -37,7 +36,7 @@ async def journey(row, plugins, revoke=False):
                 return {"calls": [dict(name="readMeasure", args={"slot": slot}) for slot in range(len(values))]}
             return {"text": "done"}
 
-    agent = Agent(for_turn(Scripted(), plugins), tools=[readMeasure])
+    agent = make_agent(Scripted(), plugins, readMeasure)
     storage = memory_storage()
     if revoke:
         try:
@@ -67,14 +66,14 @@ async def journey(row, plugins, revoke=False):
     return requests, notes, saved, len(tools)
 
 
-async def main():
+async def replay(make_agent):
     report = []
     for row in CASES:
         name, _, field, _, _, expected = row
-        base, empty, baseline_messages, _ = await journey(row, [])
+        base, empty, baseline_messages, _ = await journey(make_agent, row, [])
         assert not empty
         for ids in SETUPS[1:]:
-            requests, notes, saved, saved_reads = await journey(row, ids)
+            requests, notes, saved, saved_reads = await journey(make_agent, row, ids)
             wanted = []
             if expected and expected[0] in ids:
                 wanted = [dict(plugin=expected[0], field=field, fact=fact) for fact in expected[1:]]
@@ -84,9 +83,11 @@ async def main():
             assert wanted or same_json(requests, base)
             report.append([name, ids, notes, len(row[4]), len(requests), saved_reads])
     first = next(row for row in CASES if row[4])
-    await journey([*first[:4], first[4][:1], None], IDS, True)
+    await journey(make_agent, [*first[:4], first[4][:1], None], IDS, True)
     print(json.dumps(report))
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    from turn import for_turn
+
+    asyncio.run(replay(lambda model, ids, read: Agent(for_turn(model, ids), tools=[read])))

@@ -16,10 +16,35 @@ Run examples that use `await` inside your app’s async handler. Close the clien
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `plugins` | [Add a calculated fact after a lookup](#add-a-calculated-fact-after-a-lookup) | Omit for ordinary lookups |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](../../docs/python/approval.md#request-approval-in-chat) |
 | `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
+
+<!-- text=agent-plugin-install -->
+Pass a trusted calculator in `plugins` when you create the agent, for example `Agent(model, tools=[get_party_size], plugins=[GuestPairs()])`. Here `get_party_size` is your existing lookup returning one numeric field `guests` described as `Party size`. To write `GuestPairs` yourself, implement `provide_read_facts`. Try it offline first.
+
+```python id=agent-plugin
+from agent_inside import ReadMeasurement
+
+question = "Can every guest sit in a pair?"
+
+
+class GuestPairs:
+    id = "guest-pairs@1"
+
+    def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
+        if (reading.question != question or reading.field != "guests" or
+                reading.description != "Party size" or any("." in n for n in reading.values)):
+            return None
+        return tuple("all paired" if int(n) % 2 == 0 else "one left over" for n in reading.values)
+
+
+facts = GuestPairs().provide_read_facts(ReadMeasurement(question, "guests", "Party size", ("5",)))
+if facts:
+    print(facts[0])  # one left over
+```
 
 ```python id=agent-conversation
 messages = ["Can you seat four tonight?", "What about six?"]

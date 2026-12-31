@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import panel from '../dist/panel.json' with { type: 'json' };
 import { z } from 'zod';
 import { createAgent, memoryStorage, tool } from '@agent-inside/core';
-import { forTurn } from './turn.mjs';
 
 const { cases, ids, setups } = panel;
 
-async function journey(row, registered, revoke = false) {
+async function journey(options, row, registered, revoke = false) {
   const [id, question, field, description, tokens] = row;
   const values = tokens.map(token => JSON.parse(token));
   let allowed = true;
@@ -39,7 +38,7 @@ async function journey(row, registered, revoke = false) {
       return { content, finishReason: { unified: call ? 'tool-calls' : 'stop' }, warnings: [] };
     },
   };
-  const agent = createAgent({ model: forTurn(scripted, registered), tools: { readMeasure } });
+  const agent = createAgent({ ...options(scripted, registered), tools: { readMeasure } });
   const storage = memoryStorage();
   if (revoke) {
     await assert.rejects(agent.run(question, { storage }), /access denied|permission|forbidden/i);
@@ -78,14 +77,14 @@ async function journey(row, registered, revoke = false) {
   return { requests, notes, saved, reads: executions.length, savedReads: tools.length };
 }
 
-if (import.meta.main) {
+export async function replay(options) {
   const report = [];
   for (const row of cases) {
     const [id, , field, , , expected] = row;
-    const base = await journey(row, []);
+    const base = await journey(options, row, []);
     assert.deepEqual(base.notes, []);
     for (const configuration of setups.slice(1)) {
-      const result = await journey(row, configuration);
+      const result = await journey(options, row, configuration);
       const wanted =
         expected && configuration.includes(expected[0])
           ? expected.slice(1).map(fact => ({ plugin: expected[0], field, fact }))
@@ -98,6 +97,11 @@ if (import.meta.main) {
     }
   }
   const first = cases.find(row => row[4].length);
-  await journey([...first.slice(0, 4), first[4].slice(0, 1), null], ids, true);
+  await journey(options, [...first.slice(0, 4), first[4].slice(0, 1), null], ids, true);
   console.log(JSON.stringify(report));
+}
+
+if (import.meta.main) {
+  const { forTurn } = await import('./turn.mjs');
+  await replay((model, ids) => ({ model: forTurn(model, ids) }));
 }
