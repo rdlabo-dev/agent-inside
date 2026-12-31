@@ -1,5 +1,6 @@
 use crate::types::{Dimension, Measurement, Number, Unit};
 use crate::unit::{self, same_name};
+use alloc::{string::String, vec::Vec};
 
 mod types;
 use types::Binding;
@@ -37,7 +38,7 @@ pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>> {
         .iter()
         .map(|value| {
             let n = from.convert(Number::parse(value)?, to)?;
-            Some(format!("{}{}", n.decimal(), to.symbol))
+            Some(n.decimal() + to.symbol)
         })
         .collect()
 }
@@ -64,16 +65,26 @@ fn prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     head.eq_ignore_ascii_case(prefix).then_some(rest)
 }
 
+// All markers are short, fixed phrases. Keep case and choose the same
+// occurrence as split_once or rsplit_once without a general substring search.
+fn splits<'a>(text: &'a str, marker: &str) -> impl DoubleEndedIterator<Item = (&'a str, &'a str)> {
+    text.as_bytes()
+        .windows(marker.len().max(1))
+        .enumerate()
+        .filter(move |(_, part)| *part == marker.as_bytes())
+        .filter_map(move |(i, _)| Some((text.get(..i)?, text.get(i + marker.len()..)?)))
+}
+
 fn english_request(text: &str) -> Option<(&str, &str, bool)> {
     let body = prefix(text, "can you ")
         .or_else(|| prefix(text, "could you "))
         .unwrap_or(text);
     let body = prefix(body, "please ").unwrap_or(body);
     if let Some(rest) = prefix(body, "how many ") {
-        if let Some((word, subject)) = rest.split_once(" does ") {
+        if let Some((word, subject)) = splits(rest, " does ").next() {
             return Some((subject.strip_suffix(" weigh")?, word, true));
         }
-        let (word, noun) = rest.split_once(" is ")?;
+        let (word, noun) = splits(rest, " is ").next()?;
         return Some((noun, word, false));
     }
     let phrase = [
@@ -93,9 +104,9 @@ fn english_request(text: &str) -> Option<(&str, &str, bool)> {
     .into_iter()
     .find_map(|intent| prefix(body, intent))
     .unwrap_or(body);
-    let (noun, word) = phrase
-        .rsplit_once(" in ")
-        .or_else(|| phrase.rsplit_once(" to "))?;
+    let (noun, word) = splits(phrase, " in ")
+        .next_back()
+        .or_else(|| splits(phrase, " to ").next_back())?;
     if let Some(subject) = prefix(noun, "how much does ").or_else(|| prefix(noun, "what does ")) {
         return Some((subject.strip_suffix(" weigh")?, word, true));
     }
@@ -120,7 +131,7 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     // Capacity is a full-container property. Current contents are a
     // different measurement even if both fields use the same unit.
     if let Some(body) = prefix(text, "how many ")
-        && let Some((word, subject)) = body.split_once(" does ")
+        && let Some((word, subject)) = splits(body, " does ").next()
         && let Some(subject) = subject
             .strip_suffix(" hold when full")
             .or_else(|| subject.strip_suffix(" hold"))
@@ -139,7 +150,7 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     } else {
         quantity(noun)
     };
-    let (subject, word, each) = match word.split_once(" for each ") {
+    let (subject, word, each) = match splits(word, " for each ").next() {
         Some((word, name)) if subject.is_empty() && !target.is_empty() && !name.is_empty() => {
             (name, word, true)
         }
@@ -295,14 +306,14 @@ fn unnamed<'a>(text: &'a str, label: &str) -> Option<&'a str> {
     let alternatives: &[&str] = if weight {
         &WEIGHT_NAMES
     } else {
-        std::slice::from_ref(&property)
+        core::slice::from_ref(&property)
     };
     if label != property {
         return alternatives.iter().find_map(|term| text.strip_prefix(term));
     }
     if let Some(tail) = alternatives
         .iter()
-        .find_map(|term| text.rsplit_once(term).map(|p| p.1))
+        .find_map(|term| splits(text, term).next_back().map(|p| p.1))
     {
         return Some(tail);
     }
