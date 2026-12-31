@@ -18,5 +18,9 @@
   ["weight-present","What is my weight in kilograms?","w","My weight (g)",["1250"],["unit-conversion@1","1.25kg"]],
   ["weight-past","What was my weight in kilograms?","w","My weight (g)",["1250"],null],
   ["rate-reported","What is the fuel consumption per day in liters?","v","Fuel consumption per day (mL)",["1250"],["unit-conversion@1","1.25L"]],
-  ["rate-added","What is the fuel consumption per day in liters?","v","Fuel consumption (mL)",["1250"],null]
+  ["rate-added","What is the fuel consumption per day in liters?","v","Fuel consumption (mL)",["1250"],null],
+  ["cable","What is the cable length in meters?","size","Cable length (cm)",["125"],["unit-conversion@1","1.25m"]],
+  ["cable-same-unit","What is the cable length in centimeters?","size","Cable length (cm)",["125"],null],
+  ["stored-energy","Show me the battery energy in kWh","charge","Battery energy (Wh)",["1250"],["unit-conversion@1","1.25kWh"]],
+  ["stored-energy-as-power","Show me the battery energy in kW","charge","Battery energy (Wh)",["1250"],null]
 ]
