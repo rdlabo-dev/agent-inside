@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from agent_inside import Agent, AgentError, memory_storage, tool
 from agent_inside.providers import chat
-from pydantic import AfterValidator, BaseModel, Field
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from tools import booking, calls, tables
 from turn import capture
 
@@ -19,6 +19,12 @@ from turn import capture
 class Summary(BaseModel):
     guests: int
     date: date
+
+
+class GuestText(Summary):
+    guests: Annotated[
+        int, BeforeValidator(lambda v: json.loads(v) if isinstance(v, str) else v, json_schema_input_type=str)
+    ]
 
 
 class Group(BaseModel):
@@ -103,7 +109,7 @@ async def check(case, clock=None):
                 assert case["answerHint"] in messages[0]["content"]
                 assert "Wrong type: guests" in messages[0]["content"]
                 assert json.loads(messages[-1]["content"])["totalJPY"] == 20000
-            step = case["text"]
+            step = case.get("modelAnswer", case["text"])
         else:
             generates += 1
             if generates == case.get("maxSteps", 5) + 1:
@@ -170,11 +176,12 @@ async def check(case, clock=None):
         logger=logger,
         tools=[tables, booking, page, party, deposit, seating],
     )
+    summary = GuestText if case.get("structured") == "guestText" else Summary
     try:
         streamed = agent.stream(
             case["question"],
             context=context,
-            output=Summary if case.get("structured") else None,
+            output=summary if case.get("structured") else None,
             token_budget=case.get("tokenBudget"),
             time_zone=case.get("overrideZone"),
             instructions="a" * case["instructionBytes"] if "instructionBytes" in case else None,
@@ -191,7 +198,7 @@ async def check(case, clock=None):
         assert (exc.limit_reason or exc.reason) in str(exc)
         assert logs[-1]["finishReason"] == case["stop"]
     else:
-        expected = Summary.model_validate_json(case["text"]) if case.get("structured") else case.get("text")
+        expected = summary.model_validate_json(case["text"]) if case.get("structured") else case.get("text")
         assert "stop" not in case and result.status == "completed" and result.output == expected, result
     if case.get("stop") != "denied":
         assert logs[-1].get("limitReason") == case.get("limitReason")

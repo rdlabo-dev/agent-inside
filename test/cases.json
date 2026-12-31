@@ -17,9 +17,20 @@
     "calls": []
   },
   {
+    "question": "Summarize my booking for four on 2027-02-01 using the guest count as text.",
+    "structured": "guestText",
+    "steps": ["{\"guests\":\"4.5\",\"date\":\"2027-02-01\"}", "$answerOnly"],
+    "modelAnswer": "{\"guests\":\"4\",\"date\":\"2027-02-01\"}",
+    "feedback": "Invalid field: guests",
+    "excluded": "Wrong type",
+    "text": "{\"guests\":4,\"date\":\"2027-02-01\"}",
+    "calls": []
+  },
+  {
     "question": "Check seating for my group.",
     "steps": [["party", { "booking": { "guests": "privateNote" } }], "How large is the group?"],
-    "feedback": "Wrong type: booking.guests (integer)",
+    "feedback": "Invalid input for party. Check the offered arguments or ask for missing details.",
+    "excluded": "booking.guests",
     "text": "How large is the group?",
     "calls": []
   },

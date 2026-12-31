@@ -5,6 +5,7 @@ import inspect
 import json
 from base64 import b64encode
 from collections.abc import Callable
+from copy import deepcopy
 from typing import Any
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
@@ -330,7 +331,7 @@ def _chat(create, model, *, openai):
                 "function": {
                     "name": name,
                     "description": _description(spec),
-                    "parameters": spec["inputSchema"],
+                    "parameters": deepcopy(spec["inputSchema"]),
                 },
             }
             for name, spec in tools.items()
@@ -503,7 +504,7 @@ class _Gemini(ChatAdapter):
                 dict(
                     name=name,
                     description=_description(spec),
-                    parameters_json_schema=spec["inputSchema"],
+                    parameters_json_schema=deepcopy(spec["inputSchema"]),
                 )
                 for name, spec in tools.items()
             ]

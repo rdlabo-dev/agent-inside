@@ -123,7 +123,10 @@ async def main():
         if args is None:
             return Item(choices=[Item(message=Item(content='{"total":20000}', tool_calls=[]))])
         if args == '{"guests":4}':
-            assert "Wrong type: guests" in messages[0]["content"]
+            assert "Wrong type: guests (integer)" in messages[0]["content"]
+        else:
+            # A provider may normalize its copy after accepting the request.
+            tools[0]["function"]["parameters"]["properties"]["guests"]["type"] = "string"
         return Item(choices=[Item(message=Item(tool_calls=[Item(function=Item(name="tables", arguments=args))]))])
 
     result = await Agent(chat(retry_call, model="local"), tools=[tables]).run("Price for four?", output=Answer)

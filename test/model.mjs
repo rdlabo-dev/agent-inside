@@ -24,13 +24,12 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
 {
   const fields = z.strictObject({ guests: z.int() });
   const wire = { type: 'object', properties: { guests: { type: 'integer' } } };
-  let projections = 0;
+  const projections = [];
   class BookingSchema {
     type = 'object';
     internal = 'privateNote';
     toJSON(key) {
-      assert.equal(key, 'schema');
-      projections++;
+      projections.push(key);
       return wire;
     }
   }
@@ -50,7 +49,28 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
     },
   };
   assert.deepEqual((await createAgent({ model }).run('Four guests', { output })).output, { guests: 4 });
-  assert.equal(projections, 1);
+  assert.deepEqual(projections, ['schema']);
+
+  const party = tool({
+    description: 'Read party size',
+    inputSchema: output,
+    outputSchema: z.int(),
+    execute: assert.fail,
+  });
+  const steps = [
+    { type: 'tool-call', toolName: 'party', input: '{"guests":"4"}' },
+    { type: 'text', text: 'Ask' },
+  ];
+  const reader = {
+    async doGenerate({ prompt, tools }) {
+      assert.deepEqual(tools[0].inputSchema, wire);
+      if (steps.length === 1) assert.match(prompt[0].content, /Wrong type: guests \(integer\)/);
+      tools[0].inputSchema.properties.guests.type = 'string';
+      return { content: [steps.shift()] };
+    },
+  };
+  assert.equal((await createAgent({ model: reader, tools: { party } }).run('Four guests')).output, 'Ask');
+  assert.deepEqual(projections, ['schema', 'inputSchema', 'inputSchema']);
 }
 
 // Optional diagnostics must not break a retry at the UTF-8 turn boundary.
@@ -527,7 +547,9 @@ for (const [output, total, expected] of [
     async doGenerate({ prompt, tools }) {
       assert.ok(tools.length);
       assert.ok(!JSON.stringify(prompt).includes('privateNote'));
-      if (replies.length === 2) assert.match(prompt[0].content, /Wrong type: guests/);
+      // A provider may normalize its copy after accepting the request.
+      if (replies.length === 3) tools[0].inputSchema.properties.guests.type = 'string';
+      if (replies.length === 2) assert.match(prompt[0].content, /Wrong type: guests \(integer\)/);
       return { content: [replies.shift()] };
     },
   };

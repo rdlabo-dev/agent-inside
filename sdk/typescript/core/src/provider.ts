@@ -107,14 +107,20 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
         inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
       };
     });
-    options.tools = tools;
+    // Give providers a mutable copy of the same JSON used to diagnose a
+    // rejected call. A custom schema can project different fields in toJSON.
+    const offered = JSON.stringify(tools);
+    options.tools = JSON.parse(offered);
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
     const bytes = jsonBytes(options);
     return {
       bytes,
-      tools,
       outputs,
+      inputSchema(name: string) {
+        const definitions: typeof tools = JSON.parse(offered);
+        return definitions.find(tool => tool.name === name)?.inputSchema;
+      },
       async send(signal?: AbortSignal, observer?: StreamObserver) {
         signal?.throwIfAborted();
         for (const { mediaType, data, filename } of files) {
