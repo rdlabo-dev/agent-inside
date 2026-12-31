@@ -6,6 +6,8 @@ The strongest results came from keeping the meaning of an observed value and com
 
 See [Rejected approaches](rejected.md) for the counterexamples, the 28 oracle decisions and the conditions that would justify another test.
 
+The [MCP and ranking follow-up](mcp/README.md) tests which descriptions reach the model and whether it can plan a ranking before seeing any rows.
+
 ## What the model could see
 
 | Change | Successful trials with Luna | Decision |
