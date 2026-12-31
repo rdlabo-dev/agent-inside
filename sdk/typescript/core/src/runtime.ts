@@ -462,7 +462,7 @@ export function runtime<C extends object>({
                 invalidCall: {
                   name: call.name,
                   args: call.args,
-                  schema: request.tools.find(tool => tool.name === call.name)?.inputSchema,
+                  schema: request.inputSchema(call.name),
                   ...validationIssue(parsed.issues[0]),
                 },
               };
