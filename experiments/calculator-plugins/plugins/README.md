@@ -17,7 +17,10 @@
    reading. Include a change of subject or scope that should cause a skip.
 4. Add `plugin.mjs`, `plugin.d.ts` and `plugin.py` beside `mod.rs`. Follow the
    [test factory](../tests/zero-probe@1/). A directory `zero-probe@1` exports
-   `zeroProbe()` and `zero_probe()`. Return `calculator` with the same ID.
+   `zeroProbe()` and `zero_probe()`. Choose a name that yields a unique
+   factory in each language. For example, `a1@1` and `a-1@1` both export
+   `a1()` in JavaScript and cannot ship together. Return `calculator` with
+   the same ID as the directory.
    Keep options local to the factory. Validate and copy them at construction.
    A filter limits the calculation only. It cannot limit disclosure.
 5. Run the [shared checks](../README.md#run-the-experiment). Add an example
