@@ -1,0 +1,18 @@
+[
+  ["closed","120cm以上","length","Total length of the rope in millimeters.",["120","1200"],["length-facts@1","length(cm)>=120: false","length(cm)>=120: true"]],
+  ["open","120cm超","length","Total length of the rope in millimeters.",["120","1200"],["length-facts@1","length(cm)>120: false","length(cm)>120: false"]],
+  ["exact","at least 1.2 m","length","The total length of the pole in centimeters.",["119.999","120","121"],["length-facts@1","length(m)>=1.2: false","length(m)>=1.2: true","length(m)>=1.2: true"]],
+  ["one","over 1.2 m","length","The total length of the pole in centimeters.",["120"],["length-facts@1","length(m)>1.2: false"]],
+  ["unobserved","有効長が89cm以上のものは？","span","ホースの全長をミリメートルで表す。",["890"],["length-facts@1","ホースの全長(mm), 有効長は未記載"]],
+  ["observed","有効長が89cm以上のものは？","span","ホースの有効長をミリメートルで表す。",["890"],["length-facts@1","span(cm)>=89: true"]],
+  ["other-length","ホースの内径は2cm？","span","ホースの全長をミリメートルで表す。",["890"],null],
+  ["joint","2本の合計で判定して。全長が1m以上ですか？","length","Total length of the rope in millimeters.",["600","600"],null],
+  ["retracted","全長が120cm以上のもの、やっぱり未満のものを選んで","length","Total length of the rope in millimeters.",["1200"],null],
+  ["unknown-batch","120cm以上","length","Total length of the rope in millimeters.",["120","null"],null],
+  ["no-read","120cm以上","length","Total length of the rope in millimeters.",[],null],
+  ["changed-subject","全長が120cm以上のものを選んで。間違えた、直径で。","length","ロープの全長をミリメートルで表す。",["1200"],null],
+  ["withdrawn","全長が120cm以上のものを選んで。やっぱり長さは気にしない。","length","ロープの全長をミリメートルで表す。",["1200"],null],
+  ["one-clause","全長が120cm以上のものを選んで。","length","ロープの全長をミリメートルで表す。",["1200"],["length-facts@1","length(cm)>=120: true"]],
+  ["previous-explanation","Check the ropes. Find items with a total length of at least 1.2 m.","length","Total length of the rope in millimeters.",["1200"],null],
+  ["decimal-bound","at least 1.2 m.","length","Total length of the rope in millimeters.",["1200"],["length-facts@1","length(m)>=1.2: true"]]
+]

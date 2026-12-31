@@ -1,0 +1,58 @@
+# Check a length for each read
+
+`length-facts@1` checks a single bound against each public length, in read
+order. The caller must already know which objects the reads describe. At a
+threshold of 120 cm, 120 mm fails and 1,200 mm passes. Asking for **over**
+120 cm excludes the second rope too.
+
+After building the [experiment](../../README.md), run either example from its
+root. The Node import resolves to the local package.
+
+```js
+import { install } from '@agent-inside/plugins';
+
+const calculate = install(['length-facts@1']);
+const reads = [120, 1200].map(length => ({
+  name: 'readRoll',
+  properties: { length: { type: 'number', description: 'Total length of the rope in millimeters.' } },
+  value: { length },
+}));
+
+const notes = calculate({ question: 'at least 120 cm', reads });
+console.log(notes.map(note => note.fact)); // ['length(cm)>=120: false', 'length(cm)>=120: true']
+console.log(calculate({ question: 'Is the combined length at least 120 cm?', reads })); // undefined
+```
+
+```python
+from calculators import install
+
+calculate = install(["length-facts@1"])
+reads = [{
+    "name": "readRoll",
+    "properties": {"length": {"type": "number", "description": "Total length of the rope in millimeters."}},
+    "value": {"length": length},
+} for length in [120, 1200]]
+
+notes = calculate({"question": "at least 120 cm", "reads": reads})
+print([note["fact"] for note in notes])  # ['length(cm)>=120: false', 'length(cm)>=120: true']
+print(calculate({"question": "Is the combined length at least 120 cm?", "reads": reads}))  # None
+```
+
+The recognizer covers a small set of English and Japanese phrases. It uses the
+unit in the field description and skips same-unit arithmetic. When the user asks
+about usable length but the field reports total length, it flags the missing
+measurement. For a requested piece, it can give the converted length without
+deciding availability. It never totals, ranks or selects the reads.
+
+An earlier version carried a bound past a correction to diameter. The prototype
+then skipped multi-clause questions and limited the text after Japanese nouns.
+This also skips legitimate requests with an introductory sentence. During this
+port we found that `今の残りから120cm取れますか間違えた直径で` still produced a
+length conversion after the user corrected the request. This version accepts
+only `取れますか`, `取れる` or `取れます` as the complete ending of that form
+and skips the corrected request. See the [regression tests](tests.rs).
+
+The [16 offline cases](cases.json) include five follow-ups added after the
+original correction failure. Eight cases expect 12 notes in total and eight
+expect no notes. They check the input of a scripted model. Live answer accuracy,
+token cost and latency remain unmeasured.
