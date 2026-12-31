@@ -138,6 +138,8 @@ Each [development comparison][combinations] reports **baseline / left alone / ri
 | **Static notes** Help the three finalists with extra cues | [Fresh tests][unit] gave 107 → 105, 98 → 93 and 95 → 93 successes, each of 144. | **Hold.** Tokens per success rose in all three. Adjusted intervals included zero. | A specific missing fact justifies the added prompt and benefits transfer across tasks. |
 | **Consensus** Answer despite a missing comparison detail | In [replay][follow], hiding just boundary inclusion gave 203/240 versus 173 for the SDK. Also hiding whether to keep matches gave 173. | **Reject agreement over an incomplete set.** A third plausible interpretation can change the answer. | The alternatives cover the request and all give the same answer on complete, authorized evidence. |
 
+See [decisions after lookup](after-lookup/README.md#rejected-approaches) for numeric ordering hints, row selection, filters and feedback about missing evidence.
+
 ### Clarification, evidence and control
 
 The [later live study][handoff] stopped at 3,946 of 24,600 development paths. It used Luna and never reached confirmation. Its IDs are local to that study. For example, its R6 concerns display descriptions, while Oracle R6 concerns column projection. The last two rows use [separate first-request tests][validation].
