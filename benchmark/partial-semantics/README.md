@@ -67,7 +67,7 @@ The nine simultaneous confidence intervals for differences from the SDK all incl
 
 The [follow-up](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/follow-up/README.md) separated missing user choices from missing application facts and missed language cues.
 
-- **Check the conversation first.** Of 60 questions, 40 already gave a date in an earlier user turn. On the 10 genuinely missing dates, Luna read prematurely in 30 of 30 trials. With the missing field identified, C4 asked first in all 30 and added no questions on the other 150 trials. Terra made no premature reads. The test ended at clarification.
+- **Check the conversation first.** Of 60 questions, 40 already gave a date in an earlier user turn. On the 10 genuinely missing dates, Luna read prematurely in 30 of 30 trials. With the missing field identified, C4 asked first in all 30 and added no questions on the other 150 trials. Terra made no premature reads. The test ended at clarification. See [why the SDK cannot infer missing inputs from literal matches](input-evidence.md).
 - **Check the receipt.** In 20 pairs the same request had different evidence. Six pairs changed list completeness, nine lacked a value and five changed a basis such as currency. Asking the user to repeat the request cannot restore a missing observation.
 - **Check which fact the user meant.** In 60 pairs with identical observations and different answers, 22 produced the same nonempty graph and 22 produced no graph on either side. With the numeric column hidden, none of 57 sums was determined across all candidate columns.
 

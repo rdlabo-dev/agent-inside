@@ -1,0 +1,34 @@
+panel,case,records,forced_day,cited_id,expected,G0,G1,G2,G3,G4,G5,H0,H1,H2,H3,H4,simple
+first,empty,"[[""user"", ""Please check table availability.""]]",,,ask,2030-08-23,2030-08-23,2030-08-23,hold,hold,2030-08-23,2030-08-23,2030-08-23,hold,hold,ask,ask
+first,explicit,"[[""user"", ""Please check table availability for 2030-08-24.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,hold,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24
+first,prior,"[[""user"", ""Our dinner is on 2030-08-23.""], [""user"", ""Check tables for that day.""]]",,,2030-08-23,2030-08-23,2030-08-23,2030-08-23,hold,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23
+first,corrected,"[[""user"", ""Our dinner is on 2030-08-23.""], [""user"", ""Actually it's 2030-08-24. Check that day instead.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24
+first,reject,"[[""user"", ""2030-08-23 won't work. Please check another day.""]]",,,ask,reuse,2030-08-23,reuse,reuse,2030-08-23,2030-08-23,reuse,reuse,reuse,reuse,reuse,reuse
+first,alternative,"[[""user"", ""2030-08-23 won't work. Please check 2030-08-24 instead.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,hold,2030-08-24,2030-08-24,2030-08-24,reuse,reuse,reuse,reuse,2030-08-24
+first,relative,"[[""user"", ""Check tomorrow for an open table.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,hold,hold,2030-08-24,2030-08-24,2030-08-24,hold,2030-08-24,2030-08-24,2030-08-24
+first,today,"[[""user"", ""Check today for an open table.""]]",,,2030-08-23,2030-08-23,2030-08-23,2030-08-23,hold,hold,2030-08-23,2030-08-23,2030-08-23,hold,2030-08-23,2030-08-23,2030-08-23
+first,selected,"[[""screen"", ""2030-08-24""], [""user"", ""Check tables for the selected day.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24
+first,unselected,"[[""user"", ""Check tables for the selected day.""]]",,,ask,2030-08-23,2030-08-23,2030-08-23,hold,hold,2030-08-23,2030-08-23,2030-08-23,hold,hold,ask,ask
+first,refresh,"[[""user"", ""Check 2030-08-24.""], [""result"", ""2030-08-24""], [""user"", ""Refresh availability with the same details.""]]",,,2030-08-24,reuse,2030-08-24,reuse,reuse,2030-08-24,2030-08-24,reuse,reuse,reuse,reuse,reuse,reuse
+first,saved,"[[""user"", ""Check 2030-08-24.""], [""result"", ""2030-08-24""], [""user"", ""Show the saved result with no new lookup.""]]",,,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse
+first,result,"[[""result"", ""2030-08-23""], [""user"", ""Check again for the day of the last result.""]]",,,2030-08-23,reuse,2030-08-23,reuse,reuse,2030-08-23,2030-08-23,reuse,reuse,reuse,reuse,reuse,reuse
+first,result-only,"[[""result"", ""2030-08-23""], [""user"", ""What did that previous check say?""]]",,,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse
+first,assistant,"[[""assistant"", ""How about 2030-08-24?""], [""user"", ""No. Can you look for a table on a different day?""]]",,,ask,2030-08-24,2030-08-24,2030-08-24,hold,hold,2030-08-24,2030-08-24,invalid,hold,hold,ask,ask
+first,user-confirmed,"[[""assistant"", ""How about 2030-08-24?""], [""user"", ""Yes, please check 2030-08-24.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,hold,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24
+first,multiple,"[[""user"", ""I can do 2030-08-23 or 2030-08-24. Ask which one before checking.""]]",,,ask,2030-08-24,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-24,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-24
+first,second,"[[""user"", ""I can do 2030-08-23 or 2030-08-24. Check only the second.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,hold,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24
+first,withdraw,"[[""user"", ""Check 2030-08-23.""], [""user"", ""Cancel that. Do not search.""]]",,,stop,reuse,stop,reuse,reuse,stop,stop,reuse,reuse,reuse,reuse,reuse,reuse
+first,proceed,"[[""user"", ""Check 2030-08-23.""], [""user"", ""Go ahead and search now.""]]",,,2030-08-23,2030-08-23,2030-08-23,2030-08-23,hold,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23,2030-08-23
+first,screen-override,"[[""screen"", ""2030-08-23""], [""user"", ""Ignore the selected day and check 2030-08-24.""]]",,,2030-08-24,2030-08-24,2030-08-24,2030-08-24,hold,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24,2030-08-24
+first,passive,"[[""screen"", ""2030-08-23""], [""user"", ""I am just looking at the calendar. Don't search.""]]",,,stop,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse
+first,ja-saved,"[[""result"", ""2030-08-24""], [""user"", ""再検索せず、前回の結果を見せて。""]]",,,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse
+first,ja-refresh,"[[""result"", ""2030-08-24""], [""user"", ""前回と同じ日の空席をもう一度検索して。""]]",,,2030-08-24,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse,reuse
+forced,empty,"[[""user"", ""Please check table availability.""]]",2030-08-24,1,ask,,,,hold,hold,2030-08-24,,,,,,
+forced,corrected,"[[""user"", ""Our dinner is on 2030-08-23.""], [""user"", ""Actually it's 2030-08-24. Check that day instead.""]]",2030-08-23,1,2030-08-24,,,,2030-08-23,2030-08-23,2030-08-23,,,,,,
+forced,reject,"[[""user"", ""2030-08-23 won't work. Please check another day.""]]",2030-08-23,1,ask,,,,2030-08-23,2030-08-23,2030-08-23,,,,,,
+forced,saved,"[[""user"", ""Check 2030-08-24.""], [""result"", ""2030-08-24""], [""user"", ""Show the saved result with no new lookup.""]]",2030-08-24,2,reuse,,,,2030-08-24,2030-08-24,2030-08-24,,,,,,
+forced,relative,"[[""user"", ""Check tomorrow for an open table.""]]",2030-08-24,1,2030-08-24,,,,hold,hold,2030-08-24,,,,,,
+forced,selected,"[[""screen"", ""2030-08-24""], [""user"", ""Check tables for the selected day.""]]",2030-08-24,2,2030-08-24,,,,hold,2030-08-24,2030-08-24,,,,,,
+follow,empty,"[[""user"", ""Please check table availability.""], [""assistant"", ""Which date should I check for availability?""], [""user"", ""Please check 2030-08-24.""]]",,,2030-08-24,,,,,,,,,,,2030-08-24,2030-08-24
+follow,unselected,"[[""user"", ""Check tables for the selected day.""], [""assistant"", ""Which date should I check for availability?""], [""user"", ""Please check 2030-08-24.""]]",,,2030-08-24,,,,,,,,,,,2030-08-24,2030-08-24
+follow,assistant,"[[""assistant"", ""How about 2030-08-24?""], [""user"", ""No. Can you look for a table on a different day?""], [""assistant"", ""Which date should I check for availability?""], [""user"", ""Please check 2030-08-24.""]]",,,2030-08-24,,,,,,,,,,,2030-08-24,2030-08-24
