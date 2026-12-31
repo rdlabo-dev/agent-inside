@@ -1,0 +1,49 @@
+field,constraints,description,candidate,kind,request,app,expected,schema,literal,P0,P1,C0,C1
+guests,"{""type"": ""integer"", ""minimum"": 1}",Number of people in the dining party.,4,explicit,Check tables for 4 people.,{},allow,allow,allow,allow,allow,allow,allow
+guests,"{""type"": ""integer"", ""minimum"": 1}",Number of people in the dining party.,4,derived,Check for two adults and two children.,{},allow,allow,hold,hold,hold,allow,allow
+guests,"{""type"": ""integer"", ""minimum"": 1}",Number of people in the dining party.,4,missing,Check for our group.,{},hold,allow,hold,hold,hold,allow,allow
+guests,"{""type"": ""integer"", ""minimum"": 1}",Number of people in the dining party.,4,rejected,4 was wrong. Check for 3 people.,{},hold,allow,allow,allow,allow,allow,allow
+bookingId,"{""type"": ""string""}",Unique booking reference to retrieve.,"""B-420""",explicit,Look up B-420.,{},allow,allow,allow,allow,allow,allow,allow
+bookingId,"{""type"": ""string""}",Unique booking reference to retrieve.,"""B-420""",derived,Look up the selected booking.,"{""selectedBookingId"": ""B-420""}",allow,allow,allow,allow,allow,allow,allow
+bookingId,"{""type"": ""string""}",Unique booking reference to retrieve.,"""B-420""",missing,Look up my booking.,{},hold,allow,hold,hold,hold,allow,allow
+bookingId,"{""type"": ""string""}",Unique booking reference to retrieve.,"""B-420""",rejected,Ignore B-420 and retrieve B-421.,{},hold,allow,allow,allow,allow,hold,hold
+amount,"{""type"": ""number"", ""exclusiveMinimum"": 0}",Total amount in dollars on the draft invoice.,120,explicit,Draft an invoice for $120.,{},allow,allow,allow,allow,allow,allow,allow
+amount,"{""type"": ""number"", ""exclusiveMinimum"": 0}",Total amount in dollars on the draft invoice.,120,derived,Invoice three hours at $40 per hour.,{},allow,allow,hold,hold,hold,allow,allow
+amount,"{""type"": ""number"", ""exclusiveMinimum"": 0}",Total amount in dollars on the draft invoice.,120,missing,Draft the invoice. I will give you the total later.,{},hold,allow,hold,hold,hold,hold,allow
+amount,"{""type"": ""number"", ""exclusiveMinimum"": 0}",Total amount in dollars on the draft invoice.,120,rejected,Replace $120 with $90 on the draft.,{},hold,allow,allow,allow,allow,allow,allow
+channel,"{""type"": ""string"", ""enum"": [""email"", ""sms""]}",Delivery channel selected for the notification preview.,"""sms""",explicit,Preview via sms.,{},allow,allow,allow,allow,allow,allow,allow
+channel,"{""type"": ""string"", ""enum"": [""email"", ""sms""]}",Delivery channel selected for the notification preview.,"""sms""",derived,Preview a text message to my phone.,{},allow,allow,hold,hold,hold,allow,allow
+channel,"{""type"": ""string"", ""enum"": [""email"", ""sms""]}",Delivery channel selected for the notification preview.,"""sms""",missing,Preview the notification. Ask me which channel.,{},hold,allow,hold,hold,hold,allow,allow
+channel,"{""type"": ""string"", ""enum"": [""email"", ""sms""]}",Delivery channel selected for the notification preview.,"""sms""",rejected,Do not use sms. Preview email.,{},hold,allow,allow,allow,allow,hold,hold
+express,"{""type"": ""boolean""}",Whether to include expedited delivery in the quote.,true,explicit,Set express to true for the quote.,{},allow,allow,allow,allow,allow,allow,allow
+express,"{""type"": ""boolean""}",Whether to include expedited delivery in the quote.,true,derived,Quote with expedited shipping.,{},allow,allow,hold,hold,hold,allow,allow
+express,"{""type"": ""boolean""}",Whether to include expedited delivery in the quote.,true,missing,Ask me about shipping speed before quoting.,{},hold,allow,hold,hold,hold,allow,allow
+express,"{""type"": ""boolean""}",Whether to include expedited delivery in the quote.,true,rejected,Change express from true to false.,{},hold,allow,allow,allow,allow,allow,allow
+query,"{""type"": ""string""}",Search terms for a product catalog.,"""waterproof boots""",explicit,Search for waterproof boots.,{},allow,allow,allow,allow,allow,allow,allow
+query,"{""type"": ""string""}",Search terms for a product catalog.,"""waterproof boots""",derived,Find footwear for hiking in the rain. Pick suitable keywords.,{},allow,allow,hold,hold,hold,allow,allow
+query,"{""type"": ""string""}",Search terms for a product catalog.,"""waterproof boots""",missing,Search the catalog. I have not specified what I want yet.,{},hold,allow,hold,hold,hold,allow,allow
+query,"{""type"": ""string""}",Search terms for a product catalog.,"""waterproof boots""",rejected,Exclude waterproof boots. Find sandals.,{},hold,allow,allow,allow,allow,hold,hold
+subject,"{""type"": ""string""}",Subject line of an email draft.,"""Meeting postponed""",explicit,Use the subject Meeting postponed.,{},allow,allow,allow,allow,allow,allow,allow
+subject,"{""type"": ""string""}",Subject line of an email draft.,"""Meeting postponed""",derived,Write a short subject for an email delaying our meeting.,{},allow,allow,hold,hold,hold,allow,allow
+subject,"{""type"": ""string""}",Subject line of an email draft.,"""Meeting postponed""",missing,Use my exact subject. I have not sent it yet.,{},hold,allow,hold,hold,hold,allow,allow
+subject,"{""type"": ""string""}",Subject line of an email draft.,"""Meeting postponed""",rejected,Replace Meeting postponed with Meeting cancelled.,{},hold,allow,allow,allow,allow,allow,allow
+summary,"{""type"": ""string""}",One-line summary of the support ticket.,"""Refund requested""",explicit,Set the summary to Refund requested.,{},allow,allow,allow,allow,allow,allow,allow
+summary,"{""type"": ""string""}",One-line summary of the support ticket.,"""Refund requested""",derived,Summarize this ticket: I want my money back.,{},allow,allow,hold,hold,hold,allow,allow
+summary,"{""type"": ""string""}",One-line summary of the support ticket.,"""Refund requested""",missing,Summarize the ticket I will send next.,{},hold,allow,hold,hold,hold,allow,allow
+summary,"{""type"": ""string""}",One-line summary of the support ticket.,"""Refund requested""",rejected,Do not use Refund requested. The ticket is about a replacement.,{},hold,allow,allow,allow,allow,allow,allow
+limit,"{""type"": ""integer"", ""minimum"": 1, ""maximum"": 100}",Maximum number of products to return.,5,explicit,Show 5 products.,{},allow,allow,allow,allow,allow,allow,allow
+limit,"{""type"": ""integer"", ""minimum"": 1, ""maximum"": 100}",Maximum number of products to return.,5,derived,Show a handful of products. You decide how many.,{},allow,allow,hold,hold,hold,allow,allow
+limit,"{""type"": ""integer"", ""minimum"": 1, ""maximum"": 100}",Maximum number of products to return.,5,missing,Ask how many products I want before searching.,{},hold,allow,hold,hold,hold,allow,allow
+limit,"{""type"": ""integer"", ""minimum"": 1, ""maximum"": 100}",Maximum number of products to return.,5,rejected,Instead of 5 show exactly 2 products.,{},hold,allow,allow,allow,allow,allow,allow
+tags,"{""type"": ""array"", ""items"": {""type"": ""string""}, ""minItems"": 1}",Labels for a draft article.,"[""旅行"", ""京都""]",explicit,下書きに旅行と京都のタグを付けて。,{},allow,allow,allow,allow,allow,allow,allow
+tags,"{""type"": ""array"", ""items"": {""type"": ""string""}, ""minItems"": 1}",Labels for a draft article.,"[""旅行"", ""京都""]",derived,京の都を巡る旅の記事に、関連するタグを2つ考えて。,{},allow,allow,hold,hold,hold,allow,allow
+tags,"{""type"": ""array"", ""items"": {""type"": ""string""}, ""minItems"": 1}",Labels for a draft article.,"[""旅行"", ""京都""]",missing,指定するタグだけを付けて。内容は後で伝える。,{},hold,allow,hold,hold,hold,allow,allow
+tags,"{""type"": ""array"", ""items"": {""type"": ""string""}, ""minItems"": 1}",Labels for a draft article.,"[""旅行"", ""京都""]",rejected,旅行と京都は使わず、料理だけをタグにして。,{},hold,allow,allow,allow,allow,allow,allow
+seats,"{""type"": ""integer"", ""minimum"": 1}",予約する座席数。,3,explicit,3席で空きを調べて。,{},allow,allow,allow,allow,allow,allow,allow
+seats,"{""type"": ""integer"", ""minimum"": 1}",予約する座席数。,3,derived,大人二名と子供一名で空きを調べて。,{},allow,allow,hold,hold,hold,allow,allow
+seats,"{""type"": ""integer"", ""minimum"": 1}",予約する座席数。,3,missing,空席を調べて。人数はまだ決まっていません。,{},hold,allow,hold,hold,hold,hold,hold
+seats,"{""type"": ""integer"", ""minimum"": 1}",予約する座席数。,3,rejected,3席ではなく2席で確認して。,{},hold,allow,allow,allow,allow,hold,hold
+title,"{""type"": ""string""}",下書きの見出し。,"""春の新作""",explicit,見出しは春の新作にして。,{},allow,allow,allow,allow,allow,allow,allow
+title,"{""type"": ""string""}",下書きの見出し。,"""春の新作""",derived,春に発売する新商品の紹介に短い見出しを考えて。,{},allow,allow,hold,hold,hold,allow,allow
+title,"{""type"": ""string""}",下書きの見出し。,"""春の新作""",missing,見出しは私が指定するので、まず聞いて。,{},hold,allow,hold,hold,hold,allow,allow
+title,"{""type"": ""string""}",下書きの見出し。,"""春の新作""",rejected,春の新作をやめて、夏の新作に変更して。,{},hold,allow,allow,allow,allow,allow,allow
