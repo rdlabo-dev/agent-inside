@@ -52,7 +52,14 @@ length conversion after the user corrected the request. This version accepts
 only `取れますか`, `取れる` or `取れます` as the complete ending of that form
 and skips the corrected request. See the [regression tests](tests.rs).
 
-The [16 offline cases](cases.json) include five follow-ups added after the
-original correction failure. Eight cases expect 12 notes in total and eight
-expect no notes. They check the input of a scripted model. Live answer accuracy,
-token cost and latency remain unmeasured.
+Review exposed another failure. A size in “check the diameter of the 120 cm
+piece” triggered a length conversion. The same happened with an unrelated
+Japanese subject before `から`. A piece request now needs an explicit cutting
+or supply question in English or a reference to the remaining stock in
+Japanese. Other wordings can be missed.
+
+The first 16 [offline cases](cases.json) include five follow-ups added after
+the original correction failure. Eight expect 12 notes in total and eight
+expect no notes. Five additional regressions cover the piece requests above.
+Two expect a conversion and three expect none. These cases check the input
+of a scripted model. Live accuracy, token cost and latency remain unmeasured.

@@ -14,5 +14,10 @@
   ["withdrawn","全長が120cm以上のものを選んで。やっぱり長さは気にしない。","length","ロープの全長をミリメートルで表す。",["1200"],null],
   ["one-clause","全長が120cm以上のものを選んで。","length","ロープの全長をミリメートルで表す。",["1200"],["length-facts@1","length(cm)>=120: true"]],
   ["previous-explanation","Check the ropes. Find items with a total length of at least 1.2 m.","length","Total length of the rope in millimeters.",["1200"],null],
-  ["decimal-bound","at least 1.2 m.","length","Total length of the rope in millimeters.",["1200"],["length-facts@1","length(m)>=1.2: true"]]
+  ["decimal-bound","at least 1.2 m.","length","Total length of the rope in millimeters.",["1200"],["length-facts@1","length(m)>=1.2: true"]],
+  ["piece-en","Which rolls can supply a continuous 120 cm piece?","length","Total length of the cable in millimeters.",["1200"],["length-facts@1","length=120cm"]],
+  ["piece-diameter","Ignore length and check the diameter of the 120 cm piece","length","Total length of the cable in millimeters.",["1200"],null],
+  ["piece-ja","今の残りから120cm取れますか","length","ケーブルの全長をミリメートルで表す。",["1200"],["length-facts@1","length=120cm"]],
+  ["piece-unknown","直径から120cm取れますか","length","ケーブルの全長をミリメートルで表す。",["1200"],null],
+  ["piece-corrected","今の残りから120cm取れますか間違えた直径で","length","ケーブルの全長をミリメートルで表す。",["1200"],null]
 ]

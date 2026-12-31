@@ -40,11 +40,21 @@ pub(super) fn resolve<'a>(
 fn applies(q: &Quantity<'_>, label: &str, definition: &str, scope: Option<&str>) -> bool {
     let clause = q.before.trim().to_ascii_lowercase();
     if q.operator.is_none() {
-        // A requested piece needs the converted measurement only.
-        let piece = q.after.strip_prefix("piece").is_some_and(finished)
-            && clause.ends_with(|c: char| c.is_ascii_alphabetic());
-        let part =
-            clause.ends_with("から") && matches!(q.after, "取れますか" | "取れる" | "取れます");
+        // A size can describe the piece while the question asks for its
+        // diameter or price. Require a request to cut or supply it.
+        let intent = clause.strip_suffix(" continuous").unwrap_or(&clause);
+        let piece = q.after == "piece"
+            && matches!(
+                intent,
+                "which rolls can supply a"
+                    | "which roll can supply a"
+                    | "can i cut a"
+                    | "can we cut a"
+            );
+        let part = matches!(
+            clause.as_str(),
+            "今の残りから" | "残りから" | "この残りから"
+        ) && matches!(q.after, "取れますか" | "取れる" | "取れます");
         return scope.is_none()
             && !negated(q.after)
             && (piece || part || clause.is_empty() && finished(q.after));
