@@ -37,13 +37,13 @@ fn requested(text: &str, label: &str) -> Option<Unit> {
         let unit = head.strip_prefix(what)?.strip_suffix(" is ")?;
         return unit::named(text.get(what.len()..what.len() + unit.len())?);
     }
+    // The field cannot establish a past observation from a change of tense.
     let intent = head.strip_prefix("please ").unwrap_or(head);
     if !matches!(
         intent,
         "" | "what is "
             | "what's "
             | "what’s "
-            | "what was "
             | "show "
             | "show me "
             | "tell me "

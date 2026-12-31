@@ -14,5 +14,9 @@
   ["rate","What is the shipment mass in kilograms per item?","w","Shipment mass (g)",["1250"],null],
   ["correction","Mass in kg? Actually in mg.","m","Mass (g)",["10"],null],
   ["invalid-number","所要時間は何分ですか？","t","所要時間（秒）",["-45"],null],
-  ["wide","所要時間は何分ですか？","t","所要時間（秒）",["9007199254740996"],null]
+  ["wide","所要時間は何分ですか？","t","所要時間（秒）",["9007199254740996"],null],
+  ["weight-present","What is my weight in kilograms?","w","My weight (g)",["1250"],["unit-conversion@1","1.25kg"]],
+  ["weight-past","What was my weight in kilograms?","w","My weight (g)",["1250"],null],
+  ["rate-reported","What is the fuel consumption per day in liters?","v","Fuel consumption per day (mL)",["1250"],["unit-conversion@1","1.25L"]],
+  ["rate-added","What is the fuel consumption per day in liters?","v","Fuel consumption (mL)",["1250"],null]
 ]

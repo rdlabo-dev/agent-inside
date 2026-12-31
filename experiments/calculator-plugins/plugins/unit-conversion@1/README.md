@@ -37,10 +37,16 @@ print(calculate({"question": "What is the net shipment mass in kilograms?", "rea
 ```
 
 The recognizer accepts a small set of English and Japanese requests for length,
-mass, volume, duration and energy. It skips comparisons, rates, multiple reads,
+mass, volume, duration and energy. It skips comparisons, multiple reads,
 missing units and conversions that require rounding, such as one second to
 minutes. Exactness refers to the public numeric value available to the host.
+If the field reports fuel consumption per day in mL, a request for that
+same daily quantity in liters can use a conversion. The plugin cannot derive
+a daily rate from a total. It also skips “what was” requests because a change
+of tense cannot establish the date of a reading.
 
-The [16 offline cases](cases.json) expect six conversions and ten skips.
-They include equivalent numeric spellings and test what reaches a scripted
-model. They cannot establish live answer accuracy, token savings or speed.
+The first 16 [offline cases](cases.json) expect six conversions and ten skips.
+Four additional cases contrast present and past tense, and a reported daily
+quantity with an unspecified total. Two expect a conversion and two a skip.
+These cases include equivalent numeric spellings and test what reaches a
+scripted model. They cannot establish live accuracy, token savings or speed.
