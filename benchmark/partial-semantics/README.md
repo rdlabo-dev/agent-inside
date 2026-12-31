@@ -77,6 +77,8 @@ In an offline replay of the same 240 table trials, leaving just boundary inclusi
 
 ## Earlier prototypes
 
+[When does a measurement need a calculator?](measurements.md) compares field descriptions, arithmetic and the coverage of the two experimental packages.
+
 The prototypes measured different tasks. Attachment precision counts correct links among proposed links. Recall counts how many reference links the parser recovered. Neither measures whether a tool answered the right question.
 
 - [#598, quantity attachment](https://github.com/rdlabo-dev/agent-inside/blob/6384a98cb7a204316f7b386b66d4cc1113cd7c50/experiments/semantic-golf/CONFIDENCE.md) achieved 99.54% pooled precision and 52.56% recall at stage 22. Giving each language equal weight reduced average recall to 32.12%.

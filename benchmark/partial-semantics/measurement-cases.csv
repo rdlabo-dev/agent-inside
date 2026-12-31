@@ -1,0 +1,129 @@
+id,language,calculator,question,tool,description,measurements,expected_field,expected_fact,observed_field,observed_fact,added_prompt_bytes
+en-01,en,unit-conversion,How long is this trim in meters? I need to mark it out on the floor.,readStock,Looks up the dimensions of the trim piece selected in the shop.,"{""cut"":[""Length of trim (mm)"",1325],""face"":[""Width across the face (mm)"",40]}",cut,1.325m,,,0
+en-02,en,unit-conversion,What's its scan time in seconds?,readScanner,Reads the timing settings for the barcode scanner at this till.,"{""scan"":[""Time per scan"",48],""pause"":[""Pause between scans (ms)"",250]}",,,,,0
+en-03,en,unit-conversion,Could you give me the weight in kg?,getLensSpecs,Returns the published specifications for the lens on the product page.,"{""mass"":[""Lens weight (g)"",735],""focal"":[""Focal length (mm)"",85]}",mass,0.735kg,,,0
+en-04,en,unit-conversion,How tall is the pot in cm?,getPotSpecs,Checks the capacity and base dimensions of the pot in my cart.,"{""base"":[""Base diameter (mm)"",180],""volume"":[""Capacity (L)"",3.2]}",,,,,0
+en-05,en,unit-conversion,How many grams of cleaner come in this bottle?,readBottle,Looks up the refill bottle's labeled contents.,"{""fill"":[""Volume of cleaning fluid (mL)"",850]}",,,,,0
+en-06,en,unit-conversion,How many minutes does the recording run?,readRecording,Gets the running time and file size of the selected rehearsal recording.,"{""duration"":[""Running time (s)"",5100],""size"":[""File size (MB)"",760]}",duration,85min,,,0
+en-07,en,unit-conversion,For the label I need the amount per press in milliliters. What is it?,loadDispenser,Reads the calibrated dose for one press of the soap dispenser.,"{""dose"":[""Volume dispensed per press (L)"",0.0045]}",dose,4.5mL,,,0
+en-08,en,unit-conversion,How long does a load take in hours?,getDryerCycle,Returns the drying time for each heat setting on this dryer.,"{""a"":[""Drying time on high heat (min)"",55],""b"":[""Drying time on low heat (min)"",90]}",,,,,0
+en-09,en,unit-conversion,What's the capacity in kWh?,readBattery,Checks the rated energy storage of the battery currently selected.,"{""rated"":[""Energy capacity (Wh)"",1950],""cycles"":[""Rated cycle count"",900]}",rated,1.95kWh,,,0
+en-10,en,unit-conversion,What's the bag's weight in grams once all my gear is in it?,getBackpack,Returns the weight and dimensions of this backpack when empty.,"{""weight"":[""Empty weight (kg)"",1.15],""height"":[""Back panel height (cm)"",53]}",,,,,0
+en-11,en,unit-conversion,One bag of this mix weighs how many grams?,readStock,Checks the labeled weight of one bag of potting mix.,"{""net"":[""Net weight (kg)"",2.75]}",net,2750g,,,0
+en-12,en,unit-conversion,"Convert the chain length to meters. Actually, leave it in centimeters and just tell me how many links it has.",readChain,Looks up the chain fitted to the display bike.,"{""length"":[""Chain length (cm)"",142.24],""links"":[""Number of links"",112]}",,,,,0
+en-13,en,unit-conversion,My tracker takes meters. How far is the walk in that unit?,getTrail,Retrieves the route distance and elevation gain for the selected walking trail.,"{""distance"":[""Route distance (km)"",2.45],""ascent"":[""Elevation gain (m)"",120]}",distance,2450m,,,0
+en-14,en,unit-conversion,"How much power did the studio use yesterday, in watt-hours?",readMeter,Reads today's electricity consumption so far for the studio.,"{""used"":[""Electricity consumed today (kWh)"",3.25]}",,,,,0
+en-15,en,unit-conversion,"Hole spacing in mm, please.",readJig,Finds the drilling dimensions for the selected cabinet handle jig.,"{""pitch"":[""Center-to-center hole spacing (cm)"",7.8],""bore"":[""Drill hole diameter (mm)"",4]}",pitch,78mm,,,0
+en-16,en,unit-conversion,Can you convert the remaining length for me?,getWireSpool,Shows how much wire remains on the selected spool.,"{""remaining"":[""Wire left (m)"",18.6]}",,,,,0
+en-17,en,unit-conversion,What was the startup delay in seconds?,getBenchTest,Returns the measured start delay of this controller and the number of test runs.,"{""lag"":[""Startup delay (ms)"",37],""runs"":[""Test count"",40]}",lag,0.037s,,,0
+en-18,en,unit-conversion,What's the wingspan of the Sparrow 90 in meters?,getGlider,Looks up the dimensions of the Sparrow 80 model glider.,"{""span"":[""Sparrow 80 wingspan (cm)"",80]}",,,,,0
+en-19,en,unit-conversion,How many hours should I block out for this workshop?,readClass,Checks the duration of the pottery workshop selected on the calendar.,"{""duration"":[""Workshop duration (min)"",135]}",duration,2.25h,,,0
+en-20,en,unit-conversion,How many liters of water are in there right now?,getTank,Checks the tank's rated volume and current fill level.,"{""capacity"":[""Maximum tank volume (mL)"",4500],""level"":[""Water depth (cm)"",9]}",,,,,0
+en-21,en,unit-conversion,"In grams, how much pigment is in this sample?",readPigment,Gets the pigment mass in the sample vial from the supplier record.,"{""amount"":[""Mass of pigment (mg)"",680]}",amount,0.68g,,,0
+en-22,en,unit-conversion,The space on my shelf is 25 cm wide. How deep is the router in the units used on the spec sheet?,getRouter,Looks up the dimensions of the network router for the selected order.,"{""depth"":[""Depth (mm)"",160],""width"":[""Width (mm)"",210]}",,,,,0
+en-23,en,unit-conversion,How many centimeters long is the rail?,readRail,Looks up the fitted curtain rail's dimensions.,"{""length"":[""Overall length (m)"",1.85],""diameter"":[""Rod diameter (mm)"",25]}",length,185cm,,,0
+en-24,en,unit-conversion,"What's the whole evening in minutes, intermission included?",readShow,"Checks the advertised performance time, excluding the interval.","{""runtime"":[""Performance duration without intermission (h)"",2.25]}",,,,,0
+en-25,en,unit-conversion,Could you express the amount of cumin in milligrams?,getSachet,Shows the ingredient quantities for a single spice sachet.,"{""cumin"":[""Ground cumin (g)"",2.5],""pepper"":[""Black pepper (g)"",0.3]}",cumin,2500mg,,,0
+en-26,en,unit-conversion,How much energy does a firing use in kWh?,readKiln,Reads the power rating and maximum temperature of the kiln.,"{""rating"":[""Rated power (W)"",3400],""limit"":[""Maximum temperature (°C)"",1250]}",,,,,0
+en-27,en,unit-conversion,What's the water reservoir capacity in liters?,getCoffeeMachine,Checks the water and coffee capacities of the espresso machine on this page.,"{""reservoir"":[""Water reservoir capacity (mL)"",1650],""hopper"":[""Bean hopper capacity (g)"",230]}",reservoir,1.65L,reservoir,1.65L,157
+en-28,en,unit-conversion,"If the coach shortens the session, how many minutes will it last?",lookupSession,Returns the planned start time and duration for the next training session.,"{""start"":[""Scheduled start hour"",15],""duration"":[""Scheduled duration (h)"",1.5]}",,,,,0
+en-29,en,unit-conversion,How many Wh did the last charge draw from the wall?,readChargeLog,Gets the energy drawn from the outlet during the last scooter charge.,"{""draw"":[""Energy drawn from outlet (kWh)"",0.24]}",draw,240Wh,,,0
+en-30,en,unit-conversion,What's the length of the roll in meters?,readRibbon,Checks both rolls in the ribbon pack shown on this page.,"{""red"":[""Red roll length (cm)"",325],""gold"":[""Gold roll length (cm)"",280]}",,,,,0
+en-31,en,unit-conversion,How many minutes have I booked the studio for?,getBooking,Looks up the booked duration and party size for my studio reservation.,"{""time"":[""Reserved time (h)"",1.75],""people"":[""Party size"",4]}",time,105min,,,0
+en-32,en,unit-conversion,"What's the width in centimeters? Sorry, I meant the inside width.",getCrate,Looks up the crate's exterior dimensions and tare weight.,"{""width"":[""Outside width (mm)"",615],""mass"":[""Tare weight (kg)"",3.2]}",,,,,0
+en-33,en,length-facts,Is the cord at least 90 cm long from end to end?,getFloorLamp,Retrieves the dimensions of the power cord attached to the floor lamp.,"{""cord"":[""Total cord length (mm)"",900]}",cord,cord(cm)>=90: true,,,0
+en-34,en,length-facts,Is the cockpit more than 85 cm wide?,readKayak,Checks the manufacturer's dimensions for the kayak in the rental listing.,"{""length"":[""Total length (m)"",3.45],""width"":[""Maximum hull width (cm)"",89]}",,,,,0
+en-35,en,length-facts,Can I get more than 1.8 meters of usable length on this bench?,readBench,Looks up the overall and usable lengths of the workbench in this room.,"{""full"":[""Total length (cm)"",195],""work"":[""Usable length (cm)"",180]}",work,work(m)>1.8: false,,,0
+en-36,en,length-facts,Will the total length be under 350 cm?,getRamp,Returns the dimensions of the portable ramp as supplied.,"{""length"":[""Total length (m)"",3.45],""width"":[""Width (cm)"",80]}",length,length(cm)<350: true,,,0
+en-37,en,length-facts,Does the Pro edition come with more than 2 m of cable?,readCable,Shows the cable length for the standard edition of the microphone.,"{""length"":[""Total cable length (cm)"",225]}",,,,,0
+en-38,en,length-facts,Do I have at least 45 cm of usable length inside the drawer?,getDrawer,"Returns the drawer's outside dimensions, including its front panel.","{""length"":[""Total exterior length (mm)"",485]}",,,,,0
+en-39,en,length-facts,Is the case 610 mm long or less overall?,getCase,Checks the overall measurements of this travel case.,"{""len"":[""Total length (cm)"",62],""width"":[""Width (cm)"",29]}",len,len(mm)<=610: false,,,0
+en-40,en,length-facts,"If I fold the rear seats flat, will the usable length be over 1.6 m?",getTrunk,Reads the current cargo measurements with the rear seats upright.,"{""space"":[""Usable cargo length with seats up (cm)"",119]}",,,,,0
+en-41,en,length-facts,I need at least 90 cm of usable length for a shot. Does this slider have that much?,getSlider,Returns the specifications for the camera slider on the equipment page.,"{""travel"":[""Usable length (mm)"",875],""rail"":[""Total length (mm)"",960]}",travel,travel(cm)>=90: false,,,0
+en-42,en,length-facts,Is the loop longer than 2 km in total?,getCourses,Looks up the distance of each loop at the cycling park.,"{""north"":[""North loop total length (m)"",2450],""south"":[""South loop total length (m)"",1750]}",,,,,0
+en-43,en,length-facts,Does the full route stretch beyond 2400 meters?,getRoute,Checks the published length of the accessible nature walk.,"{""route"":[""Total route length (km)"",2.45]}",route,route(m)>2400: true,,,0
+en-44,en,length-facts,"Before the sink was added last year, was the usable length under 2 m?",readCounters,Retrieves the dimensions of the prep counter as it is today.,"{""usable"":[""Current usable length (cm)"",175],""full"":[""Total length (cm)"",255]}",,,,,0
+en-45,en,length-facts,Is the usable length less than 72 cm?,getBasket,Checks the measurements of the bike basket's load area.,"{""space"":[""Usable length (cm)"",72]}",space,space(cm)<72: false,space,space(cm)<72: false,151
+en-46,en,length-facts,Do the planks add up to at least 5 meters end to end?,readTimber,Looks up the dimensions and count of identical planks in this bundle.,"{""length"":[""Total length of one plank (cm)"",185],""count"":[""Plank count"",3]}",,,,,0
+en-47,en,length-facts,The courier allows a maximum length of 120 cm. Is the box within that limit?,readBox,Looks up the shipping dimensions of this boxed keyboard.,"{""len"":[""Total length (m)"",1.2],""mass"":[""Shipping weight (kg)"",8.3]}",len,len(cm)<=120: true,,,0
+en-48,en,length-facts,I don't need to know if the hose is longer than 10 m. What diameter is it?,loadHose,Looks up the dimensions of the garden hose on this page.,"{""length"":[""Total length (m)"",15],""bore"":[""Inside diameter (mm)"",16]}",,,,,0
+en-49,en,length-facts,Is the train longer than 150 m?,readPlatform,Checks the current boarding platform length at the selected station.,"{""span"":[""Total platform length (m)"",180]}",,,,,0
+en-50,en,length-facts,Is the total length at least 2 m?,getRod,Retrieves the assembled dimensions of the selected fishing rod.,"{""length"":[""Total length (cm)"",235],""sections"":[""Number of sections"",3]}",length,length(m)>=2: true,length,length(m)>=2: true,152
+en-51,en,length-facts,More than 95 cm of usable length?,readBed,Checks the sleeping area and frame dimensions of the toddler bed.,"{""usable"":[""Usable length (m)"",0.9],""total"":[""Total length (m)"",1.05]}",usable,usable(cm)>95: false,,,0
+en-52,en,length-facts,Will the finished track be under 150 cm after the installer cuts it to fit my window?,lookUpTrack,Checks measurements for the curtain track before it is trimmed to fit.,"{""length"":[""Total length before trimming (cm)"",180]}",,,,,0
+en-53,en,length-facts,Is the usable length over 80 cm on the rail?,readRack,Looks up the lengths of the two clothes rails on the garment rack.,"{""upper"":[""Upper rail usable length (mm)"",890],""lower"":[""Lower rail usable length (mm)"",745]}",,,,,0
+en-54,en,length-facts,Could you check whether the usable length is below 1200 mm?,getConveyor,Returns the belt measurements for the short packing conveyor.,"{""belt"":[""Usable length (m)"",1.15],""full"":[""Total length (m)"",1.28]}",belt,belt(mm)<1200: true,,,0
+en-55,en,length-facts,Is it no more than 1.8 m long overall?,readSkiBag,Looks up the external measurements of the selected ski bag.,"{""overall"":[""Total length (mm)"",1850]}",overall,overall(m)<=1.8: false,,,0
+en-56,en,length-facts,"Is the tent at least 2 meters long? Wait, I meant at least 2 meters tall.",readTent,Retrieves floor measurements for this tent in its standard configuration.,"{""length"":[""Total floor length (cm)"",240],""width"":[""Floor width (cm)"",155]}",,,,,0
+en-57,en,length-facts,Does this berth offer a minimum usable length of 9 m?,getBerth,Checks the assigned marina berth's usable docking space.,"{""usable"":[""Usable length (m)"",8.4]}",usable,usable(m)>=9: false,,,0
+en-58,en,length-facts,Was the original roll over 12 meters long?,readFabric,Shows the usable length of fabric remaining on the bolt.,"{""left"":[""Remaining usable length (m)"",8.3]}",,,,,0
+en-59,en,length-facts,Is the total length above 14 cm with the cap on?,getPen,Looks up the measurements of this fountain pen with the cap on.,"{""len"":[""Total length capped (mm)"",148]}",len,len(cm)>14: true,,,0
+en-60,en,length-facts,Is the entire bookcase less than 1 m long?,getShelf,Checks the compartment size for this bookshelf.,"{""clear"":[""Usable length of one compartment (cm)"",75]}",,,,,0
+en-61,en,length-facts,Is the overall length shorter than 15 meters?,readPontoon,Reads the published dimensions of the floating pontoon.,"{""overall"":[""Total length (m)"",15.6]}",overall,overall(m)<15: false,overall,overall(m)<15: false,152
+en-62,en,length-facts,"I only want to know the mounting distance, not whether the total length exceeds 60 cm. How far apart are the screw holes?",getTowelBar,"Reads the current measurements of the towel bar, including the brackets.","{""length"":[""Total length (cm)"",68],""pitch"":[""Mounting hole spacing (cm)"",62]}",,,,,0
+en-63,en,length-facts,Is the train under 90 cm with both coaches attached?,readTrainSet,Looks up the length of the engine and each coach in this model train set.,"{""engine"":[""Total engine length (cm)"",32],""coach"":[""Total length of each coach (cm)"",30]}",,,,,0
+en-64,en,length-facts,Is the usable length at most 35 cm?,getToolTray,Returns the inside and outside measurements of this tool tray.,"{""inner"":[""Usable length (cm)"",32],""outer"":[""Total length (cm)"",38]}",inner,inner(cm)<=35: true,inner,inner(cm)<=35: true,153
+ja-01,ja,unit-conversion,このデスク、天板の幅はセンチでいくつ？,readDesk,机の実測寸法を取得します。,"{""topWidth"":[""天板の幅（mm）"",1175],""height"":[""机の高さ（mm）"",720]}",topWidth,117.5cm,,,0
+ja-02,ja,unit-conversion,折りたたんだ傘の全長をcmで教えて。,getUmbrella,傘を入れて発送する箱の寸法を確認します。,"{""boxLength"":[""発送用の箱の全長（mm）"",335]}",,,,,0
+ja-03,ja,unit-conversion,ふたの直径って何ミリ？,readJar,保存瓶の寸法と容量を取得します。,"{""baseDiameter"":[""瓶の底の直径（cm）"",8.4],""capacity"":[""瓶の容量（mL）"",530]}",,,,,0
+ja-04,ja,unit-conversion,散歩の記録をつけています。このコースの全長をkmで教えてください。,readCourse,選択した散策コースの距離と所要時間を返します。,"{""distance"":[""コースの全長（m）"",3650],""walkTime"":[""徒歩での所要時間（min）"",55]}",distance,3.65km,,,0
+ja-05,ja,unit-conversion,リードの全長って何メートルかな？,readLead,犬用リードの寸法を確認します。,"{""leadLength"":[""リードの全長（cm）"",185]}",leadLength,1.85m,,,0
+ja-06,ja,unit-conversion,この荷物の重さをキロに直してもらえますか。,readShipment,入荷時に登録された荷物の計量値を返します。,"{""weight"":[""荷物の重さ"",920]}",,,,,0
+ja-07,ja,unit-conversion,前回の計測時間は秒でいくつ？,readTimer,手元のタイマーから前回の表示値を取得します。,"{""elapsed"":[""前回の計測時間"",24]}",,,,,0
+ja-08,ja,unit-conversion,このタイルの厚み、mmに直すと？,getTile,選んだタイルの寸法を読み取ります。,"{""thickness"":[""タイルの厚み（cm）"",2.3],""side"":[""一辺の長さ（cm）"",15]}",thickness,23mm,,,0
+ja-09,ja,unit-conversion,試料の重さをグラムに換算してもらえますか。,readSample,検査用の試料の計量結果を表示します。,"{""sampleMass"":[""試料の重さ（mg）"",8250]}",sampleMass,8.25g,sampleMass,8.25g,150
+ja-10,ja,unit-conversion,昨日の朝、タンクに残っていた水は何Lでしたか？,readTank,貯水タンクで測った直近の水量を確認します。,"{""water"":[""現在タンクに残っている水量（mL）"",4650]}",,,,,0
+ja-11,ja,unit-conversion,買い替え前の旧モデルの重さをグラムで知りたいんだ。,getDevice,現行モデルの仕様を読み取ります。,"{""weight"":[""現行モデルの重さ（kg）"",0.63]}",,,,,0
+ja-12,ja,unit-conversion,荷物の重さを計算中です。テント本体だけで何kgありますか？,getTentSpecs,テント本体と収納袋の重量を調べます。,"{""bodyWeight"":[""テント本体の重量（g）"",1350],""bagWeight"":[""収納袋の重量（g）"",65]}",bodyWeight,1.35kg,,,0
+ja-13,ja,unit-conversion,今回使ったドライイーストの量をmgで知りたいです。,readBatch,パンの試作で実際に使った材料の分量を確認します。,"{""yeast"":[""ドライイーストの使用量（g）"",0.125],""flour"":[""小麦粉の使用量（g）"",250]}",yeast,125mg,,,0
+ja-14,ja,unit-conversion,全長をmで……あ、長さはわかったので、在庫があるかだけお願いします。,readCable,ケーブルの寸法と在庫数を確認します。,"{""length"":[""ケーブルの全長（cm）"",245],""stock"":[""在庫数（本）"",7]}",,,,,0
+ja-15,ja,unit-conversion,焼き時間を分に換算して。ごめん、やっぱり今のお願いは取り消します。,getCookLog,オーブン調理の実績時間を返します。,"{""bakeTime"":[""焼き時間（s）"",1020]}",,,,,0
+ja-16,ja,unit-conversion,これ、満水で何リットル入る？,getDecanter,デキャンタの容量を取得します。,"{""capacity"":[""デキャンタの満水容量（mL）"",750]}",capacity,0.75L,,,0
+ja-17,ja,unit-conversion,このジュースの内容量をmLで表すといくつですか？,readBottle,飲み物のラベルに記載された内容量を返します。,"{""volume"":[""ジュースの内容量（L）"",0.375]}",volume,375mL,,,0
+ja-18,ja,unit-conversion,これって何センチ？,readLuggage,スーツケースの寸法を返します。,"{""height"":[""スーツケースの高さ（mm）"",535],""width"":[""スーツケースの幅（mm）"",360],""depth"":[""スーツケースの奥行き（mm）"",225]}",,,,,0
+ja-19,ja,unit-conversion,収録時間は何分ですか？,getLesson,語学レッスンの各パートの収録時間を読み取ります。,"{""dialogue"":[""会話パートの収録時間（s）"",155],""explanation"":[""解説パートの収録時間（s）"",325]}",,,,,0
+ja-20,ja,unit-conversion,録音機の起動時間を秒に直して。,readTiming,録音機の起動時に計測した時間を返します。,"{""startup"":[""録音機の起動時間（ms）"",1250]}",startup,1.25s,startup,1.25s,156
+ja-21,ja,unit-conversion,この音声は分にするとどれくらいの長さ？,readAudioClip,音声クリップの長さとファイルサイズを返します。,"{""duration"":[""音声の再生時間（s）"",90],""fileSize"":[""ファイルサイズ（MB）"",3.6]}",duration,1.5min,,,0
+ja-22,ja,unit-conversion,この生地の長さ、ほかの単位に直すとどのくらい？,getFabric,裁断前の生地の長さを調べます。,"{""length"":[""生地の全長（cm）"",325]}",,,,,0
+ja-23,ja,unit-conversion,ここに入っている燃料って何リットル分ですか？,readFuel,燃料容器の中身の質量を取得します。,"{""fuelMass"":[""燃料の質量（kg）"",2.1]}",,,,,0
+ja-24,ja,unit-conversion,上映時間を時間単位で教えてください。,getScreening,選択した映画の上映情報を取得します。,"{""runtime"":[""映画の上映時間（min）"",135]}",runtime,2.25h,,,0
+ja-25,ja,unit-conversion,このコースで洗濯が終わるまで、何分かかったの？,getCycle,洗濯機の選択中のコースにかかった時間を確認します。,"{""cycleTime"":[""洗濯開始から終了までの時間（h）"",1.25]}",cycleTime,75min,,,0
+ja-26,ja,unit-conversion,節電モードにした場合の消費電力量をkWhで教えて。,readDryer,乾燥機の通常運転時の消費電力量を返します。,"{""energy"":[""通常モードの消費電力量（Wh）"",780]}",,,,,0
+ja-27,ja,unit-conversion,傷んだ部分を切り落としたら何cm残りますか？,getDrainHose,排水ホースの長さを取得します。,"{""hoseLength"":[""切る前の排水ホースの全長（m）"",2.2]}",,,,,0
+ja-28,ja,unit-conversion,昨夜の除湿機の消費電力量、kWhで出してもらえる？,readPowerMeter,電力計に記録された機器ごとの消費電力量を読み出します。,"{""energy"":[""昨夜の除湿機の消費電力量（Wh）"",640]}",energy,0.64kWh,,,0
+ja-29,ja,unit-conversion,このポータブル電源の蓄電容量は何Whでしょうか。,readPowerStation,ポータブル電源の蓄電容量と重さを返します。,"{""batteryCapacity"":[""蓄電容量（kWh）"",1.125],""mass"":[""本体の重さ（kg）"",12.8]}",batteryCapacity,1125Wh,,,0
+ja-30,ja,unit-conversion,箱を除いたお菓子だけの重さをgで教えてもらえますか？,getPack,箱詰めしたお菓子の重量を確認します。,"{""grossWeight"":[""箱を含めた総重量（kg）"",0.82]}",,,,,0
+ja-31,ja,unit-conversion,無音のところを飛ばして見たら何分かかるかな。,readRecording,収録した動画の再生時間を返します。,"{""duration"":[""無音部分を含む動画の再生時間（s）"",570]}",,,,,0
+ja-32,ja,unit-conversion,量っておいたかぼちゃ、正味で何グラム？,getKitchenScale,キッチンスケールで量った食材の正味重量を返します。,"{""netWeight"":[""かぼちゃの正味重量（kg）"",0.825]}",netWeight,825g,,,0
+ja-33,ja,length-facts,このケーブル、全長が1.5m以上ありますか？,readUsbCable,選択中のUSBケーブルの長さを調べます。,"{""length"":[""ケーブルの全長（mm）"",1500]}",length,length(m)>=1.5: true,length,length(m)>=1.5: true,164
+ja-34,ja,length-facts,中に入っている三脚の全長は60cm以下ですか？,getCase,収納ケースの外形寸法を調べます。,"{""length"":[""収納ケースの全長（mm）"",625]}",,,,,0
+ja-35,ja,length-facts,付属ホースの有効長は1m以上ありますか。,readPump,ポンプ本体の仕様を取得します。,"{""pumpLength"":[""ポンプ本体の全長（mm）"",420]}",,,,,0
+ja-36,ja,length-facts,ストラップの有効長は0.9mを超えますか。,readStrap,ショルダーストラップの長さを確認します。,"{""usable"":[""ストラップの有効長（cm）"",84],""total"":[""金具を含む全長（cm）"",93]}",usable,usable(m)>0.9: false,usable,usable(m)>0.9: false,172
+ja-37,ja,length-facts,棚板の全長が120cm以内か確認してほしいです。,getBoard,購入候補の棚板の寸法を取得します。,"{""length"":[""棚板の全長（m）"",1.18],""depth"":[""棚板の奥行き（m）"",0.3]}",length,length(cm)<=120: true,,,0
+ja-38,ja,length-facts,柄の部分だけで長さは12cmを超える？,getChisel,のみの実測寸法を調べます。,"{""length"":[""のみの全長（mm）"",235]}",,,,,0
+ja-39,ja,length-facts,セットの見切り材の長さを合計すると3m以上になりますか？,readTrimSet,見切り材のセットに入っている部品の長さを返します。,"{""longPiece"":[""長い部材の全長（cm）"",190],""shortPiece"":[""短い部材の全長（cm）"",125]}",,,,,0
+ja-40,ja,length-facts,全長は75センチ未満？,getSafetyBar,保護バーの仕様を調べます。,"{""full"":[""保護バーの全長（mm）"",750]}",full,full(cm)<75: false,full,full(cm)<75: false,160
+ja-41,ja,length-facts,長い荷物を運びます。荷台の有効長は1.8m以上ありますか？,readTruckBed,車両の荷台の寸法を返します。,"{""usableLength"":[""荷台の有効長（cm）"",174],""width"":[""荷台の幅（cm）"",140]}",usableLength,usableLength(m)>=1.8: false,,,0
+ja-42,ja,length-facts,これを端から端まで二本並べたときに全長が1mを超えるかな。,readTrack,模型の直線レールの寸法を確認します。,"{""length"":[""レール一本の全長（mm）"",560]}",,,,,0
+ja-43,ja,length-facts,いちばん長く伸ばしたら、全長は2m以上になりますか？,getPole,伸縮式ポールの現在の寸法を取得します。,"{""currentLength"":[""現在の全長（cm）"",128]}",,,,,0
+ja-44,ja,length-facts,このレールの全長って2メートルより長い？,getRail,カーテンレールの寸法を確認します。,"{""railLength"":[""レールの全長（cm）"",205]}",railLength,railLength(m)>2: true,railLength,railLength(m)>2: true,166
+ja-45,ja,length-facts,この遊歩道、全長は2500m以下でしょうか。,readTrail,公園内の遊歩道の記録を取得します。,"{""distance"":[""遊歩道の全長（km）"",2.65]}",distance,distance(m)<=2500: false,,,0
+ja-46,ja,length-facts,車に積みたいんだけど、たたんだ状態なら全長は90cm未満？,getRod,釣り竿の使用時の長さを確認します。,"{""length"":[""組み立てた状態の全長（m）"",2.4]}",,,,,0
+ja-47,ja,length-facts,留め具を外したらチェーンの全長は40cm以下になりますか。,readChain,加工前のチェーンの寸法を取得します。,"{""fullLength"":[""留め具を含む全長（mm）"",428]}",,,,,0
+ja-48,ja,length-facts,リードの全長は150cmより短いかな？,readPetLead,散歩用リードの長さと重さを確認します。,"{""total"":[""リードの全長（m）"",1.35],""weight"":[""リードの重さ（g）"",185]}",total,total(cm)<150: true,total,total(cm)<150: true,160
+ja-49,ja,length-facts,壁紙の有効長が500cm以上あるか見てもらえますか。,readRoll,壁紙のロールの寸法を読み取ります。,"{""usable"":[""壁紙の有効長（m）"",5.2],""width"":[""壁紙の幅（cm）"",92]}",usable,usable(cm)>=500: true,,,0
+ja-50,ja,length-facts,全長が1m以上かどうかの確認は不要です。取り寄せはできますか？,readBar,突っ張り棒の全長と販売状況を調べます。,"{""length"":[""突っ張り棒の全長（cm）"",135],""backorderDays"":[""取り寄せにかかる日数（日）"",4]}",,,,,0
+ja-51,ja,length-facts,全長が170cm以下か調べてほしいと言ったけど、今は調べないでください。,readBicycle,自転車の寸法を確認します。,"{""length"":[""自転車の全長（mm）"",1685]}",,,,,0
+ja-52,ja,length-facts,このドリル刃、有効長が180mmを超えてる？,getDrill,ドリル刃の長さを返します。,"{""workingLength"":[""ドリル刃の有効長（cm）"",18],""length"":[""ドリル刃の全長（cm）"",25]}",workingLength,workingLength(mm)>180: false,,,0
+ja-53,ja,length-facts,預け入れの前に、板の全長が155cm以下か知りたいです。,readSnowboard,スノーボードの寸法を取得します。,"{""length"":[""板の全長（m）"",1.55]}",length,length(cm)<=155: true,,,0
+ja-54,ja,length-facts,改修前の歩道橋も全長は100m未満だったんですか？,getBridge,改修後の歩道橋の諸元を返します。,"{""span"":[""改修後の歩道橋の全長（km）"",0.094]}",,,,,0
+ja-55,ja,length-facts,来月の増設が終わったら、有効長は8mを超えますか。,readConveyor,稼働中のコンベアの仕様を取得します。,"{""effective"":[""現在のコンベアの有効長（cm）"",680]}",,,,,0
+ja-56,ja,length-facts,はしごの有効長は2.5m未満ですか？,readLadder,はしごの使用時の寸法を確認します。,"{""effective"":[""はしごの有効長（mm）"",2800]}",effective,effective(m)<2.5: false,,,0
+ja-57,ja,length-facts,ねじの全長、少なくとも5.5cmはある？,getScrew,ねじの寸法を調べます。,"{""totalLength"":[""ねじの全長（mm）"",52],""diameter"":[""ねじの径（mm）"",4]}",totalLength,totalLength(cm)>=5.5: false,,,0
+ja-58,ja,length-facts,ケーブルの全長が2m以上あるか教えて。,getCordSet,楽器用のケーブルセットの構成を返します。,"{""mic"":[""マイク用ケーブルの全長（cm）"",300],""speaker"":[""スピーカー用ケーブルの全長（cm）"",150]}",,,,,0
+ja-59,ja,length-facts,替え刃の有効長は18cmより短いですか？,getSawKit,のこぎりの替え刃セットの仕様を調べます。,"{""fine"":[""細目の替え刃の有効長（mm）"",158],""coarse"":[""荒目の替え刃の有効長（mm）"",220]}",,,,,0
+ja-60,ja,length-facts,このベルトの有効長は95cmよりも長いでしょうか。,getBelt,作業ベルトの長さを返します。,"{""usableLength"":[""ベルトの有効長（m）"",1.05]}",usableLength,usableLength(cm)>95: true,,,0
+ja-61,ja,length-facts,引き出しにしまいたいので、麺棒の全長が42cm以内か調べて。,readKitchenTool,麺棒の寸法を確認します。,"{""fullLength"":[""麺棒の全長（mm）"",432]}",fullLength,fullLength(cm)<=42: false,,,0
+ja-62,ja,length-facts,挟める部分の有効長は30cm以上かな？,readClamp,クランプの外形寸法を返します。,"{""length"":[""クランプの全長（mm）"",360]}",,,,,0
+ja-63,ja,length-facts,このパドルは全長が2m以下ですか？,getPaddle,パドルの点検記録にある寸法を読み出します。,"{""overall"":[""パドルの全長"",205]}",,,,,0
+ja-64,ja,length-facts,このマット、全長は1.7mより短いですか？,getMat,ヨガマットの長さを取得します。,"{""length"":[""マットの全長（mm）"",1680]}",length,length(m)<1.7: true,length,length(m)<1.7: true,160
