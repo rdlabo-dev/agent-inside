@@ -33,6 +33,7 @@ This guide explains how to configure `createAgent()`, run the agent, and continu
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model returned by `openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `plugins` | [Add a calculated fact after a lookup](#add-a-calculated-fact-after-a-lookup) | Omit for ordinary lookups |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
@@ -279,6 +280,38 @@ if (match.status === 'completed') {
 > The dish in the photo matches the Margherita pizza on the menu.
 
 The thread doesn’t store attachments. To ask about the photo again, attach it to the next question.
+
+### Add a calculated fact after a lookup
+
+A plugin can add a calculation to the result the model sees. The agent still runs the original tool and saves its original output. There’s no extra model call for the calculation.
+
+<!-- text=agent-plugin-install -->
+Pass a trusted calculator in `plugins` when you create the agent, for example `createAgent({ model, tools: { getPartySize }, plugins: [guestPairs] })`. Here `getPartySize` is your existing lookup returning one numeric field `guests` described as `Party size`. To write `guestPairs` yourself, implement `provideReadFacts`. Try it offline first.
+
+```ts id=agent-plugin
+import type { ReadFactsPlugin } from '@agent-inside/core'
+
+const question = 'Can every guest sit in a pair?'
+const guestPairs: ReadFactsPlugin = {
+  id: 'guest-pairs@1',
+  provideReadFacts(input) {
+    if (input.question !== question || input.field !== 'guests' ||
+        input.description !== 'Party size' || input.values.some(n => n.includes('.'))) return
+    return input.values.map(n => Number(n) % 2 === 0 ? 'all paired' : 'one left over')
+  },
+}
+
+console.log(guestPairs.provideReadFacts({
+  question, field: 'guests', description: 'Party size', values: ['5'],
+})?.[0]) // one left over
+```
+
+Each registered plugin can see the full question and **all** eligible readings, including values read on earlier steps of this turn. Only enable in-process code you trust with that data. A filter inside the plugin cannot restrict what it sees.
+
+- Use a unique lowercase name with a positive version, such as `guest-pairs@1`. The agent rejects duplicates.
+- Use one tool with an unchanged output schema and one described numeric field in a fresh read-only conversation. The hook skips incomplete batches, resumed conversations, actions, files, screen data and typed responses. Values are nonnegative decimal strings in read order.
+- Return one nonblank string per reading synchronously, or return `undefined` to skip. Keep the calculation deterministic and free of side effects. Two answers, a malformed result or an exception discard all notes.
+- When more results arrive, the agent starts again from all the original readings. If notes would exceed the request limit, it drops them first. Check permissions and business rules in the app as usual.
 
 ### Get a typed response
 

@@ -7,6 +7,8 @@ export type {
   ToolContext,
   ToolServices,
   Read,
+  ReadFactsPlugin,
+  ReadMeasurement,
   Action,
   Access,
   Thread,

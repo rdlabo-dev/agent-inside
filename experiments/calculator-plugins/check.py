@@ -9,6 +9,8 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from pack import build_packages, check_packages, publish_packages
+
 HERE = Path(__file__).resolve().parent
 PROBE = "zero-probe@1"
 
@@ -34,7 +36,7 @@ def plan(project):
     return cases, setups
 
 
-def build(project, out, env):
+def build(project, out, env, packages):
     def run(*command):
         subprocess.run(command, cwd=project, env=env, check=True)
 
@@ -75,14 +77,8 @@ def build(project, out, env):
         wasm,
     )
     print("Wasm before and after -Oz", raw.stat().st_size, wasm.stat().st_size)
-    # As with a wheel, the Python host resolves its own symbols when importing the module.
-    link = []
-    if sys.platform == "darwin":
-        link = ["-C", "link-arg=-Wl,-undefined,dynamic_lookup,-install_name,@rpath/_calculators.abi3.so"]
-    run("cargo", "rustc", "--lib", "--locked", "--release", "--features", "pyo3", "--", *link)
-    suffix = ".dylib" if sys.platform == "darwin" else ".so"
+    build_packages(project, env, packages)
     native = dest / "_calculators.abi3.so"
-    shutil.copyfile(out / f"release/libcalculator_plugins{suffix}", native)
     for binary in [wasm, dest / "engine.js", native]:
         data = binary.read_bytes()
         for source in [Path.home(), project, out]:
@@ -94,7 +90,7 @@ def build(project, out, env):
     return raw
 
 
-def verify(project, raw, probe=False):
+def verify(project, raw, packages, probe=False):
     def run(*args, capture=False):
         result = subprocess.run(
             args,
@@ -135,6 +131,8 @@ def verify(project, raw, probe=False):
         )
     payload = json.dumps(js, ensure_ascii=False, separators=(",", ":"))
     (project / "dist/observations.json").write_text(payload)
+    if cases:
+        check_packages(project, packages, js)
     print("Matching active rows", len(js), "SHA256", hashlib.sha256(payload.encode()).hexdigest(), flush=True)
 
 
@@ -153,16 +151,35 @@ def main():
             for source, stable in [(registry, "/cargo"), (HERE, "/package"), (stage, "/build")]
             for path in dict.fromkeys([source, source.resolve()])
         )
-        verify(HERE, build(HERE, target, env))
+        packages = stage / "packages"
+        raw = build(HERE, target, env, packages)
+        verify(HERE, raw, packages)
         # Rebuild separately with one extra folder, exactly as an author would add it.
-        copy = stage / "extension"
-        copy.mkdir()
+        copy = stage / "experiments/calculator-plugins"
+        copy.mkdir(parents=True)
+        runtime = stage / "runtime/src"
+        runtime.mkdir(parents=True)
+        for name in ["decimal.rs", "plugin_id.rs"]:
+            shutil.copyfile(HERE.parents[1] / "runtime/src" / name, runtime / name)
         for name in ["Cargo.toml", "Cargo.lock", "build.rs", "package.json", "index.mjs", "calculators.py"]:
             shutil.copyfile(HERE / name, copy / name)
         for name in ["src", "tests", "plugins"]:
             shutil.copytree(HERE / name, copy / name)
         shutil.copytree(HERE / "tests" / PROBE, copy / "plugins" / PROBE)
-        verify(copy, build(copy, target, env), probe=True)
+        probe_packages = stage / "probe-packages"
+        raw = build(copy, target, env, probe_packages)
+        verify(copy, raw, probe_packages, probe=True)
+
+        # Rebuilding with no calculators must retire both archives, leaving other files alone.
+        output = copy / "dist/packages"
+        publish_packages(probe_packages, output)
+        assert len(list(output.iterdir())) == 2
+        other = output / "agent-inside-plugins-manual.tgz"
+        other.touch()
+        publish_packages(probe_packages, output)  # The staging directory is now empty.
+        assert list(output.iterdir()) == [other]
+
+        publish_packages(packages, root / "packages")
 
 
 if __name__ == "__main__":

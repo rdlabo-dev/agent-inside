@@ -16,6 +16,7 @@ import { connect, parseModelJson } from './provider.js';
 import { accessKeys, checkOptions, decisionInput, previewOption, stepLimit } from './options.js';
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
+import { registerReadPlugins } from './read-facts.js';
 import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
@@ -159,6 +160,7 @@ function localClock(timeZone: string) {
 export function runtime<C extends object>({
   model,
   router,
+  plugins,
   limits,
   tools = {},
   version,
@@ -168,6 +170,7 @@ export function runtime<C extends object>({
   const maxSteps = stepLimit(limits);
   const connection = model && connect(model, router);
   const { catalog, actions } = indexTools(tools);
+  const readPlugins = registerReadPlugins(plugins);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
   function action(name: string, context: C) {
@@ -261,6 +264,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
+      const readFacts = readPlugins?.(turn, question, checkAccess);
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -385,6 +389,9 @@ export function runtime<C extends object>({
           const { compress, classify, tier } = cmd;
           const visible = new Map(compress || classify ? [] : visibleTools(context));
           if (!compress && !classify) checkAccess(visible);
+          const first = readFacts && !compress && !classify && cmd.history[0];
+          const readName = first && 'call' in first ? first.call.name : undefined;
+          const answerRead = cmd.answerOnly && readName ? visible.get(readName) : undefined;
           if (cmd.answerOnly) visible.clear();
           else if (!session) for (const name of visible.keys()) requiredTools.add(name);
           let request =
@@ -398,6 +405,20 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
+          // Only add facts if the complete request fits. Never displace a schema or a saved read.
+          if (!limitReason && readFacts && readName) {
+            let schema = request.outputs.get(readName);
+            if (answerRead?.read) {
+              // This tool-free reply needs a fresh definition only for the optional calculation.
+              try {
+                schema = JSON.stringify(answerRead.outputSchema());
+              } catch {
+                schema = undefined;
+              }
+            }
+            const facts = schema && readFacts(schema);
+            if (facts) request.includeFacts(facts, bytes => !checkSize(bytes));
+          }
           let compact = false;
           while (limitReason === 'request_size') {
             const omit = Turn.request_omission(

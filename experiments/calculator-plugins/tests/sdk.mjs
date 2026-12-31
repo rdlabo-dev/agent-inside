@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import panel from '../dist/panel.json' with { type: 'json' };
 import { z } from 'zod';
 import { createAgent, memoryStorage, tool } from '@agent-inside/core';
-import { forTurn } from './turn.mjs';
 
 const { cases, ids, setups } = panel;
 
-async function journey(row, registered, revoke = false) {
+async function journey(options, row, registered, revoke = false) {
   const [id, question, field, description, tokens] = row;
   const values = tokens.map(token => JSON.parse(token));
   let allowed = true;
@@ -39,7 +38,7 @@ async function journey(row, registered, revoke = false) {
       return { content, finishReason: { unified: call ? 'tool-calls' : 'stop' }, warnings: [] };
     },
   };
-  const agent = createAgent({ model: forTurn(scripted, registered), tools: { readMeasure } });
+  const agent = createAgent({ ...options(scripted, registered), tools: { readMeasure } });
   const storage = memoryStorage();
   if (revoke) {
     await assert.rejects(agent.run(question, { storage }), /access denied|permission|forbidden/i);
@@ -66,7 +65,6 @@ async function journey(row, registered, revoke = false) {
     JSON.parse(JSON.stringify(portable.map(n => ({ [field]: n })))),
   );
   assert.doesNotMatch(JSON.stringify([requests, saved]), /must-never-cross/);
-  assert.doesNotMatch(JSON.stringify(saved), /calculation/);
   const notes = [];
   for (const block of requests.at(-1).prompt.filter(v => v.role === 'tool')) {
     const output = block.content[0].output;
@@ -76,17 +74,17 @@ async function journey(row, registered, revoke = false) {
     assert.deepEqual(JSON.parse(original), tools[notes.length].output);
     notes.push(JSON.parse(note).calculation);
   }
-  return { requests, notes, tools, reads: executions.length };
+  return { requests, notes, saved, reads: executions.length, savedReads: tools.length };
 }
 
-if (import.meta.main) {
+export async function replay(options) {
   const report = [];
   for (const row of cases) {
     const [id, , field, , , expected] = row;
-    const base = await journey(row, []);
+    const base = await journey(options, row, []);
     assert.deepEqual(base.notes, []);
     for (const configuration of setups.slice(1)) {
-      const result = await journey(row, configuration);
+      const result = await journey(options, row, configuration);
       const wanted =
         expected && configuration.includes(expected[0])
           ? expected.slice(1).map(fact => ({ plugin: expected[0], field, fact }))
@@ -94,11 +92,16 @@ if (import.meta.main) {
       assert.deepEqual(result.notes, wanted, id);
       assert.deepEqual(result.requests[0], base.requests[0], id);
       if (!wanted.length) assert.deepEqual(result.requests, base.requests, id);
-      assert.deepEqual(result.tools, base.tools, id);
-      report.push([id, configuration, result.notes, result.reads, result.requests.length, result.tools.length]);
+      assert.deepEqual(result.saved, base.saved, id);
+      report.push([id, configuration, result.notes, result.reads, result.requests.length, result.savedReads]);
     }
   }
   const first = cases.find(row => row[4].length);
-  await journey([...first.slice(0, 4), first[4].slice(0, 1), null], ids, true);
+  await journey(options, [...first.slice(0, 4), first[4].slice(0, 1), null], ids, true);
   console.log(JSON.stringify(report));
+}
+
+if (import.meta.main) {
+  const { forTurn } = await import('./turn.mjs');
+  await replay((model, ids) => ({ model: forTurn(model, ids) }));
 }

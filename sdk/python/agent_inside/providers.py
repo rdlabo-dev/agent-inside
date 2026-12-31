@@ -8,7 +8,7 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
-from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
+from ._callbacks import ChatAdapter, _CalculatedRead, _IncompleteResponse, resolve
 from ._limits import _InvalidUsage, check_request, usage
 from ._types import Usage, _Chat, _Provider
 
@@ -266,7 +266,10 @@ def _chat(create, model, *, openai):
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             result = entry["result"]
             # Chat flattens both text and JSON results into one string.
-            content = f"'{result}'" if isinstance(result, str) else _compact_json(result)
+            if isinstance(result, _CalculatedRead):
+                content = str(result)
+            else:
+                content = f"'{result}'" if isinstance(result, str) else _compact_json(result)
             rows.append({"role": "tool", "tool_call_id": ref, "content": content})
 
         prior = 0

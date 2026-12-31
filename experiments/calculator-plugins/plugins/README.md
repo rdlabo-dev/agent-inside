@@ -2,7 +2,7 @@
 
 1. Add a directory here named `name@1`. Use lowercase ASCII letters, digits
    and hyphens for the name and a positive integer for the version. Only
-   include reviewed Rust code. The [build script](../build.rs) sorts the
+   include reviewed code. The [build script](../build.rs) sorts the
    directory names and compiles each `mod.rs` into one fixed registry.
 2. Implement `pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>>`.
    See the [type](../src/types.rs) and [test example](../tests/zero-probe@1/mod.rs).
@@ -15,11 +15,17 @@
    expected result. Use `null` for a skip or an array of the plugin ID followed
    by the expected fact strings. Use the token `"null"` for an unavailable
    reading. Include a change of subject or scope that should cause a skip.
-4. Run the [shared checks](../README.md#run-the-experiment). Add a short usage
-   example for each binding. Call `install` with the directory name in a list.
-   Unknown, duplicate and mismatched versions fail at registration.
+4. Add `plugin.mjs`, `plugin.d.ts` and `plugin.py` beside `mod.rs`. Follow the
+   [test factory](../tests/zero-probe@1/). A directory `zero-probe@1` exports
+   `zeroProbe()` and `zero_probe()`. Return `calculator` with the same ID.
+   Keep options local to the factory. Validate and copy them at construction.
+   A filter limits the calculation only. It cannot limit disclosure.
+5. Run the [shared checks](../README.md#run-the-experiment). Add an example
+   for each binding. The runner executes optional `test.mjs` and `test.py`
+   scripts against the installed archives, with `dist/panel.json` available
+   in the consumer's working directory.
 
-The [decimal parser](../src/decimal.rs) works from the serialized public
+The [decimal parser](../../../runtime/src/decimal.rs) works from the serialized public
 number. It normalizes exponents and negative zero, and declines negatives,
 values over 9,007,199,254,740,991 or decimal expansions over 38 characters.
 It cannot recover precision lost before serialization. The [unit helpers](../src/unit.rs)

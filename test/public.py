@@ -9,6 +9,8 @@ from agent_inside import (
     CompressionGoal,
     Message,
     ProgressStage,
+    ReadFactsPlugin,
+    ReadMeasurement,
     Restored,
     Result,
     StreamEvent,
@@ -33,6 +35,14 @@ def closed_cases(result: Result[str], event: StreamEvent, stage: ProgressStage, 
     assert_type(stage, Literal["compress", "generate", "tool", "read", "preview"])
     assert_type(error.reason, Literal["error", "limit", "max_steps", "thread_conflict"])
     assert_type(error.limit_reason, Literal["request_size", "token_budget"] | None)
+
+
+class Parity:
+    id = "even-count@1"
+
+    def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
+        assert_type(reading.values, tuple[str, ...])
+        return tuple(str(int(value) % 2 == 0).lower() for value in reading.values)
 
 
 class Answer(BaseModel):
@@ -103,6 +113,8 @@ async def check(show: bool) -> None:
     lookup(2)  # type: ignore[call-overload]
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
+    parity: ReadFactsPlugin = Parity()
+    Agent(model, plugins=[parity])
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
     assert_type(generated, int | None)
     Agent({"routine": model, "reasoning": model, "advanced": model}, router=model)

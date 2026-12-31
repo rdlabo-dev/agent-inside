@@ -1,8 +1,28 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, Never, NotRequired, Protocol, TypedDict, overload
+from typing import Any, Literal, NamedTuple, Never, NotRequired, Protocol, TypedDict, overload
 
 from pydantic import BaseModel
+
+
+class ReadMeasurement(NamedTuple):
+    """The question and all readings of one described field, in read order as decimal strings."""
+
+    question: str
+    field: str
+    description: str
+    values: tuple[str, ...]
+
+
+class ReadFactsPlugin(Protocol):
+    """A trusted local calculator with a unique versioned ID such as even-count@1."""
+
+    @property
+    def id(self) -> str: ...
+
+    def provide_read_facts(self, measurement: ReadMeasurement, /) -> tuple[str, ...] | None:
+        """Return one nonblank fact per reading synchronously, or None to decline."""
+        ...
 
 
 @dataclass
