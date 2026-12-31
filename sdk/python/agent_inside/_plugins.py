@@ -4,8 +4,6 @@ from inspect import iscoroutine
 
 from ._types import ReadMeasurement
 
-_MISSING = object()
-
 
 def bind_plugins(plugins):
     from ._turn import Turn
@@ -15,42 +13,43 @@ def bind_plugins(plugins):
     if not plugins:
         return ()
     try:
-        bound = tuple(
-            (plugin.id, plugin.provide_read_facts, getattr(plugin, "matches_field", _MISSING)) for plugin in plugins
-        )
+        bound = tuple((plugin.id, plugin.matches_field, plugin.provide_read_facts) for plugin in plugins)
     except Exception as error:
-        raise TypeError("Expected plugins with id and provide_read_facts") from error
+        raise TypeError("Expected plugins with id, matches_field and provide_read_facts") from error
     remaining = Turn.body_limit()
-    for name, provide, match in bound:
-        if match is not _MISSING and not callable(match):
-            raise TypeError("Expected a callable matches_field")
-        if type(name) is not str or len(name) >= remaining or not callable(provide):
-            raise TypeError("Expected a plugin id and callable provide_read_facts")
+    for name, match, provide in bound:
+        if type(name) is not str or len(name) >= remaining or not callable(match) or not callable(provide):
+            raise TypeError("Expected a plugin ID and callable matches_field and provide_read_facts")
         remaining -= len(name) + 1
     if not Turn.valid_read_plugins(json.dumps([name for name, _, _ in bound], separators=(",", ":"))):
-        raise TypeError("Expected unique versioned plugin IDs")
+        raise TypeError("Invalid or duplicate read plugin ID")
     return bound
+
+
+def _call(has_access, callback, *args):
+    if not has_access():
+        raise PermissionError("Access denied")
+    try:
+        result = callback(*args)
+        if iscoroutine(result):
+            result.close()
+            return None
+        return result
+    except Exception:
+        return None
 
 
 def read_facts(plugins, turn, fields, question, has_access):
     question = str.__str__(question)
     selections = []
-    for _, _, match in plugins:
-        if match is _MISSING:
-            selections.append(None)
-            continue
+    for _, match, _ in plugins:
         matches = []
         for field, description in fields:
-            if not has_access():
-                raise PermissionError("Access denied")
-            try:
-                result = match(question, field, description)
-                if iscoroutine(result):
-                    result.close()
-                if type(result) is not bool:
-                    return None
-            except Exception:
-                return None
+            result = _call(has_access, match, question, field, description)
+            if type(result) is not bool:
+                # Discard earlier matches but preserve the plugin's index.
+                matches = [False] * len(fields)
+                break
             matches.append(result)
         selections.append(matches)
     measurement = turn.read_measurement(json.dumps(selections, separators=(",", ":")))
@@ -59,34 +58,30 @@ def read_facts(plugins, turn, fields, question, has_access):
     data = json.loads(measurement)
     replies = []
     limit = turn.text_limit()
-    remaining = turn.body_limit()
+    remaining = body_limit = turn.body_limit()
     for index in data["plugins"]:
-        name, provide, match = plugins[index]
-        if not has_access():
-            raise PermissionError("Access denied")
+        name, _, provide = plugins[index]
         reading = ReadMeasurement(question, data["field"], data["description"], tuple(data["values"]))
-        try:
-            facts = provide(reading)
-            if iscoroutine(facts):
-                facts.close()
-                return None
-        except Exception:
-            return None
-        if facts is None:
-            continue
+        facts = _call(has_access, provide, reading)
         if type(facts) is not tuple or len(facts) != len(reading.values):
-            return None
-        # Bound allocation before serializing. The runtime checks the actual facts and resolves conflicts.
+            continue
+        # Bound allocation before serializing. Invalid replies consume no other plugin's budget.
+        size = 0
         for fact in facts:
             if type(fact) is not str or len(fact) > limit:
-                return None
+                break
             try:
-                remaining -= len(fact.encode())
+                length = turn.read_fact_size(fact)
             except UnicodeEncodeError:
-                return None
+                break
+            size += length
+            if not length or size > body_limit:
+                break
+        else:
+            remaining -= size
             if remaining < 0:
                 return None
-        replies.append((name, facts, match is not _MISSING))
+            replies.append((name, facts))
     if not replies:
         return None
     results = turn.read_facts(json.dumps([data["column"], replies], ensure_ascii=False, separators=(",", ":")))

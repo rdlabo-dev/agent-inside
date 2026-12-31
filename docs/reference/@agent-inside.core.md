@@ -583,7 +583,7 @@ readonly outputSchema: Schema;
 type ReadFactsPlugin = object;
 ```
 
-A trusted local calculator. Keep the method synchronous, deterministic and free of side effects.
+A trusted local calculator. Keep both methods synchronous, deterministic and free of side effects.
 
 #### Properties
 
@@ -593,21 +593,21 @@ A trusted local calculator. Keep the method synchronous, deterministic and free 
 readonly id: string;
 ```
 
-Unique versioned name, for example `unit-conversion@1`.
+A stable name unique within this agent, for example `unit-conversion`.
 
 #### Methods
 
-##### matchesField()?
+##### matchesField()
 
 ```ts
-matchesField?(
+matchesField(
    question: string,
    field: string,
    description: string
 ): boolean;
 ```
 
-Match a described numeric field without its values. Omit for single-field records on a fresh turn only.
+Choose by question and field metadata. Only plugins matching a single unambiguous field receive its values.
 
 ###### Parameters
 
@@ -627,7 +627,7 @@ Match a described numeric field without its values. Omit for single-field record
 provideReadFacts(measurement: ReadMeasurement): readonly string[] | undefined;
 ```
 
-Return one nonblank fact per value or decline with undefined. Multiple answers discard all facts.
+Return one nonblank fact per value or decline with undefined. Only one valid answer can contribute.
 
 ###### Parameters
 

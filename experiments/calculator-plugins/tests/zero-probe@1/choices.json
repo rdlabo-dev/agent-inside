@@ -1,5 +1,0 @@
-[
-  ["Is Balance (g) zero?", {"balance":["Balance (g)",0],"booked":["Balance (g)",1]}, null],
-  ["Is Balance (g) zero?", {"booked":["Reserved (g)",1],"balance":["Balance (g)",0]}, ["balance","balance=0: true"]],
-  ["Is Balance (g) zero?", {"booked":["Reserved (g)",1],"balance":["Balance (g)",null]}, null]
-]

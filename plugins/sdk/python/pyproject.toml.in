@@ -1,0 +1,21 @@
+[project]
+name = "agent-inside-$slug"
+version = "$version"
+requires-python = ">=3.12"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = ["agent-inside==$version"]
+
+[build-system]
+requires = ["maturin==1.16.0"]
+build-backend = "maturin"
+
+[tool.maturin]
+features = ["pyo3"]
+manifest-path = "$manifest"
+module-name = "$module._runtime._calculators"
+python-source = "."
+
+# Maturin's Cargo component identifier contains the local checkout path.
+[tool.maturin.sbom]
+rust = false

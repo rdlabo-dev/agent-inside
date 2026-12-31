@@ -47,7 +47,9 @@ fn check_dir(dir: &Path) {
     for entry in fs::read_dir(dir).unwrap() {
         let path = entry.unwrap().path();
         if path.is_dir() {
-            check_dir(&path);
+            if !path.ends_with("target") && !path.ends_with("dist") {
+                check_dir(&path);
+            }
         } else if path.extension().is_some_and(|ext| ext == "rs") {
             let source = fs::read_to_string(&path).unwrap();
             Layout(&path).visit_file(&syn::parse_file(&source).unwrap());
@@ -58,4 +60,22 @@ fn check_dir(dir: &Path) {
 #[test]
 fn separate_types_from_implementations() {
     check_dir(Path::new("src"));
+
+    let plugins = Path::new("../plugins");
+    let host = plugins.join("runtime/src");
+    if host.is_dir() {
+        check_dir(&host);
+    }
+    for group in ["calculators", "test"] {
+        let dir = plugins.join(group);
+        if !dir.is_dir() {
+            continue;
+        }
+        for entry in fs::read_dir(dir).unwrap() {
+            let runtime = entry.unwrap().path().join("runtime");
+            if runtime.is_dir() {
+                check_dir(&runtime);
+            }
+        }
+    }
 }

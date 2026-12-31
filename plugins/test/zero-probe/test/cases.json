@@ -1,0 +1,6 @@
+[
+  ["probe-zero","Is Balance (g) zero?","g","Balance (g)",["0","7"],["zero-probe","g=0: true","g=0: false"]],
+  ["probe-other","Is Mass (g) zero?","g","Balance (g)",["0","7"],null],
+  ["probe-zeros","Is the calculation zero?","g","the calculation",["-0.0","0.0"],["zero-probe","g=0: true","g=0: true"]],
+  ["probe-invalid","Is Balance (g) zero?","g","Balance (g)",["0","-1"],null]
+]

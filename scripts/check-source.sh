@@ -17,4 +17,4 @@ TEST_MYSQL_URL= TEST_POSTGRES_URL= TEST_REDIS_URL= PYTHONPATH=test:examples/stor
   cargo arc --include-tests --include-reexports check
 )
 cargo test --locked --manifest-path runtime/Cargo.toml
-.venv/bin/python -B experiments/calculator-plugins/check.py
+npm run build:plugin

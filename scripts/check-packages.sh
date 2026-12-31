@@ -42,8 +42,13 @@ extract_lookup ts docs/typescript/README.md quickstart-define-tables > "$tmp/loo
 extract_lookup ts docs/typescript/README.md quickstart-call-tables >> "$tmp/lookup.mts"
 extract_lookup python docs/python/README.md quickstart-define-tables > "$tmp/lookup.py"
 extract_lookup python docs/python/README.md quickstart-call-tables >> "$tmp/lookup.py"
-extract_lookup ts docs/typescript/agent.md agent-plugin > "$tmp/plugin.mts"
-extract_lookup python docs/python/agent.md agent-plugin > "$tmp/plugin.py"
+echo "import { tool } from '@agent-inside/core'; import { z } from 'zod'" > "$tmp/plugin.mts"
+extract_lookup ts docs/typescript/agent.md agent-get-booking >> "$tmp/plugin.mts"
+extract_lookup ts docs/typescript/agent.md agent-plugin >> "$tmp/plugin.mts"
+echo 'export { context, getBooking, guestPairs, reading }' >> "$tmp/plugin.mts"
+echo 'from agent_inside import tool' > "$tmp/plugin.py"
+extract_lookup python docs/python/agent.md agent-get-booking >> "$tmp/plugin.py"
+extract_lookup python docs/python/agent.md agent-plugin >> "$tmp/plugin.py"
 cp examples/typescript/booking.mts examples/python/booking.py "$tmp/"
 cp examples/typescript/testing.mts examples/python/testing.py "$tmp/"
 root=$PWD
@@ -75,6 +80,8 @@ test "$(node lookup.mts)" = '19:00, 20:00'
 test "$(python lookup.py)" = '19:00, 20:00'
 test "$(node plugin.mts)" = 'one left over'
 test "$(python plugin.py)" = 'one left over'
+node test/plugin-guide.mjs
+PYTHONPATH=. python -B test/plugin_guide.py
 python -B test/quickstart.py
 node test/direct.mjs
 node test/app-journeys.mjs

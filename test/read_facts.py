@@ -7,7 +7,7 @@ from typing import Annotated, NotRequired, TypedDict
 from unittest import TestCase
 
 from agent_inside import Agent, AgentError, memory_storage, tool
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 fixtures = json.loads(Path(__file__).with_name("read-facts.json").read_text())
 measurements = fixtures["measurements"]
@@ -32,12 +32,14 @@ async def journey(row, plugins, access=None):
             raise RuntimeError("failed schema refresh")
 
     prop = Field(description=description, json_schema_extra=refresh if row.get("schemaError") else None)
-    cost = Annotated[int, Field(description=fixtures["costDescription"])]
+    cost = Annotated[int, Field(description=description if "itemSchema" in row else fixtures["costDescription"])]
     extra = {"label": Annotated[str, Field(description="Product name")], "cost": cost} if shape else {}
     value = Annotated[kind, prop]
     if shape == "array" and any(None in items for items in values):
         value = NotRequired[value]
     Item = TypedDict("Item", {**extra, field: value})
+    if "itemSchema" in row:
+        Item.__pydantic_config__ = ConfigDict(json_schema_extra=row["itemSchema"])
     Reading = Item
     if shape == "array":
         Reading = list[Item]
@@ -81,7 +83,7 @@ async def journey(row, plugins, access=None):
     class Model:
         def generate(self, text, **options):
             if text == "Earlier question":
-                if shape and not calls:
+                if not calls:
                     return {"calls": [dict(name="measure", args={"slot": 0})]}
                 return {"text": "Earlier answer"}
             assert text == question
@@ -143,7 +145,13 @@ async def journey(row, plugins, access=None):
 class Calculator:
     def __init__(self, field):
         self.id = measurements[field]["plugin"]
+        self.field = field
         self.inputs = []
+        self.candidates = []
+
+    def matches_field(self, *args):
+        self.candidates.append(args)
+        return args[1:] == (self.field, measurements[self.field]["description"])
 
     def provide_read_facts(self, reading):
         self.inputs.append(reading)
@@ -155,14 +163,15 @@ class Calculator:
         return None
 
 
-class SelectCount(Calculator):
-    def __init__(self):
-        super().__init__("count")
-        self.candidates = []
-
-    def matches_field(self, *args):
-        self.candidates.append(args)
-        return args[1:] == ("count", measurements["count"]["description"])
+async def check_isolation(row, baseline, failures):
+    # A failed plugin cannot suppress a valid calculation, regardless of registration order.
+    good = Calculator(row["field"])
+    expected = await journey(row, [good])
+    assert expected != baseline
+    for broken in failures:
+        assert await journey(row, [broken]) == baseline
+        assert await journey(row, [broken, good]) == expected
+        assert await journey(row, [good, broken]) == expected
 
 
 async def async_selector(*args):
@@ -186,11 +195,15 @@ def mutate_field(reading):
 
 
 async def main():
-    other = SimpleNamespace(id="other@1", provide_read_facts=lambda _: None)
+    other = SimpleNamespace(id="other2", matches_field=lambda *_: True, provide_read_facts=lambda _: None)
     model = SimpleNamespace(generate=lambda *args, **kw: None)
-    invalid = [[SimpleNamespace(id=i, provide_read_facts=other.provide_read_facts)] for i in fixtures["invalidIds"]]
-    invalid.extend([SimpleNamespace(**vars(other), matches_field=bad)] for bad in (True, None))
-    for plugins in [[other, deepcopy(other)], [SimpleNamespace(id=other.id)], *invalid]:
+    for plugins in [
+        [other, deepcopy(other)],
+        [SimpleNamespace(id=other.id, provide_read_facts=other.provide_read_facts)],
+        [SimpleNamespace(id=other.id, matches_field=other.matches_field)],
+        *([SimpleNamespace(**{**vars(other), "matches_field": bad})] for bad in (True, None)),
+        *([SimpleNamespace(**{**vars(other), "id": i})] for i in fixtures["invalidIds"]),
+    ]:
         with TestCase().assertRaises(TypeError):
             Agent(model, plugins=plugins)
 
@@ -198,18 +211,17 @@ async def main():
         field = row["field"]
         info = measurements[field]
         shape = row.get("shape")
-        calculator = SelectCount() if shape else Calculator(field)
-        legacy = Calculator("seconds")
-        declined = SimpleNamespace(
-            id=other.id, matches_field=lambda *_: False, provide_read_facts=legacy.provide_read_facts
-        )
-        requests, saved = await journey(row, [legacy, declined, calculator] if shape else [other, calculator])
-        if shape:
-            assert not legacy.inputs
-            metadata = {
-                (info["question"], "cost", fixtures["costDescription"]),
-                (info["question"], field, info["description"]),
-            }
+        calculator = Calculator(field)
+        unexpected = []
+        declined = SimpleNamespace(id=other.id, matches_field=lambda *_: False, provide_read_facts=unexpected.append)
+        requests, saved = await journey(row, [declined, calculator])
+        assert not unexpected
+        if any(row.get(key) for key in ("itemSchema", "schemaError", "undescribed", "tokenBudget", "executed")):
+            assert not calculator.candidates
+        else:
+            metadata = {(info["question"], field, info["description"])}
+            if shape:
+                metadata.add((info["question"], "cost", fixtures["costDescription"]))
             if shape == "items":
                 metadata.add((info["question"], field, fixtures["boxCountDescription"]))
             assert set(calculator.candidates) == metadata
@@ -228,13 +240,13 @@ async def main():
                     if fact is None:
                         continue
                     raw, note = entry["result"].split("\n")
-                    expected = dict(description=info["description"], **fact) if shape else dict(fact=fact)
-                    calculation = dict(plugin=calculator.id, field=field, **expected)
+                    expected = dict(fact=fact) if isinstance(fact, str) else fact
+                    calculation = dict(plugin=calculator.id, field=field, description=info["description"], **expected)
                     assert json.loads(note) == {"calculation": calculation}
                     entry["result"] = json.loads(raw)
         assert (requests, saved) == await journey(row, []), row
 
-    # A non-match, ambiguity or a broken selector must never release a value.
+    # A non-match or competing columns must never release a value.
     box = selection[0]
     plain = await journey(box, [])
 
@@ -245,9 +257,7 @@ async def main():
         [lambda *_: False],
         [lambda *_: True],
         [matches_count, lambda _, name, desc: name == "cost"],
-        [matches_count, lambda _, name, desc: 1 if name == "count" else False],
-        [matches_count, async_selector],
-        [matches_count, fail],
+        [matches_count, lambda *_: True],
     ]:
         readers = []
         for i, selector in enumerate(selectors):
@@ -256,6 +266,15 @@ async def main():
             readers.append(reader)
         assert await journey(box, readers) == plain
         assert not any(reader.inputs for reader in readers)
+
+    # A failed match discards even a previous vote for a different column.
+    broken = []
+    for selector in [lambda _, name, desc: True if name == "cost" else 1, async_selector, fail]:
+        reader = Calculator("seconds")
+        reader.matches_field = selector
+        broken.append(reader)
+    await check_isolation(box, plain, broken)
+    assert not any(reader.inputs for reader in broken)
 
     access = SimpleNamespace(when="select", allowed=True, matches=0)
 
@@ -272,16 +291,23 @@ async def main():
     pair = fixtures["cases"][0]
     baseline = await journey(pair, [])
     even = Calculator(pair["field"])
-    conflict = SimpleNamespace(id=other.id, provide_read_facts=lambda _: tuple(fixtures["conflict"]))
+    conflict = SimpleNamespace(
+        id=other.id, matches_field=matches_count, provide_read_facts=lambda _: tuple(fixtures["conflict"])
+    )
     assert await journey(pair, [conflict, even]) == baseline
     assert await journey(pair, [even, conflict]) == baseline
 
     bad = [tuple(result) if isinstance(result, list) else result for result in fixtures["badResults"]]
     callbacks = [lambda _, result=result: result for result in bad]
-    for callback in [*callbacks, async_plugin, fail, mutate_value, mutate_field, lambda _: ("x" * 65536, "y")]:
-        rival = SimpleNamespace(id=other.id, provide_read_facts=callback)
-        for plugins in [[rival], [even, rival], [rival, even]]:
-            assert await journey(pair, plugins) == baseline
+    callbacks.extend([async_plugin, fail, mutate_value, mutate_field, lambda _: ("x" * 65536, "y")])
+    await check_isolation(
+        pair,
+        baseline,
+        [
+            SimpleNamespace(id=other.id, matches_field=matches_count, provide_read_facts=callback)
+            for callback in callbacks
+        ],
+    )
 
     revoked = fixtures["revoked"]
     for when, expected in revoked["seen"].items():
@@ -297,13 +323,26 @@ async def main():
                     return ("true",)
                 return None
 
-            return SimpleNamespace(id=f"{name}@1", provide_read_facts=provide)
+            return SimpleNamespace(id=name, matches_field=matches_count, provide_read_facts=provide)
 
         await journey(revoked, [plugin("first"), plugin("last")], access)
         assert seen == expected
 
-    # All four facts fit individually. Only the complete four-read request exceeds the limit.
     budget = fixtures["budget"]
+    await check_isolation(
+        budget,
+        await journey(budget, []),
+        [
+            SimpleNamespace(
+                id=other.id,
+                matches_field=matches_count,
+                provide_read_facts=lambda reading, fact=text * length: (fact,) * len(reading.values),
+            )
+            for text, length in fixtures["invalidLargeFacts"]
+        ],
+    )
+
+    # All four facts fit individually. Only the complete four-read request exceeds the limit.
     fact = "x" * budget["factSize"]
     sizes = []
 
@@ -311,7 +350,7 @@ async def main():
         sizes.append(len(reading.values))
         return (fact,) * len(reading.values)
 
-    large = SimpleNamespace(id="long@1", provide_read_facts=long_facts)
+    large = SimpleNamespace(id="long", matches_field=matches_count, provide_read_facts=long_facts)
     smaller = dict(budget, reads=[budget["reads"][0][:-1]])
     requests, _ = await journey(smaller, [large])
     assert fact in json.dumps(requests[-1])

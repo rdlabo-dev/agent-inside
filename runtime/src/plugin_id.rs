@@ -1,13 +1,10 @@
-// Shared with the optional calculators' build-time registry.
+// Registration and the model-only note use the same stable identifier.
 pub(crate) fn valid(id: &str) -> bool {
-    let Some((name, version)) = id.split_once('@') else {
-        return false;
-    };
-    !name.is_empty()
-        && name
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b == b'-' || b.is_ascii_digit())
-        && !version.starts_with('0')
-        && version.bytes().all(|b| b.is_ascii_digit())
-        && version.parse::<u32>().is_ok()
+    id.starts_with(|c: char| c.is_ascii_lowercase())
+        && id.split('-').all(|word| {
+            !word.is_empty()
+                && word
+                    .bytes()
+                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+        })
 }
