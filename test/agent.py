@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from types import SimpleNamespace as Item
@@ -14,6 +14,11 @@ from agent_inside.providers import chat
 from pydantic import AfterValidator, BaseModel, Field
 from tools import booking, calls, tables
 from turn import capture
+
+
+class Summary(BaseModel):
+    guests: int
+    date: date
 
 
 class Group(BaseModel):
@@ -39,7 +44,7 @@ class Party(TypedDict):
 
 
 @tool()
-def party() -> list[Party]:
+def party(booking: Party | None = None) -> list[Party]:
     """Read my party size"""
     calls.append("party")
     return [{"guests": 4}]
@@ -75,9 +80,11 @@ async def check(case, clock=None):
     generates = 0
     context = Item(allowed=case.get("allowed", True))
 
-    def create(*, model, messages, tools=None):
+    def create(*, model, messages, tools=None, response_format=None):
         nonlocal generates
         step = case["steps"].pop(0)
+        if "excluded" in case:
+            assert case["excluded"] not in messages[0]["content"]
         if "feedback" in case:
             assert (case["feedback"] in messages[0]["content"]) == (generates == 1)
         if "tiers" in case:
@@ -92,6 +99,10 @@ async def check(case, clock=None):
             step = json.dumps(step)
         elif step == "$answerOnly":
             assert not tools
+            if "answerHint" in case:
+                assert case["answerHint"] in messages[0]["content"]
+                assert "Wrong type: guests" in messages[0]["content"]
+                assert json.loads(messages[-1]["content"])["totalJPY"] == 20000
             step = case["text"]
         else:
             generates += 1
@@ -163,6 +174,7 @@ async def check(case, clock=None):
         streamed = agent.stream(
             case["question"],
             context=context,
+            output=Summary if case.get("structured") else None,
             token_budget=case.get("tokenBudget"),
             time_zone=case.get("overrideZone"),
             instructions="a" * case["instructionBytes"] if "instructionBytes" in case else None,
@@ -179,7 +191,8 @@ async def check(case, clock=None):
         assert (exc.limit_reason or exc.reason) in str(exc)
         assert logs[-1]["finishReason"] == case["stop"]
     else:
-        assert "stop" not in case and result.status == "completed" and result.output == case.get("text"), result
+        expected = Summary.model_validate_json(case["text"]) if case.get("structured") else case.get("text")
+        assert "stop" not in case and result.status == "completed" and result.output == expected, result
     if case.get("stop") != "denied":
         assert logs[-1].get("limitReason") == case.get("limitReason")
         if case.get("limitReason"):
@@ -271,6 +284,51 @@ async def generation_limits():
 
 
 asyncio.run(generation_limits())
+
+
+async def custom_model_cannot_rewrite_read_hints():
+    @tool()
+    def price() -> Annotated[int, Field(description="Price in cents")]:
+        """Read the current price."""
+        return 1250
+
+    class Model:
+        def generate(self, question, *, tools, system, history):
+            if tools:
+                tools["price"]["outputSchema"]["description"] = "Modified definition"
+                return {"calls": [{"name": "price", "args": {}}]}
+            assert "Modified definition" not in system and "Price in cents" in system
+            assert history[-1]["result"] == 1250
+            return {"text": "12.50"}
+
+    agent = Agent(Model(), tools=[price], limits={"max_steps": 1})
+    assert (await agent.run("How much?")).output == "12.50"
+
+
+asyncio.run(custom_model_cannot_rewrite_read_hints())
+
+
+async def optional_answer_schema():
+    @tool()
+    def lookup() -> Annotated[str, Field(description="unitLabel" * 6500)]:
+        """Look up a record"""
+        return "a" * 10000
+
+    def create(*, model, messages, tools=None):
+        if tools:
+            assert "unitLabel" in tools[0]["function"]["description"]
+            reply = Item(tool_calls=[Item(function=Item(name="lookup", arguments="{}"))])
+        else:
+            assert "unitLabel" not in messages[0]["content"]
+            assert messages[-1]["content"] == "'" + "a" * 10000 + "'"
+            reply = Item(content="Found", tool_calls=[])
+        return Item(choices=[Item(message=reply)])
+
+    agent = Agent(chat(create, model="mock"), tools=[lookup], limits={"max_steps": 1})
+    assert (await agent.run("Find it")).output == "Found"
+
+
+asyncio.run(optional_answer_schema())
 
 
 async def oversized_requests():

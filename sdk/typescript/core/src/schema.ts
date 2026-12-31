@@ -150,14 +150,15 @@ export async function check(schema: Schema, value: unknown) {
 }
 
 // Standard Schema defines paths but leaves error codes to individual validators.
-export function inputIssue(issue?: { readonly message: string }) {
-  if (!issue || !('path' in issue) || !Array.isArray(issue.path)) return {};
+export function validationIssue(issue?: { readonly message: string }) {
+  if (!issue || !('path' in issue) || !Array.isArray(issue.path) || issue.path.length > 8) return {};
   const path = issue.path.map(part => {
     const key = part && typeof part === 'object' ? part.key : part;
     return typeof key === 'string' || typeof key === 'number' ? key : null;
   });
   const code = 'code' in issue ? issue.code : undefined;
   if (code === 'invalid_type') return { path, kind: 'type' };
+  if (code === 'invalid_format') return { path, kind: 'format' };
   if (code === 'invalid_value') return { path, kind: 'choice' };
   if (code === 'too_big' || code === 'too_small') return { path, kind: 'range' };
   return { path };

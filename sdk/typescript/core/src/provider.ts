@@ -88,18 +88,25 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     { files, output, compact }: { files: readonly Attachment[]; output?: JSONSchema7; compact?: boolean },
   ) {
     if (cmd.screen) question = cmd.screen + question;
-    const { messages, user } = prompt(cmd.generate, question, cmd.history);
+    const system = compact ? cmd.generate : (cmd.hintedGenerate ?? cmd.generate);
+    const { messages, user } = prompt(system, question, cmd.history);
+    const outputs = new Map<string, string>();
     const options: Parameters<LanguageModelV4['doGenerate']>[0] = { prompt: messages };
-    if (output) options.responseFormat = { type: 'json', name: 'answer', schema: output };
-    const tools = [...visible].map(([name, tool]) => ({
-      type: 'function' as const,
-      name,
-      description:
-        tool.read && !compact
-          ? loadTurn().describe(tool.description, JSON.stringify(tool.outputSchema()))
-          : tool.description,
-      inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
-    }));
+    if (output) options.responseFormat = { type: 'json', name: 'answer', schema: structuredClone(output) };
+    const tools = [...visible].map(([name, tool]) => {
+      let description = tool.description;
+      if (tool.read && !compact) {
+        const schema = JSON.stringify(tool.outputSchema());
+        outputs.set(name, schema);
+        description = loadTurn().describe(description, schema);
+      }
+      return {
+        type: 'function' as const,
+        name,
+        description,
+        inputSchema: jsonSchema(tool.inputSchema, 'input') as JSONSchema7,
+      };
+    });
     options.tools = tools;
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
@@ -107,6 +114,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     return {
       bytes,
       tools,
+      outputs,
       async send(signal?: AbortSignal, observer?: StreamObserver) {
         signal?.throwIfAborted();
         for (const { mediaType, data, filename } of files) {

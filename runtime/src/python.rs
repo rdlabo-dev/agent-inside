@@ -136,8 +136,9 @@ impl Turn {
         question_bytes: usize,
         previous_reads: bool,
         output_hints: bool,
+        answer_hints: bool,
     ) -> Option<String> {
-        Self::request_omission(question_bytes, previous_reads, output_hints)
+        Self::request_omission(question_bytes, previous_reads, output_hints, answer_hints)
     }
 
     #[pyo3(name = "step")]

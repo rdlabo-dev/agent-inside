@@ -96,6 +96,7 @@ pub struct Turn {
     pub(super) session: Option<Session>,
     pub(super) remaining: u8,
     pub(super) history: Vec<Value>,
+    pub(super) read_outputs: std::collections::BTreeMap<String, Option<String>>,
     pub(super) queued: std::collections::VecDeque<(usize, Value)>,
     pub(super) pending_routing: Option<RoutingOutcome>,
     pub(super) pending_compression: Option<CompressionOutcome>,

@@ -289,6 +289,7 @@ export type Inference = {
   classify?: boolean;
   tier?: keyof ModelTiers;
   answerOnly?: boolean;
+  hintedGenerate?: string;
   stream?: boolean;
   screen?: string;
 };

@@ -373,8 +373,12 @@ def _input_checks(inputs, direct, fallback):
     )
 
 
+def output_checks(adapter):
+    return _validator(adapter.core_schema, adapter.validator)
+
+
 def output_validator(adapter):
-    return _validator(adapter.core_schema, adapter.validator)[0]
+    return output_checks(adapter)[0]
 
 
 def validate_output(adapter, raw, *, by_name=None):
@@ -393,9 +397,20 @@ def input_issue(inputs, error):
     _, wire_locations = _input_checks(inputs, False, False)
     if not wire_locations or not path:
         return {}
+    return _issue(code, path)
+
+
+def answer_issues(error):
+    issues = error.errors(include_input=False, include_context=False, include_url=False)
+    return [_issue(i["type"], i["loc"]) for i in issues[:3] if 0 < len(i["loc"]) <= 8]
+
+
+def _issue(code, path):
     issue = {"path": path}
     if code in ("int_type", "float_type", "bool_type", "string_type", "list_type", "dict_type", "model_type"):
         issue["kind"] = "type"
+    elif code in ("date_parsing", "date_from_datetime_parsing"):
+        issue["kind"] = "format"
     elif code in ("enum", "literal_error"):
         issue["kind"] = "choice"
     elif code in (

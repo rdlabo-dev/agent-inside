@@ -16,18 +16,46 @@ fn resolve<'a>(root: &'a Value, schema: &'a Value) -> Option<&'a Value> {
     }
 }
 
+// Descend through a nullable container only when there is a single
+// non-null branch. Never infer which of several record types was meant.
+fn container<'a>(root: &'a Value, mut schema: &'a Value, part: &Value) -> Option<&'a Value> {
+    for _ in 0..8 {
+        let declared = match part.as_str() {
+            Some(key) => schema["properties"].get(key),
+            None => schema.get("items"),
+        };
+        if declared.is_some() {
+            return Some(schema);
+        }
+        let branch = if let Some(union) = schema.get("anyOf").or_else(|| schema.get("oneOf")) {
+            let mut candidates = union.as_array()?.iter().filter(|s| s["type"] != "null");
+            let only = candidates.next()?;
+            if candidates.next().is_some() {
+                return None;
+            }
+            only
+        } else {
+            let [only] = schema["allOf"].as_array()?.as_slice() else {
+                return None;
+            };
+            only
+        };
+        schema = resolve(root, branch)?;
+    }
+    None
+}
+
 // A validator may report arbitrary keys, including keys from transformed data.
 // Only name fields declared in the schema offered for this request.
-fn field(issue: &Value) -> Option<(String, &Value, bool)> {
-    let root = &issue["schema"];
+fn field<'a>(root: &'a Value, mut raw: &Value, issue: &Value) -> Option<(String, &'a Value, bool)> {
     let mut schema = resolve(root, root)?;
-    let mut raw = &issue["args"];
     let mut path = String::new();
     let parts = issue["path"].as_array()?;
     if !(1..=8).contains(&parts.len()) {
         return None;
     }
     for (i, part) in parts.iter().enumerate() {
+        schema = container(root, schema, part)?;
         if let Some(index) = part.as_u64() {
             let index = usize::try_from(index).ok()?;
             raw = raw.as_array()?.get(index)?;
@@ -51,21 +79,23 @@ fn field(issue: &Value) -> Option<(String, &Value, bool)> {
     Some((path, schema, false))
 }
 
-pub(super) fn correction(issue: &Value) -> String {
-    let Some(name) = identifier(&issue["name"]) else {
-        return super::INVALID_CALL.into();
-    };
-    let prefix = format!("Invalid input for {name}.");
-    let Some((mut path, schema, missing)) = field(issue) else {
-        return format!("{prefix} Check the offered arguments or ask for missing details.");
-    };
-    if let Some(
+fn describe(
+    issue: &Value,
+    mut path: String,
+    schema: &Value,
+    missing: bool,
+) -> (String, &'static str) {
+    let date = issue["kind"] == "format" && schema["format"] == "date";
+    if date {
+        path.push_str(" (date)");
+    } else if let Some(
         kind @ ("string" | "integer" | "number" | "boolean" | "object" | "array" | "null"),
     ) = schema["type"].as_str()
     {
         path.push_str(&format!(" ({kind})"));
     }
     let (problem, advice) = match issue["kind"].as_str() {
+        _ if date => ("Invalid format", "Use the requested date format."),
         _ if missing => (
             "Missing required field",
             "Use known details or ask the user. Do not guess.",
@@ -87,7 +117,43 @@ pub(super) fn correction(issue: &Value) -> String {
             "Check the constraints or ask for clarification.",
         ),
     };
-    format!("{prefix} {problem}: {path}. {advice}")
+    (format!("{problem}: {path}."), advice)
+}
+
+pub(super) fn correction(issue: &Value) -> String {
+    let Some(name) = identifier(&issue["name"]) else {
+        return super::INVALID_CALL.into();
+    };
+    let prefix = format!("Invalid input for {name}.");
+    let Some((path, schema, missing)) = field(&issue["schema"], &issue["args"], issue) else {
+        return format!("{prefix} Check the offered arguments or ask for missing details.");
+    };
+    let (problem, advice) = describe(issue, path, schema, missing);
+    format!("{prefix} {problem} {advice}")
+}
+
+pub(super) fn answer_details(report: &Value) -> Option<String> {
+    let raw = report["raw"]
+        .as_str()
+        .filter(|raw| raw.len() <= super::LIMIT)?;
+    // A deep schema can exceed the runtime decoder's recursion limit.
+    // Decode optional metadata separately so the generic retry still works.
+    let schema = serde_json::from_str(report["schema"].as_str()?).ok()?;
+    let raw = serde_json::from_str(raw).ok()?;
+    let mut paths = Vec::new();
+    let mut details = String::new();
+    for issue in report["issues"].as_array()?.iter().take(3) {
+        let Some((path, schema, missing)) = field(&schema, &raw, issue) else {
+            continue;
+        };
+        if paths.contains(&path) {
+            continue;
+        }
+        paths.push(path.clone());
+        details.push(' ');
+        details.push_str(&describe(issue, path, schema, missing).0);
+    }
+    (!details.is_empty()).then_some(details)
 }
 
 #[cfg(test)]
@@ -105,6 +171,46 @@ mod tests {
         assert!(correction(&issue).contains("Missing required field: guests (integer)"));
         issue["args"] = json!({"guests":"four"});
         assert!(correction(&issue).contains("Wrong type: guests (integer)"));
+    }
+
+    #[test]
+    fn explicit_fields_take_priority_over_alternative_requirements() {
+        let report = json!({
+            "name":"price","args":{"guests":"4","day":"Monday"},
+            "kind":"type","path":["guests"],
+            "schema":{"properties":{"guests":{"type":"integer"}},
+                      "anyOf":[{"required":["day"]},{"required":["date"]}]}
+        });
+        assert!(correction(&report).contains("Wrong type: guests (integer)"));
+    }
+
+    #[test]
+    fn nullable_reference_is_unambiguous_but_alternative_records_are_not() {
+        let mut report = json!({
+            "name":"price", "args":{"booking":{"guests":"privateValue"}},
+            "path":["booking","guests"],"kind":"type",
+            "schema":{"properties":{"booking":{"oneOf":[{"type":"null"},{"$ref":"#/$defs/party"}]}},
+                "$defs":{"party":{"allOf":[{"properties":{"guests":{"type":"integer"}}}]}}}
+        });
+        assert!(correction(&report).contains("Wrong type: booking.guests (integer)"));
+        report["schema"]["properties"]["booking"]["oneOf"][0] =
+            json!({"properties":{"guests":{"type":"string"}}});
+        assert!(!correction(&report).contains("integer"));
+        report["schema"]["$defs"]["party"] = json!({"anyOf":[{"$ref":"#/$defs/party"}]});
+        report["schema"]["properties"]["booking"]["oneOf"][0] = json!({"type":"null"});
+        assert!(!correction(&report).contains("guests"));
+    }
+
+    #[test]
+    fn answer_ignores_unknown_paths_duplicates_and_raw_values() {
+        let report = json!({
+            "raw":r#"{"privateKey":"privateValue","guests":"privateValue"}"#,
+            "schema":json!({"properties":{"guests":{"type":"integer","description":"privateDescription"}}}).to_string(),
+            "issues":[{"path":["privateKey"]},{"path":["guests"],"kind":"type"},{"path":["guests"]}]
+        });
+        let reply = super::answer_details(&report).unwrap();
+        assert!(!reply.contains("private"));
+        assert_eq!(reply.matches("guests").count(), 1);
     }
 
     #[test]
