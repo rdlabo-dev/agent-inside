@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from pack import build_packages, check_packages, publish_packages
+from pack import build_packages, check_packages, factories, publish_packages
 
 HERE = Path(__file__).resolve().parent
 PROBE = "zero-probe@1"
@@ -136,6 +136,19 @@ def verify(project, raw, packages, probe=False):
     print("Matching active rows", len(js), "SHA256", hashlib.sha256(payload.encode()).hexdigest(), flush=True)
 
 
+def check_factory_collision(stage):
+    # Both directories export zeroProbe in JS, but their Python names differ.
+    probe = HERE / "tests" / PROBE
+    other = stage / "zero--probe@1"
+    shutil.copytree(probe, other)
+    try:
+        factories([probe, other], stage, stage)
+    except ValueError as error:
+        assert all(name in str(error) for name in ("zeroProbe", probe.name, other.name))
+    else:
+        raise AssertionError("Generated duplicate JavaScript exports")
+
+
 def main():
     if not __debug__ or os.environ.get("PYTHONOPTIMIZE"):
         raise RuntimeError("Enable assertions for the offline checks")
@@ -143,6 +156,7 @@ def main():
     root.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=root) as directory:
         stage = Path(directory)
+        check_factory_collision(stage)
         target = stage / "target"
         registry = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
         env = dict(os.environ, CARGO_TARGET_DIR=str(target), PYO3_PYTHON=sys.executable)
