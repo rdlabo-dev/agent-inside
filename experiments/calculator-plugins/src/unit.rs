@@ -1,0 +1,193 @@
+use crate::types::{Dimension, Number, Unit};
+use Dimension::*;
+use std::borrow::Cow;
+
+// Only fold full-width ASCII in the temporary view. Never rewrite the message.
+pub fn normalize(s: &str) -> Cow<'_, str> {
+    let wide = |c| ('！'..='～').contains(&c);
+    if !s.contains(wide) {
+        return Cow::Borrowed(s);
+    }
+    Cow::Owned(
+        s.chars()
+            .map(|c| {
+                if wide(c) {
+                    (c as u32 - 0xfee0) as u8 as char
+                } else {
+                    c
+                }
+            })
+            .collect(),
+    )
+}
+
+// Scale relative to the smallest unit of each dimension. Symbols are case sensitive.
+#[rustfmt::skip]
+const UNITS: &[(&str, Dimension, u32, &[&str])] = &[
+    ("mm", Length, 1, &["millimeter","millimetre","ミリメートル"]),
+    ("cm", Length, 10, &["centimeter","centimetre","センチメートル"]),
+    ("km", Length, 1_000_000, &["kilometer","kilometre","キロメートル"]),
+    ("m", Length, 1_000, &["meter","metre","メートル"]),
+    ("mg", Mass, 1, &["milligram","ミリグラム"]),
+    ("kg", Mass, 1_000_000, &["kilogram","キログラム"]),
+    ("g", Mass, 1_000, &["gram","グラム"]),
+    ("mL", Volume, 1, &["milliliter","millilitre","ミリリットル"]),
+    ("L", Volume, 1_000, &["liter","litre","リットル"]),
+    ("ms", Duration, 1, &["millisecond","ミリ秒"]),
+    ("s", Duration, 1_000, &["second","秒"]),
+    ("min", Duration, 60_000, &["minute","分"]),
+    ("h", Duration, 3_600_000, &["hour","時間"]),
+    ("Wh", Energy, 1, &["watt-hour","watt hour","ワット時"]),
+    ("kWh", Energy, 1_000, &["kilowatt-hour","kilowatt hour","キロワット時"]),
+];
+
+pub fn split(s: &str) -> Option<(Unit, &str)> {
+    let boundary = |tail: &str| !tail.starts_with(|c: char| c.is_ascii_alphabetic());
+    for &(symbol, dimension, scale, names) in UNITS {
+        let u = Unit {
+            symbol,
+            dimension,
+            scale,
+        };
+        let spelling = match symbol {
+            "mL" if s.starts_with("ml") => "ml",
+            "L" if s.starts_with('l') => "l",
+            _ => symbol,
+        };
+        if let Some(tail) = s.strip_prefix(spelling).filter(|v| boundary(v)) {
+            return Some((u, tail));
+        }
+        for name in names {
+            if s.get(..name.len())
+                .is_some_and(|p| p.eq_ignore_ascii_case(name))
+            {
+                let mut tail = &s[name.len()..];
+                if name.is_ascii() {
+                    tail = tail.strip_prefix(['s', 'S']).unwrap_or(tail);
+                    if !boundary(tail) {
+                        continue;
+                    }
+                }
+                return Some((u, tail));
+            }
+        }
+    }
+    None
+}
+
+pub fn named(word: &str) -> Option<Unit> {
+    let (unit, rest) = split(word.trim())?;
+    rest.is_empty().then_some(unit)
+}
+
+// Only a single disclosed field can supply the stored unit.
+pub fn definition(description: &str) -> Option<(&str, Unit)> {
+    if description.chars().any(char::is_control) {
+        return None;
+    }
+    let text = description.trim().trim_end_matches(['.', '。']);
+    let (label, word) = if let Some(pair) = [('(', ')'), ('[', ']')]
+        .into_iter()
+        .find_map(|(open, close)| text.strip_suffix(close)?.rsplit_once(open))
+    {
+        pair
+    } else if let Some(stem) = ["で表す", "で表します", "で表した値です", "で記録した値です"]
+        .iter()
+        .find_map(|s| text.strip_suffix(s))
+    {
+        stem.rsplit_once('を')?
+    } else {
+        text.rsplit_once(" in ")?
+    };
+    let label = label.trim();
+    if label.is_empty()
+        || label.contains(['(', '[', '/', '。', ';'])
+        || label
+            .split_whitespace()
+            .any(|word| word.is_ascii() && named(word).is_some())
+    {
+        return None;
+    }
+    Some((label, named(word)?))
+}
+
+impl Unit {
+    pub fn convert(self, mut value: Number, to: Unit) -> Option<Number> {
+        if self.dimension != to.dimension {
+            return None;
+        }
+        let mut factor = self.scale;
+        let mut divisor = to.scale;
+        // Move powers of ten without expanding the decimal significand.
+        while factor.is_multiple_of(10) {
+            factor /= 10;
+            value.places -= 1
+        }
+        while divisor.is_multiple_of(10) {
+            divisor /= 10;
+            value.places += 1
+        }
+        if factor == divisor {
+            return Some(value);
+        }
+        let (factor, mut divisor) = (i128::from(factor), i128::from(divisor));
+        let common = gcd(factor, divisor);
+        value.raw = value.raw.checked_mul(factor / common)?;
+        divisor /= common;
+        let common = gcd(value.raw, divisor);
+        value.raw /= common;
+        divisor /= common;
+        // A repeating decimal cannot be rendered exactly.
+        while divisor > 1 {
+            let base = gcd(10, divisor);
+            if base == 1 {
+                return None;
+            }
+            divisor /= base;
+            value.raw = value.raw.checked_mul(10 / base)?;
+            value.places += 1;
+        }
+        Some(value)
+    }
+}
+
+fn gcd(mut a: i128, mut b: i128) -> i128 {
+    while b != 0 {
+        (a, b) = (b, a % b)
+    }
+    a
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keep_the_declared_dimension_and_never_round() {
+        let description = normalize("所要時間（秒）");
+        let (label, stored) = definition(&description).unwrap();
+        assert_eq!(label, "所要時間");
+        let minutes = named("min").unwrap();
+        let value = Number::parse("45").unwrap();
+        assert_eq!(stored.convert(value, minutes).unwrap().decimal(), "0.75");
+        assert!(stored.convert(value, named("m").unwrap()).is_none());
+        assert!(
+            stored
+                .convert(Number::parse("1").unwrap(), minutes)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn ambiguous_or_composite_units_are_not_a_source() {
+        for label in [
+            "Mass in kg or g",
+            "Length (m/s)",
+            "Volume (mL) in L",
+            "Distance",
+            "Weight (KG)",
+        ] {
+            assert!(definition(label).is_none(), "{label}");
+        }
+    }
+}

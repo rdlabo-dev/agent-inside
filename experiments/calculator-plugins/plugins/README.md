@@ -1,0 +1,31 @@
+# Add a calculator
+
+1. Add a directory here named `name@1`. Use lowercase ASCII letters, digits
+   and hyphens for the name and a positive integer for the version. Only
+   include reviewed Rust code. The [build script](../build.rs) sorts the
+   directory names and compiles each `mod.rs` into one fixed registry.
+2. Implement `pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>>`.
+   See the [type](../src/types.rs) and [test example](../tests/zero-probe@1/mod.rs).
+   Return one nonempty fact per read in the same order, or `None` for the
+   entire batch. Check that the question actually asks for this measurement.
+   Leave permissions, eligibility, approvals and operations to the host.
+3. Add [cases.json](../tests/zero-probe@1/cases.json) with at least one success
+   and one skip, using unique case IDs across the package. Each row contains
+   the case ID, question, field, public description, JSON number tokens and
+   expected result. Use `null` for a skip or an array of the plugin ID followed
+   by the expected fact strings. Use the token `"null"` for an unavailable
+   reading. Include a change of subject or scope that should cause a skip.
+4. Run the [shared checks](../README.md#run-the-experiment). Add a short usage
+   example for each binding. Call `install` with the directory name in a list.
+   Unknown, duplicate and mismatched versions fail at registration.
+
+The [decimal parser](../src/decimal.rs) works from the serialized public
+number. It normalizes exponents and negative zero, and declines negatives,
+values over 9,007,199,254,740,991 or decimal expansions over 38 characters.
+It cannot recover precision lost before serialization. The [unit helpers](../src/unit.rs)
+support exact, dimension-preserving conversions. They cannot decide which
+quantity the user meant.
+
+The SDKs, adapters and build script need no plugin-specific branches.
+A change to the available plugins requires a new build. Loading external
+code at runtime is outside this experiment.
