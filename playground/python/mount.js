@@ -8,6 +8,7 @@ export const modules = [
   '_validation',
   '_callbacks',
   '_limits',
+  '_plugins',
   '_log',
 ];
 

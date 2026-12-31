@@ -2,6 +2,7 @@ import turn_wasm as wasm
 
 
 class Turn:
+    valid_read_plugins = staticmethod(wasm.Turn.valid_read_plugins)
     valid_app_json = staticmethod(wasm.Turn.valid_app_json)
     valid_model_json = staticmethod(wasm.Turn.valid_model_json)
     valid_thread_id = staticmethod(wasm.Turn.valid_thread_id)
@@ -13,6 +14,7 @@ class Turn:
     media_type = staticmethod(wasm.Turn.media_type)
     catalog = staticmethod(wasm.Turn.catalog)
     describe = staticmethod(wasm.Turn.describe)
+    body_limit = staticmethod(wasm.Turn.body_limit)
     text_limit = staticmethod(wasm.Turn.text_limit)
     limit_reason = staticmethod(wasm.Turn.limit_reason)
 
@@ -27,6 +29,12 @@ class Turn:
 
     def step(self, value):
         return self.turn.step(value)
+
+    def read_measurement(self, schema):
+        return self.turn.read_measurement(schema)
+
+    def read_facts(self, replies):
+        return self.turn.read_facts(replies)
 
     def __del__(self):
         self.turn.free()
