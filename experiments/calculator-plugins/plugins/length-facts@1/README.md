@@ -5,37 +5,46 @@ order. The caller must already know which objects the reads describe. At a
 threshold of 120 cm, 120 mm fails and 1,200 mm passes. Asking for **over**
 120 cm excludes the second rope too.
 
-After building the [experiment](../../README.md), run either example from its
-root. The Node import resolves to the local package.
+Build the [local archives](../../README.md#run-the-experiment) and install
+them with this checkout's SDK. Add `plugins: [lengthFacts()]` to `createAgent`
+in TypeScript, or `plugins=[length_facts()]` to `Agent` in Python. Keep your
+existing model and lookup. Only install a trusted plugin that may see the
+full question and every eligible reading.
+
+Try the bound directly in the consumer app without a model.
 
 ```js
-import { install } from '@agent-inside/plugins';
+import { lengthFacts } from '@agent-inside/plugins';
 
-const calculate = install(['length-facts@1']);
-const reads = [120, 1200].map(length => ({
-  name: 'readRoll',
-  properties: { length: { type: 'number', description: 'Total length of the rope in millimeters.' } },
-  value: { length },
-}));
+const plugin = lengthFacts();
+const reading = {
+  field: 'length',
+  description: 'Total length of the rope in millimeters.',
+  values: ['120', '1200'],
+};
+function facts(question) {
+  return plugin.provideReadFacts({ question, ...reading });
+}
 
-const notes = calculate({ question: 'at least 120 cm', reads });
-console.log(notes.map(note => note.fact)); // ['length(cm)>=120: false', 'length(cm)>=120: true']
-console.log(calculate({ question: 'Is the combined length at least 120 cm?', reads })); // undefined
+console.log(facts('at least 120 cm')); // ['length(cm)>=120: false', 'length(cm)>=120: true']
+console.log(facts('Is the combined length at least 120 cm?')); // undefined
 ```
 
 ```python
-from calculators import install
+from agent_inside import ReadMeasurement
+from agent_inside_plugins import length_facts
 
-calculate = install(["length-facts@1"])
-reads = [{
-    "name": "readRoll",
-    "properties": {"length": {"type": "number", "description": "Total length of the rope in millimeters."}},
-    "value": {"length": length},
-} for length in [120, 1200]]
+plugin = length_facts()
 
-notes = calculate({"question": "at least 120 cm", "reads": reads})
-print([note["fact"] for note in notes])  # ['length(cm)>=120: false', 'length(cm)>=120: true']
-print(calculate({"question": "Is the combined length at least 120 cm?", "reads": reads}))  # None
+
+def facts(question):
+    return plugin.provide_read_facts(
+        ReadMeasurement(question, "length", "Total length of the rope in millimeters.", ("120", "1200"))
+    )
+
+
+print(facts("at least 120 cm"))  # ('length(cm)>=120: false', 'length(cm)>=120: true')
+print(facts("Is the combined length at least 120 cm?"))  # None
 ```
 
 The recognizer covers a small set of English and Japanese phrases. It uses the
