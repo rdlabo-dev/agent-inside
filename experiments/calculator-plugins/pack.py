@@ -19,6 +19,7 @@ SOURCE = HERE / "package"
 def factories(plugins, js, py):
     """Each reviewed directory contributes one public factory in each language."""
     exports, names = [], []
+    js_owners = {}
     for plugin in plugins:
         slug = plugin.name.split("@")[0]
         name = slug.replace("-", "_")
@@ -26,6 +27,9 @@ def factories(plugins, js, py):
         camel = head + "".join(part.capitalize() for part in words)
         if not name.isidentifier() or name in names:
             raise ValueError(f"Invalid or duplicate factory for {plugin.name}")
+        if camel in js_owners:
+            raise ValueError(f"Duplicate JavaScript factory {camel} for {js_owners[camel]} and {plugin.name}")
+        js_owners[camel] = plugin.name
         names.append(name)
         shutil.copyfile(plugin / "plugin.py", py / f"plugin_{name}.py")
         shutil.copyfile(plugin / "plugin.mjs", js / f"plugin_{slug}.js")
