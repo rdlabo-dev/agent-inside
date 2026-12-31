@@ -1,29 +1,76 @@
-# Exact unit conversion
+# Convert measurements to the requested unit
 
-Start with your existing lookup. Describe the quantity and its unit once in
-the public output schema, for example `Shipment mass (g)`. Keep the shipment
-name, price and other fields in the same result. Try the questions your
-customers ask. If the model already converts the measurements reliably,
-there is nothing to install.
+“What is the shipment mass in kilograms?” Your lookup returns `{"mass":1250}`.
+The warehouse records grams, so the answer is **1.25 kg**. The number
+alone gives the model no way to tell.
 
-If it still gets the arithmetic wrong, add `unit-conversion` to that agent.
-The calculator uses the existing field descriptions. It needs no new tool,
-field mapping, prompt or model call. It adds a short calculation to the
-next model request and leaves the public tool result unchanged.
+**Start with the tool.** If the model knows the unit but still moves the
+decimal point to the wrong place, try the experimental `unit-conversion`
+plugin. It calculates `1.25kg` locally and adds it to the model's next
+request alongside the original reading. The model still writes the answer.
+
+## Tell the model what 1250 means
+
+If `mass` always means shipment mass in grams, change just that field in
+your public output. Keep the lookup and the value it returns.
+
+**TypeScript** · In the [Zod output schema](../../../docs/typescript/tools.md#describe-ambiguous-output-fields)
+of `findShipments`, describe the number.
+
+```diff
+- mass: z.int(),
++ mass: z.int().describe('Shipment mass (g)'),
+```
+
+**Python** · In the [public return type](../../../docs/python/tools.md#describe-ambiguous-output-fields)
+of `find_shipments`, use `Annotated` from `typing` and `Field` from `pydantic`.
+
+```diff
+- mass: int
++ mass: Annotated[int, Field(description="Shipment mass (g)")]
+```
+
+Ask for kilograms again, then ask for the **net** mass. The first answer
+should be 1.25 kg. The second should explain that the record does not say
+whether packaging is included. If both work reliably, **stop here**.
+
+If the unit varies by shipment, return it on each row. This calculator
+requires a fixed unit in the field description. If your app already
+calculates billable weight or rounds for a carrier, expose that result
+directly. Converting units cannot establish what a carrier will charge.
+
+## Why try a calculator?
+
+In a [live comparison](../../../benchmark/partial-semantics/measurements.md#describe-the-reading-first),
+one tool returned a parcel weight of 1.875. Asked for grams, Luna answered
+`1.875` and Terra withheld the answer. Adding `kg` to the description got
+`1875` from both. No plugin ran.
+
+Across 112 questions per model, adding the unit raised the number of
+decisions consistent with the available evidence from 33 to 100 on Luna
+and 96 to 110 on Terra. Luna also made one more prohibited lookup. Keep
+access checks in your app.
+
+Even a correct label can leave arithmetic to the model. An
+[earlier prototype](../../../benchmark/partial-semantics/measurements.md#what-a-calculation-changed)
+added a conversion to the description on length tasks. Correct answers
+rose from 27 to 30 in 32 trials, with 162 more tokens overall.
+
+**Coverage is narrow.** In a separate [check of this package](../../../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added),
+it supplied the expected conversion on **3 of 32** requests, missed 29 and
+stayed silent on all 32 controls. It converted a 1,650 mL reservoir to
+`1.65L` but missed “How long is this trim in meters? I need to mark it out
+on the floor.” That check measured what reached a scripted model. We have
+no live accuracy or speed estimate for this package.
 
 ## Try the same lookup
 
-Follow the [local build instructions](../../README.md#build-and-check).
-From the repository root, build just this calculator.
+Use a read-only agent. The SDK skips calculations on turns that offer
+actions, include files or screen context, or request a typed reply.
 
-```sh
-npm run build:plugin -- unit-conversion
-```
-
-Install the local `@agent-inside/unit-conversion` tarball for TypeScript
-or the `agent-inside-unit-conversion` wheel for Python alongside the
-matching SDK version from this checkout. Each package includes its
-conversion runtime. Pass in the model and shipment tool you already use.
+[Build and install the local SDK and calculator](../../README.md#install-a-local-package)
+from this checkout with `name=unit-conversion`. Keep your existing
+model and lookup.
 
 ```js
 import { createAgent } from '@agent-inside/core';
@@ -43,93 +90,74 @@ def shipment_agent(model, find_shipments):
     return Agent(model, tools=[find_shipments], plugins=[unit_conversion()])
 ```
 
-For a lookup that exposes `mass` as `Shipment mass (g)`, check what the model
-receives on the next step.
+Omit `plugins` to compare against the described tool alone. The calculator
+makes no model call. A match adds input to the existing request. It leaves
+the tool result, saved readings and MCP response unchanged. Use trusted
+code only. A plugin can see the question, public field descriptions and
+the selected readings.
 
-| Question | Readings in grams | Added facts |
+| Ask about the same tool | Values in grams | Extra fact for the model |
 | --- | --- | --- |
 | What is the shipment mass in kilograms? | 1,250 | `1.25kg` |
-| What is the net shipment mass in kilograms? | 1,250 | None. The schema does not specify net mass. |
-| What is the shipment mass in kilograms? | 1,050 and 500 | None. The shipment is ambiguous. |
-| What is the mass of each shipment in kilograms? | 1,050 and 500 | `1.05kg` and `0.5kg`, in order |
+| What is the net shipment mass in kilograms? | 1,250 | None. The field does not specify net mass. |
+| What is the shipment mass in kilograms? | 1,050 and 500 | None. Which shipment? |
 | How much does each shipment weigh in kg? | 1,050 and 500 | `1.05kg` and `0.5kg`, in order |
-| What is the mass of each shipment in kilograms? | 1,050 and a missing value | None for either shipment. |
 
-The calculator recognizes a limited set of English and Japanese questions.
-It matches “How wide is the workbench in meters?” with `Width of the workbench
-(cm)`. It keeps the subject and qualifiers, so asking how tall the workbench
-is cannot use its width. It skips comparisons, corrections and requests for
-a past observation from a current reading. It can convert reported daily
-consumption but cannot derive a daily rate from a total.
-
-If the schema also contains `Shipment Mass (kg)`, both descriptions match.
-The host skips the calculation before passing either value to the calculator.
-An existing kilogram reading may already reflect a rounding policy. Product
-codes and SI symbols keep their case. Ordinary words in `Shipping Box Weight`
-also match “shipping box weight”. “Mass Of The Shipment” and “Mass of the
-shipment” compete even if one source is already in the requested unit.
-
-A shorter label such as `Mass (kg)` also competes when the question asks
-about a shipment. Even on its own it cannot confirm which object was weighed.
-The calculator skips that conversion. The same applies to `重量（kg）`
-when the question names a product.
-
-A Japanese question about the product in a box cannot use the weight of
-the box. The calculator accepts a packaging qualifier such as `梱包込み`
-before or after the subject, but keeps the order of two object names.
-
-Multiple readings require an explicit request such as “each”, “各” or
-“それぞれ”. For example, “それぞれの商品は何グラム？” can use `商品の重さ（kg）`.
-It cannot use `商品の総重量（kg）`. A request in centimeters alone would
-leave the choice of width, length and height open. Each conversion must
-be exact from the public value.
-One second expressed in minutes would require rounding, so the entire
-batch is skipped.
+Compare final answers on your own questions, including the ones the tool
+cannot answer. A missing calculation leaves the ordinary model request
+intact. It does not force the model to ask for clarification.
 
 ## Check one conversion offline
 
-After installation, run either example in your app without a model or API
-key. Each passes one public reading directly to the calculator. The agent
-normally prepares that input from the tool result.
+After installation, run either example without a model or credentials.
+These small checks call the calculator directly. During an agent run the
+SDK supplies the readings and checks whether more than one field matches.
+
+Save as `check-mass.mjs` and run `node check-mass.mjs` with Node 24.
 
 ```js
-import { unitConversion } from '@agent-inside/unit-conversion';
+import { unitConversion } from '@agent-inside/unit-conversion'
 
-const convert = unitConversion({ dimensions: ['mass'] });
-const reading = { field: 'mass', description: 'Shipment mass (g)', values: ['1250'] };
-const facts = convert.provideReadFacts({ ...reading, question: 'What is the shipment mass in kilograms?' });
-console.log(facts?.[0]); // 1.25kg
+const convert = unitConversion({ dimensions: ['mass'] })
+const reading = { field: 'mass', description: 'Shipment mass (g)', values: ['1250'] }
+for (const kind of ['shipment', 'net shipment']) {
+  const question = `What is the ${kind} mass in kilograms?`
+  console.log(convert.provideReadFacts({ question, ...reading })?.[0] ?? 'skipped')
+}
 ```
+
+Save as `check_mass.py` and run `python check_mass.py` in the environment
+where you installed the wheel.
 
 ```python
 from agent_inside import ReadMeasurement
 from agent_inside_unit_conversion import unit_conversion
 
 convert = unit_conversion(dimensions=["mass"])
-reading = ReadMeasurement("What is the shipment mass in kilograms?", "mass", "Shipment mass (g)", ("1250",))
-facts = convert.provide_read_facts(reading)
-print(facts[0] if facts else None)  # 1.25kg
+for kind in ("shipment", "net shipment"):
+    question = f"What is the {kind} mass in kilograms?"
+    reading = ReadMeasurement(question, "mass", "Shipment mass (g)", ("1250",))
+    facts = convert.provide_read_facts(reading)
+    print(facts[0] if facts else "skipped")
 ```
 
-Change the question to “What is the net shipment mass in kilograms?”
-Both versions skip the calculation because the description omits “net”.
+Both print `1.25kg` followed by `skipped`.
 
 ## Optional limits and checks
 
-The offline examples limit calculations to mass. Omitting `dimensions` enables
-`length`, `mass`, `volume`, `duration` and `energy`. The factory copies the
-selection and rejects empty lists, duplicates, unknown names and null.
-The limit controls calculations only. Install trusted code.
+- The offline examples limit calculations to mass. Omit `dimensions` for
+  `length`, `mass`, `volume`, `duration` and `energy`. A supplied list must
+  be nonempty and contain only distinct supported names.
+- The calculator recognizes some English and Japanese requests. It skips
+  comparisons and corrections. It needs a single matching field and an
+  exact result for every requested reading. One second in minutes would
+  require rounding, so the entire batch is skipped.
+- A second `Shipment mass (kg)` field may contain an official rounded value.
+  When both fields match, the SDK passes neither value to the calculator.
+  A shorter label such as `Mass (kg)` can also make the choice ambiguous.
 
-The [offline panel](test/cases.json) for this calculator has 54 cases. Of these,
-26 expect a calculation with 32 facts in total and 28 expect a skip. The
-[20 field selection cases](test/choices.json) check which values reach the calculator.
-The [shared checks](../../README.md#build-and-check) also exercise every
-dimension setting against all five quantities in the installed
-[TypeScript](test/typescript.mts) and [Python](test/python.py) packages.
-They use a scripted model and do not measure live accuracy, tokens or latency.
-
-Both factories use the same [Rust conversion logic](runtime/mod.rs) and
-[unit tests](runtime/tests.rs). The [TypeScript](sdk/typescript/index.ts)
-and [Python](sdk/python/__init__.py) entry points validate the optional
-dimension filter. Both packages use the ID `unit-conversion`.
+See the [54 examples](test/cases.json), [20 field choices](test/choices.json)
+and [Rust implementation](runtime/mod.rs). The [TypeScript](test/typescript.mts)
+and [Python](test/python.py) checks exercise the same installed package
+behavior and dimension filters. The shared [agent checks](../../README.md#build-and-check)
+verify which facts reach the model.
