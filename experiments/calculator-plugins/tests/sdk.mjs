@@ -98,10 +98,7 @@ if (import.meta.main) {
       report.push([id, configuration, result.notes, result.reads, result.requests.length, result.tools.length]);
     }
   }
-  await journey(
-    cases.find(row => row[4].length === 1),
-    ids,
-    true,
-  );
+  const first = cases.find(row => row[4].length);
+  await journey([...first.slice(0, 4), first[4].slice(0, 1), null], ids, true);
   console.log(JSON.stringify(report));
 }
