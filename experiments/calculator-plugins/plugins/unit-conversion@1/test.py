@@ -20,6 +20,7 @@ for dimension in examples:
     for other, key in examples.items():
         question, field, description, values, expected = cases[key]
         reading = ReadMeasurement(question, field, description, tuple(values))
+        assert plugin.matches_field(question, field, description) == (dimension == other)
         assert plugin.provide_read_facts(reading) == (tuple(expected[1:]) if dimension == other else None)
 
 for invalid in [[], ["mass", "mass"], ["weight"], "mass", None]:

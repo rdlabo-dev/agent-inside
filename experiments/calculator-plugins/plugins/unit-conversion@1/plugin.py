@@ -9,7 +9,7 @@ _ALL = get_args(_Dimension)
 
 
 def unit_conversion(*, dimensions: list[_Dimension] | tuple[_Dimension, ...] = _ALL) -> ReadFactsPlugin:
-    """Convert one named measurement exactly. Omit dimensions to support all five quantities."""
+    """Convert a named quantity exactly for one reading or an explicit request for each. Omit dimensions to enable all five."""
     if dimensions is _ALL:
         return calculator("unit-conversion@1")
     if not isinstance(dimensions, (tuple, list)) or not dimensions:

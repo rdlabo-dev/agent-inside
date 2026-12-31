@@ -1,0 +1,22 @@
+[
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Shipment Mass (kg)",1.3]}, null],
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Gross shipment mass (kg)",1.3]}, ["mass","1.25kg"]],
+  ["各商品の重さをkgで", {"gross":["商品の総重量（g）",1200],"weight":["商品重量（g）",465]}, ["weight","0.465kg"]],
+  ["How much does the shipping box weigh in kg?", {"mass":["Shipping box weight (g)",1250],"stored":["Shipping box weight (kg)",1.3]}, null],
+  ["How much does the shipping box weigh in kg?", {"mass":["Shipping box weight (g)",1250],"stored":["Shipping Box Weight (kg)",1.3]}, null],
+  ["How much does the shipping box weigh in kg?", {"mass":["Shipping Box Weight (g)",1250],"stored":["Empty Shipping Box Weight (kg)",0.1]}, ["mass","1.25kg"]],
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Mass Of The Shipment (kg)",1.3]}, null],
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Mass OF THE Shipment (kg)",1.3]}, null],
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Mass of a shipment (kg)",1.3]}, null],
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Mass of the Shipment In Kilograms",1.3]}, null],
+  ["この箱、商品の重さは何グラム？", {"box":["商品の箱の重さ（kg）",0.12],"weight":["箱の総重量（g）",600]}, null],
+  ["この箱、商品の重さは何グラム？", {"box":["商品の箱の重さ（kg）",0.12],"weight":["箱の商品の重さ（kg）",0.48]}, ["weight","480g"]],
+  ["What is the shipment mass in kilograms?", {"mass":["Shipment mass (g)",1250],"stored":["Mass (kg)",1.3]}, null],
+  ["What is the shipment mass in kilograms?", {"stored":["Weight (kg)",1.3],"mass":["Shipment mass (g)",1250]}, null],
+  ["What is the shipment mass in kilograms?", {"stored":["Item weight (kg)",1.3],"mass":["Shipment mass (g)",1250]}, ["mass","1.25kg"]],
+  ["How many mL does this kettle hold?", {"c":["Kettle capacity (L)",1.25],"other":["Capacity (mL)",1200]}, null],
+  ["各商品の重さをkgで", {"weight":["商品重量（g）",465],"other":["重量（kg）",0.5]}, null],
+  ["それぞれの商品は何グラム？", {"other":["重量（g）",470],"weight":["商品の重さ（kg）",0.465]}, null],
+  ["この箱の高さは何cm？", {"box":["箱の高さ（mm）",220],"h":["高さ（mm）",221]}, null],
+  ["この箱の高さは何cm？", {"box":["箱の高さ（mm）",220],"h":["棚の高さ（mm）",221]}, ["box","22cm"]]
+]

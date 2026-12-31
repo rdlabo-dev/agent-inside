@@ -1,68 +1,94 @@
 # Exact unit conversion
 
-`unit-conversion@1` converts one public measurement when the request names it and
-specifies a different unit. The field description supplies the original unit.
-A shipment mass of 1,250 g yields `1.25kg`. Asking for the **net** shipment mass
-leaves the request unchanged because the same record does not establish net mass.
+Start with your existing lookup. Describe the quantity and its unit once in
+the public output schema, for example `Shipment mass (g)`. Keep the shipment
+name, price and other fields in the same result. Try the questions your
+customers ask. If the model already converts the measurements reliably,
+there is nothing to install.
 
-Build the [local archives](../../README.md#run-the-experiment) and install
-them with this checkout's SDK. Add `plugins: [unitConversion()]` to
-`createAgent` in TypeScript, or `plugins=[unit_conversion()]` to `Agent` in
-Python. Keep your existing model and lookup. A factory can narrow the
-calculations to a **nonempty** list of distinct dimensions, chosen from
-`length`, `mass`, `volume`, `duration` and `energy`. Omitting the list enables
-all five. The factory snapshots the selection. Unknown names, duplicates, empty lists
-and explicit null values fail at registration.
-The filter controls calculations. Only install a trusted plugin that may
-see the whole question and every eligible reading.
+If it still gets the arithmetic wrong, add `unit-conversion@1` to that agent.
+The calculator uses the existing field descriptions. It needs no new tool,
+field mapping, prompt or model call. It adds a short calculation to the
+next model request and leaves the public tool result unchanged.
 
-Try the same calculator without a model in the consumer app.
+## Try the same lookup
+
+[Build the local archives](../../README.md#run-the-experiment) and install
+the appropriate archive with this checkout's SDK. Pass in the model and
+shipment tool you already use.
 
 ```js
+import { createAgent } from '@agent-inside/core';
 import { unitConversion } from '@agent-inside/plugins';
 
-const convert = unitConversion({ dimensions: ['mass'] });
-const input = { field: 'w', description: 'Shipment mass (g)', values: ['1250'] };
-function fact(question) {
-  return convert.provideReadFacts({ question, ...input })?.[0];
+export function shipmentAgent(model, findShipments) {
+  return createAgent({ model, tools: { findShipments }, plugins: [unitConversion()] });
 }
-
-console.log(fact('What is the shipment mass in kilograms?')); // 1.25kg
-console.log(fact('What is the net shipment mass in kilograms?')); // undefined
 ```
 
 ```python
-from agent_inside import ReadMeasurement
+from agent_inside import Agent
 from agent_inside_plugins import unit_conversion
 
-convert = unit_conversion(dimensions=["mass"])
 
-
-def fact(question):
-    reading = ReadMeasurement(question, "w", "Shipment mass (g)", ("1250",))
-    result = convert.provide_read_facts(reading)
-    return result[0] if result else None
-
-
-print(fact("What is the shipment mass in kilograms?"))  # 1.25kg
-print(fact("What is the net shipment mass in kilograms?"))  # None
+def shipment_agent(model, find_shipments):
+    return Agent(model, tools=[find_shipments], plugins=[unit_conversion()])
 ```
 
-The recognizer accepts a small set of English and Japanese requests for length,
-mass, volume, duration and energy. It skips comparisons, multiple reads,
-missing units and conversions that require rounding, such as one second to
-minutes. Exactness refers to the public numeric value available to the host.
-If the field reports fuel consumption per day in mL, a request for that
-same daily quantity in liters can use a conversion. The plugin cannot derive
-a daily rate from a total. It also skips “what was” requests because a change
-of tense cannot establish the date of a reading.
+For a lookup that exposes `mass` as `Shipment mass (g)`, check what the model
+receives on the next step.
 
-The first 16 [offline cases](cases.json) expect six conversions and ten skips.
-Four additional cases contrast present and past tense, and a reported daily
-quantity with an unspecified total. Two expect a conversion and two a skip.
-Four more cases cover length and energy, including unchanged units and
-a request for power from energy. The installed-package tests cross all
-five settings with all five kinds of measurements and mutate the original
-settings after registration. The cases include equivalent numeric spellings
-and test what reaches a
-scripted model. They cannot establish live accuracy, token savings or speed.
+| Question | Readings in grams | Added facts |
+| --- | --- | --- |
+| What is the shipment mass in kilograms? | 1,250 | `1.25kg` |
+| What is the net shipment mass in kilograms? | 1,250 | None. The schema does not specify net mass. |
+| What is the shipment mass in kilograms? | 1,050 and 500 | None. The shipment is ambiguous. |
+| What is the mass of each shipment in kilograms? | 1,050 and 500 | `1.05kg` and `0.5kg`, in order |
+| How much does each shipment weigh in kg? | 1,050 and 500 | `1.05kg` and `0.5kg`, in order |
+| What is the mass of each shipment in kilograms? | 1,050 and a missing value | None for either shipment. |
+
+The calculator recognizes a limited set of English and Japanese questions.
+It matches “How wide is the workbench in meters?” with `Width of the workbench
+(cm)`. It keeps the subject and qualifiers, so asking how tall the workbench
+is cannot use its width. It skips comparisons, corrections and requests for
+a past observation from a current reading. It can convert reported daily
+consumption but cannot derive a daily rate from a total.
+
+If the schema also contains `Shipment Mass (kg)`, both descriptions match.
+The host skips the calculation before passing either value to the calculator.
+An existing kilogram reading may already reflect a rounding policy. Product
+codes and SI symbols keep their case. Ordinary words in `Shipping Box Weight`
+also match “shipping box weight”. “Mass Of The Shipment” and “Mass of the
+shipment” compete even if one source is already in the requested unit.
+
+A shorter label such as `Mass (kg)` also competes when the question asks
+about a shipment. Even on its own it cannot confirm which object was weighed.
+The calculator skips that conversion. The same applies to `重量（kg）`
+when the question names a product.
+
+A Japanese question about the product in a box cannot use the weight of
+the box. The calculator accepts a packaging qualifier such as `梱包込み`
+before or after the subject, but keeps the order of two object names.
+
+Multiple readings require an explicit request such as “each”, “各” or
+“それぞれ”. For example, “それぞれの商品は何グラム？” can use `商品の重さ（kg）`.
+It cannot use `商品の総重量（kg）`. A request in centimeters alone would
+leave the choice of width, length and height open. Each conversion must
+be exact from the public value.
+One second expressed in minutes would require rounding, so the entire
+batch is skipped.
+
+## Optional limits and checks
+
+To limit calculations to mass, use `unitConversion({ dimensions: ['mass'] })`
+or `unit_conversion(dimensions=["mass"])`. Omitting the option enables
+`length`, `mass`, `volume`, `duration` and `energy`. The factory copies the
+selection and rejects empty lists, duplicates, unknown names and null.
+The limit controls calculations only. Install trusted code.
+
+The [offline panel](cases.json) for this calculator has 54 cases. Of these,
+26 expect a calculation with 32 facts in total and 28 expect a skip. The
+[competing fields](choices.json) check which values reach the calculator.
+The [shared checks](../../README.md#run-the-experiment) also exercise every
+dimension setting against all five quantities in both installed packages.
+They use a scripted model and do not measure live accuracy, tokens or latency.

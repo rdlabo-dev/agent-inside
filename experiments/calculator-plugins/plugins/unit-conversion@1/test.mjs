@@ -15,6 +15,7 @@ for (const dimension of Object.keys(examples)) {
   dimensions.length = 0;
   for (const [other, id] of Object.entries(examples)) {
     const [, question, field, description, values, expected] = panel.cases.find(row => row[0] === id);
+    assert.equal(plugin.matchesField(question, field, description), dimension === other);
     assert.deepEqual(
       plugin.provideReadFacts({ question, field, description, values }),
       dimension === other ? expected.slice(1) : undefined,
