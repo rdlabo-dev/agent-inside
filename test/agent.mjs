@@ -35,6 +35,21 @@ import cases from './cases.json' with { type: 'json' };
   assert.deepEqual((await createAgent({ model, tools: { lookup, range } }).run('Hello', { output })).output, {});
 }
 
+// A deeply nested optional field must not prevent a format retry on a shallow field.
+{
+  let extra = z.int();
+  for (let i = 0; i < 128; i++) extra = z.array(extra);
+  const output = z.strictObject({ guests: z.int(), extra: extra.optional() });
+  const answers = ['{"guests":"4"}', '{"guests":4}'];
+  const model = {
+    async doGenerate({ tools }) {
+      assert.deepEqual(tools, []);
+      return { content: [{ type: 'text', text: answers.shift() }] };
+    },
+  };
+  assert.deepEqual((await createAgent({ model }).run('Four guests', { output })).output, { guests: 4 });
+}
+
 const seating = tool({
   description: 'Check seating for groups',
   inputSchema: z.object({
@@ -56,7 +71,7 @@ const deposit = tool({
 
 const party = tool({
   description: 'Read my party size',
-  inputSchema: z.object({}),
+  inputSchema: z.object({ booking: z.object({ guests: z.int() }).nullable().optional() }),
   outputSchema: z.array(z.object({ guests: z.int() })),
   execute() {
     calls.push('party');
@@ -107,6 +122,7 @@ for (const scenario of cases) {
     async doGenerate({ prompt, tools }) {
       let step = steps.shift();
       assert.ok(step);
+      if (scenario.excluded) assert.ok(!prompt[0].content.includes(scenario.excluded));
       if (scenario.feedback) assert.equal(prompt[0].content.includes(scenario.feedback), generates === 1);
       assert.equal(prompt[1].content[0].text, requestText);
       if (clock) {
@@ -120,6 +136,11 @@ for (const scenario of cases) {
         step = JSON.stringify(step);
       } else if (step === '$answerOnly') {
         assert.equal(tools.length, 0);
+        if (scenario.answerHint) {
+          assert.ok(prompt[0].content.includes(scenario.answerHint));
+          assert.match(prompt[0].content, /Wrong type: guests/);
+          assert.equal(prompt.at(-1).content[0].output.value.totalJPY, 20000);
+        }
         step = text;
       } else if (++generates === (scenario.maxSteps ?? 5) + 1) {
         assert.deepEqual(tools, []);
@@ -189,6 +210,7 @@ for (const scenario of cases) {
   const run = (async () => {
     const reply = agent.stream(question, {
       context,
+      output: scenario.structured ? z.strictObject({ guests: z.int(), date: z.iso.date() }) : undefined,
       tokenBudget: scenario.tokenBudget,
       timeZone: scenario.overrideZone,
       instructions: scenario.instructionBytes && 'a'.repeat(scenario.instructionBytes),
@@ -212,7 +234,7 @@ for (const scenario of cases) {
     else {
       const result = await run;
       assert.equal(result.status, 'completed');
-      assert.equal(result.output, text);
+      assert.deepEqual(result.output, scenario.structured ? JSON.parse(text) : text);
     }
     const turn = logs.at(-1);
     assert.equal(turn.finishReason, stop ?? 'completed');
@@ -315,6 +337,29 @@ console.log('TypeScript', cases.length, 'shared cases passed');
   calls.length = 0;
   await assert.rejects(agent.run('Budget', { tokenBudget: 1 }), { reason: 'limit', limitReason: 'token_budget' });
   assert.deepEqual(calls, [4]);
+}
+
+// The schema fits before the read. Its optional copy must yield to the actual result.
+{
+  const lookup = tool({
+    description: 'Look up a record',
+    inputSchema: z.object({}),
+    outputSchema: z.string().describe('unitLabel'.repeat(6500)),
+    execute: () => 'a'.repeat(10000),
+  });
+  const model = {
+    async doGenerate({ tools, prompt }) {
+      if (tools.length) {
+        assert.ok(tools[0].description.includes('unitLabel'));
+        return { content: [toolCall(['lookup', {}], 0)] };
+      }
+      assert.ok(!prompt[0].content.includes('unitLabel'));
+      assert.equal(prompt.at(-1).content[0].output.value, "'" + 'a'.repeat(10000) + "'");
+      return { content: [{ type: 'text', text: 'Found' }] };
+    },
+  };
+  const agent = createAgent({ model, tools: { lookup }, limits: { maxSteps: 1 } });
+  assert.equal((await agent.run('Find it')).output, 'Found');
 }
 
 // Dropping output hints cannot bring an oversized question under its own limit.

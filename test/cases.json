@@ -1,5 +1,29 @@
 [
   {
+    "question": "Check the price for four, then summarize my party for 2027-02-01.",
+    "structured": true,
+    "steps": [["tables", { "guests": 4 }], "{\"guests\":\"privateNote\",\"date\":\"2027-02-01\"}", "$answerOnly"],
+    "answerHint": "Total including tax",
+    "excluded": "nextCursor",
+    "text": "{\"guests\":4,\"date\":\"2027-02-01\"}",
+    "calls": [4]
+  },
+  {
+    "question": "Summarize my party of four for 2027-02-01.",
+    "structured": true,
+    "steps": ["{\"guests\":\"privateNote\",\"date\":\"tomorrow\"}", "$answerOnly"],
+    "feedback": "Wrong type: guests (integer). Invalid format: date (date).",
+    "text": "{\"guests\":4,\"date\":\"2027-02-01\"}",
+    "calls": []
+  },
+  {
+    "question": "Check seating for my group.",
+    "steps": [["party", { "booking": { "guests": "privateNote" } }], "How large is the group?"],
+    "feedback": "Wrong type: booking.guests (integer)",
+    "text": "How large is the group?",
+    "calls": []
+  },
+  {
     "question": "Check my deposit of 19.99 without rounding it.",
     "steps": [
       ["deposit", "{\"amount\":70368744177664.01}"],
@@ -205,6 +229,8 @@
   },
   {
     "question": "Can you seat four?",
+    "feedback": "Total including tax",
+    "excluded": "nextCursor",
     "maxSteps": 1,
     "steps": [["tables", { "guests": 4 }], "$result"],
     "text": "20000",

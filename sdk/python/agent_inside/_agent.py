@@ -50,8 +50,10 @@ from ._validation import (
     _ModelInputSchema,
     _ModelSchema,
     _ProposalOverflow,
+    answer_issues,
     dump_result,
     input_issue,
+    output_checks,
     validate_arguments,
     validate_output,
 )
@@ -530,11 +532,15 @@ class Agent:
         async def infer(cmd, tools):
             purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
             prompt = cmd.get("compress", question)
-            kwargs = dict(tools=tools, system=cmd["generate"], history=cmd["history"])
+            kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=cmd["history"])
+
+            def shrink(error):
+                return omit_optional(kwargs, error, question_bytes, tools if adapted else None, cmd["generate"])
+
             if purpose is None:
                 if "screen" in cmd:
                     prompt = cmd["screen"] + question
-                kwargs.update(options)
+                kwargs.update(deepcopy(options))
             tier = cmd.get("tier")
             if purpose == "classify" and self._router is not None:
                 model = self._router
@@ -549,13 +555,17 @@ class Agent:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
             else:
+                # Custom models receive mutable dictionaries. Keep the offered
+                # definitions intact for the next request's validation and hints.
+                kwargs["tools"] = deepcopy(tools)
                 payload = [[prompt], kwargs]
-                try:
-                    check_request(payload, **limits)
-                except PreflightLimit as error:
-                    if not omit_optional(kwargs["history"], error, question_bytes):
-                        raise
-                    check_request(payload, **limits)
+                while True:
+                    try:
+                        check_request(payload, **limits)
+                        break
+                    except PreflightLimit as error:
+                        if not shrink(error):
+                            raise
             if purpose is None and files:
                 kwargs["files"] = tuple(file.copy() for file in files)
             if adapted and _observer is not None and purpose is None:
@@ -578,7 +588,7 @@ class Agent:
                         response = await resolve(method(prompt, **kwargs))
                         break
                     except PreflightLimit as error:
-                        if not adapted or not omit_optional(kwargs["history"], error, question_bytes, tools):
+                        if not adapted or not shrink(error):
                             raise
                         if not has_access():
                             raise PermissionError("Access denied")
@@ -630,6 +640,7 @@ class Agent:
                 _tool_progress,
                 reset,
                 adapter,
+                json.dumps(options["output"]) if adapter else None,
                 has_access,
                 disclosed_tools,
                 totals,
@@ -662,6 +673,7 @@ class Agent:
         progress,
         reset,
         adapter,
+        answer_schema,
         has_access,
         disclosed_tools,
         totals,
@@ -677,10 +689,10 @@ class Agent:
             if not has_access():
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
-            checked = None
+            checked = schema = None
             call = cmd.get("read") or cmd.get("preview") or cmd.get("prepare")
             if proposed and call:
-                original, checked = proposed[cmd.get("callIndex", 0)]
+                original, checked, schema = proposed[cmd.get("callIndex", 0)]
                 # JSON transport can round large integers. Check the same proposal by position.
                 if json.dumps(original, sort_keys=True) != json.dumps(call, sort_keys=True):
                     return _Stop("error")
@@ -793,6 +805,8 @@ class Agent:
                 )
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
+                if schema is not None:
+                    value["outputSchema"] = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
                 unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
@@ -826,7 +840,14 @@ class Agent:
                     if not isinstance(raw, str) or not Turn.valid_model_json(raw):
                         value = {"invalidOutput": True}
                         continue
-                    output = validate_output(adapter, raw)
+                    validator, wire_locations = output_checks(adapter)
+                    try:
+                        output = validator.validate_json(raw, strict=True)
+                    except ValidationError as error:
+                        value = {"invalidOutput": True}
+                        if wire_locations and (issues := answer_issues(error)):
+                            value.update(raw=raw, schema=answer_schema, issues=issues)
+                        continue
                     value = {"text": dump_result(adapter, output)}
                 except (ValidationError, UnicodeEncodeError):
                     value = {"invalidOutput": True}
@@ -857,7 +878,7 @@ class Agent:
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})
-                proposed.append((calls[-1], parsed))
+                proposed.append((calls[-1], parsed, specs[name].get("outputSchema")))
             return {"calls": calls}, proposed
         return value, []
 

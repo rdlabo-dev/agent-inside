@@ -1,13 +1,14 @@
-from typing import TypedDict
+from typing import Annotated, TypedDict
 
 from agent_inside import tool
+from pydantic import Field
 
 calls = []
 
 
 class Availability(TypedDict):
     times: list[str]
-    totalJPY: int
+    totalJPY: Annotated[int, Field(description="Total including tax")]
 
 
 @tool(enabled=True)

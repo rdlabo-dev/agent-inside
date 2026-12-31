@@ -1,12 +1,12 @@
 import {
-  inputIssue,
+  validationIssue,
   modelNumber,
   CheckedInput,
   unchanged,
   validate,
   check,
   finiteNumber,
-  jsonSchema,
+  answerSchema,
 } from './schema.js';
 import { loadTurn } from '#turn';
 import { emit, finish, observe } from './log.js';
@@ -238,8 +238,7 @@ export function runtime<C extends object>({
     }
     let { signal } = controls;
     if (tokenBudget !== undefined && usage(0, tokenBudget) === undefined) throw new TypeError('Invalid token budget');
-    const outputSchema = answer ? jsonSchema(answer, 'input') : undefined;
-    if (answer && outputSchema?.type !== 'object') throw new TypeError('Expected object output');
+    const outputSchema = answer ? answerSchema(answer) : undefined;
     const Turn = loadTurn();
     signal?.throwIfAborted();
     const files = controls.files ? await Promise.all(controls.files.map(attachment)) : [];
@@ -263,6 +262,7 @@ export function runtime<C extends object>({
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
       let checked: CheckedInput[] = [];
+      let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
       const { instructions, ephemeral } = controls;
       const open = session?.open ?? null;
@@ -376,7 +376,7 @@ export function runtime<C extends object>({
             const proposed = checked[cmd.callIndex ?? 0];
             const readOK = unchanged(args, proposed.value);
             const result = await handler.invoke(proposed, context, name, logger, signal);
-            input = { result, readOK };
+            input = { result, readOK, outputSchema: outputs?.get(name) };
             continue;
           }
           // A new generation supersedes the draft the turn declined.
@@ -403,11 +403,12 @@ export function runtime<C extends object>({
             const omit = Turn.request_omission(
               questionBytes,
               cmd.history.some(entry => Object.hasOwn(entry, 'previousReads')),
-              !compact && [...visible.values()].some(tool => tool.read),
+              request.outputs.size > 0,
+              !compact && !!cmd.hintedGenerate,
             );
             if (omit === 'previousReads') {
               for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
-            } else if (omit === 'outputSchema') compact = true;
+            } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
             else break;
             request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
             limitReason = checkSize(request.bytes);
@@ -451,6 +452,7 @@ export function runtime<C extends object>({
             input = reply ? (response ?? { invalid: true }) : null;
             continue;
           }
+          outputs = request.outputs;
           checked = [];
           for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
@@ -461,7 +463,7 @@ export function runtime<C extends object>({
                   name: call.name,
                   args: call.args,
                   schema: request.tools.find(tool => tool.name === call.name)?.inputSchema,
-                  ...inputIssue(parsed.issues[0]),
+                  ...validationIssue(parsed.issues[0]),
                 },
               };
               continue steps;
@@ -483,7 +485,14 @@ export function runtime<C extends object>({
             try {
               const parsed = await check(answer, raw);
               if (parsed.issues) {
-                input = { invalidOutput: true };
+                input = /\p{Surrogate}/u.test(response.text)
+                  ? { invalidOutput: true }
+                  : {
+                      invalidOutput: true,
+                      raw: response.text,
+                      schema: outputSchema,
+                      issues: parsed.issues.slice(0, 3).map(validationIssue),
+                    };
                 continue;
               }
               output = parsed.value;

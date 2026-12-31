@@ -79,10 +79,11 @@ the shared runtime can make it from facts the host already has.
   proposal together with current read evidence and suppresses duplicate calls.
   For a visible tool whose arguments fail validation, send `invalidCall`
   with the offered input schema, original arguments and first issue path
-  and category. Rust names only declared fields and retries within the
-  remaining steps, including for structured replies. Malformed structured
-  responses still stop on null. Only `invalidOutput` requests a tool-free
-  repair of malformed answer text.
+  and category. Only `invalidOutput` requests a tool-free repair of answer
+  text. For schema failures include the answer schema, raw JSON and up to
+  three issue paths and categories. Rust only names declared fields and known
+  types in corrections. Never send rejected values or validator messages
+  back to the model. A null structured response still stops the turn.
 - Measure serialized requests in the host. Combine model request
   counts with `Turn.usage`. Missing or invalid counts remain unknown.
   `Turn.limit_reason` checks question and request sizes first, then returns
@@ -90,6 +91,10 @@ the shared runtime can make it from facts the host already has.
   decisions and restores do not consume inference budget. On a local
   `request_size` failure, ask `Turn.request_omission` which optional data to
   drop, then measure again before sending. Never drop validation schemas.
+  With a successful read, return its offered output schema if present.
+  Rust keeps one definition per read name for tool-free answers in this
+  turn. Use `hintedGenerate` when present. Drop it before saved results if
+  the request exceeds the size limit. Keep it out of history and evidence.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections. Classification and
   compression leave the count unchanged. A completed or duplicate read on

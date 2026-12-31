@@ -6,7 +6,7 @@ export const tables = tool({
   description: 'Find available times and total price tonight',
   enabled: true,
   inputSchema: z.object({ guests: z.int().positive() }),
-  outputSchema: z.object({ times: z.array(z.string()), totalJPY: z.int() }),
+  outputSchema: z.object({ times: z.array(z.string()), totalJPY: z.int().describe('Total including tax') }),
   execute({ guests }) {
     calls.push(guests);
     return {

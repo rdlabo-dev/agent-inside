@@ -38,19 +38,26 @@ class PreflightLimit(Limit):
     """Local payload check failed before invoking the client."""
 
 
-def omit_optional(history, error, question_bytes, tools=None):
+def omit_optional(kwargs, error, question_bytes, tools, system):
     from ._turn import Turn
 
     if error.args != ("request_size",):
         return False
+    history = kwargs["history"]
     specs = tools.values() if tools else ()
     key = Turn.request_omission(
-        question_bytes, any("previousReads" in row for row in history), any("outputSchema" in spec for spec in specs)
+        question_bytes,
+        any("previousReads" in row for row in history),
+        any("outputSchema" in spec for spec in specs),
+        kwargs["system"] != system,
     )
     if key is None:
         return False
-    for row in history if key == "previousReads" else specs:
-        row.pop(key, None)
+    if key == "hintedGenerate":
+        kwargs["system"] = system
+    else:
+        for row in history if key == "previousReads" else specs:
+            row.pop(key, None)
     return True
 
 

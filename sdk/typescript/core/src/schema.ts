@@ -62,6 +62,16 @@ export function jsonSchema(schema: Schema, io: 'input' | 'output') {
   return result;
 }
 
+// Snapshot what the provider would serialize under responseFormat.schema.
+// A custom schema may deliberately hide app-only properties in toJSON.
+export function answerSchema(answer: Schema) {
+  const schema = jsonSchema(answer, 'input');
+  if (schema.type !== 'object') throw new TypeError('Expected object output');
+  const wire = JSON.parse(JSON.stringify({ schema })).schema;
+  if (wire?.type !== 'object') throw new TypeError('Expected object output');
+  return JSON.stringify(wire);
+}
+
 // Use one schema for validation and the model/MCP description. Zod objects silently
 // strip unknown fields unless they have a catchall (including strict and loose).
 export function toolInput<S extends Schema>(schema: S): S {
@@ -150,14 +160,15 @@ export async function check(schema: Schema, value: unknown) {
 }
 
 // Standard Schema defines paths but leaves error codes to individual validators.
-export function inputIssue(issue?: { readonly message: string }) {
-  if (!issue || !('path' in issue) || !Array.isArray(issue.path)) return {};
+export function validationIssue(issue?: { readonly message: string }) {
+  if (!issue || !('path' in issue) || !Array.isArray(issue.path) || issue.path.length > 8) return {};
   const path = issue.path.map(part => {
     const key = part && typeof part === 'object' ? part.key : part;
-    return typeof key === 'string' || typeof key === 'number' ? key : null;
+    return (typeof key === 'string' && !/\p{Surrogate}/u.test(key)) || typeof key === 'number' ? key : null;
   });
   const code = 'code' in issue ? issue.code : undefined;
   if (code === 'invalid_type') return { path, kind: 'type' };
+  if (code === 'invalid_format') return { path, kind: 'format' };
   if (code === 'invalid_value') return { path, kind: 'choice' };
   if (code === 'too_big' || code === 'too_small') return { path, kind: 'range' };
   return { path };
