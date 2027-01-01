@@ -21,6 +21,7 @@ import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
   RunAccess,
+  PluginChanges,
   ObjectSchema,
   Store,
   DecisionInput,
@@ -405,6 +406,25 @@ export function runtime<C extends object>({
           signal?.throwIfAborted();
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
+          const ordinary = !compress && !classify ? hooks : undefined;
+          if (ordinary) {
+            const reason = checkSize(0);
+            if (reason) return { stop: 'limit', limitReason: reason };
+          }
+          const attempt = ordinary?.request(cmd, answerReads ?? visible, request);
+          let selection: PluginChanges | undefined;
+          if (attempt) {
+            const pending = attempt.beforeGenerate();
+            selection = attempt.finalize(pending);
+            if (!answer && selection?.answer) {
+              checkAccess();
+              signal?.throwIfAborted();
+              direct = true;
+              input = { text: selection.answer };
+              continue;
+            }
+            if (selection) request.select(selection);
+          }
           let limitReason = checkSize(request.bytes);
           let compact = false;
           while (limitReason === 'request_size') {
@@ -419,6 +439,7 @@ export function runtime<C extends object>({
             } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
             else break;
             request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
+            if (selection) request.select(selection);
             limitReason = checkSize(request.bytes);
           }
           if (compress && limitReason) {
@@ -426,22 +447,9 @@ export function runtime<C extends object>({
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
-          const attempt = !compress && !classify ? hooks?.request(cmd, answerReads ?? visible, request) : undefined;
           if (attempt) {
-            const pending = attempt.beforeGenerate();
-            const selection = pending;
-            if (selection) request.select(selection);
             attempt.bind(request);
-            const changes = attempt.finalize(selection);
-
-            if (changes) request.apply(changes, bytes => !checkSize(bytes));
-            if (!answer && changes?.answer) {
-              checkAccess();
-              signal?.throwIfAborted();
-              direct = true;
-              input = { text: changes.answer };
-              continue;
-            }
+            if (selection) request.apply(selection, bytes => !checkSize(bytes));
           }
           let response;
           if (!classify) progress(compress ? 'compress' : 'generate');

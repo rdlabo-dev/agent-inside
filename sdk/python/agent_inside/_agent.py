@@ -14,7 +14,7 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
-from ._limits import Limit, PreflightLimit, RebuildRequest, check_request, compact_json, omit_optional, record, usage
+from ._limits import Limit, PreflightLimit, check_request, compact_json, omit_optional, record, usage
 from ._log import emit, finish, observe
 from ._plugins import TurnHooks, bind_plugins, model_history, narrow
 from ._storage import Conversation
@@ -545,14 +545,11 @@ class Agent:
             history = cmd["history"]
             alternate = measured = None
             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=history)
-            completed = None
 
             def shrink(error):
                 nonlocal prompt
                 nonlocal history, alternate, measured
-                if isinstance(error, RebuildRequest) and "prepare" in limits:
-                    del limits["prepare"]
-                    return True
+
                 if error.args == ("request_size",) and (prompt is not original or kwargs["history"] is not history):
                     prompt, kwargs["history"] = original, history
                     return True
@@ -593,30 +590,21 @@ class Agent:
                     progress("generate")
 
                 limits["on_ready"] = ready
+                changes = hooks.before_generate(cmd, tools)
+                narrow(kwargs, visible, changes)
+                if text := changes.get("context"):
+                    prompt = f"Context:\n{text}\n\n{original}"
+                history, alternate, kwargs["history"] = model_history(history, changes, adapted)
 
-                # Wait for a fitting payload. Rebuild once without rerunning hooks.
-                def prepare():
-                    nonlocal prompt, history, alternate
-                    changes = hooks.before_generate(cmd, tools)
-                    if not changes:
-                        del limits["prepare"]
-                        return False
-
-                    nonlocal completed
-                    if adapter is None and "answer" in changes:
-                        completed = {"text": changes["answer"]}
-                        return True
-                    narrow(kwargs, visible, changes)
-                    if not adapted:
-                        kwargs["tools"] = deepcopy(kwargs["tools"])
-                    if text := changes.get("context"):
-                        prompt = f"Context:\n{text}\n\n{original}"
-                    history, alternate, kwargs["history"] = model_history(history, changes, adapted)
-                    return True
-
-                limits["prepare"] = prepare
+                if adapter is None and "answer" in changes:
+                    # No provider request. The question and token budget were checked above.
+                    hooks.check()
+                    hooks.direct = True
+                    return {"text": changes["answer"]}
             if adapted:
                 # Check size and budget together once the provider payload is ready.
+                if hooks:
+                    kwargs["tools"] = deepcopy(kwargs["tools"])
                 kwargs["_limits"] = limits
             else:
                 # Custom models receive mutable dictionaries. Keep the original
@@ -629,10 +617,6 @@ class Agent:
                     except PreflightLimit as error:
                         if not shrink(error):
                             raise
-                        if isinstance(error, RebuildRequest) and completed is not None:
-                            hooks.check()
-                            hooks.direct = True
-                            return completed
                 if hooks:
                     kwargs["history"] = deepcopy(kwargs["history"])
             if purpose is None and files:
@@ -661,10 +645,6 @@ class Agent:
                     except PreflightLimit as error:
                         if not adapted or not shrink(error):
                             raise
-                        if isinstance(error, RebuildRequest) and completed is not None:
-                            hooks.check()
-                            hooks.direct = True
-                            return completed
                         if not has_access():
                             raise PermissionError("Access denied")
                 value, tokens = response if isinstance(response, tuple) else (response, None)
