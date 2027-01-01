@@ -52,6 +52,8 @@ The short plan gained 25 Luna successes and lost 72. It failed the prespecified 
 
 The [optional local read](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/planning/hybrid.md) never triggered in confirmation, so the difference between Hybrid and the short plan cannot be attributed to that rule. In a separate test it proposed a read even after the user withdrew the request.
 
+Once the model could see the table, [having Luna specify filters](after-lookup/README.md) gave 135 correct results in 144 trials, compared with 93 for direct answers. On a separate challenge requiring logic outside the plan format, the filter method passed 0/8.
+
 ### Why we withdrew the original ranking
 
 We [compared three combinations](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/synthesis/README.md) on 48 English and 48 Japanese questions, each run three times with fresh Luna responses. All three required developers to declare the list key, row identifier and completeness flag.
