@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { lengthComparison } from '@agent-inside/length-comparison';
+import { lengthComparison } from '@agent-inside/plugins';
 import { calculate } from './tests/invoke.mts';
 
 const plugin = lengthComparison();

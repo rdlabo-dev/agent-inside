@@ -76,12 +76,12 @@ definitions, and all public arguments and results of eligible lookups
 from this turn.
 
 [Build and install the local SDK and calculator](../../README.md#install-a-local-package)
-from this checkout with `name=length-comparison`. Keep your existing
+from this checkout. Keep your existing
 model and lookup.
 
 ```js
 import { createAgent } from '@agent-inside/core';
-import { lengthComparison } from '@agent-inside/length-comparison';
+import { lengthComparison } from '@agent-inside/plugins';
 
 export function ropeAgent(model, readRope) {
   return createAgent({ model, tools: { readRope }, plugins: [lengthComparison()] });
@@ -139,7 +139,7 @@ followed by `usable(cm)>120: false` without a model or credentials.
 Save as `check-length.mts` and run `node check-length.mts` with Node 24.
 
 ```ts
-import { lengthComparison } from '@agent-inside/length-comparison'
+import { lengthComparison } from '@agent-inside/plugins'
 
 const check = lengthComparison().hooks.beforeGenerate
 if (!check) throw new Error('Missing length hook')

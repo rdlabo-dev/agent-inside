@@ -1,4 +1,4 @@
-"""Build one selected calculator. The SDK and sibling packages are never rebuilt."""
+"""Build isolated calculator engines and one public npm entry point."""
 
 import json
 import os
@@ -21,25 +21,29 @@ def run(*args, cwd, env=None, capture=False):
     return result.stdout
 
 
-def typescript(plugin, stage, out, env):
-    package = stage / "npm"
+def npm_package(plugins, stage, name):
+    """Keep each engine in its own module so bundlers can drop unused calculators."""
+    package = stage / name
     source = package / "src"
-    shutil.copytree(plugin / "sdk/typescript", source)
-    shared = source / "_runtime"
-    shutil.copytree(HERE / "sdk/typescript", shared)
-    wasm = stage / "wasm"
-    shutil.copyfile(wasm / "engine.d.ts", shared / "engine.d.ts")
-    (shared / "binary.d.ts").write_text("export default function decode(): Uint8Array<ArrayBuffer>;\n")
+    exports = []
+    for plugin, wasm in plugins.items():
+        folder = source / plugin.name
+        shutil.copytree(plugin / "sdk/typescript", folder)
+        shared = folder / "_runtime"
+        shutil.copytree(HERE / "sdk/typescript", shared)
+        shutil.copyfile(wasm / "engine.d.ts", shared / "engine.d.ts")
+        (shared / "binary.d.ts").write_text("export default function decode(): Uint8Array<ArrayBuffer>;\n")
+        exports.append(f"export * from './{plugin.name}/index.js';")
+    (source / "index.ts").write_text("\n".join(exports))
     core = json.loads((ROOT / "sdk/typescript/core/package.json").read_text())
     manifest = {
-        "name": f"@agent-inside/{plugin.name}",
+        "name": f"@agent-inside/{name}",
         "version": core["version"],
         "private": True,
         "license": core["license"],
         "type": "module",
         "sideEffects": False,
-        "files": ["lib", "!lib/_runtime/*.d.ts"],
-        "imports": {"#calculator": "./lib/_runtime/host.js"},
+        "files": ["lib", "!lib/*/_runtime/*.d.ts"],
         "exports": {".": {"types": "./lib/index.d.ts", "default": "./lib/index.js"}},
         "peerDependencies": {core["name"]: core["version"]},
     }
@@ -54,10 +58,16 @@ def typescript(plugin, stage, out, env):
         )
     )
     run(BIN / "tsc", "-p", ".", cwd=package)
-    run("node", HERE / "scripts/pack-wasm.mjs", wasm, package / "lib/_runtime", cwd=package)
+    for plugin, wasm in plugins.items():
+        run("node", HERE / "scripts/pack-wasm.mjs", wasm, package / "lib" / plugin.name / "_runtime", cwd=package)
     notices = (RUNTIME / "WASM-NOTICES").read_text(encoding="utf-8")
     (package / "LICENSE").write_text(notices + "\n" + (ROOT / "LICENSE").read_text(), encoding="utf-8")
-    run("npm", "pack", "--ignore-scripts", "--offline", "--silent", "--pack-destination", out, cwd=package, env=env)
+    env = dict(os.environ, npm_config_cache=str(stage / ".npm"))
+    run("npm", "pack", "--ignore-scripts", "--offline", "--silent", cwd=package, env=env)
+    (archive,) = package.glob("*.tgz")
+    check_archive(archive, [ROOT, Path.home()])
+    print(name, "npm bytes", archive.stat().st_size)
+    return archive
 
 
 def python(plugin, stage, out, env):
@@ -118,7 +128,6 @@ def build(plugin, stage, target):
         CARGO_TARGET_DIR=str(target),
         PYO3_PYTHON=sys.executable,
         AGENT_INSIDE_CALCULATOR=str(plugin / "runtime"),
-        npm_config_cache=str(stage / ".npm"),
     )
     registry = Path(os.environ.get("CARGO_HOME", Path.home() / ".cargo"))
     env["CARGO_ENCODED_RUSTFLAGS"] = "\x1f".join(
@@ -167,24 +176,19 @@ def build(plugin, stage, target):
     run("node", HERE / "test/equivalence.mjs", wasm, plugin / "test/cases.json", cwd=stage)
     out = stage / "packages"
     out.mkdir()
-    typescript(plugin, stage, out, env)
     python(plugin, stage, out, env)
-    (npm,) = out.glob("*.tgz")
     (wheel,) = out.glob("*.whl")
-    for file in (npm, wheel):
-        check_archive(file, [ROOT, target, Path.home()])
+    check_archive(wheel, [ROOT, target, Path.home()])
     print(
         plugin.name,
         "bytes",
         "Wasm",
         binary.stat().st_size,
-        "npm",
-        npm.stat().st_size,
         "Python",
         wheel.stat().st_size,
         flush=True,
     )
-    return npm, wheel
+    return wasm, wheel
 
 
 def owned(path):
@@ -195,18 +199,22 @@ def owned(path):
     try:
         if path.name.startswith(f"agent-inside-{slug}-") and path.suffix == ".tgz":
             with tarfile.open(path, "r:gz") as archive:
+                files = set(archive.getnames())
+                if "package/lib/index.js" in files and any(f.endswith("/_runtime/engine.js") for f in files):
+                    manifest = archive.extractfile("package/package.json")
+                    return manifest is not None and json.load(manifest).get("name") == f"@agent-inside/{slug}"
                 return {
                     "package/lib/_runtime/host.js",
                     "package/lib/_runtime/engine.js",
                     "package/lib/_runtime/binary.js",
-                } <= set(archive.getnames())
+                } <= files
         module = "agent_inside_" + slug.replace("-", "_")
         if path.name.startswith(module + "-") and path.suffix == ".whl":
             with ZipFile(path) as archive:
                 return {f"{module}/_runtime/__init__.py", f"{module}/_runtime/_calculators.abi3.so"} <= set(
                     archive.namelist()
                 )
-    except (tarfile.TarError, BadZipFile, EOFError, OSError):
+    except (tarfile.TarError, BadZipFile, EOFError, OSError, KeyError, ValueError, AttributeError):
         return False
     return False
 

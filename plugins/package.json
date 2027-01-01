@@ -1,5 +1,4 @@
 {
   "private": true,
-  "type": "module",
-  "imports": { "#calculator": "./sdk/typescript/host.ts" }
+  "type": "module"
 }
