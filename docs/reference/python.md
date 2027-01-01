@@ -114,12 +114,14 @@ BeforeGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get
 
 Narrow tools, annotate current reads or supply context for this request.
 
+An answer requires a new, complete batch of authorized reads.
 Replacements change only the model's view. Notes annotate that view.
 Conflicting replacements keep the original result.
 
 - `active_tools: list[str] | tuple[str, ...]`
 - `context: str`
 - `notes: list[PluginNote] | tuple[PluginNote, ...]`
+- `answer: str`
 - `replacements: list[_Replacement] | tuple[_Replacement, ...]`
 
 ### `Compression`

@@ -314,6 +314,14 @@ readonly activeTools?: readonly string[];
 
 Intersect with the available names. An empty list offers no tools.
 
+##### answer?
+
+```ts
+readonly answer?: string;
+```
+
+Answer from a complete fresh batch. Only plain text turns are eligible.
+
 ##### context?
 
 ```ts

@@ -449,6 +449,8 @@ export type BeforeGenerateOutput = {
   readonly notes?: readonly { readonly readIndex: number; readonly text: string }[];
   /** Display a different public JSON value to this model request only. */
   readonly replacements?: readonly { readonly readIndex: number; readonly result: JSONValue }[];
+  /** Answer from a complete fresh batch. Only plain text turns are eligible. */
+  readonly answer?: string;
 };
 
 type PluginHooks = {
@@ -468,6 +470,7 @@ export type PluginChanges = {
   context?: string;
   notes?: Record<number, string>;
   replacements?: Record<number, JSONValue>;
+  answer?: string;
 };
 
 export type PluginAccess = {

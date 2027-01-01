@@ -545,6 +545,7 @@ class Agent:
             history = cmd["history"]
             alternate = measured = None
             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=history)
+            completed = None
 
             def shrink(error):
                 nonlocal prompt
@@ -601,6 +602,10 @@ class Agent:
                         del limits["prepare"]
                         return False
 
+                    nonlocal completed
+                    if adapter is None and "answer" in changes:
+                        completed = {"text": changes["answer"]}
+                        return True
                     narrow(kwargs, visible, changes)
                     if not adapted:
                         kwargs["tools"] = deepcopy(kwargs["tools"])
@@ -624,6 +629,10 @@ class Agent:
                     except PreflightLimit as error:
                         if not shrink(error):
                             raise
+                        if isinstance(error, RebuildRequest) and completed is not None:
+                            hooks.check()
+                            hooks.direct = True
+                            return completed
                 if hooks:
                     kwargs["history"] = deepcopy(kwargs["history"])
             if purpose is None and files:
@@ -650,6 +659,10 @@ class Agent:
                     except PreflightLimit as error:
                         if not adapted or not shrink(error):
                             raise
+                        if isinstance(error, RebuildRequest) and completed is not None:
+                            hooks.check()
+                            hooks.direct = True
+                            return completed
                         if not has_access():
                             raise PermissionError("Access denied")
                 value, tokens = response if isinstance(response, tuple) else (response, None)
@@ -700,6 +713,7 @@ class Agent:
                 infer,
                 _tool_progress,
                 reset,
+                lambda text: emit_text(text) if _observer and _observer.on_text else None,
                 adapter,
                 json.dumps(options["output"]) if adapter else None,
                 has_access,
@@ -734,6 +748,7 @@ class Agent:
         infer,
         progress,
         reset,
+        deliver,
         adapter,
         answer_schema,
         has_access,
@@ -854,6 +869,9 @@ class Agent:
                     if not has_access():
                         raise PermissionError("Access denied")
                     return _TypedRestoredReply(restored, history=history, usage=totals)
+                if hooks and adapter is None and (hooks.direct):
+                    hooks.check()
+                    deliver(cmd["complete"])
                 return _Completed(cmd["complete"] if adapter is None else output, usage=totals)
             if "stop" in cmd:
                 reset()
@@ -874,6 +892,7 @@ class Agent:
                     value["outputSchema"] = compact_json(spec["outputSchema"])
                 if hooks:
                     hooks.read_specs.append(spec)
+                    hooks.fresh = hooks.batch_allowed
                 unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
@@ -905,7 +924,8 @@ class Agent:
             if isinstance(value, _Stop):
                 reset()
                 return value
-
+            if hooks and proposed:
+                hooks.batch_allowed = not any(call["name"] in self._actions for call, _, _ in proposed)
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:

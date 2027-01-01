@@ -42,6 +42,10 @@ fn validate(reply: &Value, offered: &HashSet<&str>, reads: usize) -> Option<()> 
                     text(&note["text"])?;
                 }
             }
+
+            "answer" if reads > 0 => {
+                text(value)?;
+            }
             "replacements" => {
                 for entry in value.as_array()? {
                     if entry.as_object()?.len() != 2 || entry["readIndex"].as_u64()? >= reads as u64
@@ -108,7 +112,8 @@ impl Turn {
         let proposals: Value = serde_json::from_str(replies).ok()?;
         let mut changes = Value::Null;
         let mut remaining = REQUEST_LIMIT;
-
+        let mut answer = None;
+        let mut multiple = false;
         let mut views: Vec<(u64, Option<&Value>)> = Vec::new();
         for proposal in proposals.as_array()? {
             if validate(proposal, &offered, read_count).is_none() {
@@ -133,6 +138,10 @@ impl Turn {
                 continue;
             };
             remaining = left;
+
+            if let Some(text) = proposal.get("answer") {
+                multiple |= answer.replace(text).is_some_and(|prior| prior != text);
+            }
             if let Some(items) = proposal["replacements"].as_array() {
                 for entry in items {
                     // The original read batch is small. Track only the indices a
@@ -154,6 +163,10 @@ impl Turn {
                     append(&mut changes["notes"][index], &note["text"]);
                 }
             }
+        }
+
+        if let Some(text) = answer.filter(|_| !multiple) {
+            changes["answer"] = text.clone();
         }
 
         for (index, candidate) in views {
@@ -197,6 +210,26 @@ mod tests {
         assert_eq!(changes(json!([first, first, first])), Value::Null);
     }
 
+    #[test]
+    fn require_one_answer_after_reads_and_ignore_unsupported_controls() {
+        assert_eq!(
+            changes(json!([{"answer":"a"},{"answer":"a"}])),
+            json!({"answer":"a"})
+        );
+        assert!(Turn::plugin_changes("[]", 0, r#"[{"answer":"premature"}]"#).is_none());
+        assert_eq!(
+            changes(json!([{"stop":{"reason":"ignored"},"answer":"bad"},{"answer":"ok"}])),
+            json!({"answer":"ok"})
+        );
+        assert_eq!(
+            changes(json!([{"context":"ok","answer":"a"},{"answer":"b"},{"answer":"c"}])),
+            json!({"context":"ok"})
+        );
+        assert_eq!(
+            changes(json!([{"answer":" "},{"answer":"ok"}])),
+            json!({"answer":"ok"})
+        );
+    }
     #[test]
     fn ids_are_unique_and_portable() {
         assert!(Turn::valid_plugins(r#"["stock","next-day-2"]"#));

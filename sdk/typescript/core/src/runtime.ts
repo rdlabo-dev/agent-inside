@@ -265,6 +265,7 @@ export function runtime<C extends object>({
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
       const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
+      let direct = false;
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -364,6 +365,7 @@ export function runtime<C extends object>({
               }
               checkAccess();
             }
+            if (!answer && asking && direct) streamObserver?.onText?.(cmd.complete);
             return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
@@ -430,9 +432,16 @@ export function runtime<C extends object>({
             const selection = pending;
             if (selection) request.select(selection);
             attempt.bind(request);
-            const changes = selection;
+            const changes = attempt.finalize(selection);
 
             if (changes) request.apply(changes, bytes => !checkSize(bytes));
+            if (!answer && changes?.answer) {
+              checkAccess();
+              signal?.throwIfAborted();
+              direct = true;
+              input = { text: changes.answer };
+              continue;
+            }
           }
           let response;
           if (!classify) progress(compress ? 'compress' : 'generate');
@@ -468,6 +477,9 @@ export function runtime<C extends object>({
           if (compress || classify) {
             input = reply ? (response ?? { invalid: true }) : null;
             continue;
+          }
+          if (attempt && response && response.calls) {
+            attempt.response(response);
           }
           outputs = request.outputs;
           checked = [];

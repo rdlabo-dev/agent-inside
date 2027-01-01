@@ -56,6 +56,7 @@ class _Replacement(TypedDict):
 class BeforeGenerateOutput(TypedDict, total=False):
     """Narrow tools, annotate current reads or supply context for this request.
 
+    An answer requires a new, complete batch of authorized reads.
     Replacements change only the model's view. Notes annotate that view.
     Conflicting replacements keep the original result.
     """
@@ -63,6 +64,7 @@ class BeforeGenerateOutput(TypedDict, total=False):
     active_tools: list[str] | tuple[str, ...]
     context: str
     notes: list[PluginNote] | tuple[PluginNote, ...]
+    answer: str
     replacements: list[_Replacement] | tuple[_Replacement, ...]
 
 

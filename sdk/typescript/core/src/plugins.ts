@@ -32,7 +32,7 @@ function capture(value: unknown, limit: number): PluginReply | undefined {
     const wire = JSON.stringify(copy, modelNumber);
     if (wire === '{}') return;
     if (new TextEncoder().encode(wire).length <= limit)
-      return { wire, reads: 'notes' in copy || 'replacements' in copy };
+      return { wire, reads: 'notes' in copy || 'replacements' in copy || 'answer' in copy };
   } catch {
     // Non-JSON, cyclic and oversized records cannot enter the shared runtime.
   }
@@ -117,6 +117,8 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
     let denied = false;
     let currentTools: readonly PluginTool[] = [];
     const readTools: PluginTool[] = [];
+    let fresh = false;
+    let changeRequested = false;
 
     // Catching a denial inside a callback must not restore access.
     function recheck() {
@@ -164,6 +166,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
 
     function recordRead(name: string) {
       readTools.push(tool(name));
+      fresh = true;
     }
 
     function request(cmd: Inference, visible: Catalog, source: PluginRequest) {
@@ -171,6 +174,9 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       const answerOnly = !!cmd.answerOnly;
       const base = { question, step };
       currentTools = definitions(visible, source);
+      const canAnswer = fresh && !changeRequested;
+      fresh = false;
+      changeRequested = false;
       let rows: ReadPair[] | undefined;
       let reads: readonly PluginRead[] | undefined;
       // A provider may mutate its own input. A later review reads only host snapshots.
@@ -227,6 +233,13 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
         },
         beforeGenerate() {
           return propose(freeze({ ...base, tools: currentTools, answerOnly }), { getReads, readCount });
+        },
+        finalize(changes: PluginChanges | undefined) {
+          if (changes?.answer && (!canAnswer || !readCount())) delete changes.answer;
+          return changes;
+        },
+        response(value: { calls?: ReadPair['call'][]; text?: string }) {
+          changeRequested = !!value.calls?.some(call => !visible.get(call.name)?.read);
         },
       };
     }

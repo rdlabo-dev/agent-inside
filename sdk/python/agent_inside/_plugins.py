@@ -90,7 +90,7 @@ def _wire(value, limit):
         raise ValueError
     reply = {}
     for key, item in value.items():
-        if type(key) is not str or key not in ("active_tools", "context", "notes", "replacements"):
+        if type(key) is not str or key not in ("active_tools", "context", "notes", "answer", "replacements"):
             raise ValueError
         if key in ("active_tools", "notes", "replacements") and type(item) is tuple:
             if len(item) > limit:
@@ -164,6 +164,7 @@ class TurnHooks:
         self.denied = None
         self.step = -1
         self.read_specs = []
+        self.fresh = False
 
     def check(self):
         # A callback cannot swallow an authorization failure observed by an accessor.
@@ -212,6 +213,7 @@ class TurnHooks:
         return tuple(result)
 
     def before_generate(self, cmd, tools):
+        self.direct = False
         self.step += 1
         self.cmd = cmd
         self.specs = tools
@@ -238,13 +240,16 @@ class TurnHooks:
             finally:
                 access.close()
                 self.check()
+        fresh, self.fresh = self.fresh, False
         if not replies:
             return {}
-        count = len(self._eligible()) if fields.intersection(("notes", "replacements")) else 0
+        count = len(self._eligible()) if fields.intersection(("notes", "answer", "replacements")) else 0
         names = compact_json(list(tools)) if "activeTools" in fields else "[]"
         merged = self.turn.plugin_changes(names, count, "[" + ",".join(replies) + "]")
         self.check()
         changes = json.loads(merged) if merged else {}
+        if not fresh:
+            changes.pop("answer", None)
         return changes
 
 
