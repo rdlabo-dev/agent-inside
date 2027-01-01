@@ -454,11 +454,12 @@ export type BeforeGenerateOutput = {
 };
 
 type PluginHooks = {
-  /** Review proposed calls before validation.
+  /** Review proposed calls before validation. Review model answers before delivery.
    */
   readonly afterGenerate?: (
     input: Omit<BeforeGenerateInput, 'answerOnly'> & {
       readonly calls: readonly { readonly name: string; readonly args: PluginRead['args'] }[];
+      readonly text?: string;
     },
   ) => { readonly retry: { readonly feedback: string } } | void;
 

@@ -79,10 +79,10 @@ AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput
 
 ### `AfterGenerateInput`
 
-Review the offered calls before input validation. Drafts are detached.
+Review calls before input validation or a model draft before delivery.
 
 ```text
-AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_reads: Callable[[], tuple[PluginRead, ...]], calls)
+AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_reads: Callable[[], tuple[PluginRead, ...]], calls, text: str | None)
 ```
 
 ### `AfterGenerateOutput`

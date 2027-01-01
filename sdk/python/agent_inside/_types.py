@@ -75,13 +75,14 @@ class _Call(TypedDict):
 
 @dataclass(frozen=True)
 class AfterGenerateInput:
-    """Review the offered calls before input validation. Drafts are detached."""
+    """Review calls before input validation or a model draft before delivery."""
 
     question: str
     step: int
     tools: tuple[PluginTool, ...]
     get_reads: Callable[[], tuple[PluginRead, ...]]
     calls: tuple[_Call, ...]
+    text: str | None
 
 
 class _Feedback(TypedDict):

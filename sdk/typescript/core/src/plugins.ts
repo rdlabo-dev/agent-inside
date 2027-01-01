@@ -262,9 +262,13 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
           if (!callbacks.has('afterGenerate')) return;
           if (value.calls?.some(({ args }) => !args || typeof args !== 'object' || Array.isArray(args))) return;
           if (value.calls && new TextEncoder().encode(JSON.stringify(value.calls)).length > Turn.text_limit()) return;
-
+          if (value.text && new TextEncoder().encode(value.text).length > Turn.text_limit()) return;
           const calls = freeze(structuredClone(value.calls ?? []));
-          return propose('afterGenerate', { ...base, tools: currentTools, calls }, { getReads, readCount });
+          return propose(
+            'afterGenerate',
+            { ...base, tools: currentTools, calls, ...(value.text !== undefined && { text: value.text }) },
+            { getReads, readCount },
+          );
         },
       };
     }
@@ -272,6 +276,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
     return {
       request,
       recordRead,
+      review: callbacks.has('afterGenerate'),
     };
   };
 }

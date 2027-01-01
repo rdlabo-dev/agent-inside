@@ -289,13 +289,19 @@ class TurnHooks:
                     return {}
             except (TypeError, ValueError, KeyError):
                 return {}
-
+            text = None
+        elif (
+            type(response.get("text")) is str
+            and len(response["text"].encode("utf-8", "surrogatepass")) <= self.turn.text_limit()
+        ):
+            text = response["text"]
+            calls = ()
         else:
             return {}
 
         def draft(access):
             tools = _tools({name: self.specs[name] for name in visible})
-            return AfterGenerateInput(self.question, self.step, tools, access.read, deepcopy(calls))
+            return AfterGenerateInput(self.question, self.step, tools, access.read, deepcopy(calls), text)
 
         return self._run("afterGenerate", draft)
 

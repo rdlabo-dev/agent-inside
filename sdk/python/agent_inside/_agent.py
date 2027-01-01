@@ -639,7 +639,9 @@ class Agent:
                 kwargs["files"] = tuple(file.copy() for file in files)
             if adapted and _observer is not None and purpose is None:
                 method = model._generate_stream
-                allow_text = bool(cmd.get("stream") and _observer.on_text)
+                allow_text = bool(
+                    cmd.get("stream") and _observer.on_text and not (hooks and "afterGenerate" in hooks.callbacks)
+                )
                 stream_observer = _StreamObserver(
                     on_tool=lambda name: _tool_progress("tool", name),
                     on_text=emit_text if allow_text else None,
@@ -869,7 +871,7 @@ class Agent:
                     if not has_access():
                         raise PermissionError("Access denied")
                     return _TypedRestoredReply(restored, history=history, usage=totals)
-                if hooks and adapter is None and (hooks.direct):
+                if hooks and adapter is None and (hooks.direct or "afterGenerate" in hooks.callbacks):
                     hooks.check()
                     deliver(cmd["complete"])
                 return _Completed(cmd["complete"] if adapter is None else output, usage=totals)

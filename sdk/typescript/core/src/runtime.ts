@@ -365,7 +365,7 @@ export function runtime<C extends object>({
               }
               checkAccess();
             }
-            if (!answer && asking && direct) streamObserver?.onText?.(cmd.complete);
+            if (!answer && asking && (direct || hooks?.review)) streamObserver?.onText?.(cmd.complete);
             return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
@@ -450,7 +450,10 @@ export function runtime<C extends object>({
           const start = logger ? performance.now() : 0;
           let reply, tokens;
           try {
-            reply = await request.send(signal, streamObserver);
+            reply = await request.send(
+              signal,
+              hooks?.review && streamObserver ? { ...streamObserver, onText() {} } : streamObserver,
+            );
             if (reply.response instanceof Error) throw reply.response;
             response = reply.response;
           } catch (error) {
@@ -478,7 +481,7 @@ export function runtime<C extends object>({
             input = reply ? (response ?? { invalid: true }) : null;
             continue;
           }
-          if (attempt && response && response.calls) {
+          if (attempt && response && (response.calls || typeof response.text === 'string')) {
             const pending = attempt.response(response);
             const decision = pending;
             if (decision?.retry) {
