@@ -33,6 +33,8 @@ Even a correct value can receive the wrong label. In a [separate schema test][la
 | Send the entire graph | [F][display] improved from 15 to 66 of 96 at one step. At three it fell from 63 to 58 while tokens rose from 79,420 to 365,241. | **Reject as a default.** Benefit depended on what had disappeared. | A targeted addition beats both existing context and a short label at the same step limit. |
 | Compress history or grade from partial facts | [History checks][offline] saved 22 of 732 tokens while accepting five incorrect summaries. A verifier made 27 decisions on 48 answers, three wrong. | **Reject automatic acceptance.** A partial match can hide an absent or contradicted fact. | Independent evidence covers every required claim and its current revision. |
 
+See [request extraction](request-extraction/README.md#rejected-approaches) for the limits of fixing the whole request before seeing the columns, trusting a quote or adding rows to resolve ambiguity.
+
 ## Vector similarity
 
 The [offline V1–V8 tests][vectors] used sparse features with supplied roles. The scores describe these methods on small synthetic cases. The [challenge][challenge] tested model answers with incomplete metadata for V3 and V4. It included 16 variants from 14 source families.
