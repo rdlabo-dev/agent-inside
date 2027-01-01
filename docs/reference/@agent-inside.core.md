@@ -320,7 +320,7 @@ Intersect with the available names. An empty list offers no tools.
 readonly answer?: string;
 ```
 
-Answer from a complete fresh batch. Only plain text turns are eligible.
+Answer from a complete fresh batch. Structured answers require JSON text and pass normal output validation.
 
 ##### context?
 

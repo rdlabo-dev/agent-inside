@@ -180,14 +180,11 @@ impl Turn {
                     .as_array_mut()?
                     .retain(|name| keep.contains(name.as_str().unwrap()));
             }
-            // Limits can drop optional text, never reopen a filtered tool.
-            let Some(left) = remaining.checked_sub(size) else {
-                continue;
-            };
-            remaining = left;
-
+            // A budget omission must not silence a conflicting answer or projection.
+            let left = remaining.checked_sub(size);
             if let Some(text) = proposal.get("answer") {
-                multiple |= answer.replace(text).is_some_and(|prior| prior != text);
+                multiple |=
+                    left.is_none() || answer.replace(text).is_some_and(|prior| prior != text);
             }
             if let Some(items) = proposal["replacements"].as_array() {
                 for entry in items {
@@ -197,10 +194,14 @@ impl Turn {
                     if let Some((_, candidate)) = views.iter_mut().find(|(k, _)| *k == index) {
                         *candidate = None;
                     } else {
-                        views.push((index, entry.get("result")));
+                        views.push((index, left.map(|_| &entry["result"])));
                     }
                 }
             }
+            let Some(left) = left else {
+                continue;
+            };
+            remaining = left;
             if let Some(context) = proposal.get("context") {
                 append(&mut changes["context"], context);
             }
@@ -302,6 +303,36 @@ mod tests {
             Some(json!({"retry":{"feedback":"a\nb"}}).to_string())
         );
         assert_eq!(Turn::hook_changes("read", r), None);
+    }
+
+    #[test]
+    fn optional_text_cannot_decide_conflicts() {
+        let block = json!({"context":"x".repeat(16365)});
+        for (one, two) in [("A", "B"), ("B", "A")] {
+            let result = changes(json!([{"answer":one},block,block,block,block,{"answer":two}]));
+            assert!(result.get("answer").is_none());
+            let view = json!({"replacements":[{"readIndex":0,"result":one}]});
+            let result =
+                changes(json!([view,block,block,block,{"context":"x".repeat(16290)},view]));
+            assert!(result.get("replacements").is_none());
+        }
+    }
+    #[test]
+    fn rejected_repair_never_reopens_tools() {
+        let mut turn = Turn::new();
+        turn.advance(json!({"open":null,"guidance":{},"maxSteps":3}));
+        assert_eq!(
+            turn.advance(json!({"invalidOutput":true}))["answerOnly"],
+            true
+        );
+        assert_eq!(
+            turn.advance(json!({"pluginRetry":"verify"}))["answerOnly"],
+            true
+        );
+        assert_eq!(
+            turn.advance(json!({"pluginRetry":"again"}))["stop"],
+            "max_steps"
+        );
     }
     #[test]
     fn ids_are_unique_and_portable() {

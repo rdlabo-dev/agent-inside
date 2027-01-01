@@ -79,7 +79,10 @@ AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput
 
 ### `AfterGenerateInput`
 
-Review calls before input validation or a model draft before delivery.
+Review the validated call batch before execution or a model draft before delivery.
+
+With this hook the stream emits only accepted answer text, in one event.
+Calls contain the final wire arguments after any validation repair.
 
 ```text
 AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_reads: Callable[[], tuple[PluginRead, ...]], calls, text: str | None)
@@ -93,7 +96,10 @@ Decline this batch or draft and request a bounded retry.
 
 ### `ValidationErrorInput`
 
-Inspect invalid wire arguments without exposing validator internals.
+Inspect invalid tool inputs. A path is empty if no wire location is available.
+
+A single agreed correction to read arguments is revalidated once. If no
+correction succeeds, feedback is added to the normal validation hint.
 
 ```text
 ValidationErrorInput(question: str, step: int, tool: PluginTool, args: dict[str, JsonValue], issue)
@@ -160,7 +166,9 @@ BeforeGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get
 
 Narrow tools, annotate current reads or supply context for this request.
 
-An answer requires a new, complete batch of authorized reads.
+An answer requires a new, complete batch of authorized reads. It skips
+model generation and after_generate. Structured answers still go through
+the configured output validator.
 Replacements change only the model's view. Notes annotate that view.
 Conflicting replacements keep the original result.
 
@@ -168,7 +176,7 @@ Conflicting replacements keep the original result.
 - `context: str`
 - `notes: list[PluginNote] | tuple[PluginNote, ...]`
 - `answer: str`
-- `replacements: list[_Replacement] | tuple[_Replacement, ...]`
+- `replacements: list[PluginReplacement] | tuple[PluginReplacement, ...]`
 
 ### `Compression`
 
@@ -214,6 +222,13 @@ One authorized lookup from this turn with the tool definition offered for that c
 ```text
 PluginRead(tool: PluginTool, args: dict[str, JsonValue], result: JsonValue)
 ```
+
+### `PluginReplacement`
+
+Replace one model view by index in get_reads(). Other hooks still see the original.
+
+- `read_index: int`
+- `result: JsonValue`
 
 ### `PluginTool`
 

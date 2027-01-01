@@ -197,7 +197,10 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
           collect(reply);
         }
         if (!replies.length) return;
-        const names = 'tools' in input ? JSON.stringify((input.tools as PluginTool[]).map(tool => tool.name)) : '[]';
+        const names =
+          stage === 'beforeGenerate' && 'tools' in input
+            ? JSON.stringify((input.tools as PluginTool[]).map(tool => tool.name))
+            : '[]';
 
         const wire = '[' + replies.map(r => r.wire).join(',') + ']';
         const changes =
@@ -295,9 +298,6 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
         response(value: { calls?: ReadPair['call'][]; text?: string }) {
           changeRequested = !!value.calls?.some(call => !visible.get(call.name)?.read);
           if (!callbacks.has('afterGenerate')) return;
-          if (value.calls?.some(({ args }) => !args || typeof args !== 'object' || Array.isArray(args))) return;
-          if (value.calls && new TextEncoder().encode(JSON.stringify(value.calls)).length > Turn.text_limit()) return;
-          if (value.text && new TextEncoder().encode(value.text).length > Turn.text_limit()) return;
           const calls = freeze(structuredClone(value.calls ?? []));
           return propose(
             'afterGenerate',

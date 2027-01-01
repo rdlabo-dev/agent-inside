@@ -638,17 +638,20 @@ impl Turn {
                 }
                 self.generate(&hint)
             }
-            Phase::Generate if input.get("pluginRetry").is_some() => {
-                match input["pluginRetry"]
+            phase @ (Phase::Generate | Phase::AnswerOnly) if input.get("pluginRetry").is_some() => {
+                let Some(feedback) = input["pluginRetry"]
                     .as_str()
                     .filter(|s| !s.trim().is_empty() && s.len() <= LIMIT)
-                {
-                    Some(feedback) => self.generate(feedback),
-                    None => json!({"stop":"error"}),
+                else {
+                    return json!({"stop":"error"});
+                };
+                let restricted = matches!(phase, Phase::AnswerOnly);
+                let cmd = self.generate(feedback);
+                if restricted && cmd.get("generate").is_some() {
+                    self.answer_only(cmd)
+                } else {
+                    cmd
                 }
-            }
-            Phase::AnswerOnly if input.get("pluginRetry").is_some() && self.remaining == 0 => {
-                json!({"stop":"max_steps"})
             }
             // Only malformed answer text can be repaired against a schema.
             Phase::Generate | Phase::AnswerOnly if self.structured && input.is_null() => {

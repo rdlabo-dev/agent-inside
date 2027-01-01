@@ -48,7 +48,9 @@ class PluginNote(TypedDict):
     text: str
 
 
-class _Replacement(TypedDict):
+class PluginReplacement(TypedDict):
+    """Replace one model view by index in get_reads(). Other hooks still see the original."""
+
     read_index: int
     result: JsonValue
 
@@ -56,7 +58,9 @@ class _Replacement(TypedDict):
 class BeforeGenerateOutput(TypedDict, total=False):
     """Narrow tools, annotate current reads or supply context for this request.
 
-    An answer requires a new, complete batch of authorized reads.
+    An answer requires a new, complete batch of authorized reads. It skips
+    model generation and after_generate. Structured answers still go through
+    the configured output validator.
     Replacements change only the model's view. Notes annotate that view.
     Conflicting replacements keep the original result.
     """
@@ -65,7 +69,7 @@ class BeforeGenerateOutput(TypedDict, total=False):
     context: str
     notes: list[PluginNote] | tuple[PluginNote, ...]
     answer: str
-    replacements: list[_Replacement] | tuple[_Replacement, ...]
+    replacements: list[PluginReplacement] | tuple[PluginReplacement, ...]
 
 
 class _Call(TypedDict):
@@ -75,7 +79,10 @@ class _Call(TypedDict):
 
 @dataclass(frozen=True)
 class AfterGenerateInput:
-    """Review calls before input validation or a model draft before delivery."""
+    """Review the validated call batch before execution or a model draft before delivery.
+
+    With this hook the stream emits only accepted answer text, in one event.
+    Calls contain the final wire arguments after any validation repair."""
 
     question: str
     step: int
@@ -103,7 +110,10 @@ class _Issue:
 
 @dataclass(frozen=True)
 class ValidationErrorInput:
-    """Inspect invalid wire arguments without exposing validator internals."""
+    """Inspect invalid tool inputs. A path is empty if no wire location is available.
+
+    A single agreed correction to read arguments is revalidated once. If no
+    correction succeeds, feedback is added to the normal validation hint."""
 
     question: str
     step: int

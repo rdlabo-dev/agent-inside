@@ -592,16 +592,16 @@ class Agent:
 
                 limits["on_ready"] = ready
                 changes = await hooks.before_generate(cmd, tools)
+                if "answer" in changes:
+                    # No provider request. The question and token budget were checked above.
+                    hooks.check()
+                    hooks.direct = True
+                    return {"text": changes["answer"]}
                 narrow(kwargs, visible, changes)
                 if text := changes.get("context"):
                     prompt = f"Context:\n{text}\n\n{original}"
                 history, alternate, kwargs["history"] = model_history(history, changes, adapted)
 
-                if adapter is None and "answer" in changes:
-                    # No provider request. The question and token budget were checked above.
-                    hooks.check()
-                    hooks.direct = True
-                    return {"text": changes["answer"]}
             if adapted:
                 # Check size and budget together once the provider payload is ready.
                 if hooks:
@@ -903,11 +903,17 @@ class Agent:
             specs = {name: self._spec(name, fn) for name, fn in visible.items()}
             response = await infer(cmd, specs, visible, hooks)
 
-            if hooks and not hooks.direct and "afterGenerate" in hooks.callbacks:
-                decision = await hooks.review(response, visible)
-                if "retry" in decision:
-                    value, proposed = {"pluginRetry": decision["retry"]["feedback"]}, []
-                    continue
+            if hooks and ("validation" in hooks.callbacks or "afterGenerate" in hooks.callbacks):
+                # A provider can retain its arguments. Detach the batch before a
+                # repair or review yields to another task, including later siblings.
+                if isinstance(response, dict) and "calls" in response:
+                    try:
+                        calls = compact_json(response["calls"])
+                        if len(calls.encode()) > Turn.body_limit():
+                            raise Limit("request_size")
+                        response = {"calls": json.loads(calls)}
+                    except (TypeError, ValueError, RecursionError):
+                        return _Stop("error")
             value, proposed = self._validate_calls(response, visible, specs)
             if hooks and "validation" in hooks.callbacks and isinstance(response, dict) and "calls" in response:
                 while isinstance(value, dict) and "invalidCall" in value:
@@ -935,6 +941,11 @@ class Agent:
             if isinstance(value, _Stop):
                 reset()
                 return value
+            if hooks and not hooks.direct and "afterGenerate" in hooks.callbacks:
+                decision = await hooks.review(value, visible)
+                if "retry" in decision:
+                    value, proposed = {"pluginRetry": decision["retry"]["feedback"]}, []
+                    continue
             if hooks and proposed:
                 hooks.batch_allowed = not any(call["name"] in self._actions for call, _, _ in proposed)
             if adapter and value is not None and "text" in value:

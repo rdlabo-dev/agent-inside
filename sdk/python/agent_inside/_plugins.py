@@ -8,7 +8,7 @@ from copy import deepcopy
 from inspect import iscoroutine
 
 from ._callbacks import _AnnotatedRead
-from ._limits import compact_json
+from ._limits import Limit, compact_json
 from ._types import (
     AfterGenerateInput,
     BeforeGenerateInput,
@@ -32,6 +32,8 @@ def bind_plugins(plugins):
     for plugin in plugins:
         try:
             name, hooks = plugin.id, plugin.hooks
+            if hooks is None:
+                raise TypeError("Expected hooks")
             timeout = getattr(plugin, "timeout_ms", missing)
         except Exception as error:
             raise TypeError("Expected a plugin with id and hooks") from error
@@ -340,27 +342,17 @@ class TurnHooks:
     async def review(self, response, visible):
         if not isinstance(response, dict):
             return {}
-        if "calls" in response:
-            try:
-                records = [
-                    {"name": str.__str__(call["name"]), "args": call["args"]}
-                    for call in response["calls"]
-                    if str.__str__(call["name"]) in visible and type(call["args"]) is dict
-                ]
-                calls = tuple(json.loads(_bounded_json(records, self.turn.text_limit())))
-                if not calls or len(calls) != len(response["calls"]):
-                    return {}
-            except (TypeError, ValueError, KeyError):
-                return {}
-            text = None
-        elif (
-            type(response.get("text")) is str
-            and len(response["text"].encode("utf-8", "surrogatepass")) <= self.turn.text_limit()
-        ):
-            text = response["text"]
-            calls = ()
+        calls = tuple(response.get("calls", ()))
+        text = response.get("text")
+        if calls:
+            size = len(compact_json(calls).encode())
+        elif type(text) is str:
+            size = len(text.encode("utf-8", "surrogatepass"))
         else:
             return {}
+        if size > self.turn.text_limit():
+            # An unreviewed batch must not start executing even its first call.
+            raise Limit("request_size")
 
         def draft(access):
             tools = _tools({name: self.specs[name] for name in visible})

@@ -416,85 +416,77 @@ export function runtime<C extends object>({
           if (attempt) {
             const pending = attempt.beforeGenerate();
             selection = attempt.finalize(pending instanceof Promise ? await pending : pending);
-            if (!answer && selection?.answer) {
-              checkAccess();
-              signal?.throwIfAborted();
-              direct = true;
-              input = { text: selection.answer };
+            if (selection && !selection.answer) request.select(selection);
+          }
+
+          let response;
+          direct = !!selection?.answer;
+          if (selection?.answer) {
+            checkAccess();
+            signal?.throwIfAborted();
+            response = { text: selection.answer, calls: undefined };
+          } else {
+            let limitReason = checkSize(request.bytes);
+            let compact = false;
+            while (limitReason === 'request_size') {
+              const omit = Turn.request_omission(
+                questionBytes,
+                cmd.history.some(entry => Object.hasOwn(entry, 'previousReads')),
+                request.outputs.size > 0,
+                !compact && !!cmd.hintedGenerate,
+              );
+              if (omit === 'previousReads') {
+                for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
+              } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
+              else break;
+              request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
+              if (selection) request.select(selection);
+              limitReason = checkSize(request.bytes);
+            }
+            if (compress && limitReason) {
+              input = { skipped: limitReason };
               continue;
             }
-            if (selection) request.select(selection);
-          }
-          let limitReason = checkSize(request.bytes);
-          let compact = false;
-          while (limitReason === 'request_size') {
-            const omit = Turn.request_omission(
-              questionBytes,
-              cmd.history.some(entry => Object.hasOwn(entry, 'previousReads')),
-              request.outputs.size > 0,
-              !compact && !!cmd.hintedGenerate,
-            );
-            if (omit === 'previousReads') {
-              for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
-            } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
-            else break;
-            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
-            if (selection) request.select(selection);
-            limitReason = checkSize(request.bytes);
-          }
-          if (compress && limitReason) {
-            input = { skipped: limitReason };
-            continue;
-          }
-          if (limitReason) return { stop: 'limit', limitReason };
-          if (attempt) {
-            attempt.bind(request);
-            if (selection) request.apply(selection, bytes => !checkSize(bytes));
-          }
-          let response;
-          if (!classify) progress(compress ? 'compress' : 'generate');
-          checkAccess();
-          signal?.throwIfAborted();
-          const start = logger ? performance.now() : 0;
-          let reply, tokens;
-          try {
-            reply = await request.send(
-              signal,
-              hooks?.review && streamObserver ? { ...streamObserver, onText() {} } : streamObserver,
-            );
-            if (reply.response instanceof Error) throw reply.response;
-            response = reply.response;
-          } catch (error) {
+            if (limitReason) return { stop: 'limit', limitReason };
+            if (attempt) {
+              attempt.bind(request);
+              if (selection) request.apply(selection, bytes => !checkSize(bytes));
+            }
+            if (!classify) progress(compress ? 'compress' : 'generate');
+            checkAccess();
             signal?.throwIfAborted();
-            if (streamObserver && !compress && !classify) checkAccess();
-            if (!compress) throw error;
-          } finally {
-            tokens = record(totals, reply?.counts);
-          }
-          if (logger) {
-            const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
-            emit(logger, 'debug', start, {
-              event: 'generate',
-              ...(purpose && { purpose }),
-              ...(tier && !(classify && router) && { tier }),
-              ...(tokens !== undefined && { tokens }),
-            });
-          }
-          signal?.throwIfAborted();
-          if (tokenBudget !== undefined && reply?.counts?.invalid) {
-            reset();
-            return { stop: 'limit', limitReason: 'token_budget' };
-          }
-          if (compress || classify) {
-            input = reply ? (response ?? { invalid: true }) : null;
-            continue;
-          }
-          if (attempt && response && (response.calls || typeof response.text === 'string')) {
-            const pending = attempt.response(response);
-            const decision = pending instanceof Promise ? await pending : pending;
-            if (decision?.retry) {
+            const start = logger ? performance.now() : 0;
+            let reply, tokens;
+            try {
+              reply = await request.send(
+                signal,
+                hooks?.review && streamObserver ? { ...streamObserver, onText() {} } : streamObserver,
+              );
+              if (reply.response instanceof Error) throw reply.response;
+              response = reply.response;
+            } catch (error) {
+              signal?.throwIfAborted();
+              if (streamObserver && !compress && !classify) checkAccess();
+              if (!compress) throw error;
+            } finally {
+              tokens = record(totals, reply?.counts);
+            }
+            if (logger) {
+              const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
+              emit(logger, 'debug', start, {
+                event: 'generate',
+                ...(purpose && { purpose }),
+                ...(tier && !(classify && router) && { tier }),
+                ...(tokens !== undefined && { tokens }),
+              });
+            }
+            signal?.throwIfAborted();
+            if (tokenBudget !== undefined && reply?.counts?.invalid) {
               reset();
-              input = { pluginRetry: decision.retry.feedback };
+              return { stop: 'limit', limitReason: 'token_budget' };
+            }
+            if (compress || classify) {
+              input = reply ? (response ?? { invalid: true }) : null;
               continue;
             }
           }
@@ -532,6 +524,23 @@ export function runtime<C extends object>({
           if (response === undefined) {
             reset();
             return { stop: 'error' };
+          }
+          if (!direct && attempt && response && (response.calls || typeof response.text === 'string')) {
+            // A review must see the whole validated batch, including a repaired call.
+            if (hooks?.review) {
+              if (response.calls?.some(({ args }) => !args || typeof args !== 'object' || Array.isArray(args)))
+                return { stop: 'error' };
+              const draft = response.calls ? JSON.stringify(response.calls) : response.text;
+              if (new TextEncoder().encode(draft).length > Turn.text_limit())
+                return { stop: 'limit', limitReason: 'request_size' };
+            }
+            const pending = attempt.response(response);
+            const decision = pending instanceof Promise ? await pending : pending;
+            if (decision?.retry) {
+              reset();
+              input = { pluginRetry: decision.retry.feedback };
+              continue;
+            }
           }
           if (answer && typeof response?.text === 'string') {
             let raw: unknown;

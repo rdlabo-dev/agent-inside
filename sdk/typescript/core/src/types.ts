@@ -449,12 +449,12 @@ export type BeforeGenerateOutput = {
   readonly notes?: readonly { readonly readIndex: number; readonly text: string }[];
   /** Display a different public JSON value to this model request only. */
   readonly replacements?: readonly { readonly readIndex: number; readonly result: JSONValue }[];
-  /** Answer from a complete fresh batch. Only plain text turns are eligible. */
+  /** Answer from a complete fresh batch. Structured answers require JSON text and pass normal output validation. */
   readonly answer?: string;
 };
 
 type PluginHooks = {
-  /** Review proposed calls before validation. Review model answers before delivery.
+  /** Review validated wire calls before dispatch, including corrections. A reviewer buffers model answers until accepted.
    */
   readonly afterGenerate?: (
     input: Omit<BeforeGenerateInput, 'answerOnly'> & {
@@ -474,7 +474,7 @@ type PluginHooks = {
     | { readonly feedback: string; readonly args?: never }
     | void;
 
-  /** Adjust one ordinary model request. Return nothing to leave it unchanged. */
+  /** Adjust one ordinary model request before admission. Return nothing to leave it unchanged. */
   readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
 };
 
