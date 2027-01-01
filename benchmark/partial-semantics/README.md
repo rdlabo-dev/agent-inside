@@ -18,6 +18,8 @@ The [MCP and ranking follow-up](mcp/README.md) tests which descriptions reach th
 
 [Field descriptions](../../docs/concepts/benchmarks.md#output-field-descriptions) were already available to both arms. Repeating them increased total tokens on all three sets. Median time moved in both directions. In H every variant read on all 12 trials that prohibited it. These runs cannot tell us the effect of asking developers to write new descriptions. See the [presentation controls](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live.md) and [incomplete reference study](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/live-oracle/handoff.md).
 
+Column descriptions can also change how the model restates a request. In a [separate extraction study](request-extraction/README.md), Luna retained the requested subject and property in 89.1% of trials with the question alone, 76.3% with column names and descriptions, and 76.8% with the rows as well.
+
 ## What if the harness already understood the request?
 
 An **oracle** supplied the interpretation, including field roles, restrictions and answer format. The harness still had to use authorized observations. It received no answer key. Across development and evaluation, the annotations identified the required reads for 386 of 400 questions. Obtaining that interpretation cost nothing in this simulation.
@@ -52,6 +54,8 @@ The short plan gained 25 Luna successes and lost 72. It failed the prespecified 
 
 The [optional local read](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/planning/hybrid.md) never triggered in confirmation, so the difference between Hybrid and the short plan cannot be attributed to that rule. In a separate test it proposed a read even after the user withdrew the request.
 
+Once the model could see the table, [having Luna specify filters](after-lookup/README.md) gave 135 correct results in 144 trials, compared with 93 for direct answers. On a separate challenge requiring logic outside the plan format, the filter method passed 0/8.
+
 ### Why we withdrew the original ranking
 
 We [compared three combinations](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a41f54e6b2a706a228f38c050/experiments/partial-semantics/evaluation/synthesis/README.md) on 48 English and 48 Japanese questions, each run three times with fresh Luna responses. All three required developers to declare the list key, row identifier and completeness flag.
@@ -74,6 +78,8 @@ The [follow-up](https://github.com/rdlabo-dev/agent-inside/blob/158d6939e18e352a
 - **Check which fact the user meant.** In 60 pairs with identical observations and different answers, 22 produced the same nonempty graph and 22 produced no graph on either side. With the numeric column hidden, none of 57 sums was determined across all candidate columns.
 
 In an offline replay of the same 240 table trials, leaving just boundary inclusion unknown (`edge`) still allowed 203 successes with 444,768 tokens, up from 173 with 528,309. Also hiding whether to keep or remove matches (`edgeInvert`) left 173 successes with 524,919 tokens. Hiding only AND versus OR (`connector`) yielded 188 with 491,322. Agreement helps only if the alternatives include the user's actual meaning. These are conditional estimates with no new timing measurements.
+
+Can a check catch a plan about the wrong subject? In a [separate verification study](plan-verification/README.md), 148 of 156 unsupported plans that passed a quote check would have worked for another subject. The study also measures how often rejecting a proposal leads to a correct answer.
 
 ## Earlier prototypes
 
