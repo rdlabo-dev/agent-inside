@@ -13,6 +13,8 @@ def calculator(plugin_id: str, dimensions: tuple[str, ...] | None = None) -> Age
             return None
 
         reads = [[r.tool.name, r.tool.output_schema, r.result] for r in ctx.get_reads()]
+        if not reads:
+            return None
         notes: list[PluginNote] = []
 
         def add(index: int, field: str, description: str, array: str | None, is_list: bool, facts: list[str]) -> None:

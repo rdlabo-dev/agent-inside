@@ -114,6 +114,22 @@ Omit `plugins` to repeat the test with the same model and tool. Compare
 the final answers, especially when a question leaves the choice of length
 open. Skipping a calculation does not force the model to clarify.
 
+## Combine with an app plugin
+
+The note `usable(cm)>120: false` describes one rope. It cannot establish
+which alternatives are in stock or whether to add one to an order.
+
+This calculator uses only [`beforeGenerate`](../../../docs/reference/plugins.md#hook-signatures)
+(Python `before_generate`). It adds a note and leaves the final answer
+to the model.
+
+If your app shortens a lookup with `replacements`, keep item identifiers
+and row order intact. The calculator uses the original readings, even
+when registered after your plugin. The model receives the shorter view
+and any notes that fit. An `afterGenerate` reviewer can check the draft
+against those same original readings. A direct `answer` from another
+plugin bypasses model generation and draft review.
+
 ## Check the boundary offline
 
 After installation, call the public hook with a sample lookup. The

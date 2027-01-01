@@ -1,6 +1,7 @@
+import type { AgentPlugin } from '@agent-inside/core';
 import { calculator } from '#calculator';
 
-/** Check a single length bound per reading, leaving selection and availability to the app. */
-export function lengthFacts() {
+/** Annotate each reading with a length comparison. The app decides which items qualify. */
+export function lengthFacts(): AgentPlugin {
   return calculator('length-facts');
 }

@@ -1,11 +1,12 @@
 """Exercise the installed SDK with a scripted model. No inference credentials or service access."""
 
+import asyncio
 import json
 from copy import deepcopy
 from pathlib import Path
 from typing import Annotated, Any, TypedDict
 
-from agent_inside import Agent, AgentHooks, AgentPlugin, memory_storage, tool
+from agent_inside import Agent, AgentHooks, AgentPlugin, AsyncAgentHooks, AsyncAgentPlugin, memory_storage, tool
 from pydantic import Field, JsonValue
 
 PANEL = json.loads(Path("dist/panel.json").read_text())
@@ -24,7 +25,7 @@ def same_json(left, right):
     return left == right
 
 
-async def journey(row, plugins, shape, revoke=False):
+async def journey(row, plugins, shape, revoke=False, projection=None):
     name, question, field, description, tokens, _, *extra = row
     values = [json.loads(t) for t in tokens]
     executions, requests = [], []
@@ -93,13 +94,15 @@ async def journey(row, plugins, shape, revoke=False):
         if isinstance(output, dict):
             continue
         original, note = output.split("\n")
-        assert same_json(json.loads(original), tools[len(notes)]["output"])
+        assert same_json(json.loads(original), projection if projection is not None else tools[len(notes)]["output"])
         notes.append(json.loads(note)["calculation"])
     return requests, notes, saved, len(executions), len(tools)
 
 
 async def replay(by_id):
     await check_siblings(by_id)
+    for plugin in by_id.values():
+        await check_projection(plugin)
     all_reports = {}
     for shape in ("single", "record", "list"):
         report = []
@@ -169,3 +172,28 @@ async def check_siblings(by_id):
         assert same_json(seen, [data]), (key, kind)
         outputs = [entry["result"] for entry in requests[1]["history"]]
         assert same_json(outputs, expected), (key, kind, outputs)
+
+
+async def check_projection(plugin):
+    row = next(item for item in PANEL["cases"] if item[5] and item[5][0] == plugin.id)
+    _, expected, saved, _, _ = await journey(row, [plugin], "list")
+    titles = [f"Offer {i}" for i in range(len(row[4]))]
+    reviewed = []
+
+    def project(ctx):
+        if ctx.step:
+            return {"replacements": [{"read_index": 0, "result": titles}]}
+
+    async def review(ctx):
+        if ctx.text:
+            await asyncio.sleep(0)
+            reviewed.append(ctx.get_reads()[0].result)
+
+    display = AsyncAgentPlugin(
+        id="titles", timeout_ms=1000, hooks=AsyncAgentHooks(before_generate=project, after_generate=review)
+    )
+    for order in ([display, plugin], [plugin, display]):
+        _, notes, actual, _, _ = await journey(row, order, "list", projection=titles)
+        assert notes == expected and same_json(actual, saved)
+        assert same_json(reviewed, [saved[-1]["tools"][0]["output"]])
+        reviewed.clear()

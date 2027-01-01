@@ -1,11 +1,11 @@
-import type { AgentPlugin, BeforeGenerateInput } from '@agent-inside/core';
+import type { AgentPlugin, BeforeGenerateInput, BeforeGenerateOutput } from '@agent-inside/core';
 import * as engine from './engine.js';
 import decode from './binary.js';
 
 let loaded = false;
 
 export function calculator(id: string, dimensions?: string[]): AgentPlugin {
-  function beforeGenerate({ question, step, getReads }: BeforeGenerateInput) {
+  function beforeGenerate({ question, step, getReads }: BeforeGenerateInput): BeforeGenerateOutput | undefined {
     if (!step) return;
     if (!loaded) {
       engine.initSync({ module: decode() });
@@ -14,6 +14,7 @@ export function calculator(id: string, dimensions?: string[]): AgentPlugin {
     if (!engine.applicable(question)) return;
 
     const reads = getReads().map(({ tool, result }) => [tool.name, tool.outputSchema, result]);
+    if (!reads.length) return;
     const notes: { readIndex: number; text: string }[] = [];
     engine.annotate(
       question,
