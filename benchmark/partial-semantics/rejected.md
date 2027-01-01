@@ -33,6 +33,8 @@ Even a correct value can receive the wrong label. In a [separate schema test][la
 | Send the entire graph | [F][display] improved from 15 to 66 of 96 at one step. At three it fell from 63 to 58 while tokens rose from 79,420 to 365,241. | **Reject as a default.** Benefit depended on what had disappeared. | A targeted addition beats both existing context and a short label at the same step limit. |
 | Compress history or grade from partial facts | [History checks][offline] saved 22 of 732 tokens while accepting five incorrect summaries. A verifier made 27 decisions on 48 answers, three wrong. | **Reject automatic acceptance.** A partial match can hide an absent or contradicted fact. | Independent evidence covers every required claim and its current revision. |
 
+See [request extraction](request-extraction/README.md#rejected-approaches) for the limits of fixing the whole request before seeing the columns, trusting a quote or adding rows to resolve ambiguity.
+
 ## Vector similarity
 
 The [offline V1–V8 tests][vectors] used sparse features with supplied roles. The scores describe these methods on small synthetic cases. The [challenge][challenge] tested model answers with incomplete metadata for V3 and V4. It included 16 variants from 14 source families.
@@ -138,6 +140,8 @@ Each [development comparison][combinations] reports **baseline / left alone / ri
 | **Static notes** Help the three finalists with extra cues | [Fresh tests][unit] gave 107 → 105, 98 → 93 and 95 → 93 successes, each of 144. | **Hold.** Tokens per success rose in all three. Adjusted intervals included zero. | A specific missing fact justifies the added prompt and benefits transfer across tasks. |
 | **Consensus** Answer despite a missing comparison detail | In [replay][follow], hiding just boundary inclusion gave 203/240 versus 173 for the SDK. Also hiding whether to keep matches gave 173. | **Reject agreement over an incomplete set.** A third plausible interpretation can change the answer. | The alternatives cover the request and all give the same answer on complete, authorized evidence. |
 
+See [decisions after lookup](after-lookup/README.md#rejected-approaches) for numeric ordering hints, row selection, filters and feedback about missing evidence.
+
 ### Clarification, evidence and control
 
 The [later live study][handoff] stopped at 3,946 of 24,600 development paths. It used Luna and never reached confirmation. Its IDs are local to that study. For example, its R6 concerns display descriptions, while Oracle R6 concerns column projection. The last two rows use [separate first-request tests][validation].
@@ -152,6 +156,8 @@ The [later live study][handoff] stopped at 3,946 of 24,600 development paths. It
 | **G3r, G71 and G72** Resolve references before the model | Five-hop resolution improved 5 → 31 of 44. In the SDK, resolution improved 29 → 38 of 44 and added 56 ms to the median. Extra prose yielded 37. | **Retest resolution alone.** The deep chains were constructed. Extra verbalization showed no clear advantage. | Existing references have one verified target and results transfer without new aliases. |
 | **Validation** Infer intent from valid arguments | Six of eight wrong proposals passed the original validators. A model turned 8.5 guests into eight. | **Reject validation as proof of intent.** A valid value can still be a substitution. | Keep validation and check the value against the current request separately. |
 | **E and K** Let the model authorize retries and substitutions | Luna allowed 12/27 unsupported retries and 15/33 unsupported substitutions. The first local rules allowed 12 and 18. Explicit host checks allowed zero of either. | **Reject those shortcuts.** The trials measured proposals on synthetic inputs. No operation ran. | The host establishes current state, authority, effect and any user decision, including withdrawals. |
+
+See [plan verification](plan-verification/README.md#rejected-approaches) for the limits of matching words, checking quotations and trying another answer after rejecting a plan.
 
 ## Verify the record
 
