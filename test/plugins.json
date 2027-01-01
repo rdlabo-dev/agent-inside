@@ -17,6 +17,7 @@
     "units": ["cm", "inches", "m"],
     "heights": [25, 10]
   },
+  "fullBudget": { "tool": "measure", "copies": 6550, "context": "Stock" },
   "composition": [
     { "id": "label", "tools": ["another", "measure"], "context": "Use the label." },
     { "id": "inventory", "tools": ["measure"], "context": "Stock only." }

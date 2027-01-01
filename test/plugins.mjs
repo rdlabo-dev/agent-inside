@@ -514,6 +514,21 @@ assert.ok(JSON.stringify((await journey(smaller, [large])).requests.at(-1)).incl
 assert.deepEqual(await journey(budget, [large]), await journey(budget, []));
 assert.deepEqual(sizes, [3, 4]);
 
+// The selector (65,517 bytes) and context (19 bytes) exactly fill the proposal budget.
+{
+  const { tool, copies, context } = checks.fullBudget;
+  const { requests } = await journey(pair, [
+    onFollowUp('empty', () => ({})),
+    onFollowUp('select', () => ({ activeTools: Array(copies).fill(tool) })),
+    onFollowUp('label', () => ({ context })),
+  ]);
+  assert.deepEqual(
+    requests[1].tools.map(t => t.name),
+    [tool],
+  );
+  assert.equal(requests[1].prompt[1].content[0].text, 'Context:\n' + context + '\n\n' + measurements.count.question);
+}
+
 // Structured retries may receive context. Files and screen data stay private.
 {
   const { question, context, first, answer } = checks.structured;
@@ -589,4 +604,28 @@ assert.deepEqual(sizes, [3, 4]);
   await agent.run({ storage, action: 'approve', actionId: offer.actionId });
   assert.deepEqual(writes, approved);
   assert.deepEqual(hooks, [0, 1]);
+}
+
+// A cached read becomes ineligible if the public schema changes while suspended.
+{
+  const priceLabels = ['Per pack', 'Per pack'];
+  const row = { field: 'count', reads: [[4]], mixed: 'price', priceLabels };
+  const plain = await journey(row, []);
+  const seen = [];
+  const first = {
+    ...onFollowUp('inspect', async ({ getReads }) => {
+      seen.push(getReads().length);
+      await Promise.resolve();
+      priceLabels[1] = 'Per item';
+      seen.push(getReads().length);
+      return { notes: [{ readIndex: 0, text: 'Per pack' }] };
+    }),
+    timeoutMs: 1000,
+  };
+  const second = onFollowUp('observe', ({ getReads }) => {
+    seen.push(getReads().length);
+  });
+  const actual = await journey(row, [first, second]);
+  assert.deepEqual(seen, [1, 0, 0]);
+  assert.deepEqual(actual, plain);
 }

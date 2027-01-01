@@ -14,7 +14,7 @@ Only register trusted plugins. They can inspect the question, public tool
 definitions and all authorized public reads from the current turn.
 
 ```text
-Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[AgentPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[AgentPlugin | AsyncAgentPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -71,11 +71,44 @@ Raise before writing when the approved revision is stale. Managed actions report
 
 ### `AgentHooks`
 
-Run before_generate synchronously. Return None to leave the request unchanged.
+Register only the hooks you need. Return None to leave the request unchanged.
 
 ```text
-AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None)
+AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None, after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None, on_validation_error: Callable[[ValidationErrorInput], ValidationErrorOutput | None] | None = None)
 ```
+
+### `AfterGenerateInput`
+
+Review the validated call batch before execution or a model draft before delivery.
+
+With this hook the stream emits only accepted answer text, in one event.
+Calls contain the final wire arguments after any validation repair.
+
+```text
+AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_reads: Callable[[], tuple[PluginRead, ...]], calls, text: str | None)
+```
+
+### `AfterGenerateOutput`
+
+Decline this batch or draft and request a bounded retry.
+
+- `retry: _Feedback`
+
+### `ValidationErrorInput`
+
+Inspect invalid tool inputs. A path is empty if no wire location is available.
+
+A single agreed correction to read arguments is revalidated once. If no
+correction succeeds, feedback is added to the normal validation hint.
+
+```text
+ValidationErrorInput(question: str, step: int, tool: PluginTool, args: dict[str, JsonValue], issue)
+```
+
+### `ValidationErrorOutput`
+
+Supply feedback or propose one correction to revalidate for a read.
+
 
 ### `AgentPlugin`
 
@@ -83,9 +116,29 @@ Trusted local hooks with a unique ID such as 'stock-check'.
 
 Start the ID with a lowercase ASCII letter. Use only lowercase ASCII letters
 and digits, optionally separating words with a single hyphen.
+Hooks run synchronously.
 
 ```text
 AgentPlugin(id: str, hooks: AgentHooks)
+```
+
+### `AsyncAgentHooks`
+
+Register only the hooks you need. Return None to leave the request unchanged.
+
+```text
+AsyncAgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None | Coroutine[Any, Any, BeforeGenerateOutput | None]] | None = None, after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None | Coroutine[Any, Any, AfterGenerateOutput | None]] | None = None, on_validation_error: Callable[[ValidationErrorInput], ValidationErrorOutput | None | Coroutine[Any, Any, ValidationErrorOutput | None]] | None = None)
+```
+
+### `AsyncAgentPlugin`
+
+Register trusted hooks that may return coroutines.
+
+Set timeout_ms from 1 to 60,000 for each coroutine. An expired hook
+cannot change its request. A synchronous callback cannot be preempted.
+
+```text
+AsyncAgentPlugin(id: str, hooks: AsyncAgentHooks, timeout_ms: int)
 ```
 
 ### `Attachment`
@@ -111,14 +164,19 @@ BeforeGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get
 
 ### `BeforeGenerateOutput`
 
-Narrow the offered tools or add context and notes for this request only.
+Narrow tools, annotate current reads or supply context for this request.
 
-The agent intersects active_tools lists and appends text in registration order.
-An unknown tool name or invalid note invalidates this hook's entire proposal.
+An answer requires a new, complete batch of authorized reads. It skips
+model generation and after_generate. Structured answers still go through
+the configured output validator.
+Replacements change only the model's view. Notes annotate that view.
+Conflicting replacements keep the original result.
 
 - `active_tools: list[str] | tuple[str, ...]`
 - `context: str`
 - `notes: list[PluginNote] | tuple[PluginNote, ...]`
+- `answer: str`
+- `replacements: list[PluginReplacement] | tuple[PluginReplacement, ...]`
 
 ### `Compression`
 
@@ -164,6 +222,13 @@ One authorized lookup from this turn with the tool definition offered for that c
 ```text
 PluginRead(tool: PluginTool, args: dict[str, JsonValue], result: JsonValue)
 ```
+
+### `PluginReplacement`
+
+Replace one model view by index in get_reads(). Other hooks still see the original.
+
+- `read_index: int`
+- `result: JsonValue`
 
 ### `PluginTool`
 

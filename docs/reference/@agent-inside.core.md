@@ -221,36 +221,28 @@ readonly id: string;
 ### AgentPlugin
 
 ```ts
-type AgentPlugin = object;
+type AgentPlugin<Mode extends "sync" | "async" = "sync"> = object & (Mode extends "async" ? object : object);
 ```
 
 Trusted local code. Register only plugins allowed to see the question and all public reads.
+Supply `{ id, hooks }` with any subset of these callbacks. Return nothing to keep the default.
 
-#### Properties
+- `beforeGenerate(input: BeforeGenerateInput)` returns a `BeforeGenerateOutput` for one request.
+- `onValidationError({ question, step, tool, args, issue })` returns `{ feedback }` or complete
+  read `{ args }` for revalidation. The issue has a field/index path and a generic message.
+- `afterGenerate({ question, step, tools, getReads, calls, text })` returns `{ retry: { feedback } }`
+  to reject a validated batch of `{ name, args }` calls or a model draft (`text` with empty `calls`).
 
-##### hooks
+For callbacks returning promises use `AgentPlugin<'async'>` and supply `timeoutMs`
+(1–60,000 milliseconds per hook). Late results are ignored and read access expires.
 
-```ts
-readonly hooks: object;
-```
+#### Type Parameters
 
-###### beforeGenerate?
-
-```ts
-readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
-```
-
-Run synchronously before each answer generation. Return nothing to leave the request unchanged.
-
-###### Parameters
-
-| Parameter | Type |
+| Type Parameter | Default type |
 | ------ | ------ |
-| `input` | [`BeforeGenerateInput`](#beforegenerateinput) |
+| `Mode` *extends* `"sync"` \| `"async"` | `"sync"` |
 
-###### Returns
-
-[`BeforeGenerateOutput`](#beforegenerateoutput) \| `void`
+#### Type Declaration
 
 ##### id
 
@@ -258,7 +250,7 @@ Run synchronously before each answer generation. Return nothing to leave the req
 readonly id: string;
 ```
 
-A stable name unique within this agent, for example `unit-conversion`.
+A stable name unique within this agent, for example unit-conversion.
 
 ***
 
@@ -268,7 +260,7 @@ A stable name unique within this agent, for example `unit-conversion`.
 type BeforeGenerateInput = object;
 ```
 
-The same unmodified snapshot for every plugin on this generation.
+An isolated snapshot of one ordinary request, shared across registered hooks.
 
 #### Properties
 
@@ -332,6 +324,14 @@ readonly activeTools?: readonly string[];
 
 Intersect with the available names. An empty list offers no tools.
 
+##### answer?
+
+```ts
+readonly answer?: string;
+```
+
+Answer from a complete fresh batch. Structured answers require JSON text and pass normal output validation.
+
 ##### context?
 
 ```ts
@@ -346,7 +346,15 @@ Text for the model only. The app's tool context stays private.
 readonly notes?: readonly object[];
 ```
 
-Append `{ readIndex, text }` to a lookup. Index into `getReads()`, starting at zero.
+Append a note to a lookup. Index into getReads(), starting at zero.
+
+##### replacements?
+
+```ts
+readonly replacements?: readonly object[];
+```
+
+Display a different public JSON value to this model request only.
 
 ***
 
@@ -657,7 +665,7 @@ toolId?: string;
 type PluginRead = object;
 ```
 
-A fresh lookup with the public arguments and result seen by the model.
+A fresh lookup with the original public arguments and result.
 
 #### Properties
 

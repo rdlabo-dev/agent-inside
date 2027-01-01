@@ -1,4 +1,4 @@
-//! A hook may narrow one inference and append text. It never edits the turn.
+//! Proposals affect one inference. The host validates and executes calls.
 use crate::{LIMIT, REQUEST_LIMIT, Turn, types::Phase};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -40,6 +40,19 @@ fn validate(reply: &Value, offered: &HashSet<&str>, reads: usize) -> Option<()> 
                         return None;
                     }
                     text(&note["text"])?;
+                }
+            }
+
+            "answer" if reads > 0 => {
+                text(value)?;
+            }
+            "replacements" => {
+                for entry in value.as_array()? {
+                    if entry.as_object()?.len() != 2 || entry["readIndex"].as_u64()? >= reads as u64
+                    {
+                        return None;
+                    }
+                    entry.get("result")?;
                 }
             }
             _ => return None,
@@ -91,6 +104,53 @@ impl Turn {
         })
     }
 
+    pub fn hook_changes(stage: &str, replies: &str) -> Option<String> {
+        let proposals: Value = serde_json::from_str(replies).ok()?;
+        let mut changes = Value::Null;
+        let mut remaining = LIMIT;
+        let mut repair = None;
+        let mut conflict = false;
+        for item in proposals.as_array()? {
+            if item.as_object().is_none_or(|o| o.len() != 1) {
+                continue;
+            }
+            let (dest, value) = match stage {
+                "afterGenerate"
+                    if item["retry"].as_object().is_some_and(|o| o.len() == 1)
+                        && text(&item["retry"]["feedback"]).is_some() =>
+                {
+                    (
+                        &mut changes["retry"]["feedback"],
+                        &item["retry"]["feedback"],
+                    )
+                }
+                "validation" if text(&item["feedback"]).is_some() => {
+                    (&mut changes["feedback"], &item["feedback"])
+                }
+
+                "validation"
+                    if item["args"].is_object() && item.to_string().len() <= REQUEST_LIMIT =>
+                {
+                    let args = &item["args"];
+                    conflict |= repair.replace(args).is_some_and(|prior| prior != args);
+                    continue;
+                }
+
+                _ => continue,
+            };
+            let Some(left) =
+                remaining.checked_sub(value.as_str()?.len() + usize::from(!dest.is_null()))
+            else {
+                continue;
+            };
+            remaining = left;
+            append(dest, value);
+        }
+        if let Some(args) = repair.filter(|_| !conflict) {
+            changes["args"] = args.clone();
+        }
+        (!changes.is_null()).then(|| changes.to_string())
+    }
     // Every hook sees the original snapshot. Keep the original catalog
     // order even when a selector ranks it.
     pub fn plugin_changes(names: &str, read_count: usize, replies: &str) -> Option<String> {
@@ -99,6 +159,9 @@ impl Turn {
         let proposals: Value = serde_json::from_str(replies).ok()?;
         let mut changes = Value::Null;
         let mut remaining = REQUEST_LIMIT;
+        let mut answer = None;
+        let mut multiple = false;
+        let mut views: Vec<(u64, Option<&Value>)> = Vec::new();
         for proposal in proposals.as_array()? {
             if validate(proposal, &offered, read_count).is_none() {
                 continue;
@@ -117,8 +180,25 @@ impl Turn {
                     .as_array_mut()?
                     .retain(|name| keep.contains(name.as_str().unwrap()));
             }
-            // Limits can drop optional text, never reopen a filtered tool.
-            let Some(left) = remaining.checked_sub(size) else {
+            // A budget omission must not silence a conflicting answer or projection.
+            let left = remaining.checked_sub(size);
+            if let Some(text) = proposal.get("answer") {
+                multiple |=
+                    left.is_none() || answer.replace(text).is_some_and(|prior| prior != text);
+            }
+            if let Some(items) = proposal["replacements"].as_array() {
+                for entry in items {
+                    // The original read batch is small. Track only the indices a
+                    // plugin actually touched, independent of any claimed count.
+                    let index = entry["readIndex"].as_u64()?;
+                    if let Some((_, candidate)) = views.iter_mut().find(|(k, _)| *k == index) {
+                        *candidate = None;
+                    } else {
+                        views.push((index, left.map(|_| &entry["result"])));
+                    }
+                }
+            }
+            let Some(left) = left else {
                 continue;
             };
             remaining = left;
@@ -130,6 +210,16 @@ impl Turn {
                     let index = note["readIndex"].to_string();
                     append(&mut changes["notes"][index], &note["text"]);
                 }
+            }
+        }
+
+        if let Some(text) = answer.filter(|_| !multiple) {
+            changes["answer"] = text.clone();
+        }
+
+        for (index, candidate) in views {
+            if let Some(view) = candidate {
+                changes["replacements"][index.to_string()] = view.clone();
             }
         }
         (!changes.is_null()).then(|| changes.to_string())
@@ -145,6 +235,105 @@ mod tests {
         value.map_or(Value::Null, |s| serde_json::from_str(&s).unwrap())
     }
 
+    #[test]
+    fn show_only_uncontested_views_and_append_notes_to_projection() {
+        let first =
+            json!({"replacements":[{"readIndex":0,"result":null},{"readIndex":1,"result":2}]});
+        let note = json!({"notes":[{"readIndex":1,"text":"preserve"}]});
+        for pair in [json!([first, note]), json!([note, first])] {
+            assert_eq!(
+                changes(pair),
+                json!({"replacements":{"0":null,"1":2},"notes":{"1":"preserve"}})
+            );
+        }
+        for bad in [
+            json!({"readIndex":2,"result":0}),
+            json!({"readIndex":1,"other":1}),
+        ] {
+            assert_eq!(
+                changes(json!([{"replacements":[bad],"context":"bad"},first])),
+                json!({"replacements":{"0":null,"1":2}})
+            );
+        }
+        assert_eq!(changes(json!([first, first, first])), Value::Null);
+    }
+
+    #[test]
+    fn require_one_answer_after_reads_and_ignore_unsupported_controls() {
+        assert_eq!(
+            changes(json!([{"answer":"a"},{"answer":"a"}])),
+            json!({"answer":"a"})
+        );
+        assert!(Turn::plugin_changes("[]", 0, r#"[{"answer":"premature"}]"#).is_none());
+        assert_eq!(
+            changes(json!([{"stop":{"reason":"ignored"},"answer":"bad"},{"answer":"ok"}])),
+            json!({"answer":"ok"})
+        );
+        assert_eq!(
+            changes(json!([{"context":"ok","answer":"a"},{"answer":"b"},{"answer":"c"}])),
+            json!({"context":"ok"})
+        );
+        assert_eq!(
+            changes(json!([{"answer":" "},{"answer":"ok"}])),
+            json!({"answer":"ok"})
+        );
+    }
+    #[test]
+    fn review_consumes_budget_and_never_becomes_a_read_or_user_intent() {
+        let mut turn = Turn::new();
+        assert!(
+            turn.advance(json!({"open":null,"guidance":{},"maxSteps":2}))
+                .get("generate")
+                .is_some()
+        );
+        let retry = turn.advance(json!({"pluginRetry":"check again"}));
+        assert!(retry["generate"].as_str().unwrap().ends_with("check again"));
+        assert_eq!(retry["history"], json!([]));
+        assert_eq!(
+            turn.advance(json!({"pluginRetry":"again"}))["stop"],
+            "max_steps"
+        );
+    }
+
+    #[test]
+    fn invalid_stage_and_merged_retry() {
+        let r = r#"[{"retry":{"feedback":"a"}},{"feedback":"bad"},{"retry":{"feedback":"b"}}]"#;
+        assert_eq!(
+            Turn::hook_changes("afterGenerate", r),
+            Some(json!({"retry":{"feedback":"a\nb"}}).to_string())
+        );
+        assert_eq!(Turn::hook_changes("read", r), None);
+    }
+
+    #[test]
+    fn optional_text_cannot_decide_conflicts() {
+        let block = json!({"context":"x".repeat(16365)});
+        for (one, two) in [("A", "B"), ("B", "A")] {
+            let result = changes(json!([{"answer":one},block,block,block,block,{"answer":two}]));
+            assert!(result.get("answer").is_none());
+            let view = json!({"replacements":[{"readIndex":0,"result":one}]});
+            let result =
+                changes(json!([view,block,block,block,{"context":"x".repeat(16290)},view]));
+            assert!(result.get("replacements").is_none());
+        }
+    }
+    #[test]
+    fn rejected_repair_never_reopens_tools() {
+        let mut turn = Turn::new();
+        turn.advance(json!({"open":null,"guidance":{},"maxSteps":3}));
+        assert_eq!(
+            turn.advance(json!({"invalidOutput":true}))["answerOnly"],
+            true
+        );
+        assert_eq!(
+            turn.advance(json!({"pluginRetry":"verify"}))["answerOnly"],
+            true
+        );
+        assert_eq!(
+            turn.advance(json!({"pluginRetry":"again"}))["stop"],
+            "max_steps"
+        );
+    }
     #[test]
     fn ids_are_unique_and_portable() {
         assert!(Turn::valid_plugins(r#"["stock","next-day-2"]"#));

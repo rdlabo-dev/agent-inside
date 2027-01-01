@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { z } from 'zod';
 import { AgentError, createAgent, memoryStorage, tool } from '@agent-inside/core';
+import review from './plugin-stream.json' with { type: 'json' };
 import failures from './stream-failures.json' with { type: 'json' };
 import { capture } from './turn.mjs';
 import { tables, calls } from './tools.ts';
@@ -184,6 +185,69 @@ function parseSse(body) {
     { type: 'text', text: '19:00 ' },
     { type: 'text', text: 'is open.' },
   ]);
+}
+
+// Only the model sees the projection. Even a transient rejected delta would reach the user.
+{
+  const sent = [];
+  const reviewed = [];
+  const storage = memoryStorage();
+  const model = scriptedStream(
+    [
+      {
+        parts: [
+          { type: 'tool-call', toolCallId: 'tc1', toolName: 'tables', input: '{"guests":4}' },
+          { type: 'finish', finishReason: { unified: 'tool-calls' } },
+        ],
+      },
+      ...[review.draft, review.answer].map(delta => ({
+        parts: [
+          { type: 'text-delta', id: '1', delta },
+          { type: 'finish', finishReason: { unified: 'stop' } },
+        ],
+      })),
+    ],
+    { onCall: (_, { prompt }) => sent.push(prompt) },
+  );
+  const agent = createAgent({
+    model,
+    tools: { tables: readTables() },
+    plugins: [
+      {
+        id: 'earliest',
+        hooks: {
+          beforeGenerate({ getReads }) {
+            if (getReads().length) return { replacements: [{ readIndex: 0, result: review.projection }] };
+          },
+        },
+      },
+      {
+        id: 'review',
+        hooks: {
+          afterGenerate({ text, getReads }) {
+            if (!text) return;
+            reviewed.push(getReads()[0].result);
+            if (text === review.draft) return { retry: { feedback: review.feedback } };
+          },
+        },
+      },
+    ],
+  });
+  const reply = agent.stream(review.question, { storage });
+  let visible = '';
+  for await (const event of reply.stream) if (event.type === 'text') visible += event.text;
+  const result = await reply.result;
+  assert.equal(visible, review.answer);
+  assert.equal(result.output, review.answer);
+  assert.deepEqual(reviewed, [review.original, review.original]);
+  const projected = sent.slice(1).map(prompt => prompt.find(m => m.role === 'tool').content[0].output.value);
+  assert.deepEqual(projected, [review.projection, review.projection]);
+  const { messages } = await storage.load(result.threadId);
+  assert.deepEqual(
+    messages.map(m => m.content),
+    [review.question, review.answer],
+  );
+  assert.deepEqual(messages[1].tools[0].output, review.original);
 }
 
 // 3. Buffer text on turns with authorized actions.

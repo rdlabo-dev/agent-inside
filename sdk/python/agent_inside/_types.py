@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Never, NotRequired, Protocol, TypedDict, overload
 
@@ -48,23 +48,115 @@ class PluginNote(TypedDict):
     text: str
 
 
-class BeforeGenerateOutput(TypedDict, total=False):
-    """Narrow the offered tools or add context and notes for this request only.
+class PluginReplacement(TypedDict):
+    """Replace one model view by index in get_reads(). Other hooks still see the original."""
 
-    The agent intersects active_tools lists and appends text in registration order.
-    An unknown tool name or invalid note invalidates this hook's entire proposal.
+    read_index: int
+    result: JsonValue
+
+
+class BeforeGenerateOutput(TypedDict, total=False):
+    """Narrow tools, annotate current reads or supply context for this request.
+
+    An answer requires a new, complete batch of authorized reads. It skips
+    model generation and after_generate. Structured answers still go through
+    the configured output validator.
+    Replacements change only the model's view. Notes annotate that view.
+    Conflicting replacements keep the original result.
     """
 
     active_tools: list[str] | tuple[str, ...]
     context: str
     notes: list[PluginNote] | tuple[PluginNote, ...]
+    answer: str
+    replacements: list[PluginReplacement] | tuple[PluginReplacement, ...]
+
+
+class _Call(TypedDict):
+    name: str
+    args: dict[str, JsonValue]
+
+
+@dataclass(frozen=True)
+class AfterGenerateInput:
+    """Review the validated call batch before execution or a model draft before delivery.
+
+    With this hook the stream emits only accepted answer text, in one event.
+    Calls contain the final wire arguments after any validation repair."""
+
+    question: str
+    step: int
+    tools: tuple[PluginTool, ...]
+    get_reads: Callable[[], tuple[PluginRead, ...]]
+    calls: tuple[_Call, ...]
+    text: str | None
+
+
+class _Feedback(TypedDict):
+    feedback: str
+
+
+class AfterGenerateOutput(TypedDict):
+    """Decline this batch or draft and request a bounded retry."""
+
+    retry: _Feedback
+
+
+@dataclass(frozen=True)
+class _Issue:
+    path: tuple[str | int, ...]
+    message: str = "Invalid tool input"
+
+
+@dataclass(frozen=True)
+class ValidationErrorInput:
+    """Inspect invalid tool inputs. A path is empty if no wire location is available.
+
+    A single agreed correction to read arguments is revalidated once. If no
+    correction succeeds, feedback is added to the normal validation hint."""
+
+    question: str
+    step: int
+    tool: PluginTool
+    args: dict[str, JsonValue]
+    issue: _Issue
+
+
+class _Correction(TypedDict):
+    args: dict[str, JsonValue]
+
+
+type ValidationErrorOutput = _Correction | _Feedback
+"""Supply feedback or propose one correction to revalidate for a read."""
 
 
 @dataclass(frozen=True)
 class AgentHooks:
-    """Run before_generate synchronously. Return None to leave the request unchanged."""
+    """Register only the hooks you need. Return None to leave the request unchanged."""
 
     before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None
+    after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None
+    on_validation_error: Callable[[ValidationErrorInput], ValidationErrorOutput | None] | None = None
+
+
+@dataclass(frozen=True)
+class AsyncAgentHooks:
+    """Register only the hooks you need. Return None to leave the request unchanged."""
+
+    before_generate: (
+        Callable[[BeforeGenerateInput], BeforeGenerateOutput | None | Coroutine[Any, Any, BeforeGenerateOutput | None]]
+        | None
+    ) = None
+    after_generate: (
+        Callable[[AfterGenerateInput], AfterGenerateOutput | None | Coroutine[Any, Any, AfterGenerateOutput | None]]
+        | None
+    ) = None
+    on_validation_error: (
+        Callable[
+            [ValidationErrorInput], ValidationErrorOutput | None | Coroutine[Any, Any, ValidationErrorOutput | None]
+        ]
+        | None
+    ) = None
 
 
 @dataclass(frozen=True)
@@ -73,10 +165,24 @@ class AgentPlugin:
 
     Start the ID with a lowercase ASCII letter. Use only lowercase ASCII letters
     and digits, optionally separating words with a single hyphen.
+    Hooks run synchronously.
     """
 
     id: str
     hooks: AgentHooks
+
+
+@dataclass(frozen=True)
+class AsyncAgentPlugin:
+    """Register trusted hooks that may return coroutines.
+
+    Set timeout_ms from 1 to 60,000 for each coroutine. An expired hook
+    cannot change its request. A synchronous callback cannot be preempted.
+    """
+
+    id: str
+    hooks: AsyncAgentHooks
+    timeout_ms: int
 
 
 @dataclass

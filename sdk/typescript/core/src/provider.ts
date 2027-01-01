@@ -23,7 +23,7 @@ import type {
   StreamObserver,
 } from './types.js';
 
-function prompt(system: string, question: string, history: Entry[], notes?: PluginChanges['notes']) {
+function prompt(system: string, question: string, history: Entry[], changes?: PluginChanges) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
   function addRead({ call, result }: ReadPair, toolCallId: string, note?: string) {
     const ref = { toolCallId, toolName: call.name };
@@ -55,8 +55,11 @@ function prompt(system: string, question: string, history: Entry[], notes?: Plug
   let index = 0;
   for (const entry of history) {
     if ('call' in entry) {
-      addRead(entry, 'read' + index, notes?.[index]);
-      index++;
+      const read = index++;
+      const note = changes?.notes?.[read];
+      const views = changes?.replacements;
+      const shown = views && Object.hasOwn(views, read) ? { ...entry, result: structuredClone(views[read]!) } : entry;
+      addRead(shown, 'read' + read, note);
     }
   }
   return { messages, user };
@@ -129,23 +132,46 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
     const bytes = jsonBytes(options);
+    let projection: { view: typeof view; size: number } | undefined;
     return {
       bytes,
       offered,
       outputs,
-      apply({ activeTools, context, notes }: PluginChanges, fits: (bytes: number) => boolean) {
-        // Use the same per-request catalog for dispatch, streaming and input validation.
-        if (activeTools) {
-          const selected = new Set(activeTools);
+      select(changes: PluginChanges) {
+        // The same catalog governs request, response decoding, dispatch and validation.
+        if (changes.activeTools) {
+          const selected = new Set(changes.activeTools);
           for (const name of visible.keys()) if (!selected.has(name)) visible.delete(name);
           options.tools = options.tools!.filter(tool => visible.has(tool.name));
+          this.bytes = jsonBytes(options);
+        }
+        // Only a shorter view can help admission. Optional additions are checked later.
+        if (changes.replacements) {
+          const projected = prompt(system, question, cmd.history, { replacements: changes.replacements });
+          const size = jsonBytes({ ...options, prompt: projected.messages });
+          if (size < this.bytes) {
+            view = projected;
+            options.prompt = view.messages;
+            this.bytes = size;
+          } else projection = { view: projected, size };
+        }
+      },
+      apply(changes: PluginChanges, fits: (bytes: number) => boolean) {
+        const { context, notes } = changes;
+        // Keep a fitting model view even if the optional hints are too large.
+        if (projection && fits(projection.size)) {
+          view = projection.view;
+          options.prompt = view.messages;
+          this.bytes = projection.size;
         }
         if (!context && !notes) return;
         const text = context ? 'Context:\n' + context + '\n\n' + question : question;
-        const annotated = prompt(system, text, cmd.history, notes);
-        if (fits(jsonBytes({ ...options, prompt: annotated.messages }))) {
+        const annotated = prompt(system, text, cmd.history, changes);
+        const size = jsonBytes({ ...options, prompt: annotated.messages });
+        if (fits(size)) {
           view = annotated;
           options.prompt = view.messages;
+          this.bytes = size;
         }
       },
       inputSchema(name: string) {
