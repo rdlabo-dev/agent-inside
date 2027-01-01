@@ -12,7 +12,9 @@ mod types;
 
 use serde_json::{Value, json};
 pub use types::Turn;
-use types::{Classification, ClassificationOutcome, Guidance, Phase, RoutingOutcome, Tier};
+use types::{
+    Classification, ClassificationOutcome, Guidance, Phase, ReadSchema, RoutingOutcome, Tier,
+};
 
 #[cfg(all(feature = "native", not(target_arch = "wasm32")))]
 mod native;
@@ -280,6 +282,19 @@ impl Turn {
     }
 }
 
+impl ReadSchema {
+    fn matches(&self, now: &str) -> bool {
+        let Some(prior) = self.source.as_deref() else {
+            return false;
+        };
+        prior == now
+            || matches!(
+                (serde_json::from_str::<Value>(prior), serde_json::from_str::<Value>(now)),
+                (Ok(a), Ok(b)) if a == b
+            )
+    }
+}
+
 impl Default for Turn {
     fn default() -> Self {
         Self::new()
@@ -287,12 +302,41 @@ impl Default for Turn {
 }
 
 impl Turn {
+    // Preserve prompt order for the few tools actually read in this turn.
+    fn record_schema(&mut self, name: &str, schema: Option<&str>) {
+        match self
+            .read_outputs
+            .binary_search_by(|entry| entry.name.as_str().cmp(name))
+        {
+            Ok(i) => {
+                let prior = &mut self.read_outputs[i];
+                if prior.source.as_deref() != schema {
+                    // Tool-free hints require a verbatim match. Reordering
+                    // object keys still permits access to the reads.
+                    prior.verbatim = false;
+                    if !schema.is_some_and(|now| prior.matches(now)) {
+                        prior.source = None;
+                    }
+                }
+            }
+            Err(i) => self.read_outputs.insert(
+                i,
+                ReadSchema {
+                    name: name.to_owned(),
+                    source: schema.map(str::to_owned),
+                    verbatim: true,
+                },
+            ),
+        }
+    }
+
     // Keep optional hints outside evidence, saved history and tool availability.
     fn attach_output_hints(&self, cmd: &mut Value, details: Option<Value>) {
         let mut definitions = self
             .read_outputs
             .iter()
-            .filter_map(|(name, schema)| Some((name, schema.as_ref()?)))
+            .filter(|entry| entry.verbatim)
+            .filter_map(|entry| Some((&entry.name, entry.source.as_ref()?)))
             .filter(|(_, schema)| !catalog::unconstrained(schema))
             .peekable();
         if details.is_none() && definitions.peek().is_none() {
@@ -616,15 +660,7 @@ impl Turn {
                 }
                 // One definition cannot describe results from conflicting or omitted schemas.
                 if let Some(name) = call_name(&call) {
-                    let schema = input["outputSchema"].as_str();
-                    self.read_outputs
-                        .entry(name.to_owned())
-                        .and_modify(|old| {
-                            if old.as_deref() != schema {
-                                *old = None;
-                            }
-                        })
-                        .or_insert_with(|| schema.map(str::to_owned));
+                    self.record_schema(name, input["outputSchema"].as_str());
                 }
                 self.record_read(call, &input["result"])
             }
@@ -833,10 +869,11 @@ mod tests {
 
     #[test]
     fn tool_free_hints_require_consistent_read_definitions_and_yield_to_evidence() {
-        let cents = r#"{"description":"amount in cents"}"#;
+        let cents = r#"{"description":"amount in cents","type":"number"}"#;
         for other in [
             Some(cents),
-            Some(r#"{"description":"amount in yen"}"#),
+            Some(r#"{"type":"number","description":"amount in cents"}"#),
+            Some(r#"{"description":"amount in yen","type":"number"}"#),
             None,
         ] {
             let mut turn = Turn::new();

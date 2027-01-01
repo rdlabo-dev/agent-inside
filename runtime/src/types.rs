@@ -84,6 +84,12 @@ pub(super) enum Phase {
     Done,
 }
 
+pub(super) struct ReadSchema {
+    pub(super) name: String,
+    pub(super) source: Option<String>,
+    pub(super) verbatim: bool,
+}
+
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen)]
 #[cfg_attr(all(feature = "python", not(target_arch = "wasm32")), pyo3::pyclass)]
 pub struct Turn {
@@ -97,7 +103,7 @@ pub struct Turn {
     pub(super) remaining: u8,
     pub(super) history: Vec<Value>,
     pub(super) incomplete_reads: bool,
-    pub(super) read_outputs: std::collections::BTreeMap<String, Option<String>>,
+    pub(super) read_outputs: Vec<ReadSchema>,
     pub(super) queued: std::collections::VecDeque<(usize, Value)>,
     pub(super) pending_routing: Option<RoutingOutcome>,
     pub(super) pending_compression: Option<CompressionOutcome>,
