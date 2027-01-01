@@ -57,6 +57,11 @@ import type {
   LogEntry,
   ProgressStage,
   Read,
+  AgentPlugin,
+  BeforeGenerateInput,
+  BeforeGenerateOutput,
+  PluginRead,
+  PluginTool,
   Restored,
   StreamEvent,
   StreamResult,
@@ -75,6 +80,46 @@ type _Event = Check<Same<StreamEvent['type'], 'progress' | 'text' | 'reset'>>;
 type _Stage = Check<Same<ProgressStage, 'compress' | 'generate' | 'tool' | 'read' | 'preview'>>;
 type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' | 'thread_conflict'>>;
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
+
+const selector = {
+  id: 'lookup',
+  hooks: {
+    beforeGenerate(input): BeforeGenerateOutput | undefined {
+      input satisfies BeforeGenerateInput;
+      const { question, step, tools, getReads, answerOnly } = input;
+      [question, step, answerOnly] satisfies [string, number, boolean];
+      tools satisfies readonly PluginTool[];
+      const reads = getReads() satisfies readonly PluginRead[];
+      if (!reads.length) return { activeTools: tools.map(tool => tool.name) };
+      const read = reads[0];
+      const tuple = read.tool.outputSchema?.prefixItems;
+      if (Array.isArray(tuple)) tuple.length satisfies number;
+      [read.args, read.result] satisfies [JSONValue, JSONValue];
+      // @ts-expect-error the host owns the lookup result
+      read.result = null;
+      // @ts-expect-error the host owns the offered tool definitions
+      tools[0].description = 'changed';
+      // @ts-expect-error only public definitions, never executable tools
+      read.tool.execute(read.args);
+      return { context: question, notes: [{ readIndex: 0, text: read.tool.name }] };
+    },
+  },
+} satisfies AgentPlugin;
+const observe = {
+  id: 'observe',
+  hooks: {
+    beforeGenerate({ step }) {
+      step satisfies number;
+    },
+  },
+} satisfies AgentPlugin;
+createAgent({ model, plugins: [selector, observe] });
+// @ts-expect-error plugins require hooks
+createAgent({ model, plugins: [{ id: selector.id }] });
+// @ts-expect-error plugins run synchronously
+createAgent({ model, plugins: [{ ...selector, hooks: { beforeGenerate: async () => ({ context: 'hint' }) } }] });
+// @ts-expect-error notes require the position of a fresh read
+createAgent({ model, plugins: [{ ...selector, hooks: { beforeGenerate: () => ({ notes: [{ text: 'hint' }] }) } }] });
 
 const storage: ThreadStorage = memoryStorage();
 const goal: CompressionGoal = { goal: 'Dinner', constraints: ['Four guests'] };

@@ -1,4 +1,5 @@
 import { bookingTests } from './booking.test.js';
+import { readFile } from 'node:fs/promises';
 import { loadPyodide } from 'pyodide';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,6 +25,54 @@ function trackDeadlines(t) {
 
 const py = await loadPyodide();
 const create = await pythonRuntime(py);
+
+test('Python plugins follow the installed SDK contract in Wasm', async () => {
+  for (const file of ['plugins.py', 'plugins.json', 'read-facts.json'])
+    py.FS.writeFile(file, await readFile(new URL('../test/' + file, import.meta.url), 'utf8'));
+  await py.runPythonAsync('import plugins\nawait plugins.main()');
+});
+
+test('Python invokes hooks once per inference when the final request drops a large schema', async () => {
+  await py.runPythonAsync(`
+from agent_inside import Agent, AgentHooks, AgentPlugin, tool
+from pydantic import Field
+from types import SimpleNamespace
+from typing import Annotated
+
+async def check_compact_reply():
+    content = 'y' * 7000
+    label = 'x' * 60000
+
+    @tool()
+    def get_text() -> Annotated[str, Field(description=label)]:
+        """Look up the selected text."""
+        return content
+
+    steps, requests = [], []
+
+    def prepare(ctx):
+        steps.append((ctx.step, ctx.answer_only))
+        return {"context": "Check the selected text."}
+
+    def generate(question, *, tools, system, history):
+        requests.append((question, tools, system, history))
+        if not history:
+            return {"calls": [{"name": "get_text", "args": {}}]}
+        return {"text": "done"}
+
+    plugin = AgentPlugin(id="hint", hooks=AgentHooks(before_generate=prepare))
+    agent = Agent(SimpleNamespace(generate=generate), tools=[get_text], plugins=[plugin], limits={"max_steps": 1})
+    assert (await agent.run("Read this text.")).output == "done"
+    assert steps == [(0, False), (1, True)]
+    assert len(requests) == 2
+    question, tools, system, history = requests[-1]
+    assert "Check the selected text." in question
+    assert not tools and label not in system
+    assert history[0]["result"] == content
+
+await check_compact_reply()
+`);
+});
 
 test('Python usage outside the shared integer range stays unknown in Wasm', () => {
   py.runPython(`

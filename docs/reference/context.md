@@ -9,6 +9,8 @@
 
 See the [TypeScript example for sharing screen state](../typescript/agent.md#give-the-model-information-from-your-app) and the [Python example for controlling access](../python/tools.md#2-pass-app-data-through-context).
 
+If you [register plugins](plugins.md), the `context` string a plugin returns is visible to the model for one request. The SDK does not pass your app's `context` to that plugin.
+
 ## Local time
 
 For “Do you have a table tomorrow?”, set the venue’s time zone once with `createAgent({ model, timeZone: 'Asia/Tokyo' })` or `Agent(model, time_zone="Asia/Tokyo")`. Omit it to send no clock. If the venue changes, pass the same option to `run`, `stream` or the server’s `handle` for that question only.
@@ -27,7 +29,9 @@ The SDK saves new messages in full even if the latest turn exceeds the history l
 
 With storage, the SDK automatically saves successful lookups on assistant messages in `Message.tools`. For example, a follow-up can refer to a booking ID that the previous answer omitted. The answering model can see historical inputs and outputs. These can add input tokens. They cannot prove a current fact, a user choice or permission to act. If the model repeats a lookup on a later turn, the tool runs again. The SDK selects recent lookups that fit, then omits older copies that exactly match a current lookup. It keeps the space free so an older turn cannot displace another recent result.
 
-The TypeScript provider and Python chat adapter surround string results with single quotes in model requests. This keeps a seat label like `'12'` distinct from a count of `12` on transports that send both as text. Quotes and line breaks inside the string stay intact. Stored values keep their original types and contents.
+Without a plugin note, the TypeScript provider and Python chat adapter surround string results with single quotes in model requests. This keeps a seat label like `'12'` distinct from a count of `12` on transports that send both as text. Quotes and line breaks inside the string stay intact. A custom Python model receives the unquoted value in its lookup history.
+
+With a [plugin note](plugins.md#what-the-hook-returns), the SDK sends the result as JSON text, then a line break and the note. A string such as `2027-01-04` appears as `"2027-01-04"` on the first line and a note such as `Monday` on the next. Stored values keep their original types and contents in both cases.
 
 Use strings for large identifiers. TypeScript rejects integers with magnitude 2⁵³ or greater in model tool arguments and structured answers. Both SDKs reject duplicate object keys in raw model arguments and structured answers. If a provider already decoded the JSON, only the remaining values can be checked.
 

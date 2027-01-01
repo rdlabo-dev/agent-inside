@@ -1,0 +1,97 @@
+{
+  "threadId": "00000000-0000-4000-8000-000000000001",
+  "measurements": {
+    "count": {
+      "question": "Can I pair up all the items in each box?",
+      "description": "Item count",
+      "plugin": "even-count"
+    },
+    "seconds": {
+      "question": "所要時間は何分ですか？",
+      "description": "所要時間（秒）",
+      "plugin": "minutes"
+    }
+  },
+  "box": { "label": "Green tea", "cost": 1250 },
+  "costDescription": "Unit price",
+  "boxCountDescription": "Number of boxes",
+  "previousCount": 91,
+  "cases": [
+    { "field": "count", "reads": [[4, 3]], "snapshots": [["4", "3"]], "facts": [["true", "false"]] },
+    {
+      "field": "count",
+      "reads": [[-0.0], [3]],
+      "snapshots": [["0"], ["0", "3"]],
+      "facts": [["true"], ["true", "false"]]
+    },
+    { "field": "seconds", "reads": [[45], [60]], "snapshots": [["45"], ["45", "60"]], "facts": [["0.75min"], null] },
+    { "field": "seconds", "reads": [[60], [45]], "snapshots": [["60"], ["60", "45"]], "facts": [["1min"], null] },
+    { "field": "seconds", "reads": [[60]], "maxSteps": 1, "snapshots": [["60"]], "facts": [["1min"]] },
+    { "field": "seconds", "reads": [[60]], "schemaError": "required", "snapshots": [], "facts": [] },
+    { "field": "seconds", "reads": [[60]], "maxSteps": 1, "schemaError": "optional", "snapshots": [], "facts": [null] },
+    { "field": "seconds", "reads": [[60]], "maxSteps": 1, "schemaError": "unicode", "snapshots": [], "facts": [null] },
+    { "field": "seconds", "reads": [[45, 60]], "maxSteps": 1, "executed": [45], "snapshots": [], "facts": [null] },
+    { "field": "seconds", "reads": [[45, 60]], "maxSteps": 2, "snapshots": [["45", "60"]], "facts": [null] },
+    { "field": "seconds", "reads": [[45]], "tokenBudget": 1, "tokens": 2, "snapshots": [], "facts": [] },
+    { "field": "seconds", "reads": [[45]], "tokenBudget": 1, "tokens": null, "snapshots": [], "facts": [] },
+    { "field": "count", "reads": [[4]], "resumed": true, "snapshots": [["4"]], "facts": [[null, "true"]] },
+    { "field": "count", "reads": [[4]], "undescribed": true, "snapshots": [], "facts": [null] },
+    { "field": "seconds", "reads": [[60, 45]], "snapshots": [["60", "45"]], "facts": [null] },
+    { "field": "count", "reads": [[1e-7]], "snapshots": [["0.0000001"]], "facts": [null] },
+    { "field": "count", "reads": [[4], [-1]], "snapshots": [["4"]], "facts": [["true"], null] },
+    { "field": "count", "reads": [[4, null]], "snapshots": [], "facts": [null] },
+    { "field": "count", "reads": [[4, 3]], "mixed": true, "snapshots": [], "facts": [null] }
+  ],
+  "selection": [
+    { "shape": "box", "nullable": true, "reads": [[4]], "snapshots": [["4"]], "facts": [["true"]] },
+    { "shape": "box", "nullable": true, "reads": [[4, null]], "snapshots": [], "facts": [null] },
+    {
+      "shape": "array",
+      "reads": [[[4, 3]], [[7]]],
+      "snapshots": [["4", "3"], ["4", "3", "7"]],
+      "facts": [
+        [{ "facts": ["true", "false"] }],
+        [{ "facts": ["true", "false"] }, { "facts": ["false"] }]
+      ]
+    },
+    {
+      "shape": "array",
+      "itemSchema": {
+        "allOf": [{ "type": "object", "properties": { "count": { "type": "number", "description": "Item count" } } }]
+      },
+      "reads": [[[4, 3]]],
+      "snapshots": [],
+      "facts": [null]
+    },
+    {
+      "shape": "items",
+      "maxSteps": 1,
+      "reads": [[[7, 8]]],
+      "snapshots": [["7", "8"]],
+      "facts": [[{ "array": "items", "facts": ["false", "true"] }]]
+    },
+    {
+      "shape": "box",
+      "reads": [[1250, 3]],
+      "mixed": "price",
+      "snapshots": [["3"]],
+      "facts": [[null, "false"]]
+    },
+    { "shape": "box", "reads": [[3]], "resumed": true, "snapshots": [["3"]], "facts": [[null, "false"]] },
+    { "shape": "box", "reads": [[4, 3]], "mixed": true, "snapshots": [], "facts": [null] },
+    { "shape": "array", "reads": [[[4, null]]], "snapshots": [], "facts": [null] }
+  ],
+  "revoked": {
+    "field": "count",
+    "reads": [[4]],
+    "seen": { "read": [], "first": ["first"], "last": ["first", "last"] }
+  },
+  "budget": { "field": "count", "reads": [[4, 3, 2, 1]], "factSize": 16100 },
+  "invalidLargeFacts": [[" ", 16381], ["\t", 9000], ["\u0085", 8190], ["\u0001", 3000]],
+  "invalidIds": [
+    "", "count@1", "count@0", "count@01", "count@4294967296", "Count@1", "count@1\n",
+    "Count", "3count", "-count", "count-", "item--count", "item_count", "count\n", "café"
+  ],
+  "conflict": ["yes", "no"],
+  "badResults": [["only one"], ["\ud800", "ok"], ["yes", "  "], ["true", 1], ["a", "b", "c"], "ab"]
+}

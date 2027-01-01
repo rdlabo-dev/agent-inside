@@ -73,5 +73,10 @@ def check(path):
         raise SystemExit(f"{path}:{node.lineno}: only imports and type declarations belong in _types.py")
 
 
-for source in Path(__file__).with_name("agent_inside").rglob("*.py"):
+sdk = Path(__file__).resolve().parent
+plugins = sdk.parent.parent / "plugins"
+for source in (sdk / "agent_inside").rglob("*.py"):
     check(source)
+for pattern in ("sdk/python/*.py", "calculators/*/sdk/python/*.py", "test/*/sdk/python/*.py"):
+    for source in plugins.glob(pattern):
+        check(source)

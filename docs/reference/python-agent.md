@@ -7,6 +7,7 @@
 | `model` | [Object with `generate`](python-models.md#what-model-accepts) or [three models](../python/agent.md#route-questions-by-difficulty) | Yes | — | Generate a response or propose calls. |
 | `router` | [Object with `generate`](python-models.md#how-the-sdk-selects-a-model) | No | `routine` with three tiers | Choose which tier handles each question. Omit for a single model. |
 | `tools` | Sequence of decorated functions | No | Empty | Register only the operations this agent needs. |
+| `plugins` | Sequence of `AgentPlugin` objects | No | Empty | [Adjust a model request](../python/agent.md#adjust-the-next-model-request) with [trusted local hooks](plugins.md). |
 | `limits["max_steps"]` | Integer from 1 to 255 | No | 5 | [Steps per question](../python/agent.md#limit-steps-per-question), including corrections. If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. |
 | `version` | string | With actions | None | Identify the stored contract. |
 | `logger` | [Logger](logging.md) | No | None | Record diagnostic events. |

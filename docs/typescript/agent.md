@@ -33,6 +33,7 @@ This guide explains how to configure `createAgent()`, run the agent, and continu
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model returned by `openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `plugins` | [Adjust the next model request](#adjust-the-next-model-request) | Omit for ordinary lookups |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
@@ -163,7 +164,7 @@ const getBooking = tool({
   enabled: (context: Context) =>
     context.permission === 'readonly' || context.permission === 'readwrite',
   inputSchema: z.object({ bookingId: z.string() }),
-  outputSchema: z.object({ guests: z.int(), total: z.number() }),
+  outputSchema: z.object({ guests: z.int().describe('Party size'), total: z.number().describe('Total in USD') }),
   execute: ({ bookingId }, { context }: ToolContext<Context>) => {
     if (context.userId !== 'U1' || bookingId !== 'B42') {
       throw new Error('Booking not found')
@@ -279,6 +280,70 @@ if (match.status === 'completed') {
 > The dish in the photo matches the Margherita pizza on the menu.
 
 The thread doesn’t store attachments. To ask about the photo again, attach it to the next question.
+
+### Adjust the next model request
+
+Start with [the tool](tools.md). If the model lacks a unit or confuses two fields, describe them in the public output schema. If the app already calculates the answer, return it in the tool result. Try the same questions again before adding a plugin.
+
+Suppose the model looks up the right booking but sometimes miscounts when pairing guests. A local plugin can add `all paired` or `one left over` to the lookup for the next model call. The agent keeps the original record. The plugin adds no model call and makes no seating decision.
+
+<!-- text=agent-plugin-install -->
+With your model, the [booking tool above](#let-the-model-choose-between-tools) and `guestPairs` below, register the plugin on one agent. Omit `plugins` to compare.
+
+```ts id=agent-plugin-register
+const bookingAgent = createAgent({ model, tools: { getBooking }, plugins: [guestPairs] })
+```
+
+**Use trusted code only.** A plugin runs in your process and can read the question, available tool definitions and **all public results and arguments of eligible lookups this turn**. Calling `getReads()` only when needed saves work. It does not restrict which fields the plugin can see.
+
+<details>
+<summary>Write and check a plugin without a model</summary>
+
+The SDK calls `beforeGenerate` before each answer or tool proposal. This example recognizes one question pattern, checks the booking ID and annotates exactly one lookup. The check at the end supplies a sample lookup for five guests. It needs no credentials or Rust.
+
+```ts id=agent-plugin
+import type { AgentPlugin } from '@agent-inside/core'
+
+const guestPairs = {
+  id: 'guest-pairs',
+  hooks: {
+    beforeGenerate({ question, getReads }) {
+      const target = /^Can every guest on booking (\w+) sit in a pair\?$/.exec(question)
+      if (!target) return
+
+      const [read, another] = getReads()
+      if (!read || another) return
+      const { tool, args, result } = read
+      if (tool.name !== 'getBooking' || args.bookingId !== target[1]) return
+      if (!result || typeof result !== 'object' || !('guests' in result)) return
+      const guests = result.guests
+      if (typeof guests !== 'number' || !Number.isSafeInteger(guests) || guests < 1) return
+
+      const text = guests % 2 === 0 ? 'all paired' : 'one left over'
+      return { notes: [{ readIndex: 0, text }] }
+    },
+  },
+} satisfies AgentPlugin
+
+const reading = {
+  question: 'Can every guest on booking B42 sit in a pair?',
+  step: 1,
+  answerOnly: true,
+  tools: [],
+  getReads: () => [{
+    tool: { name: 'getBooking', description: 'Look up a booking', inputSchema: {} },
+    args: { bookingId: 'B42' },
+    result: { guests: 5, total: 100 },
+  }],
+}
+console.log(guestPairs.hooks.beforeGenerate(reading)?.notes[0]?.text) // one left over
+```
+
+Now ask “Can every guest on booking B42 sit in a pair?” using the authenticated context above. The real lookup returns two guests, so the next request should include `all paired`. Asking for the booking total should leave the request unchanged. Check the final answers separately.
+
+</details>
+
+A plugin can also narrow the available tools with `activeTools` or add a short hint with `context`. See the [hook inputs, composition rules and limits](../reference/plugins.md) and [optional calculators](../../plugins/README.md).
 
 ### Get a typed response
 

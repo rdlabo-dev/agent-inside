@@ -202,3 +202,60 @@ export class CheckedInput {
     readonly value: unknown,
   ) {}
 }
+
+// Copy own data properties without invoking accessors or toJSON. Action arguments
+// may include dates or optional undefined fields. Plugin replies are bounded JSON.
+export function snapshot<T>(input: T, jsonBudget?: number): T {
+  const active = new Set<object>();
+  function copy(value: unknown): unknown {
+    if (jsonBudget !== undefined) {
+      jsonBudget -= typeof value === 'string' ? value.length + 2 : 1;
+      // The deepest legal path is reply.notes[index].text. Reject oversized
+      // arrays before allocating an array of property names for the copy.
+      if (
+        jsonBudget < 0 ||
+        active.size > 3 ||
+        (Array.isArray(value) && value.length > jsonBudget) ||
+        (typeof value === 'string' && /\p{Surrogate}/u.test(value))
+      )
+        throw new TypeError('Invalid plugin result');
+    }
+    if (
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'boolean' ||
+      (typeof value === 'number' && Number.isFinite(value))
+    )
+      return value;
+    if (!value || typeof value !== 'object' || active.has(value)) throw new TypeError('Expected JSON input');
+    const proto = Object.getPrototypeOf(value);
+    const keys = Reflect.ownKeys(value);
+    if (jsonBudget === undefined && proto === Date.prototype && !keys.length) {
+      const time = Date.prototype.getTime.call(value);
+      if (Number.isFinite(time)) return new Date(time);
+    }
+    active.add(value);
+    const field = (key: string) => {
+      if (jsonBudget !== undefined && !Array.isArray(value)) {
+        jsonBudget -= key.length + 3;
+        if (jsonBudget < 0 || /\p{Surrogate}/u.test(key)) throw new TypeError('Invalid plugin result');
+      }
+      const d = Object.getOwnPropertyDescriptor(value, key);
+      if (!d?.enumerable || !('value' in d)) throw new TypeError('Expected JSON input');
+      return d.value;
+    };
+    let result;
+    if (Array.isArray(value) && proto === Array.prototype && keys.length === value.length + 1) {
+      result = Array.from({ length: value.length }, (_, i) => copy(field(String(i))));
+    } else if ((proto === Object.prototype || proto === null) && keys.every(key => typeof key === 'string')) {
+      const entries = keys.sort().flatMap(key => {
+        const item = field(key);
+        return jsonBudget === undefined && item === undefined ? [] : [[key, copy(item)]];
+      });
+      result = Object.fromEntries(entries);
+    } else throw new TypeError('Expected JSON input');
+    active.delete(value);
+    return result;
+  }
+  return copy(input) as T;
+}

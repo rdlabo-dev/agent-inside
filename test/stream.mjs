@@ -486,7 +486,15 @@ for (const extra of ['', '!']) {
 
 // 7. HTTP SSE streaming emits progress, text, reset, result
 {
-  const model = scriptedStream([
+  const sent = [],
+    hooks = [];
+  function beforeGenerate({ step, getReads }) {
+    const reads = getReads();
+    hooks.push(step);
+    if (reads.length)
+      return { activeTools: [], notes: [{ readIndex: 0, text: 'Last slot: ' + reads[0].result.at(-1) }] };
+  }
+  const steps = [
     {
       parts: [
         { type: 'stream-start', warnings: [] },
@@ -511,8 +519,10 @@ for (const extra of ['', '!']) {
         },
       ],
     },
-  ]);
-  const agent = createAgent({ model, tools: { tables: readTables() } });
+  ];
+  const model = scriptedStream(steps, { onCall: (_, options) => sent.push(options) });
+  const plugins = [{ id: 'last-slot', hooks: { beforeGenerate } }];
+  const agent = createAgent({ model, tools: { tables: readTables() }, plugins });
   const req = new Request('https://app.test/chat', {
     method: 'POST',
     headers: { 'content-type': 'application/json', accept: 'text/event-stream' },
@@ -521,6 +531,9 @@ for (const extra of ['', '!']) {
   const res = await agent.handle(req, { context: { guest: 'Ada' } });
   assert.equal(res.status, 200);
   const frames = parseSse(await res.text());
+  assert.deepEqual(hooks, [0, 1]);
+  assert.deepEqual(sent[1].tools, []);
+  assert.equal(sent[1].prompt.at(-1).content[0].output.value, '["19:00","20:00"]\nLast slot: 20:00');
   assert.deepEqual(frames, [
     { event: 'progress', data: { stage: 'generate' } },
     { event: 'text', data: 'Checking...' },

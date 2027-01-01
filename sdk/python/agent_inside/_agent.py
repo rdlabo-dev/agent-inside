@@ -14,11 +14,13 @@ from pydantic import BaseModel, TypeAdapter, ValidationError
 from typing_extensions import TypeVar
 
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
-from ._limits import Limit, PreflightLimit, check_request, omit_optional, record, usage
+from ._limits import Limit, PreflightLimit, RebuildRequest, check_request, compact_json, omit_optional, record, usage
 from ._log import emit, finish, observe
+from ._plugins import annotated_history, before_generate, bind_plugins
 from ._storage import Conversation
 from ._stream import stream_turn
 from ._types import (
+    AgentPlugin,
     Restored,
     Result,
     StreamResult,
@@ -144,6 +146,10 @@ def _json_number(token):
     return int(value) if value.is_integer() else value
 
 
+def _output_schema(fn):
+    return fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
+
+
 def _local_clock(zone: str):
     from datetime import datetime
     from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -204,6 +210,8 @@ class Agent:
 
     With routine, reasoning and advanced models, pass router to classify each question
     with a separate model. By default the routine model handles classification.
+    Only register trusted plugins. They can inspect the question, public tool
+    definitions and all authorized public reads from the current turn.
     """
 
     def __init__(
@@ -214,6 +222,7 @@ class Agent:
         limits: _AgentLimits | None = None,
         time_zone: str | None = None,
         tools: _Tools = (),
+        plugins: Sequence[AgentPlugin] = (),
         version: str | None = None,
         logger: logging.Logger | None = None,
     ):
@@ -248,6 +257,7 @@ class Agent:
         self._router = router
         from ._turn import Turn
 
+        self._plugins = bind_plugins(plugins)
         self._tools = {}
         self._actions = {}
         facts = []
@@ -283,7 +293,7 @@ class Agent:
             del inputs["title"]
         spec = {"description": entry["description"], "inputSchema": inputs}
         if name not in self._actions:
-            spec["outputSchema"] = fn.outputs.json_schema(mode="serialization", schema_generator=_ModelSchema)
+            spec["outputSchema"] = _output_schema(fn)
         return spec
 
     @overload
@@ -529,12 +539,22 @@ class Agent:
             emitted = True
             _observer.on_text(delta)
 
-        async def infer(cmd, tools):
+        step = 0
+
+        async def infer(cmd, tools, turn=None, visible=None, read_specs=None):
             purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
             prompt = cmd.get("compress", question)
             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=cmd["history"])
 
             def shrink(error):
+                nonlocal prompt
+                if isinstance(error, RebuildRequest):
+                    return True
+                if error.args == ("request_size",) and (
+                    prompt is not original or kwargs["history"] is not cmd["history"]
+                ):
+                    prompt, kwargs["history"] = original, cmd["history"]
+                    return True
                 return omit_optional(kwargs, error, question_bytes, tools if adapted else None, cmd["generate"])
 
             if purpose is None:
@@ -548,9 +568,44 @@ class Agent:
             else:
                 model = self._tiers[tier] if tier else self._model
             adapted = isinstance(model, ChatAdapter)
+            original = prompt
             limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
             if _observer is not None and purpose != "classify":
                 limits["on_ready"] = lambda: progress(purpose or "generate")
+            if self._plugins and purpose is None:
+
+                def prepare():
+                    nonlocal step, prompt
+                    # Wait for a complete, fitting provider request. A rebuild never invokes hooks twice.
+                    del limits["prepare"]
+                    changes = before_generate(
+                        self._plugins,
+                        turn,
+                        question,
+                        step,
+                        cmd,
+                        tools,
+                        read_specs,
+                        lambda name: _output_schema(self._tools[name]),
+                        has_access,
+                    )
+                    step += 1
+                    if not changes:
+                        return False
+                    active = changes.get("activeTools")
+                    narrowed = active is not None and len(active) < len(visible)
+                    if narrowed:
+                        kwargs["tools"] = {name: kwargs["tools"][name] for name in active}
+                        for name in visible.keys() - kwargs["tools"].keys():
+                            del visible[name]
+                    if text := changes.get("context"):
+                        prompt = f"Context:\n{text}\n\n{prompt}"
+                    if notes := changes.get("notes"):
+                        kwargs["history"] = annotated_history(cmd["history"], notes, adapted)
+                    # Removing definitions can only shrink a custom model's already checked payload.
+                    return (adapted and narrowed) or "context" in changes or "notes" in changes
+
+                limits["prepare"] = prepare
             if adapted:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
@@ -558,10 +613,9 @@ class Agent:
                 # Custom models receive mutable dictionaries. Keep the offered
                 # definitions intact for the next request's validation and hints.
                 kwargs["tools"] = deepcopy(tools)
-                payload = [[prompt], kwargs]
                 while True:
                     try:
-                        check_request(payload, **limits)
+                        check_request([[prompt], kwargs], **limits)
                         break
                     except PreflightLimit as error:
                         if not shrink(error):
@@ -684,15 +738,16 @@ class Agent:
         output = None
         proposed = []
         unverified = []
+        read_specs = [] if self._plugins else None
 
         while True:
             if not has_access():
                 raise PermissionError("Access denied")
             cmd = json.loads(turn.step(json.dumps(value, allow_nan=False)))
-            checked = schema = None
+            checked = spec = None
             call = cmd.get("read") or cmd.get("preview") or cmd.get("prepare")
             if proposed and call:
-                original, checked, schema = proposed[cmd.get("callIndex", 0)]
+                original, checked, spec = proposed[cmd.get("callIndex", 0)]
                 # JSON transport can round large integers. Check the same proposal by position.
                 if json.dumps(original, sort_keys=True) != json.dumps(call, sort_keys=True):
                     return _Stop("error")
@@ -805,8 +860,11 @@ class Agent:
                 )
                 result = await observe(self._logger, "read", call["name"], fn._invoke(checked, context))
                 value = {"result": result, "readOK": same}
-                if schema is not None:
-                    value["outputSchema"] = json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+                if spec is not None and "outputSchema" in spec:
+                    value["outputSchema"] = compact_json(spec["outputSchema"])
+                if read_specs is not None:
+                    # Keep only the offered definition reference for this executed call.
+                    read_specs.append(spec)
                 unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
@@ -831,7 +889,9 @@ class Agent:
             if cmd.get("answerOnly"):
                 visible.clear()
             disclosed_tools.update(visible)
-            value, proposed = await self._model_step(cmd, visible, infer)
+            specs = {name: self._spec(name, fn) for name, fn in visible.items()}
+            response = await infer(cmd, specs, turn, visible, read_specs)
+            value, proposed = self._validate_calls(response, visible, specs)
             if isinstance(value, _Stop):
                 return value
             if adapter and value is not None and "text" in value:
@@ -854,13 +914,14 @@ class Agent:
                 except (TypeError, ValueError):
                     return _Stop("error")
 
-    async def _model_step(self, cmd, visible, infer):
-        specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-        value = await infer(cmd, specs)
+    def _validate_calls(self, value, visible, specs):
         if isinstance(value, dict) and "calls" in value:
             calls, proposed = [], []
             try:
-                requested = [(call["name"], call["args"], visible[call["name"]]) for call in value["calls"]]
+                requested = []
+                for call in value["calls"]:
+                    name = str.__str__(call["name"])
+                    requested.append((name, call["args"], visible[name]))
             except (TypeError, KeyError):
                 return None, []
             for name, args, fn in requested:
@@ -878,7 +939,7 @@ class Agent:
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})
-                proposed.append((calls[-1], parsed, specs[name].get("outputSchema")))
+                proposed.append((calls[-1], parsed, specs[name]))
             return {"calls": calls}, proposed
         return value, []
 

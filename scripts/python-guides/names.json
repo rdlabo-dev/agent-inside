@@ -8,6 +8,9 @@
     "storage-conversation": "agent-conversation"
   },
   "terms": {
+    "getReads()": "get_reads()",
+    "beforeGenerate": "before_generate",
+    "activeTools": "active_tools",
     "getBooking": "get_booking",
     "findTables": "find_tables",
     "memoryStorage()": "memory_storage()",

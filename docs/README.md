@@ -49,6 +49,7 @@ Define `tables` once to answer “Can you seat four tonight?” and use it in yo
   - [Python](reference/python-models.md)
 - [Errors](reference/errors.md#when-a-turn-stops)
 - [Context and limits](reference/context.md)
+- [Agent plugins](reference/plugins.md)
 - [Logging](reference/logging.md)
 
 ### MCP

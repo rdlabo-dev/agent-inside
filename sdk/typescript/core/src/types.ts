@@ -1,5 +1,6 @@
 import type { StandardSchemaV1, StandardJSONSchemaV1 } from '@standard-schema/spec';
 import type { LanguageModelV4, JSONValue } from '@ai-sdk/provider';
+import type { JSONSchema7 } from 'json-schema';
 import type { handlers } from './handlers.js';
 
 export type Schema<I = unknown> = StandardSchemaV1<I, unknown> & {
@@ -256,7 +257,7 @@ type Call = { name: string; args: Record<string, JSONValue> };
 
 export type Attachment = { mediaType: string; data: Uint8Array; filename?: string };
 
-type ReadPair = { call: Call; result: JSONValue };
+export type ReadPair = { call: Call; result: JSONValue };
 
 export type Entry = ReadPair | { user: string; assistant: string; previousReads?: ReadPair[] };
 
@@ -410,6 +411,60 @@ export type ActionOptions<C extends object, T = Tools<C>> = {
 
 type ModelTiers = Record<'routine' | 'reasoning' | 'advanced', Model>;
 
+/** Public tool metadata, with no execution functions or host context. */
+export type PluginTool = {
+  readonly name: string;
+  readonly description: string;
+  readonly inputSchema: JSONSchema7;
+  /** Public output schema from the Standard Schema converter, targeting JSON Schema draft 2020-12. */
+  readonly outputSchema?: Readonly<ReturnType<StandardJSONSchemaV1.Converter['output']>>;
+};
+
+/** A fresh lookup with the public arguments and result seen by the model. */
+export type PluginRead = {
+  readonly tool: PluginTool;
+  readonly args: Readonly<Call['args']>;
+  readonly result: JSONValue;
+};
+
+/** The same unmodified snapshot for every plugin on this generation. */
+export type BeforeGenerateInput = {
+  readonly question: string;
+  /** Zero-based answer generation number, including retries. Separate from the maxSteps budget. */
+  readonly step: number;
+  readonly tools: readonly PluginTool[];
+  /** Only during this hook, access complete, authorized public reads from this turn in call order. */
+  readonly getReads: () => readonly PluginRead[];
+  /** The model must answer without requesting more tools. */
+  readonly answerOnly: boolean;
+};
+
+/** Changes for one model request. Neither the tool results nor saved conversation are edited. */
+export type BeforeGenerateOutput = {
+  /** Intersect with the available names. An empty list offers no tools. */
+  readonly activeTools?: readonly string[];
+  /** Text for the model only. The app's tool context stays private. */
+  readonly context?: string;
+  /** Append `{ readIndex, text }` to a lookup. Index into `getReads()`, starting at zero. */
+  readonly notes?: readonly { readonly readIndex: number; readonly text: string }[];
+};
+
+/** Trusted local code. Register only plugins allowed to see the question and all public reads. */
+export type AgentPlugin = {
+  /** A stable name unique within this agent, for example `unit-conversion`. */
+  readonly id: string;
+  readonly hooks: {
+    /** Run synchronously before each answer generation. Return nothing to leave the request unchanged. */
+    readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
+  };
+};
+
+export type PluginChanges = {
+  activeTools?: string[];
+  context?: string;
+  notes?: Record<number, string>;
+};
+
 export type ModelOptions = (
   | { model: Model | ModelTiers; router?: never }
   | {
@@ -418,6 +473,8 @@ export type ModelOptions = (
       router: Model;
     }
 ) & {
+  /** Run trusted local hooks in registration order before answer generation. */
+  plugins?: readonly AgentPlugin[];
   limits?: {
     /** Steps per question (1–255, default 5). If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. */
     maxSteps?: number;

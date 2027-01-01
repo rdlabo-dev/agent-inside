@@ -33,6 +33,7 @@ Run examples that use `await` inside your app’s async handler. Close the clien
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
+| `plugins` | [Adjust the next model request](#adjust-the-next-model-request) | Omit for ordinary lookups |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](approval.md#request-approval-in-chat) |
@@ -134,7 +135,9 @@ The model extracts the booking ID from the question. Your app supplies the authe
 
 ```python id=agent-get-booking
 from dataclasses import dataclass
-from typing import Literal
+from typing import Annotated, Literal, TypedDict
+
+from pydantic import Field
 
 @dataclass
 class Context:
@@ -143,11 +146,9 @@ class Context:
 
 context: Context = Context("U1", "readonly")
 
-from typing import TypedDict
-
 class Booking(TypedDict):
-    guests: int
-    total: int
+    guests: Annotated[int, Field(description="Party size")]
+    total: Annotated[int, Field(description="Total in USD")]
 
 @tool(enabled=lambda context: context.permission in ("readonly", "readwrite"))
 def get_booking(booking_id: str, *, context: Context) -> Booking:
@@ -249,6 +250,75 @@ if match.status == "completed":
 > The dish in the photo matches the Margherita pizza on the menu.
 
 The thread doesn’t store attachments. To ask about the photo again, attach it to the next question.
+
+### Adjust the next model request
+
+Start with [the tool](tools.md). If the model lacks a unit or confuses two fields, describe them in the public output schema. If the app already calculates the answer, return it in the tool result. Try the same questions again before adding a plugin.
+
+Suppose the model looks up the right booking but sometimes miscounts when pairing guests. A local plugin can add `all paired` or `one left over` to the lookup for the next model call. The agent keeps the original record. The plugin adds no model call and makes no seating decision.
+
+With your model, the [booking tool above](#let-the-model-choose-between-tools) and `pairs` below, register the plugin on one agent. Omit `plugins` to compare.
+
+```python id=agent-plugin-register
+booking_agent = Agent(model, tools=[get_booking], plugins=[pairs])
+```
+
+**Use trusted code only.** A plugin runs in your process and can read the question, available tool definitions and **all public results and arguments of eligible lookups this turn**. Calling `get_reads()` only when needed saves work. It does not restrict which fields the plugin can see.
+
+<details>
+<summary>Write and check a plugin without a model</summary>
+
+The SDK calls `before_generate` before each answer or tool proposal. This example recognizes one question pattern, checks the booking ID and annotates exactly one lookup. The check at the end supplies a sample lookup for five guests. It needs no credentials or Rust.
+
+```python id=agent-plugin
+from re import fullmatch
+
+from agent_inside import (
+    AgentHooks, AgentPlugin, BeforeGenerateInput, BeforeGenerateOutput, PluginRead, PluginTool,
+)
+
+
+def guest_pairs(ctx: BeforeGenerateInput) -> BeforeGenerateOutput | None:
+    target = fullmatch(r"Can every guest on booking (\w+) sit in a pair\?", ctx.question)
+    if not target:
+        return None
+
+    reads = ctx.get_reads()
+    if len(reads) != 1:
+        return None
+    read = reads[0]
+    if read.tool.name != "get_booking" or read.args != {"booking_id": target[1]}:
+        return None
+    guests = read.result.get("guests") if isinstance(read.result, dict) else None
+    if type(guests) is not int or guests < 1:
+        return None
+
+    text = "all paired" if guests % 2 == 0 else "one left over"
+    return {"notes": [{"read_index": 0, "text": text}]}
+
+
+pairs = AgentPlugin(id="guest-pairs", hooks=AgentHooks(before_generate=guest_pairs))
+sample = PluginRead(
+    tool=PluginTool(name="get_booking", description="Look up a booking", input_schema={}),
+    args={"booking_id": "B42"},
+    result={"guests": 5, "total": 100},
+)
+reading = BeforeGenerateInput(
+    question="Can every guest on booking B42 sit in a pair?",
+    step=1,
+    answer_only=True,
+    tools=(),
+    get_reads=lambda: (sample,),
+)
+if changes := guest_pairs(reading):
+    print(changes["notes"][0]["text"])  # one left over
+```
+
+Now ask “Can every guest on booking B42 sit in a pair?” using the authenticated context above. The real lookup returns two guests, so the next request should include `all paired`. Asking for the booking total should leave the request unchanged. Check the final answers separately.
+
+</details>
+
+A plugin can also narrow the available tools with `active_tools` or add a short hint with `context`. See the [hook inputs, composition rules and limits](../reference/plugins.md) and [optional calculators](../../plugins/README.md).
 
 ### Get a typed response
 

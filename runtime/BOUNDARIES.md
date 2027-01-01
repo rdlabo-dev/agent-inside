@@ -95,8 +95,24 @@ the shared runtime can make it from facts the host already has.
   drop, then measure again before sending. Never drop validation schemas.
   With a successful read, return its offered output schema if present.
   Rust keeps one definition per read name for tool-free answers in this
-  turn. Use `hintedGenerate` when present. Drop it before saved results if
+  turn. Repeated calls must supply byte-identical definitions for that
+  tool's hint. Use `hintedGenerate` when present. Drop it before saved results if
   the request exceeds the size limit. Keep it out of history and evidence.
+- For [agent plugins](../docs/reference/plugins.md), check IDs at registration
+  with `Turn.valid_plugins`. Invoke the synchronous callbacks in registration
+  order on the same public input once per ordinary generation. Recheck access
+  at each callback, when reading results and before inference. Build the
+  isolated read snapshot only on demand. `Turn.reads_match` verifies the
+  current definitions and batch integrity. Compare the JSON values of output
+  schemas across calls and at access time, ignoring object key order.
+  Exclude saved reads and expire
+  each accessor on return.
+- Pass plain proposals to `Turn.plugin_changes`. Rust rejects malformed
+  proposals independently, intersects tool names and joins text in order.
+  Bindings must use the same reduced catalog for inference, response handling
+  and validation. Fit the ordinary request first. Keep plugin text out of
+  storage and approval evidence. Interpret fields and compute any facts
+  inside plugins.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections. Classification and
   compression leave the count unchanged. A completed or duplicate read on

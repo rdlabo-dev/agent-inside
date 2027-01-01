@@ -23,7 +23,7 @@ def render(obj, prefix=""):
         raise ValueError(f"Missing docstring for {obj.path}")
     keyword = "async " if "async" in obj.labels else ""
     print(f"\n### `{keyword}{prefix}{obj.name}`\n\n{obj.docstring.value}\n")
-    if obj.is_class and "TypedDict" in map(str, obj.bases):
+    if obj.is_class and {"TypedDict", "NamedTuple", "Protocol"}.intersection(map(str, obj.bases)):
         for name, member in obj.members.items():
             if member.is_attribute:
                 print(f"- `{name}: {member.annotation}`")
@@ -43,7 +43,8 @@ for name in package.exports:
     obj = package[name]
     render(obj)
     if obj.is_class:
-        methods(obj, "storage." if name == "ThreadStorage" else f"{name.lower()}.")
+        instance = "storage" if name == "ThreadStorage" else name.lower()
+        methods(obj, f"{instance}.")
 
 for options, title in (
     ("_QuestionOptions", "Question options for `agent.run` and `agent.stream`"),

@@ -26,6 +26,10 @@ class _IncompleteResponse(RuntimeError):
         self.usage = usage
 
 
+class _AnnotatedRead(str):
+    """The model receives this JSON result and its appended notes as text."""
+
+
 class ChatAdapter:
     """The agent records detailed usage while public methods return totals."""
 

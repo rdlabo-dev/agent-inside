@@ -14,6 +14,23 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "valid_plugins")]
+    fn py_valid_plugins(ids: &str) -> bool {
+        Self::valid_plugins(ids)
+    }
+
+    #[pyo3(name = "reads_match")]
+    fn py_reads_match(&self, schemas: &str) -> bool {
+        self.reads_match(schemas)
+    }
+
+    #[staticmethod]
+    #[pyo3(name = "plugin_changes")]
+    fn py_plugin_changes(names: &str, read_count: usize, replies: &str) -> Option<String> {
+        Self::plugin_changes(names, read_count, replies)
+    }
+
+    #[staticmethod]
     #[pyo3(name = "catalog")]
     fn py_catalog(input: &str) -> Option<String> {
         Self::catalog(input)

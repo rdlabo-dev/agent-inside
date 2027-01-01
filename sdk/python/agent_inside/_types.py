@@ -2,7 +2,81 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Never, NotRequired, Protocol, TypedDict, overload
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
+
+
+@dataclass(frozen=True)
+class PluginTool:
+    """A public tool definition without its implementation or application context."""
+
+    name: str
+    description: str
+    input_schema: dict[str, Any]
+    output_schema: dict[str, Any] | None = None
+
+
+@dataclass(frozen=True)
+class PluginRead:
+    """One authorized lookup from this turn with the tool definition offered for that call."""
+
+    tool: PluginTool
+    args: dict[str, JsonValue]
+    result: JsonValue
+
+
+@dataclass(frozen=True)
+class BeforeGenerateInput:
+    """The original question and available tools for one model request.
+
+    Step starts at zero and counts ordinary generations, including retries and
+    the final answer-only request. Call get_reads() only during the hook. It
+    returns complete, authorized public reads for this turn in execution order.
+    Saved conversation data stays private.
+    """
+
+    question: str
+    step: int
+    tools: tuple[PluginTool, ...]
+    get_reads: Callable[[], tuple[PluginRead, ...]]
+    answer_only: bool
+
+
+class PluginNote(TypedDict):
+    """Append text to the model's view of a result at a zero-based index in get_reads()."""
+
+    read_index: int
+    text: str
+
+
+class BeforeGenerateOutput(TypedDict, total=False):
+    """Narrow the offered tools or add context and notes for this request only.
+
+    The agent intersects active_tools lists and appends text in registration order.
+    An unknown tool name or invalid note invalidates this hook's entire proposal.
+    """
+
+    active_tools: list[str] | tuple[str, ...]
+    context: str
+    notes: list[PluginNote] | tuple[PluginNote, ...]
+
+
+@dataclass(frozen=True)
+class AgentHooks:
+    """Run before_generate synchronously. Return None to leave the request unchanged."""
+
+    before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None
+
+
+@dataclass(frozen=True)
+class AgentPlugin:
+    """Trusted local hooks with a unique ID such as 'stock-check'.
+
+    Start the ID with a lowercase ASCII letter. Use only lowercase ASCII letters
+    and digits, optionally separating words with a single hyphen.
+    """
+
+    id: str
+    hooks: AgentHooks
 
 
 @dataclass

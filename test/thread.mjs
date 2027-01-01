@@ -203,7 +203,12 @@ const memory = {
 const compressions = [];
 const compressionEvents = [];
 let lastPrompt;
+const generations = [];
+function beforeGenerate({ question, step }) {
+  generations.push([question, step]);
+}
 const longChat = createAgent({
+  plugins: [{ id: 'inspect', hooks: { beforeGenerate } }],
   logger: {
     debug: entry => compressionEvents.push(entry),
     info() {},
@@ -245,6 +250,10 @@ for await (const event of compressedReply.stream) {
 }
 assert.equal((await compressedReply.result).usage.requests, 2);
 assert.deepEqual(stages, ['compress', 'generate']);
+// No plugin callback for restore or compression. Each new turn starts at zero.
+assert.equal(generations.length, 43);
+assert.deepEqual(generations.at(-1), [topic(42), 0]);
+assert.ok(generations.every(([question, step]) => step === 0 && !question.includes('private screen')));
 assert.equal(compressions[0].data.dialogue[0][0], 'Dinner for four, lunch for two');
 const compressed = await options.storage.load(options.threadId);
 assert.deepEqual(compressed.compression, {

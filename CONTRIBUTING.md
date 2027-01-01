@@ -23,6 +23,8 @@ The [TypeScript](test/tools.ts) and [Python](test/tools.py) fixtures expose avai
 
 The tests exercise legacy and 2026-07-28 Streamable HTTP clients, including private read revocation, bad inputs, array output and object output. The MCP change tests also cover host approval, rejection, changed terms, revoked access and lost replies. They do not implement a complete authorization server or certify every protocol feature.
 
+To write a local plugin, try the [TypeScript](docs/typescript/agent.md#adjust-the-next-model-request) or [Python](docs/python/agent.md#adjust-the-next-model-request) example. [Building an official calculator](plugins/calculators/README.md#add-a-calculator) covers the shared Rust code, bindings and installation tests.
+
 ### Measure local overhead
 
 After `npm run setup`, run `npm ci --prefix playground`, `npm run build --prefix playground`

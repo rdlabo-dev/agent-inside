@@ -16,6 +16,7 @@ import { connect, parseModelJson } from './provider.js';
 import { accessKeys, checkOptions, decisionInput, previewOption, stepLimit } from './options.js';
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
+import { registerPlugins } from './plugins.js';
 import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
@@ -159,6 +160,7 @@ function localClock(timeZone: string) {
 export function runtime<C extends object>({
   model,
   router,
+  plugins,
   limits,
   tools = {},
   version,
@@ -168,6 +170,7 @@ export function runtime<C extends object>({
   const maxSteps = stepLimit(limits);
   const connection = model && connect(model, router);
   const { catalog, actions } = indexTools(tools);
+  const bindPlugins = registerPlugins(plugins);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
   function action(name: string, context: C) {
@@ -261,6 +264,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
+      const hooks = bindPlugins?.(turn, question, checkAccess);
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -376,6 +380,7 @@ export function runtime<C extends object>({
             const proposed = checked[cmd.callIndex ?? 0];
             const readOK = unchanged(args, proposed.value);
             const result = await handler.invoke(proposed, context, name, logger, signal);
+            hooks?.recordRead(name);
             input = { result, readOK, outputSchema: outputs?.get(name) };
             continue;
           }
@@ -383,9 +388,10 @@ export function runtime<C extends object>({
           reset();
           if (!connection) throw new Error('Unexpected inference');
           const { compress, classify, tier } = cmd;
-          const visible = new Map(compress || classify ? [] : visibleTools(context));
+          let visible = new Map(compress || classify ? [] : visibleTools(context));
           if (!compress && !classify) checkAccess(visible);
-          if (cmd.answerOnly) visible.clear();
+          const answerReads = cmd.answerOnly ? visible : undefined;
+          if (cmd.answerOnly) visible = new Map();
           else if (!session) for (const name of visible.keys()) requiredTools.add(name);
           let request =
             compress || classify
@@ -418,6 +424,11 @@ export function runtime<C extends object>({
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
+          // Run once after the unmodified request fits. Optional text never displaces app data.
+          if (hooks && !compress && !classify) {
+            const changes = hooks.beforeGenerate(cmd, answerReads ?? visible, request);
+            if (changes) request.apply(changes, bytes => !checkSize(bytes));
+          }
           if (!classify) progress(compress ? 'compress' : 'generate');
           checkAccess();
           signal?.throwIfAborted();

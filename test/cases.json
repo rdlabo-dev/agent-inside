@@ -35,6 +35,14 @@
     "calls": []
   },
   {
+    "question": "Check my deposit of 12.",
+    "hideFirst": "deposit",
+    "tiers": ["router", "advanced", "advanced", "advanced"],
+    "steps": [{ "tier": "advanced", "confidence": 1 }, ["deposit", { "amount": 11 }], ["deposit", { "amount": 12 }], "Checked 12."],
+    "text": "Checked 12.",
+    "calls": ["12"]
+  },
+  {
     "question": "Check my deposit of 19.99 without rounding it.",
     "steps": [
       ["deposit", "{\"amount\":70368744177664.01}"],

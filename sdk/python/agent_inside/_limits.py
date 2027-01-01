@@ -38,6 +38,14 @@ class PreflightLimit(Limit):
     """Local payload check failed before invoking the client."""
 
 
+class RebuildRequest(PreflightLimit):
+    """A hook changed a checked request before it reached the provider."""
+
+
+def compact_json(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
 def omit_optional(kwargs, error, question_bytes, tools, system):
     from ._turn import Turn
 
@@ -61,11 +69,13 @@ def omit_optional(kwargs, error, question_bytes, tools, system):
     return True
 
 
-def check_request(payload, *, question_bytes=0, total=None, budget=None, on_ready=None):
+def check_request(payload, *, question_bytes=0, total=None, budget=None, on_ready=None, prepare=None):
     from ._turn import Turn
 
-    size = len(json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode())
+    size = len(compact_json(payload).encode())
     if reason := Turn.limit_reason(question_bytes, size, total, budget):
         raise PreflightLimit(reason)
+    if prepare is not None and prepare():
+        raise RebuildRequest
     if on_ready is not None:
         on_ready()

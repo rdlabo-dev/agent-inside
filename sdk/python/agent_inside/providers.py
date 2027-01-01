@@ -8,8 +8,8 @@ from collections.abc import Callable
 from copy import deepcopy
 from typing import Any
 
-from ._callbacks import ChatAdapter, _IncompleteResponse, resolve
-from ._limits import _InvalidUsage, check_request, usage
+from ._callbacks import ChatAdapter, _AnnotatedRead, _IncompleteResponse, resolve
+from ._limits import _InvalidUsage, check_request, compact_json, usage
 from ._types import Usage, _Chat, _Provider
 
 
@@ -129,17 +129,13 @@ class _StreamBuffer:
         return {"text": "".join(self.parts)}
 
 
-def _compact_json(value):
-    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
-
-
 def _description(spec):
     from ._turn import Turn
 
     description = spec["description"] or ""
     if "outputSchema" not in spec:
         return description
-    return Turn.describe(description, _compact_json(spec["outputSchema"]))
+    return Turn.describe(description, compact_json(spec["outputSchema"]))
 
 
 def _chat_file(index, *, media_type, data, filename=None):
@@ -262,11 +258,14 @@ def _chat(create, model, *, openai):
         rows = [{"role": "system", "content": system}]
 
         def pair(entry, ref):
-            fn = {"name": entry["call"]["name"], "arguments": _compact_json(entry["call"]["args"])}
+            fn = {"name": entry["call"]["name"], "arguments": compact_json(entry["call"]["args"])}
             rows.append({"role": "assistant", "tool_calls": [{"type": "function", "id": ref, "function": fn}]})
             result = entry["result"]
             # Chat flattens both text and JSON results into one string.
-            content = f"'{result}'" if isinstance(result, str) else _compact_json(result)
+            if isinstance(result, _AnnotatedRead):
+                content = str(result)
+            else:
+                content = f"'{result}'" if isinstance(result, str) else compact_json(result)
             rows.append({"role": "tool", "tool_call_id": ref, "content": content})
 
         prior = 0
@@ -478,14 +477,14 @@ class _Gemini(ChatAdapter):
             if "user" in row:
                 before = [dict(text=row["user"])]
                 for pair in row.get("previousReads", []):
-                    before.append(dict(text=_compact_json({"previousRead": pair})))
+                    before.append(dict(text=compact_json({"previousRead": pair})))
                 contents.append(dict(role="user", parts=before))
                 contents.append(dict(role="model", parts=[dict(text=row["assistant"])]))
         parts = [dict(text=question)]
         # Supply verified tool results without fabricating signed model turns.
         for row in history:
             if "call" in row:
-                parts.append(dict(text=_compact_json(row)))
+                parts.append(dict(text=compact_json(row)))
         contents.append(dict(role="user", parts=parts))
         config.update(system_instruction=system, automatic_function_calling={"disable": True})
         payload = dict(model=self.model, contents=contents, config=config)
@@ -560,7 +559,7 @@ class _Gemini(ChatAdapter):
                     if getattr(p, "function_call", None):
                         call = _gemini_call(p.function_call, stream=buf)
                         call_id = getattr(p.function_call, "id", None)
-                        args = _compact_json(call["args"])
+                        args = compact_json(call["args"])
                         if buf.add_input(call_id, call["name"], args, len(calls) + 1):
                             return {"textOverflow": True}, buf.final_usage
                         calls.append(call)

@@ -5,9 +5,15 @@ from typing import Any, Literal, assert_type
 from agent_inside import (
     Agent,
     AgentError,
+    AgentHooks,
+    AgentPlugin,
+    BeforeGenerateInput,
+    BeforeGenerateOutput,
     Compression,
     CompressionGoal,
     Message,
+    PluginRead,
+    PluginTool,
     ProgressStage,
     Restored,
     Result,
@@ -33,6 +39,21 @@ def closed_cases(result: Result[str], event: StreamEvent, stage: ProgressStage, 
     assert_type(stage, Literal["compress", "generate", "tool", "read", "preview"])
     assert_type(error.reason, Literal["error", "limit", "max_steps", "thread_conflict"])
     assert_type(error.limit_reason, Literal["request_size", "token_budget"] | None)
+
+
+def before_generate(ctx: BeforeGenerateInput) -> BeforeGenerateOutput | None:
+    assert_type(ctx.question, str)
+    assert_type(ctx.step, int)
+    assert_type(ctx.answer_only, bool)
+    tools = assert_type(ctx.tools, tuple[PluginTool, ...])
+    reads = assert_type(ctx.get_reads(), tuple[PluginRead, ...])
+    if not reads:
+        return {"active_tools": [tool.name for tool in tools]}
+    return {"context": ctx.question, "notes": [{"read_index": 0, "text": reads[0].tool.name}]}
+
+
+async def asynchronous(ctx: BeforeGenerateInput) -> BeforeGenerateOutput:
+    return {"context": ctx.question}
 
 
 class Answer(BaseModel):
@@ -103,6 +124,9 @@ async def check(show: bool) -> None:
     lookup(2)  # type: ignore[call-overload]
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
+    select = AgentPlugin(id="lookup", hooks=AgentHooks(before_generate=before_generate))
+    Agent(model, plugins=[select])
+    AgentHooks(before_generate=asynchronous)  # type: ignore[arg-type]
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
     assert_type(generated, int | None)
     Agent({"routine": model, "reasoning": model, "advanced": model}, router=model)
