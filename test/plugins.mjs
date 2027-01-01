@@ -33,10 +33,18 @@ async function journey(row, plugins, access) {
     return shape === 'items' ? { items, count: items.length } : items;
   }
 
-  if (row.schemaError || row.refreshes) {
+  if (row.schemaError || row.refreshes || row.middleSchema) {
     const converter = outputSchema['~standard'].jsonSchema;
     const original = converter.output;
     converter.output = options => {
+      if (row.middleSchema) {
+        const schema = original(options);
+        if (calls.length === 1) {
+          if (row.middleSchema === 'changed') schema.properties[field].description = 'Count of cases';
+          else schema.properties = Object.fromEntries(Object.entries(schema.properties).reverse());
+        }
+        return schema;
+      }
       if (row.refreshes) {
         if (calls.length) row.refreshes.push(calls.length);
         return original(options);
@@ -157,7 +165,7 @@ for (const plugins of [
 // Keep the original single-field, mixed, nullable and list journeys. A trusted
 // plugin sees complete, projected reads, including strings and other columns.
 // Unverified, changed or incomplete batches are never presented as fresh.
-for (const row of [...cases, ...selection, ...checks.unverified, checks.changing]) {
+for (const row of [...cases, ...selection, ...checks.unverified, ...checks.repeated, checks.changing]) {
   const snapshots = [];
   const observe = plugin('observe', input => {
     const reads = input.getReads();
