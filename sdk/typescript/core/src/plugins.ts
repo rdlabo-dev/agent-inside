@@ -168,7 +168,7 @@ export function registerPlugins(plugins?: readonly AgentPlugin[]) {
           // Capture immediately. Never serialize plugin-owned objects or run their getters.
           const copy = snapshot(value, limit);
           const wire = JSON.stringify(copy);
-          if (new TextEncoder().encode(wire).length > limit) continue;
+          if (wire === '{}' || new TextEncoder().encode(wire).length > limit) continue;
           notes ||= !!copy?.notes?.length;
           replies.push(wire);
         } catch {

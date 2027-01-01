@@ -514,6 +514,21 @@ assert.ok(JSON.stringify((await journey(smaller, [large])).requests.at(-1)).incl
 assert.deepEqual(await journey(budget, [large]), await journey(budget, []));
 assert.deepEqual(sizes, [3, 4]);
 
+// The selector (65,517 bytes) and context (19 bytes) exactly fill the proposal budget.
+{
+  const { tool, copies, context } = checks.fullBudget;
+  const { requests } = await journey(pair, [
+    onFollowUp('empty', () => ({})),
+    onFollowUp('select', () => ({ activeTools: Array(copies).fill(tool) })),
+    onFollowUp('label', () => ({ context })),
+  ]);
+  assert.deepEqual(
+    requests[1].tools.map(t => t.name),
+    [tool],
+  );
+  assert.equal(requests[1].prompt[1].content[0].text, 'Context:\n' + context + '\n\n' + measurements.count.question);
+}
+
 // Structured retries may receive context. Files and screen data stay private.
 {
   const { question, context, first, answer } = checks.structured;

@@ -482,6 +482,19 @@ async def check_budget():
     assert await journey(budget, plugins) == await journey(budget, [])
     assert sizes == [3, 4]
 
+    # An empty result must leave the full budget for the selector and the context.
+    full = checks["fullBudget"]
+    requests, _ = await journey(
+        fixtures["cases"][0],
+        [
+            on_follow_up("empty", lambda _: {}),
+            on_follow_up("select", lambda _: {"active_tools": [full["tool"]] * full["copies"]}),
+            on_follow_up("label", lambda _: {"context": full["context"]}),
+        ],
+    )
+    assert list(requests[1]["tools"]) == [full["tool"]]
+    assert requests[1]["text"] == "Context:\n" + full["context"] + "\n\n" + measurements["count"]["question"]
+
 
 async def check_structured():
     # Structured retries may receive context. Files and screen data stay private.
