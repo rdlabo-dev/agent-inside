@@ -132,7 +132,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     const provider = cmd.classify && router ? router : cmd.tier && tiers ? tiers[cmd.tier] : base;
     // Measure only the selected provider's payload. The host owns binary upload limits.
     const bytes = jsonBytes(options);
-    let projectedView = false;
+    let projection: { view: typeof view; size: number } | undefined;
     return {
       bytes,
       offered,
@@ -150,16 +150,21 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
           const projected = prompt(system, question, cmd.history, { replacements: changes.replacements });
           const size = jsonBytes({ ...options, prompt: projected.messages });
           if (size < this.bytes) {
-            projectedView = true;
             view = projected;
             options.prompt = view.messages;
             this.bytes = size;
-          }
+          } else projection = { view: projected, size };
         }
       },
       apply(changes: PluginChanges, fits: (bytes: number) => boolean) {
         const { context, notes } = changes;
-        if (!context && !notes && (projectedView || !changes.replacements)) return;
+        // Keep a fitting model view even if the optional hints are too large.
+        if (projection && fits(projection.size)) {
+          view = projection.view;
+          options.prompt = view.messages;
+          this.bytes = projection.size;
+        }
+        if (!context && !notes) return;
         const text = context ? 'Context:\n' + context + '\n\n' + question : question;
         const annotated = prompt(system, text, cmd.history, changes);
         const size = jsonBytes({ ...options, prompt: annotated.messages });

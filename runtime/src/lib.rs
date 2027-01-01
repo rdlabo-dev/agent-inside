@@ -628,15 +628,19 @@ impl Turn {
                 json!({"stop":"limit"})
             }
             Phase::Generate if input.get("invalidCall").is_some() => {
-                let mut hint = repair::correction(&input["invalidCall"]);
-                if let Some(extra) = input["pluginFeedback"]
-                    .as_str()
-                    .filter(|s| hint.len() + 1 + s.len() < LIMIT)
+                let mut cmd = self.generate(&repair::correction(&input["invalidCall"]));
+                let feedback = &input["pluginFeedback"];
+                // Count history and JSON escaping. Appending replaces the
+                // feedback's two JSON quotes with a single space.
+                if let Some(extra) = feedback.as_str()
+                    && extra.len() < LIMIT
+                    && cmd.to_string().len() + feedback.to_string().len() <= LIMIT + 1
+                    && let Some(Value::String(prompt)) = cmd.get_mut("generate")
                 {
-                    hint.push(' ');
-                    hint.push_str(extra);
+                    prompt.push(' ');
+                    prompt.push_str(extra);
                 }
-                self.generate(&hint)
+                cmd
             }
             phase @ (Phase::Generate | Phase::AnswerOnly) if input.get("pluginRetry").is_some() => {
                 let Some(feedback) = input["pluginRetry"]
@@ -863,6 +867,37 @@ mod tests {
         let mut turn = Turn::new();
         turn.advance(json!({"open":null,"guidance":{},"maxSteps":1}));
         assert_eq!(turn.advance(json!({"invalidOutput":true}))["stop"], "error");
+    }
+
+    #[test]
+    fn optional_validation_feedback_yields_to_the_encoded_read_history() {
+        fn retry(bytes: usize, feedback: Value) -> String {
+            let mut turn = Turn::new();
+            turn.step("null");
+            turn.step(r#"{"calls":[{"name":"report","args":{}}]}"#);
+            turn.step(&json!({"result":"s".repeat(bytes)}).to_string());
+            let before = turn.remaining;
+            let receipt = json!({"invalidCall":{"name":"lookup"}, "pluginFeedback":feedback});
+            let cmd = turn.step(&receipt.to_string());
+            assert_eq!(turn.remaining, before - 1);
+            cmd
+        }
+
+        // Space, two letters and a JSON-escaped newline use the last five bytes.
+        let bytes = LIMIT - retry(0, Value::Null).len() - 5;
+        assert_eq!(retry(bytes, json!("a\nb")).len(), LIMIT);
+        let baseline = retry(bytes, Value::Null);
+        let fallback = retry(bytes, json!("a\nbc"));
+        assert!(fallback == baseline);
+        assert_eq!(retry(bytes + 6, json!("hint")), r#"{"stop":"limit"}"#);
+    }
+
+    #[test]
+    fn mandatory_review_feedback_cannot_be_dropped_to_fit() {
+        let mut turn = Turn::new();
+        turn.step("null");
+        let retry = json!({"pluginRetry":"x".repeat(LIMIT)});
+        assert_eq!(turn.step(&retry.to_string()), r#"{"stop":"limit"}"#);
     }
 
     #[test]

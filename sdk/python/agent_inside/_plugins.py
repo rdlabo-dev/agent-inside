@@ -169,8 +169,8 @@ class _Access:
         if not self.active():
             raise RuntimeError("This accessor expired with its hook")
         self.check()
-        if self.cache is None:
-            self.cache = self.source()
+        if self.cache is None or self.deadline is not None:
+            self.cache = self.source(self.cache)
             self.check()
         return self.cache
 
@@ -251,7 +251,7 @@ class TurnHooks:
             raise
 
     def _eligible(self):
-        if self.rows is not None:
+        if self.rows is not None and (not self.live or not self.rows):
             return self.rows
         self.rows = ()
         current = tuple(row for row in self.cmd["history"] if "call" in row)
@@ -261,7 +261,9 @@ class TurnHooks:
                 for row in current:
                     name = row["call"]["name"]
                     if name not in schemas:
-                        schema = self.refresh(name) if self.answer_only else self.specs[name]["outputSchema"]
+                        schema = (
+                            self.refresh(name) if self.live or self.answer_only else self.specs[name]["outputSchema"]
+                        )
                         schemas[name] = compact_json(schema)
                 if self.turn.reads_match(compact_json(schemas)):
                     self.rows = current
@@ -270,9 +272,11 @@ class TurnHooks:
                 pass
         return self.rows
 
-    def _reads(self):
+    def _reads(self, cache):
         if not (rows := self._eligible()):
             return ()
+        if cache is not None:
+            return cache
         tools, result = {}, []
         for row, spec in zip(rows, self.read_specs, strict=True):
             # Repeated calls can carry different definitions of the same tool.
@@ -290,6 +294,7 @@ class TurnHooks:
         self.specs = tools
         self.answer_only = bool(cmd.get("answerOnly"))
         self.rows = None
+        self.live = False
 
         self.fresh, fresh = False, self.fresh
         if "beforeGenerate" not in self.callbacks:
@@ -312,6 +317,8 @@ class TurnHooks:
             try:
                 value = callback(make_input(access))
                 if timeout is not None and iscoroutine(value):
+                    # After yielding, the request catalog may no longer describe the public results.
+                    self.live = True
                     reply = await _settle(value, timeout, access, limit)
                 else:
                     access.close()
@@ -358,6 +365,7 @@ class TurnHooks:
             tools = _tools({name: self.specs[name] for name in visible})
             return AfterGenerateInput(self.question, self.step, tools, access.read, deepcopy(calls), text)
 
+        self.live = True
         return await self._run("afterGenerate", draft)
 
     async def validation(self, name, args, issue):

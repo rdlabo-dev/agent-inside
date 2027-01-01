@@ -1,0 +1,13 @@
+[
+  { "case": "no partial batch", "quantity": 3, "batch": [3, 4], "executed": [], "padding": 8400 },
+  { "case": "no action repair", "quantity": "bad", "action": true, "fixes": [3], "executed": [] },
+  { "case": "deadline", "quantity": 3, "executed": [3], "timeout": 20 },
+  { "case": "projection before hints", "quantity": 3, "executed": [3], "projection": 53000, "hint": 12000 },
+  { "case": "feedback fits", "quantity": "bad", "executed": [], "feedback": 100, "included": true },
+  { "case": "feedback omitted", "quantity": "bad", "executed": [], "feedback": 16000, "included": false },
+  { "case": "no-op review", "quantity": "bad", "executed": [] },
+  { "case": "review corrected argument", "quantity": "bad", "fixes": [3], "reject": 3, "executed": [] },
+  { "case": "conflicting repairs", "quantity": "bad", "fixes": [3, 4], "executed": [] },
+  { "case": "conflicting answers", "quantity": 3, "answers": ["one", "two"], "executed": [3] },
+  { "case": "exhaust review budget", "quantity": 3, "executed": [], "alwaysReject": true }
+]

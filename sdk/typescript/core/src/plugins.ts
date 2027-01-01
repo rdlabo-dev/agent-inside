@@ -48,8 +48,9 @@ function invoke(
   limit: number,
   signal?: AbortSignal,
 ) {
+  let deadline = 0;
   function getReads() {
-    if (!access) throw new Error('Expired getReads');
+    if (!access || (deadline && performance.now() >= deadline)) throw new Error('Expired getReads');
     return access.getReads();
   }
 
@@ -82,7 +83,7 @@ function invoke(
       if (!timeoutMs || signal?.aborted) return;
       access = original;
       return new Promise<ReturnType<typeof capture>>(resolve => {
-        const deadline = performance.now() + timeoutMs;
+        deadline = performance.now() + timeoutMs;
         const cancel = () => finish?.();
         const timer = setTimeout(cancel, timeoutMs);
         finish = output => {
@@ -231,13 +232,16 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       fresh = false;
       changeRequested = false;
       let rows: ReadPair[] | undefined;
+      let live = false;
+      // Selection can narrow the offered catalog before the model returns.
+      const catalog = callbacks.has('afterGenerate') && readTools.length ? new Map(visible) : visible;
       let reads: readonly PluginRead[] | undefined;
       // A provider may mutate its own input. A later review reads only host snapshots.
 
       const history = callbacks.has('afterGenerate') ? structuredClone(cmd.history) : cmd.history;
 
       function eligible() {
-        if (rows) return rows;
+        if (rows && (!live || !rows.length)) return rows;
         rows = [];
         const current = history.filter(entry => 'call' in entry);
         if (!current.length || current.length !== readTools.length) return rows;
@@ -247,7 +251,8 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
             const { name } = row.call;
             if (name !== readTools[index].name) return rows;
             if (schemas.has(name)) continue;
-            const schema = answerOnly ? JSON.stringify(visible.get(name)?.outputSchema()) : source.outputs.get(name);
+            const schema =
+              live || answerOnly ? JSON.stringify(catalog.get(name)?.outputSchema()) : source.outputs.get(name);
             if (!schema) return rows;
             schemas.set(name, schema);
           }
@@ -267,16 +272,15 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
 
       function getReads() {
         const count = readCount();
+        if (!count) return Object.freeze([]);
         if (!reads)
-          reads = count
-            ? freeze(
-                structuredClone(rows!).map(({ call, result }, index) => ({
-                  tool: readTools[index],
-                  args: call.args,
-                  result,
-                })),
-              )
-            : Object.freeze([]);
+          reads = freeze(
+            structuredClone(rows!).map(({ call, result }, index) => ({
+              tool: readTools[index],
+              args: call.args,
+              result,
+            })),
+          );
         return reads;
       }
 
@@ -286,10 +290,12 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
           if (source !== final || currentTools.length !== visible.size) currentTools = definitions(visible, final);
         },
         beforeGenerate() {
-          return propose('beforeGenerate', freeze({ ...base, tools: currentTools, answerOnly }), {
+          const pending = propose('beforeGenerate', freeze({ ...base, tools: currentTools, answerOnly }), {
             getReads,
             readCount,
           });
+          live = pending instanceof Promise;
+          return pending;
         },
         finalize(changes: PluginChanges | undefined) {
           if (changes?.answer && (!canAnswer || !readCount())) delete changes.answer;
@@ -298,6 +304,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
         response(value: { calls?: ReadPair['call'][]; text?: string }) {
           changeRequested = !!value.calls?.some(call => !visible.get(call.name)?.read);
           if (!callbacks.has('afterGenerate')) return;
+          live = true;
           const calls = freeze(structuredClone(value.calls ?? []));
           return propose(
             'afterGenerate',

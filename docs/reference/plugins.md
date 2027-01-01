@@ -31,9 +31,21 @@ The first hook runs once before checking the [64 KiB request limit](context.md#l
 Selection and shorter views can help a request fit. Rebuilding it adds no hook call.
 Existing limits on individual tool results still apply before projection.
 
+## Hook signatures
+
+Register only the callbacks you need in TypeScript `AgentPlugin.hooks` or
+Python `AgentPlugin(id=..., hooks=AgentHooks(...))`. Each callback receives
+one input object. Return nothing (`None` in Python) to accept the default.
+
+| TypeScript callback and result | Python callback and result |
+| --- | --- |
+| `beforeGenerate(input: BeforeGenerateInput)` → `BeforeGenerateOutput` | `before_generate(ctx: BeforeGenerateInput)` → `BeforeGenerateOutput` |
+| `onValidationError({ question, step, tool, args, issue })` → `{ feedback }` or `{ args }` | `on_validation_error(ctx: ValidationErrorInput)` → `ValidationErrorOutput` |
+| `afterGenerate({ question, step, tools, getReads, calls, text })` → `{ retry: { feedback } }` | `after_generate(ctx: AfterGenerateInput)` → `AfterGenerateOutput` |
+
 ## What the hook receives
 
-Every plugin sees the same original input. Treat it as read-only. See
+Every before-generation callback sees the same original input. Treat it as read-only. See
 `BeforeGenerateInput` in [TypeScript](@agent-inside.core.md#beforegenerateinput)
 and [Python](python.md#beforegenerateinput).
 
@@ -109,19 +121,30 @@ calling the tool from the app may avoid even the first generation.
 
 ## Repair and review
 
-The validation callback sees the question, step, tool, public arguments
-and the first issue. The path can be empty. Give short `feedback` or return
-complete corrected `args` for a read. One agreed correction gets one validation
-attempt. Successful repair takes precedence over hints. Conflicting corrections
-leave the normal error path in place.
+The validation callback gets the question, step, one tool definition,
+the invalid public argument object and the first issue. Read `issue.path`
+(Python `ctx.issue.path`) for field names and integer array indices. An empty
+path means no specific location is available. The SDK uses the generic
+`issue.message` value `Invalid tool input` to avoid exposing validator details.
 
-The reviewer sees all accepted calls together, including corrected public
+Return a short `feedback` string or complete corrected `args` for a read.
+One agreed correction gets one validation attempt. Successful repair takes
+precedence over hints. Conflicting corrections leave the normal error path
+in place. If the optional hint would exceed the turn's text limit, the
+SDK retries with the ordinary validation instruction alone.
+
+The reviewer receives the question, step, tools offered to the model and
+the same read accessor as before generation. For a draft, `calls` is empty
+and `text` is the proposed answer. For a batch, `text` is absent (Python
+`None`) and `calls` holds all validated calls. Use `call.name` and `call.args`
+(Python `call["name"]` and `call["args"]`) to review corrected public
 arguments **before application-specific schema transforms**. Check business
 limits in the service. A batch above the 16 KiB review bound stops before
 dispatch. A reviewer also sees model drafts before structured output
 validation. Return `{ retry: { feedback: 'Check the selected product.' } }`
 (Python `{"retry": {"feedback": "Check the selected product."}}`) to reject
 a batch or draft. Feedback is joined in order for one budgeted retry.
+If no retry fits, the rejected proposal stays rejected.
 An answer-only retry stays tool-free. With review enabled, streamed text
 waits for acceptance, which increases time to first text.
 
@@ -129,7 +152,9 @@ waits for acceptance, which increases time to first text.
 
 - Synchronous callbacks are the default. Use `AgentPlugin<'async'>` with
   `timeoutMs` or Python `AsyncAgentPlugin` with `AsyncAgentHooks` and
-  `timeout_ms` to await callbacks. Choose 1–60,000 ms. Timing out cannot
+  `timeout_ms` to await callbacks. Choose 1–60,000 ms per hook. Once the
+  deadline passes, read access expires and late results are ignored even
+  if the event loop has not yet run the timeout handler. Timing out cannot
   undo side effects or interrupt CPU-bound work. A reviewer is advisory.
 - A hook that throws, times out, names an unavailable
   tool, refers to a missing read, or returns malformed data loses its entire

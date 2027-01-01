@@ -484,7 +484,19 @@ type AwaitableHooks = {
     : never;
 };
 
-/** Trusted local code. Register only plugins allowed to see the question and all public reads. */
+/**
+ * Trusted local code. Register only plugins allowed to see the question and all public reads.
+ * Supply `{ id, hooks }` with any subset of these callbacks. Return nothing to keep the default.
+ *
+ * - `beforeGenerate(input: BeforeGenerateInput)` returns a `BeforeGenerateOutput` for one request.
+ * - `onValidationError({ question, step, tool, args, issue })` returns `{ feedback }` or complete
+ *   read `{ args }` for revalidation. The issue has a field/index path and a generic message.
+ * - `afterGenerate({ question, step, tools, getReads, calls, text })` returns `{ retry: { feedback } }`
+ *   to reject a validated batch of `{ name, args }` calls or a model draft (`text` with empty `calls`).
+ *
+ * For callbacks returning promises use `AgentPlugin<'async'>` and supply `timeoutMs`
+ * (1–60,000 milliseconds per hook). Late results are ignored and read access expires.
+ */
 export type AgentPlugin<Mode extends 'sync' | 'async' = 'sync'> = {
   /** A stable name unique within this agent, for example unit-conversion. */
   readonly id: string;

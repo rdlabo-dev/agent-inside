@@ -918,10 +918,11 @@ class Agent:
                 # repair or review yields to another task, including later siblings.
                 if isinstance(response, dict) and "calls" in response:
                     try:
-                        calls = compact_json(response["calls"])
-                        if len(calls.encode()) > Turn.body_limit():
+                        calls = response["calls"]
+                        if len(compact_json(calls).encode()) > Turn.body_limit():
                             raise Limit("request_size")
-                        response = {"calls": json.loads(calls)}
+                        # JSON round-tripping can stringify or merge invalid argument keys.
+                        response = {"calls": deepcopy(calls)}
                     except (TypeError, ValueError, RecursionError):
                         return _Stop("error")
             value, proposed = self._validate_calls(response, visible, specs)

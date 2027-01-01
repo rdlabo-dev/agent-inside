@@ -129,8 +129,50 @@ async def check_concurrent_reads():
     assert result.output == "Hi" and result.usage.total_tokens == 7
 
 
+async def check_reviewed_projection():
+    case = json.loads(Path(__file__).with_name("plugin-stream.json").read_text(encoding="utf-8"))
+    sent, reviewed = [], []
+    storage = memory_storage()
+
+    def project(ctx):
+        if ctx.get_reads():
+            return {"replacements": [{"read_index": 0, "result": case["projection"]}]}
+
+    def review(ctx):
+        if ctx.text:
+            reviewed.append(ctx.get_reads()[0].result)
+            if ctx.text == case["draft"]:
+                return {"retry": {"feedback": case["feedback"]}}
+
+    call = _openai_tc(0, name="tables", arguments='{"guests":4}')
+    model = _scripted_openai(
+        [
+            _aiter([_openai_chunk(tool_calls=[call], finish_reason="tool_calls")]),
+            _aiter([_openai_chunk(content=case["draft"], finish_reason="stop")]),
+            _aiter([_openai_chunk(content=case["answer"], finish_reason="stop")]),
+        ],
+        on_call=sent.append,
+    )
+    plugins = [
+        AgentPlugin(id="earliest", hooks=AgentHooks(before_generate=project)),
+        AgentPlugin(id="review", hooks=AgentHooks(after_generate=review)),
+    ]
+    reply = Agent(model, tools=[tables], plugins=plugins).stream(case["question"], storage=storage)
+    # A reset cannot undo the user seeing a rejected delta.
+    visible = [event["text"] async for event in reply.stream if event["type"] == "text"]
+    result = await reply.result
+    assert "".join(visible) == result.output == case["answer"]
+    assert reviewed == [case["original"], case["original"]]
+    projected = [json.loads(m["content"]) for r in sent[1:] for m in r["messages"] if m["role"] == "tool"]
+    assert projected == [case["projection"], case["projection"]]
+    saved = await storage.load(result.thread_id)
+    assert [m["content"] for m in saved["messages"]] == [case["question"], case["answer"]]
+    assert saved["messages"][1]["tools"][0]["output"] == case["original"]
+
+
 async def main():
     await check_concurrent_reads()
+    await check_reviewed_projection()
 
     # Include streaming options in the request limit, before attaching files.
     sent = []
