@@ -68,11 +68,38 @@ class BeforeGenerateOutput(TypedDict, total=False):
     replacements: list[_Replacement] | tuple[_Replacement, ...]
 
 
+class _Call(TypedDict):
+    name: str
+    args: dict[str, JsonValue]
+
+
+@dataclass(frozen=True)
+class AfterGenerateInput:
+    """Review the offered calls before input validation. Drafts are detached."""
+
+    question: str
+    step: int
+    tools: tuple[PluginTool, ...]
+    get_reads: Callable[[], tuple[PluginRead, ...]]
+    calls: tuple[_Call, ...]
+
+
+class _Feedback(TypedDict):
+    feedback: str
+
+
+class AfterGenerateOutput(TypedDict):
+    """Decline this batch or draft and request a bounded retry."""
+
+    retry: _Feedback
+
+
 @dataclass(frozen=True)
 class AgentHooks:
     """Register only the hooks you need. Return None to leave the request unchanged."""
 
     before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None
+    after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None
 
 
 @dataclass(frozen=True)

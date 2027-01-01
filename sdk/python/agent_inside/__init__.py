@@ -2,6 +2,8 @@ from ._agent import Agent, AgentError
 from ._storage import memory_storage
 from ._tool import VersionConflictError, tool
 from ._types import (
+    AfterGenerateInput,
+    AfterGenerateOutput,
     AgentHooks,
     AgentPlugin,
     Attachment,
@@ -28,6 +30,8 @@ __all__ = [
     "AgentError",
     "VersionConflictError",
     "AgentHooks",
+    "AfterGenerateInput",
+    "AfterGenerateOutput",
     "AgentPlugin",
     "Attachment",
     "BeforeGenerateInput",

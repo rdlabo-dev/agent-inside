@@ -2,6 +2,7 @@ import { loadTurn } from '#turn';
 import type { Turn } from '#turn';
 import { snapshot, modelNumber } from './schema.js';
 import type {
+  AgentPlugin,
   ModelOptions,
   Catalog,
   Inference,
@@ -95,7 +96,10 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
   if (!plugins.length) return;
   const Turn = loadTurn();
   const limit = Turn.body_limit();
-  const callbacks: PluginCallback[] = [];
+
+  const callbacks = new Map<string, PluginCallback[]>();
+  const keys: (keyof AgentPlugin['hooks'])[] = ['beforeGenerate', 'afterGenerate'];
+
   const ids: string[] = [];
   let remaining = limit;
   for (const plugin of plugins) {
@@ -104,13 +108,18 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       throw new TypeError('Expected a plugin ID and hooks');
     remaining -= id.length + 1;
     ids.push(id);
-    const { beforeGenerate } = hooks;
-    if (beforeGenerate === undefined) continue;
-    if (typeof beforeGenerate !== 'function') throw new TypeError('Expected a beforeGenerate function');
-    callbacks.push({ call: beforeGenerate.bind(hooks) });
+
+    for (const key of keys) {
+      const fn = hooks[key];
+      if (fn === undefined) continue;
+      if (typeof fn !== 'function') throw new TypeError('Expected a ' + key + ' function');
+      const list = callbacks.get(key) ?? [];
+      list.push({ call: fn.bind(hooks) });
+      callbacks.set(key, list);
+    }
   }
   if (!Turn.valid_plugins(JSON.stringify(ids))) throw new TypeError('Invalid or duplicate plugin ID');
-  if (!callbacks.length) return;
+  if (!callbacks.size) return;
 
   return function forTurn(turn: Turn, question: string, checkAccess: () => void, signal?: AbortSignal) {
     let step = -1;
@@ -134,8 +143,11 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       if (denied) throw new Error('Access denied');
     }
 
-    function propose(input: object, access?: PluginAccess) {
-      const list = callbacks;
+    function propose(stage: string, input: object, access?: PluginAccess) {
+      const entries = callbacks.get(stage);
+      if (!entries) return;
+      const list = entries;
+
       const replies: PluginReply[] = [];
       let index = 0;
       function collect(reply: ReturnType<typeof capture>) {
@@ -153,7 +165,10 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
         const names = 'tools' in input ? JSON.stringify((input.tools as PluginTool[]).map(tool => tool.name)) : '[]';
 
         const wire = '[' + replies.map(r => r.wire).join(',') + ']';
-        const changes = Turn.plugin_changes(names, access && replies.some(r => r.reads) ? access.readCount() : 0, wire);
+        const changes =
+          stage !== 'beforeGenerate'
+            ? Turn.hook_changes(stage, wire)
+            : Turn.plugin_changes(names, access && replies.some(r => r.reads) ? access.readCount() : 0, wire);
         if (changes) return JSON.parse(changes);
       }
 
@@ -180,7 +195,8 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       let rows: ReadPair[] | undefined;
       let reads: readonly PluginRead[] | undefined;
       // A provider may mutate its own input. A later review reads only host snapshots.
-      const history = cmd.history;
+
+      const history = callbacks.has('afterGenerate') ? structuredClone(cmd.history) : cmd.history;
 
       function eligible() {
         if (rows) return rows;
@@ -229,10 +245,13 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       return {
         // Retain the exact input definition offered at dispatch, even after a size rebuild.
         bind(final: PluginRequest) {
-          if (source !== final) currentTools = definitions(visible, final);
+          if (source !== final || currentTools.length !== visible.size) currentTools = definitions(visible, final);
         },
         beforeGenerate() {
-          return propose(freeze({ ...base, tools: currentTools, answerOnly }), { getReads, readCount });
+          return propose('beforeGenerate', freeze({ ...base, tools: currentTools, answerOnly }), {
+            getReads,
+            readCount,
+          });
         },
         finalize(changes: PluginChanges | undefined) {
           if (changes?.answer && (!canAnswer || !readCount())) delete changes.answer;
@@ -240,6 +259,12 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
         },
         response(value: { calls?: ReadPair['call'][]; text?: string }) {
           changeRequested = !!value.calls?.some(call => !visible.get(call.name)?.read);
+          if (!callbacks.has('afterGenerate')) return;
+          if (value.calls?.some(({ args }) => !args || typeof args !== 'object' || Array.isArray(args))) return;
+          if (value.calls && new TextEncoder().encode(JSON.stringify(value.calls)).length > Turn.text_limit()) return;
+
+          const calls = freeze(structuredClone(value.calls ?? []));
+          return propose('afterGenerate', { ...base, tools: currentTools, calls }, { getReads, readCount });
         },
       };
     }

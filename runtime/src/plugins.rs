@@ -104,6 +104,39 @@ impl Turn {
         })
     }
 
+    pub fn hook_changes(stage: &str, replies: &str) -> Option<String> {
+        let proposals: Value = serde_json::from_str(replies).ok()?;
+        let mut changes = Value::Null;
+        let mut remaining = LIMIT;
+
+        for item in proposals.as_array()? {
+            if item.as_object().is_none_or(|o| o.len() != 1) {
+                continue;
+            }
+            let (dest, value) = match stage {
+                "afterGenerate"
+                    if item["retry"].as_object().is_some_and(|o| o.len() == 1)
+                        && text(&item["retry"]["feedback"]).is_some() =>
+                {
+                    (
+                        &mut changes["retry"]["feedback"],
+                        &item["retry"]["feedback"],
+                    )
+                }
+
+                _ => continue,
+            };
+            let Some(left) =
+                remaining.checked_sub(value.as_str()?.len() + usize::from(!dest.is_null()))
+            else {
+                continue;
+            };
+            remaining = left;
+            append(dest, value);
+        }
+
+        (!changes.is_null()).then(|| changes.to_string())
+    }
     // Every hook sees the original snapshot. Keep the original catalog
     // order even when a selector ranks it.
     pub fn plugin_changes(names: &str, read_count: usize, replies: &str) -> Option<String> {
@@ -229,6 +262,32 @@ mod tests {
             changes(json!([{"answer":" "},{"answer":"ok"}])),
             json!({"answer":"ok"})
         );
+    }
+    #[test]
+    fn review_consumes_budget_and_never_becomes_a_read_or_user_intent() {
+        let mut turn = Turn::new();
+        assert!(
+            turn.advance(json!({"open":null,"guidance":{},"maxSteps":2}))
+                .get("generate")
+                .is_some()
+        );
+        let retry = turn.advance(json!({"pluginRetry":"check again"}));
+        assert!(retry["generate"].as_str().unwrap().ends_with("check again"));
+        assert_eq!(retry["history"], json!([]));
+        assert_eq!(
+            turn.advance(json!({"pluginRetry":"again"}))["stop"],
+            "max_steps"
+        );
+    }
+
+    #[test]
+    fn invalid_stage_and_merged_retry() {
+        let r = r#"[{"retry":{"feedback":"a"}},{"feedback":"bad"},{"retry":{"feedback":"b"}}]"#;
+        assert_eq!(
+            Turn::hook_changes("afterGenerate", r),
+            Some(json!({"retry":{"feedback":"a\nb"}}).to_string())
+        );
+        assert_eq!(Turn::hook_changes("read", r), None);
     }
     #[test]
     fn ids_are_unique_and_portable() {

@@ -10,6 +10,7 @@ from inspect import iscoroutine
 from ._callbacks import _AnnotatedRead
 from ._limits import compact_json
 from ._types import (
+    AfterGenerateInput,
     BeforeGenerateInput,
     PluginRead,
     PluginTool,
@@ -20,27 +21,31 @@ def bind_plugins(plugins):
     if not isinstance(plugins, Sequence) or isinstance(plugins, (str, bytes, bytearray)):
         raise TypeError("Expected a sequence of plugins")
     if not plugins:
-        return ()
+        return {}
     from ._turn import Turn
 
-    ids, callbacks = [], []
+    ids, callbacks = [], {}
     remaining = Turn.body_limit()
     for plugin in plugins:
         try:
-            name, callback = plugin.id, plugin.hooks.before_generate
+            name, hooks = plugin.id, plugin.hooks
         except Exception as error:
             raise TypeError("Expected a plugin with id and hooks") from error
         if type(name) is not str or len(name) >= remaining:
             raise TypeError("Invalid plugin ID")
         remaining -= len(name) + 1
         ids.append(name)
-        if callback is not None:
+
+        for field, stage in {"before_generate": "beforeGenerate", "after_generate": "afterGenerate"}.items():
+            callback = getattr(hooks, field, None)
+            if callback is None:
+                continue
             if not callable(callback):
                 raise TypeError("Invalid hook")
-            callbacks.append(callback)
+            callbacks.setdefault(stage, []).append(callback)
     if not Turn.valid_plugins(json.dumps(ids, separators=(",", ":"))):
         raise TypeError("Invalid or duplicate plugin ID")
-    return tuple(callbacks)
+    return callbacks
 
 
 def _bounded_json(value, limit):
@@ -90,7 +95,7 @@ def _wire(value, limit):
         raise ValueError
     reply = {}
     for key, item in value.items():
-        if type(key) is not str or key not in ("active_tools", "context", "notes", "answer", "replacements"):
+        if type(key) is not str or key not in ("active_tools", "context", "notes", "answer", "replacements", "retry"):
             raise ValueError
         if key in ("active_tools", "notes", "replacements") and type(item) is tuple:
             if len(item) > limit:
@@ -148,6 +153,10 @@ class _Access:
 
 def _tool(name, spec):
     return PluginTool(name, spec["description"], spec["inputSchema"], spec.get("outputSchema"))
+
+
+def _tools(specs):
+    return tuple(_tool(name, deepcopy(spec)) for name, spec in specs.items())
 
 
 class TurnHooks:
@@ -219,15 +228,27 @@ class TurnHooks:
         self.specs = tools
         self.answer_only = bool(cmd.get("answerOnly"))
         self.rows = None
+
+        self.fresh, fresh = False, self.fresh
+        if "beforeGenerate" not in self.callbacks:
+            return {}
+
+        def request(access):
+            return BeforeGenerateInput(self.question, self.step, _tools(tools), access.read, self.answer_only)
+
+        changes = self._run("beforeGenerate", request)
+        if not fresh:
+            changes.pop("answer", None)
+        return changes
+
+    def _run(self, stage, make_input):
         replies, fields = [], set()
         limit = self.turn.body_limit()
-        definitions = compact_json(tools)
-        for callback in self.callbacks:
+        for callback in self.callbacks[stage]:
             self.check()
             access = _Access(self.check, self._reads)
             try:
-                catalog = tuple(_tool(name, spec) for name, spec in json.loads(definitions).items())
-                value = callback(BeforeGenerateInput(self.question, self.step, catalog, access.read, self.answer_only))
+                value = callback(make_input(access))
                 access.close()
                 reply = _reply(value, limit)
                 if reply:
@@ -240,17 +261,43 @@ class TurnHooks:
             finally:
                 access.close()
                 self.check()
-        fresh, self.fresh = self.fresh, False
+
         if not replies:
             return {}
-        count = len(self._eligible()) if fields.intersection(("notes", "answer", "replacements")) else 0
-        names = compact_json(list(tools)) if "activeTools" in fields else "[]"
-        merged = self.turn.plugin_changes(names, count, "[" + ",".join(replies) + "]")
+        encoded = "[" + ",".join(replies) + "]"
+        if stage == "beforeGenerate":
+            count = len(self._eligible()) if fields.intersection(("notes", "answer", "replacements")) else 0
+            names = compact_json(list(self.specs)) if "activeTools" in fields else "[]"
+            merged = self.turn.plugin_changes(names, count, encoded)
+        else:
+            merged = self.turn.hook_changes(stage, encoded)
         self.check()
-        changes = json.loads(merged) if merged else {}
-        if not fresh:
-            changes.pop("answer", None)
-        return changes
+        return json.loads(merged) if merged else {}
+
+    def review(self, response, visible):
+        if not isinstance(response, dict):
+            return {}
+        if "calls" in response:
+            try:
+                records = [
+                    {"name": str.__str__(call["name"]), "args": call["args"]}
+                    for call in response["calls"]
+                    if str.__str__(call["name"]) in visible and type(call["args"]) is dict
+                ]
+                calls = tuple(json.loads(_bounded_json(records, self.turn.text_limit())))
+                if not calls or len(calls) != len(response["calls"]):
+                    return {}
+            except (TypeError, ValueError, KeyError):
+                return {}
+
+        else:
+            return {}
+
+        def draft(access):
+            tools = _tools({name: self.specs[name] for name in visible})
+            return AfterGenerateInput(self.question, self.step, tools, access.read, deepcopy(calls))
+
+        return self._run("afterGenerate", draft)
 
 
 def narrow(kwargs, visible, changes):

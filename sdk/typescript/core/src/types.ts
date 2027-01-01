@@ -454,6 +454,14 @@ export type BeforeGenerateOutput = {
 };
 
 type PluginHooks = {
+  /** Review proposed calls before validation.
+   */
+  readonly afterGenerate?: (
+    input: Omit<BeforeGenerateInput, 'answerOnly'> & {
+      readonly calls: readonly { readonly name: string; readonly args: PluginRead['args'] }[];
+    },
+  ) => { readonly retry: { readonly feedback: string } } | void;
+
   /** Adjust one ordinary model request. Return nothing to leave it unchanged. */
   readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
 };
@@ -471,6 +479,7 @@ export type PluginChanges = {
   notes?: Record<number, string>;
   replacements?: Record<number, JSONValue>;
   answer?: string;
+  retry?: { feedback: string };
 };
 
 export type PluginAccess = {

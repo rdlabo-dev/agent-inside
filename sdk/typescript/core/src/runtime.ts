@@ -479,7 +479,13 @@ export function runtime<C extends object>({
             continue;
           }
           if (attempt && response && response.calls) {
-            attempt.response(response);
+            const pending = attempt.response(response);
+            const decision = pending;
+            if (decision?.retry) {
+              reset();
+              input = { pluginRetry: decision.retry.feedback };
+              continue;
+            }
           }
           outputs = request.outputs;
           checked = [];

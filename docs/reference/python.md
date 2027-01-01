@@ -74,8 +74,22 @@ Raise before writing when the approved revision is stale. Managed actions report
 Register only the hooks you need. Return None to leave the request unchanged.
 
 ```text
-AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None)
+AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None, after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None)
 ```
+
+### `AfterGenerateInput`
+
+Review the offered calls before input validation. Drafts are detached.
+
+```text
+AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_reads: Callable[[], tuple[PluginRead, ...]], calls)
+```
+
+### `AfterGenerateOutput`
+
+Decline this batch or draft and request a bounded retry.
+
+- `retry: _Feedback`
 
 ### `AgentPlugin`
 

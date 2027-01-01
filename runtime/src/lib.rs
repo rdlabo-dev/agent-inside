@@ -630,6 +630,18 @@ impl Turn {
             Phase::Generate if input.get("invalidCall").is_some() => {
                 self.generate(&repair::correction(&input["invalidCall"]))
             }
+            Phase::Generate if input.get("pluginRetry").is_some() => {
+                match input["pluginRetry"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty() && s.len() <= LIMIT)
+                {
+                    Some(feedback) => self.generate(feedback),
+                    None => json!({"stop":"error"}),
+                }
+            }
+            Phase::AnswerOnly if input.get("pluginRetry").is_some() && self.remaining == 0 => {
+                json!({"stop":"max_steps"})
+            }
             // Only malformed answer text can be repaired against a schema.
             Phase::Generate | Phase::AnswerOnly if self.structured && input.is_null() => {
                 json!({"stop":"error"})

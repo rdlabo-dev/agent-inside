@@ -920,6 +920,11 @@ class Agent:
             specs = {name: self._spec(name, fn) for name, fn in visible.items()}
             response = await infer(cmd, specs, visible, hooks)
 
+            if hooks and not hooks.direct and "afterGenerate" in hooks.callbacks:
+                decision = hooks.review(response, visible)
+                if "retry" in decision:
+                    value, proposed = {"pluginRetry": decision["retry"]["feedback"]}, []
+                    continue
             value, proposed = self._validate_calls(response, visible, specs)
             if isinstance(value, _Stop):
                 reset()
@@ -973,6 +978,10 @@ class Agent:
                 calls.append({"name": name, "args": args})
                 proposed.append((calls[-1], parsed, specs[name]))
             return {"calls": calls}, proposed
+
+        # Internal retry and repair receipts can only come from the host.
+        if isinstance(value, dict):
+            value = {k: v for k, v in value.items() if k not in ("pluginRetry", "pluginFeedback")}
         return value, []
 
     async def _request(self, thread_id, operation, context, *, storage, approval=None, **controls):
