@@ -205,16 +205,16 @@ export class CheckedInput {
 
 // Copy own data properties without invoking accessors or toJSON. Action arguments
 // may include dates or optional undefined fields. Plugin replies are bounded JSON.
-export function snapshot<T>(input: T, jsonBudget?: number): T {
+export function snapshot<T>(input: T, jsonBudget?: number, maxDepth = 3): T {
   const active = new Set<object>();
   function copy(value: unknown): unknown {
     if (jsonBudget !== undefined) {
       jsonBudget -= typeof value === 'string' ? value.length + 2 : 1;
-      // The deepest legal path is reply.notes[index].text. Reject oversized
+      // Allow extra depth for JSON values in plugin replies. Reject oversized
       // arrays before allocating an array of property names for the copy.
       if (
         jsonBudget < 0 ||
-        active.size > 3 ||
+        active.size > maxDepth ||
         (Array.isArray(value) && value.length > jsonBudget) ||
         (typeof value === 'string' && /\p{Surrogate}/u.test(value))
       )

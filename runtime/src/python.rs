@@ -25,6 +25,11 @@ impl Turn {
     }
 
     #[staticmethod]
+    #[pyo3(name = "hook_changes")]
+    fn py_hook_changes(stage: &str, replies: &str) -> Option<String> {
+        Self::hook_changes(stage, replies)
+    }
+    #[staticmethod]
     #[pyo3(name = "plugin_changes")]
     fn py_plugin_changes(names: &str, read_count: usize, replies: &str) -> Option<String> {
         Self::plugin_changes(names, read_count, replies)

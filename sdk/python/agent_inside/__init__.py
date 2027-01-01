@@ -2,8 +2,12 @@ from ._agent import Agent, AgentError
 from ._storage import memory_storage
 from ._tool import VersionConflictError, tool
 from ._types import (
+    AfterGenerateInput,
+    AfterGenerateOutput,
     AgentHooks,
     AgentPlugin,
+    AsyncAgentHooks,
+    AsyncAgentPlugin,
     Attachment,
     BeforeGenerateInput,
     BeforeGenerateOutput,
@@ -12,6 +16,7 @@ from ._types import (
     Message,
     PluginNote,
     PluginRead,
+    PluginReplacement,
     PluginTool,
     ProgressStage,
     Restored,
@@ -21,6 +26,8 @@ from ._types import (
     Thread,
     ThreadStorage,
     Usage,
+    ValidationErrorInput,
+    ValidationErrorOutput,
 )
 
 __all__ = [
@@ -28,7 +35,13 @@ __all__ = [
     "AgentError",
     "VersionConflictError",
     "AgentHooks",
+    "AfterGenerateInput",
+    "AfterGenerateOutput",
+    "ValidationErrorInput",
+    "ValidationErrorOutput",
     "AgentPlugin",
+    "AsyncAgentHooks",
+    "AsyncAgentPlugin",
     "Attachment",
     "BeforeGenerateInput",
     "BeforeGenerateOutput",
@@ -38,6 +51,7 @@ __all__ = [
     "ProgressStage",
     "PluginNote",
     "PluginRead",
+    "PluginReplacement",
     "PluginTool",
     "Restored",
     "Result",

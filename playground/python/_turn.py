@@ -3,6 +3,7 @@ import turn_wasm as wasm
 
 class Turn:
     valid_plugins = staticmethod(wasm.Turn.valid_plugins)
+    hook_changes = staticmethod(wasm.Turn.hook_changes)
     plugin_changes = staticmethod(wasm.Turn.plugin_changes)
     valid_app_json = staticmethod(wasm.Turn.valid_app_json)
     valid_model_json = staticmethod(wasm.Turn.valid_model_json)

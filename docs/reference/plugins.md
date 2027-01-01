@@ -1,4 +1,4 @@
-# Agent plugins
+# Agent plugins (E experiment)
 
 Use a plugin to narrow the tools for **one model request**, supply a short
 hint, or annotate an authorized lookup. To try it offline, follow the
@@ -10,28 +10,42 @@ has an `id` and `hooks`. Start the ID with a lowercase ASCII letter. Use
 lowercase ASCII letters, digits and single hyphens between words. Invalid
 or duplicate IDs fail at agent creation. Keep versions in the package.
 
-## When the hook runs
+## Choose the decision your app owns
 
-The SDK calls `hooks.beforeGenerate` in TypeScript or
-`hooks.before_generate` in Python synchronously before the model answers
-or proposes tools. This includes the first request, the next request after
-a batch of lookups, corrections and a final reply without tools. The hook
-works the same way in `run`, `stream` and host-side `handle`.
+Keep access checks and caching in the service. Bind defaults to one request
+or screen. For example, 25 bottles in cases of 12 mean two full cases and
+one loose bottle in inventory, but three shipping boxes. Honor explicit user
+intent. Never mutate a shared default while concurrent users are waiting.
 
-The ordinary request must first fit the [64 KiB limit](context.md#limits).
-If the request still exceeds it after the SDK removes optional information,
-the agent stops with `request_size`. Neither the hooks nor the model run
-for that request. Shorten the tool definitions or register fewer tools.
-`activeTools` (Python `active_tools`) can only narrow a catalog that fits.
+| Decision | TypeScript | Python |
+| --- | --- | --- |
+| Select tools, annotate or project current reads, or answer from a fresh batch | `beforeGenerate` | `before_generate` |
+| Give a correction hint or repair an invalid read | `onValidationError` | `on_validation_error` |
+| Request another model attempt before a batch runs or a draft is delivered | `afterGenerate` | `after_generate` |
 
-Rebuilding a request to fit the limit adds no hook call. The SDK skips
-hooks during routing, classification, history compression, direct tool
-calls and MCP requests. A hook cannot replace model or tool execution,
-return a final answer, or approve a change.
+The same path applies to `run`, `stream` and host-side `handle`. Classification,
+compression, direct tool calls and MCP requests skip all three. No hook grants
+access, runs a tool or approves a change.
+
+The first hook runs once before checking the [64 KiB request limit](context.md#limits).
+Selection and shorter views can help a request fit. Rebuilding it adds no hook call.
+Existing limits on individual tool results still apply before projection.
+
+## Hook signatures
+
+Register only the callbacks you need in TypeScript `AgentPlugin.hooks` or
+Python `AgentPlugin(id=..., hooks=AgentHooks(...))`. Each callback receives
+one input object. Return nothing (`None` in Python) to accept the default.
+
+| TypeScript callback and result | Python callback and result |
+| --- | --- |
+| `beforeGenerate(input: BeforeGenerateInput)` → `BeforeGenerateOutput` | `before_generate(ctx: BeforeGenerateInput)` → `BeforeGenerateOutput` |
+| `onValidationError({ question, step, tool, args, issue })` → `{ feedback }` or `{ args }` | `on_validation_error(ctx: ValidationErrorInput)` → `ValidationErrorOutput` |
+| `afterGenerate({ question, step, tools, getReads, calls, text })` → `{ retry: { feedback } }` | `after_generate(ctx: AfterGenerateInput)` → `AfterGenerateOutput` |
 
 ## What the hook receives
 
-Every plugin sees the same original input. Treat it as read-only. See
+Every before-generation callback sees the same original input. Treat it as read-only. See
 `BeforeGenerateInput` in [TypeScript](@agent-inside.core.md#beforegenerateinput)
 and [Python](python.md#beforegenerateinput).
 
@@ -77,6 +91,8 @@ and [Python](python.md#beforegenerateoutput).
 | `activeTools` | `active_tools` | Offer only names present in every supplied list. The original order is preserved. An empty list offers no tools. |
 | `context` | `context` | Add text before the question. This text **goes to the model**. The app's private `context` passed to tools stays separate. |
 | `notes` | `notes` | Append text to individual lookup results. Each entry has a zero-based `readIndex` (Python `read_index`) and `text`. |
+| `replacements` | `replacements` | Pair a read index with a JSON `result`. A second proposal for that index restores the original view. |
+| `answer` | `answer` | Supply one text answer after a fresh complete batch. Distinct answers fall back to inference. |
 
 For example, one plugin keeps `tables` and `hours`. Another keeps `tables`
 and `menu`. Only `tables` is offered. The SDK rejects a model call for
@@ -85,15 +101,62 @@ authorized tools again. Use the app's access checks and `enabled` to enforce
 permissions. A filter can accidentally hide a necessary tool.
 
 The SDK joins context strings and notes on the same read with line breaks
-in registration order. A result with notes reaches the model as the original
+in registration order. A result with notes reaches the model as the selected
 JSON followed by those lines. The SDK does not resolve conflicts between
 notes. Check combined plugins in both orders. Hints can add input tokens.
 They leave saved evidence unchanged, though the model may repeat them in
 an answer or proposed call.
 
+## Model views and final answers
+
+Other callbacks and storage retain the original evidence. Prefer a subset
+with the same field names and units. Explain positional rows in a note if
+the output schema describes objects. In Python use `list[PluginReplacement]`
+when collecting rows incrementally.
+
+Supply JSON text for structured answers. Normal answer validation still
+applies. A direct answer skips the model and its reviewer. Only return one
+if the app can check the answer itself. For a display with a known operation,
+calling the tool from the app may avoid even the first generation.
+
+## Repair and review
+
+The validation callback gets the question, step, one tool definition,
+the invalid public argument object and the first issue. Read `issue.path`
+(Python `ctx.issue.path`) for field names and integer array indices. An empty
+path means no specific location is available. The SDK uses the generic
+`issue.message` value `Invalid tool input` to avoid exposing validator details.
+
+Return a short `feedback` string or complete corrected `args` for a read.
+One agreed correction gets one validation attempt. Successful repair takes
+precedence over hints. Conflicting corrections leave the normal error path
+in place. If the optional hint would exceed the turn's text limit, the
+SDK retries with the ordinary validation instruction alone.
+
+The reviewer receives the question, step, tools offered to the model and
+the same read accessor as before generation. For a draft, `calls` is empty
+and `text` is the proposed answer. For a batch, `text` is absent (Python
+`None`) and `calls` holds all validated calls. Use `call.name` and `call.args`
+(Python `call["name"]` and `call["args"]`) to review corrected public
+arguments **before application-specific schema transforms**. Check business
+limits in the service. A batch above the 16 KiB review bound stops before
+dispatch. A reviewer also sees model drafts before structured output
+validation. Return `{ retry: { feedback: 'Check the selected product.' } }`
+(Python `{"retry": {"feedback": "Check the selected product."}}`) to reject
+a batch or draft. Feedback is joined in order for one budgeted retry.
+If no retry fits, the rejected proposal stays rejected.
+An answer-only retry stays tool-free. With review enabled, streamed text
+waits for acceptance, which increases time to first text.
+
 ## Failures and trust
 
-- A hook that throws, returns an asynchronous result, names an unavailable
+- Synchronous callbacks are the default. Use `AgentPlugin<'async'>` with
+  `timeoutMs` or Python `AsyncAgentPlugin` with `AsyncAgentHooks` and
+  `timeout_ms` to await callbacks. Choose 1–60,000 ms per hook. Once the
+  deadline passes, read access expires and late results are ignored even
+  if the event loop has not yet run the timeout handler. Timing out cannot
+  undo side effects or interrupt CPU-bound work. A reviewer is advisory.
+- A hook that throws, times out, names an unavailable
   tool, refers to a missing read, or returns malformed data loses its entire
   proposal. Other plugins can still contribute.
 - Keep each context string and note nonblank and at most 16 KiB in UTF-8.
