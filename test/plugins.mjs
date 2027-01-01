@@ -605,3 +605,27 @@ assert.deepEqual(sizes, [3, 4]);
   assert.deepEqual(writes, approved);
   assert.deepEqual(hooks, [0, 1]);
 }
+
+// A cached read becomes ineligible if the public schema changes while suspended.
+{
+  const priceLabels = ['Per pack', 'Per pack'];
+  const row = { field: 'count', reads: [[4]], mixed: 'price', priceLabels };
+  const plain = await journey(row, []);
+  const seen = [];
+  const first = {
+    ...onFollowUp('inspect', async ({ getReads }) => {
+      seen.push(getReads().length);
+      await Promise.resolve();
+      priceLabels[1] = 'Per item';
+      seen.push(getReads().length);
+      return { notes: [{ readIndex: 0, text: 'Per pack' }] };
+    }),
+    timeoutMs: 1000,
+  };
+  const second = onFollowUp('observe', ({ getReads }) => {
+    seen.push(getReads().length);
+  });
+  const actual = await journey(row, [first, second]);
+  assert.deepEqual(seen, [1, 0, 0]);
+  assert.deepEqual(actual, plain);
+}

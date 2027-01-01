@@ -74,6 +74,44 @@ await check_compact_reply()
 `);
 });
 
+test('Python reviews repaired arguments before executing a lookup in Wasm', async () => {
+  await py.runPythonAsync(`
+from agent_inside import Agent, AgentHooks, AgentPlugin, tool
+from types import SimpleNamespace
+
+async def check_review():
+    seen, executed = [], []
+
+    @tool()
+    def stock(quantity: int) -> int:
+        """Check the requested quantity."""
+        executed.append(quantity)
+        return quantity
+
+    def generate(question, *, tools, system, history):
+        if history:
+            return {"text": "done"}
+        quantity = 4 if seen else "3"
+        return {"calls": [{"name": "stock", "args": {"quantity": quantity}}]}
+
+    def review(ctx):
+        if ctx.calls:
+            value = ctx.calls[0]["args"]["quantity"]
+            seen.append(value)
+            if value != 4:
+                return {"retry": {"feedback": "Check the requested quantity."}}
+
+    hooks = AgentHooks(after_generate=review, on_validation_error=lambda ctx: {"args": {"quantity": 3}})
+    plugin = AgentPlugin(id="quantity", hooks=hooks)
+    agent = Agent(SimpleNamespace(generate=generate), tools=[stock], plugins=[plugin])
+    assert (await agent.run("Check four items.")).output == "done"
+    assert seen == [3, 4]
+    assert executed == [4]
+
+await check_review()
+`);
+});
+
 test('Python usage outside the shared integer range stays unknown in Wasm', () => {
   py.runPython(`
 from agent_inside._limits import usage

@@ -115,6 +115,8 @@ node test/agent.mjs
 python -B test/agent.py
 node test/plugins.mjs
 python -B test/plugins.py
+node test/plugin-controls.mjs
+python -B test/plugin_controls.py
 node test/stream.mjs
 python -B test/stream.py
 node test/model.mjs

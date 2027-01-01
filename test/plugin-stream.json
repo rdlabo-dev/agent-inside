@@ -1,0 +1,8 @@
+{
+  "question": "What's the earliest table for four?",
+  "original": ["19:00", "20:00"],
+  "projection": ["19:00"],
+  "draft": "No tables are available.",
+  "feedback": "Check the earliest slot again.",
+  "answer": "19:00 is available."
+}

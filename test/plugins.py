@@ -6,7 +6,16 @@ from types import SimpleNamespace
 from typing import Annotated, NotRequired, TypedDict
 from unittest import TestCase
 
-from agent_inside import Agent, AgentError, AgentHooks, AgentPlugin, memory_storage, tool
+from agent_inside import (
+    Agent,
+    AgentError,
+    AgentHooks,
+    AgentPlugin,
+    AsyncAgentHooks,
+    AsyncAgentPlugin,
+    memory_storage,
+    tool,
+)
 from pydantic import AfterValidator, ConfigDict, Field
 
 fixtures = json.loads(Path(__file__).with_name("read-facts.json").read_text())
@@ -522,6 +531,65 @@ async def check_structured():
     assert seen == [(case["question"], 0, False), (case["question"], 1, True)]
 
 
+async def check_async_schema():
+    labels = ["Per pack", "Per pack"]
+    row = dict(field="count", reads=[[4]], mixed="price", priceLabels=labels)
+    plain = await journey(row, [])
+    seen = []
+
+    async def inspect(ctx):
+        if ctx.step:
+            seen.append(len(ctx.get_reads()))
+            await asyncio.sleep(0)
+            labels[1] = "Per item"
+            seen.append(len(ctx.get_reads()))
+            return {"notes": [{"read_index": 0, "text": "Per pack"}]}
+
+    first = AsyncAgentPlugin(id="inspect", hooks=AsyncAgentHooks(before_generate=inspect), timeout_ms=1000)
+    second = on_follow_up("observe", lambda ctx: seen.append(len(ctx.get_reads())))
+    actual = await journey(row, [first, second])
+    assert seen == [1, 0, 0], seen
+    assert actual == plain
+
+
+async def check_model_arguments():
+    # A custom Python model can supply keys that JSON would silently stringify.
+    executed = []
+
+    @tool()
+    def stock(items: dict[str, int]) -> int:
+        """Count items in the selected bins."""
+        executed.append(items)
+        return sum(items.values())
+
+    async def run(items, plugins):
+        replies = iter([{"calls": [{"name": "stock", "args": {"items": items}}]}, {"text": "done"}])
+        model = SimpleNamespace(generate=lambda *args, **kwargs: next(replies))
+        result = await Agent(model, tools=[stock], plugins=plugins).run("Check stock")
+        assert result.output == "done" and result.usage.requests == 2
+
+    for hooks in (None, AgentHooks(after_generate=lambda _: None), AgentHooks(on_validation_error=lambda _: None)):
+        plugins = [AgentPlugin(id="noop", hooks=hooks)] if hooks else []
+        for invalid in ({1: 3}, {"1": 4, 1: 3}):
+            await run(invalid, plugins)
+            assert not executed
+
+    # The model still owns its response and can change it while the hook awaits.
+    original = {"1": 4}
+    reviewed = []
+
+    async def review(ctx):
+        if ctx.calls:
+            asyncio.get_running_loop().call_soon(original.update, {"1": 3})
+            await asyncio.sleep(0)
+            reviewed.append(ctx.calls[0]["args"]["items"])
+
+    reviewer = AsyncAgentPlugin(id="review", hooks=AsyncAgentHooks(after_generate=review), timeout_ms=1000)
+    await run(original, [reviewer])
+    assert original == {"1": 3}
+    assert reviewed == executed == [{"1": 4}]
+
+
 async def check_action():
     # A model cannot restore a filtered action by mutating the request.
     action = checks["action"]
@@ -581,6 +649,8 @@ async def main():
     await check_access()
     await check_budget()
     await check_structured()
+    await check_async_schema()
+    await check_model_arguments()
     await check_action()
 
 

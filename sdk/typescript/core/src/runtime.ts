@@ -21,6 +21,7 @@ import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
   RunAccess,
+  PluginChanges,
   ObjectSchema,
   Store,
   DecisionInput,
@@ -264,7 +265,8 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      const hooks = bindPlugins?.(turn, question, checkAccess);
+      const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
+      let direct = false;
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -364,6 +366,7 @@ export function runtime<C extends object>({
               }
               checkAccess();
             }
+            if (!answer && asking && (direct || hooks?.review)) streamObserver?.onText?.(cmd.complete);
             return { ...restored, status: 'completed', output: answer ? output : cmd.complete };
           }
           if ('stop' in cmd) {
@@ -403,87 +406,141 @@ export function runtime<C extends object>({
           signal?.throwIfAborted();
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
-          let limitReason = checkSize(request.bytes);
-          let compact = false;
-          while (limitReason === 'request_size') {
-            const omit = Turn.request_omission(
-              questionBytes,
-              cmd.history.some(entry => Object.hasOwn(entry, 'previousReads')),
-              request.outputs.size > 0,
-              !compact && !!cmd.hintedGenerate,
-            );
-            if (omit === 'previousReads') {
-              for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
-            } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
-            else break;
-            request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
-            limitReason = checkSize(request.bytes);
+          const ordinary = !compress && !classify ? hooks : undefined;
+          if (ordinary) {
+            const reason = checkSize(0);
+            if (reason) return { stop: 'limit', limitReason: reason };
           }
-          if (compress && limitReason) {
-            input = { skipped: limitReason };
-            continue;
+          const attempt = ordinary?.request(cmd, answerReads ?? visible, request);
+          let selection: PluginChanges | undefined;
+          if (attempt) {
+            const pending = attempt.beforeGenerate();
+            selection = attempt.finalize(pending instanceof Promise ? await pending : pending);
+            if (selection && !selection.answer) request.select(selection);
           }
-          if (limitReason) return { stop: 'limit', limitReason };
-          // Run once after the unmodified request fits. Optional text never displaces app data.
-          if (hooks && !compress && !classify) {
-            const changes = hooks.beforeGenerate(cmd, answerReads ?? visible, request);
-            if (changes) request.apply(changes, bytes => !checkSize(bytes));
-          }
-          if (!classify) progress(compress ? 'compress' : 'generate');
-          checkAccess();
-          signal?.throwIfAborted();
-          const start = logger ? performance.now() : 0;
-          let reply, response, tokens;
-          try {
-            reply = await request.send(signal, streamObserver);
-            if (reply.response instanceof Error) throw reply.response;
-            response = reply.response;
-          } catch (error) {
+
+          let response;
+          direct = !!selection?.answer;
+          if (selection?.answer) {
+            checkAccess();
             signal?.throwIfAborted();
-            if (streamObserver && !compress && !classify) checkAccess();
-            if (!compress) throw error;
-          } finally {
-            tokens = record(totals, reply?.counts);
-          }
-          if (logger) {
-            const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
-            emit(logger, 'debug', start, {
-              event: 'generate',
-              ...(purpose && { purpose }),
-              ...(tier && !(classify && router) && { tier }),
-              ...(tokens !== undefined && { tokens }),
-            });
-          }
-          signal?.throwIfAborted();
-          if (tokenBudget !== undefined && reply?.counts?.invalid) {
-            reset();
-            return { stop: 'limit', limitReason: 'token_budget' };
-          }
-          if (compress || classify) {
-            input = reply ? (response ?? { invalid: true }) : null;
-            continue;
+            response = { text: selection.answer, calls: undefined };
+          } else {
+            let limitReason = checkSize(request.bytes);
+            let compact = false;
+            while (limitReason === 'request_size') {
+              const omit = Turn.request_omission(
+                questionBytes,
+                cmd.history.some(entry => Object.hasOwn(entry, 'previousReads')),
+                request.outputs.size > 0,
+                !compact && !!cmd.hintedGenerate,
+              );
+              if (omit === 'previousReads') {
+                for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
+              } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
+              else break;
+              request = connection.prepare(cmd, question, visible, { files, output: outputSchema, compact });
+              if (selection) request.select(selection);
+              limitReason = checkSize(request.bytes);
+            }
+            if (compress && limitReason) {
+              input = { skipped: limitReason };
+              continue;
+            }
+            if (limitReason) return { stop: 'limit', limitReason };
+            if (attempt) {
+              attempt.bind(request);
+              if (selection) request.apply(selection, bytes => !checkSize(bytes));
+            }
+            if (!classify) progress(compress ? 'compress' : 'generate');
+            checkAccess();
+            signal?.throwIfAborted();
+            const start = logger ? performance.now() : 0;
+            let reply, tokens;
+            try {
+              reply = await request.send(
+                signal,
+                hooks?.review && streamObserver ? { ...streamObserver, onText() {} } : streamObserver,
+              );
+              if (reply.response instanceof Error) throw reply.response;
+              response = reply.response;
+            } catch (error) {
+              signal?.throwIfAborted();
+              if (streamObserver && !compress && !classify) checkAccess();
+              if (!compress) throw error;
+            } finally {
+              tokens = record(totals, reply?.counts);
+            }
+            if (logger) {
+              const purpose = compress ? ('compress' as const) : classify ? ('classify' as const) : undefined;
+              emit(logger, 'debug', start, {
+                event: 'generate',
+                ...(purpose && { purpose }),
+                ...(tier && !(classify && router) && { tier }),
+                ...(tokens !== undefined && { tokens }),
+              });
+            }
+            signal?.throwIfAborted();
+            if (tokenBudget !== undefined && reply?.counts?.invalid) {
+              reset();
+              return { stop: 'limit', limitReason: 'token_budget' };
+            }
+            if (compress || classify) {
+              input = reply ? (response ?? { invalid: true }) : null;
+              continue;
+            }
           }
           outputs = request.outputs;
           checked = [];
           for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
-            const parsed = await check(schema, structuredClone(call.args));
+            let parsed = await check(schema, structuredClone(call.args));
             if (parsed.issues) {
-              input = {
-                invalidCall: {
-                  name: call.name,
-                  args: call.args,
-                  schema: request.inputSchema(call.name),
-                  ...validationIssue(parsed.issues[0]),
-                },
-              };
-              continue steps;
+              const issue = validationIssue(parsed.issues[0]);
+              const pending = hooks?.invalid(call, issue.path);
+              const repair = pending instanceof Promise ? await pending : pending;
+              if (repair?.args && visible.get(call.name)!.read) {
+                const corrected = await check(schema, structuredClone(repair.args));
+                if (!corrected.issues && unchanged(repair.args, corrected.value)) {
+                  parsed = corrected;
+                  call.args = repair.args;
+                }
+              }
+              if (parsed.issues) {
+                input = {
+                  invalidCall: {
+                    name: call.name,
+                    args: call.args,
+                    schema: request.inputSchema(call.name),
+                    ...issue,
+                  },
+                  ...(repair?.feedback && { pluginFeedback: repair.feedback }),
+                };
+                continue steps;
+              }
             }
             checked.push(new CheckedInput(schema, parsed.value));
           }
           if (response === undefined) {
             reset();
             return { stop: 'error' };
+          }
+          if (!direct && attempt && response && (response.calls || typeof response.text === 'string')) {
+            // A review must see the whole validated batch, including a repaired call.
+            if (hooks?.review) {
+              if (response.calls?.some(({ args }) => !args || typeof args !== 'object' || Array.isArray(args)))
+                return { stop: 'error' };
+              const draft = response.calls ? JSON.stringify(response.calls) : response.text;
+              if (new TextEncoder().encode(draft).length > Turn.text_limit())
+                return { stop: 'limit', limitReason: 'request_size' };
+            }
+            const pending = attempt.response(response);
+            const decision = pending instanceof Promise ? await pending : pending;
+            if (decision?.retry) {
+              reset();
+              input = { pluginRetry: decision.retry.feedback };
+              continue;
+            }
           }
           if (answer && typeof response?.text === 'string') {
             let raw: unknown;
