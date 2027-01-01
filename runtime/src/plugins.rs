@@ -123,6 +123,9 @@ impl Turn {
                         &item["retry"]["feedback"],
                     )
                 }
+                "validation" if text(&item["feedback"]).is_some() => {
+                    (&mut changes["feedback"], &item["feedback"])
+                }
 
                 _ => continue,
             };

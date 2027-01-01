@@ -628,7 +628,15 @@ impl Turn {
                 json!({"stop":"limit"})
             }
             Phase::Generate if input.get("invalidCall").is_some() => {
-                self.generate(&repair::correction(&input["invalidCall"]))
+                let mut hint = repair::correction(&input["invalidCall"]);
+                if let Some(extra) = input["pluginFeedback"]
+                    .as_str()
+                    .filter(|s| hint.len() + 1 + s.len() < LIMIT)
+                {
+                    hint.push(' ');
+                    hint.push_str(extra);
+                }
+                self.generate(&hint)
             }
             Phase::Generate if input.get("pluginRetry").is_some() => {
                 match input["pluginRetry"]

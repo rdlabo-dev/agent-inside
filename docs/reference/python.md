@@ -74,7 +74,7 @@ Raise before writing when the approved revision is stale. Managed actions report
 Register only the hooks you need. Return None to leave the request unchanged.
 
 ```text
-AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None, after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None)
+AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None, after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None, on_validation_error: Callable[[ValidationErrorInput], ValidationErrorOutput | None] | None = None)
 ```
 
 ### `AfterGenerateInput`
@@ -90,6 +90,19 @@ AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_
 Decline this batch or draft and request a bounded retry.
 
 - `retry: _Feedback`
+
+### `ValidationErrorInput`
+
+Inspect invalid wire arguments without exposing validator internals.
+
+```text
+ValidationErrorInput(question: str, step: int, tool: PluginTool, args: dict[str, JsonValue], issue)
+```
+
+### `ValidationErrorOutput`
+
+Supply feedback for a tool input validation error.
+
 
 ### `AgentPlugin`
 

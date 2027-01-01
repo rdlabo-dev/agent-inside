@@ -23,6 +23,8 @@ from ._types import (
     Thread,
     ThreadStorage,
     Usage,
+    ValidationErrorInput,
+    ValidationErrorOutput,
 )
 
 __all__ = [
@@ -32,6 +34,8 @@ __all__ = [
     "AgentHooks",
     "AfterGenerateInput",
     "AfterGenerateOutput",
+    "ValidationErrorInput",
+    "ValidationErrorOutput",
     "AgentPlugin",
     "Attachment",
     "BeforeGenerateInput",

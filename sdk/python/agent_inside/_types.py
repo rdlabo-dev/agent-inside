@@ -96,11 +96,33 @@ class AfterGenerateOutput(TypedDict):
 
 
 @dataclass(frozen=True)
+class _Issue:
+    path: tuple[str | int, ...]
+    message: str = "Invalid tool input"
+
+
+@dataclass(frozen=True)
+class ValidationErrorInput:
+    """Inspect invalid wire arguments without exposing validator internals."""
+
+    question: str
+    step: int
+    tool: PluginTool
+    args: dict[str, JsonValue]
+    issue: _Issue
+
+
+type ValidationErrorOutput = _Feedback
+"""Supply feedback for a tool input validation error."""
+
+
+@dataclass(frozen=True)
 class AgentHooks:
     """Register only the hooks you need. Return None to leave the request unchanged."""
 
     before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None
     after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None] | None = None
+    on_validation_error: Callable[[ValidationErrorInput], ValidationErrorOutput | None] | None = None
 
 
 @dataclass(frozen=True)

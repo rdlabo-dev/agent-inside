@@ -14,6 +14,8 @@ from ._types import (
     BeforeGenerateInput,
     PluginRead,
     PluginTool,
+    ValidationErrorInput,
+    _Issue,
 )
 
 
@@ -36,7 +38,11 @@ def bind_plugins(plugins):
         remaining -= len(name) + 1
         ids.append(name)
 
-        for field, stage in {"before_generate": "beforeGenerate", "after_generate": "afterGenerate"}.items():
+        for field, stage in {
+            "before_generate": "beforeGenerate",
+            "after_generate": "afterGenerate",
+            "on_validation_error": "validation",
+        }.items():
             callback = getattr(hooks, field, None)
             if callback is None:
                 continue
@@ -95,7 +101,15 @@ def _wire(value, limit):
         raise ValueError
     reply = {}
     for key, item in value.items():
-        if type(key) is not str or key not in ("active_tools", "context", "notes", "answer", "replacements", "retry"):
+        if type(key) is not str or key not in (
+            "active_tools",
+            "context",
+            "notes",
+            "answer",
+            "replacements",
+            "retry",
+            "feedback",
+        ):
             raise ValueError
         if key in ("active_tools", "notes", "replacements") and type(item) is tuple:
             if len(item) > limit:
@@ -304,6 +318,22 @@ class TurnHooks:
             return AfterGenerateInput(self.question, self.step, tools, access.read, deepcopy(calls), text)
 
         return self._run("afterGenerate", draft)
+
+    def validation(self, name, args, issue):
+        if type(args) is not dict:
+            return {}
+        try:
+            public = json.loads(_bounded_json(args, self.turn.text_limit()))
+        except (TypeError, ValueError):
+            return {}
+
+        def invalid(_):
+            tool = _tool(name, deepcopy(self.specs[name]))
+            return ValidationErrorInput(
+                self.question, self.step, tool, deepcopy(public), _Issue(tuple(issue.get("path", ())))
+            )
+
+        return self._run("validation", invalid)
 
 
 def narrow(kwargs, visible, changes):

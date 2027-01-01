@@ -463,6 +463,14 @@ type PluginHooks = {
     },
   ) => { readonly retry: { readonly feedback: string } } | void;
 
+  /** Add a safe validation hint. Only read arguments can be corrected and rechecked. */
+  readonly onValidationError?: (
+    input: Pick<BeforeGenerateInput, 'question' | 'step'> &
+      Pick<PluginRead, 'tool' | 'args'> & {
+        readonly issue: { readonly path: readonly (string | number)[]; readonly message: string };
+      },
+  ) => { readonly feedback: string } | void;
+
   /** Adjust one ordinary model request. Return nothing to leave it unchanged. */
   readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
 };
@@ -475,6 +483,7 @@ export type AgentPlugin = {
 };
 
 export type PluginChanges = {
+  feedback?: string;
   activeTools?: string[];
   context?: string;
   notes?: Record<number, string>;

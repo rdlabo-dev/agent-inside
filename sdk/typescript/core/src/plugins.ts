@@ -98,7 +98,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
   const limit = Turn.body_limit();
 
   const callbacks = new Map<string, PluginCallback[]>();
-  const keys: (keyof AgentPlugin['hooks'])[] = ['beforeGenerate', 'afterGenerate'];
+  const keys: (keyof AgentPlugin['hooks'])[] = ['beforeGenerate', 'afterGenerate', 'onValidationError'];
 
   const ids: string[] = [];
   let remaining = limit;
@@ -144,7 +144,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
     }
 
     function propose(stage: string, input: object, access?: PluginAccess) {
-      const entries = callbacks.get(stage);
+      const entries = callbacks.get(stage === 'validation' ? 'onValidationError' : stage);
       if (!entries) return;
       const list = entries;
 
@@ -277,6 +277,21 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       request,
       recordRead,
       review: callbacks.has('afterGenerate'),
+      invalid({ name, args }: ReadPair['call'], path?: (string | number | null)[]) {
+        if (!callbacks.has('onValidationError') || !args || typeof args !== 'object' || Array.isArray(args)) return;
+        if (new TextEncoder().encode(JSON.stringify(args)).length > Turn.text_limit()) return;
+        const keys = path?.every(key => typeof key === 'string' || Number.isSafeInteger(key)) ? path.slice() : [];
+        return propose(
+          'validation',
+          freeze({
+            question,
+            step,
+            tool: tool(name),
+            args: structuredClone(args),
+            issue: { path: keys, message: 'Invalid tool input' },
+          }),
+        );
+      },
     };
   };
 }

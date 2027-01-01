@@ -497,6 +497,8 @@ export function runtime<C extends object>({
             const parsed = await check(schema, structuredClone(call.args));
             if (parsed.issues) {
               const issue = validationIssue(parsed.issues[0]);
+              const pending = hooks?.invalid(call, issue.path);
+              const repair = pending;
               input = {
                 invalidCall: {
                   name: call.name,
@@ -504,6 +506,7 @@ export function runtime<C extends object>({
                   schema: request.inputSchema(call.name),
                   ...issue,
                 },
+                ...(repair?.feedback && { pluginFeedback: repair.feedback }),
               };
               continue steps;
             }

@@ -928,6 +928,16 @@ class Agent:
                     value, proposed = {"pluginRetry": decision["retry"]["feedback"]}, []
                     continue
             value, proposed = self._validate_calls(response, visible, specs)
+            if hooks and "validation" in hooks.callbacks and isinstance(response, dict) and "calls" in response:
+                while isinstance(value, dict) and "invalidCall" in value:
+                    invalid = value["invalidCall"]
+                    name = invalid["name"]
+                    args = response["calls"][len(proposed)]["args"]
+                    decision = hooks.validation(name, args, invalid)
+
+                    if "feedback" in decision:
+                        value["pluginFeedback"] = decision["feedback"]
+                    break
             if isinstance(value, _Stop):
                 reset()
                 return value
@@ -974,7 +984,7 @@ class Agent:
                         return None, []
                     if issue:
                         issue.update(args=args, schema=specs[name]["inputSchema"])
-                    return {"invalidCall": {"name": name, **issue}}, []
+                    return {"invalidCall": {"name": name, **issue}}, proposed
                 except ValueError:
                     return None, []
                 calls.append({"name": name, "args": args})
