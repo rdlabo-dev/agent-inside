@@ -469,7 +469,10 @@ type PluginHooks = {
       Pick<PluginRead, 'tool' | 'args'> & {
         readonly issue: { readonly path: readonly (string | number)[]; readonly message: string };
       },
-  ) => { readonly feedback: string } | void;
+  ) =>
+    | { readonly args: PluginRead['args']; readonly feedback?: never }
+    | { readonly feedback: string; readonly args?: never }
+    | void;
 
   /** Adjust one ordinary model request. Return nothing to leave it unchanged. */
   readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
@@ -490,6 +493,7 @@ export type PluginChanges = {
   replacements?: Record<number, JSONValue>;
   answer?: string;
   retry?: { feedback: string };
+  args?: Call['args'];
 };
 
 export type PluginAccess = {

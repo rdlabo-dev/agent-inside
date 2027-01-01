@@ -108,7 +108,8 @@ impl Turn {
         let proposals: Value = serde_json::from_str(replies).ok()?;
         let mut changes = Value::Null;
         let mut remaining = LIMIT;
-
+        let mut repair = None;
+        let mut conflict = false;
         for item in proposals.as_array()? {
             if item.as_object().is_none_or(|o| o.len() != 1) {
                 continue;
@@ -127,6 +128,14 @@ impl Turn {
                     (&mut changes["feedback"], &item["feedback"])
                 }
 
+                "validation"
+                    if item["args"].is_object() && item.to_string().len() <= REQUEST_LIMIT =>
+                {
+                    let args = &item["args"];
+                    conflict |= repair.replace(args).is_some_and(|prior| prior != args);
+                    continue;
+                }
+
                 _ => continue,
             };
             let Some(left) =
@@ -137,7 +146,9 @@ impl Turn {
             remaining = left;
             append(dest, value);
         }
-
+        if let Some(args) = repair.filter(|_| !conflict) {
+            changes["args"] = args.clone();
+        }
         (!changes.is_null()).then(|| changes.to_string())
     }
     // Every hook sees the original snapshot. Keep the original catalog

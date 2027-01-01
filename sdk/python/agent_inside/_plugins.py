@@ -109,6 +109,7 @@ def _wire(value, limit):
             "replacements",
             "retry",
             "feedback",
+            "args",
         ):
             raise ValueError
         if key in ("active_tools", "notes", "replacements") and type(item) is tuple:

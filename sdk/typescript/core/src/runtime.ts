@@ -494,21 +494,30 @@ export function runtime<C extends object>({
           checked = [];
           for (const call of response?.calls ?? []) {
             const schema = visible.get(call.name)!.inputSchema;
-            const parsed = await check(schema, structuredClone(call.args));
+            let parsed = await check(schema, structuredClone(call.args));
             if (parsed.issues) {
               const issue = validationIssue(parsed.issues[0]);
               const pending = hooks?.invalid(call, issue.path);
               const repair = pending;
-              input = {
-                invalidCall: {
-                  name: call.name,
-                  args: call.args,
-                  schema: request.inputSchema(call.name),
-                  ...issue,
-                },
-                ...(repair?.feedback && { pluginFeedback: repair.feedback }),
-              };
-              continue steps;
+              if (repair?.args && visible.get(call.name)!.read) {
+                const corrected = await check(schema, structuredClone(repair.args));
+                if (!corrected.issues && unchanged(repair.args, corrected.value)) {
+                  parsed = corrected;
+                  call.args = repair.args;
+                }
+              }
+              if (parsed.issues) {
+                input = {
+                  invalidCall: {
+                    name: call.name,
+                    args: call.args,
+                    schema: request.inputSchema(call.name),
+                    ...issue,
+                  },
+                  ...(repair?.feedback && { pluginFeedback: repair.feedback }),
+                };
+                continue steps;
+              }
             }
             checked.push(new CheckedInput(schema, parsed.value));
           }

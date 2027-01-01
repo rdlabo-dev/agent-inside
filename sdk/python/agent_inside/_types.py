@@ -112,8 +112,12 @@ class ValidationErrorInput:
     issue: _Issue
 
 
-type ValidationErrorOutput = _Feedback
-"""Supply feedback for a tool input validation error."""
+class _Correction(TypedDict):
+    args: dict[str, JsonValue]
+
+
+type ValidationErrorOutput = _Correction | _Feedback
+"""Supply feedback or propose one correction to revalidate for a read."""
 
 
 @dataclass(frozen=True)

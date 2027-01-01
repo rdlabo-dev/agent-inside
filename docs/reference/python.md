@@ -101,7 +101,7 @@ ValidationErrorInput(question: str, step: int, tool: PluginTool, args: dict[str,
 
 ### `ValidationErrorOutput`
 
-Supply feedback for a tool input validation error.
+Supply feedback or propose one correction to revalidate for a read.
 
 
 ### `AgentPlugin`

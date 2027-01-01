@@ -935,6 +935,19 @@ class Agent:
                     args = response["calls"][len(proposed)]["args"]
                     decision = hooks.validation(name, args, invalid)
 
+                    if "args" in decision and name not in self._actions:
+                        args = decision["args"]
+                        fn = visible[name]
+                        try:
+                            parsed = validate_arguments(fn.inputs, args, proposal=True)
+                            same = _unchanged({key: getattr(parsed, k) for k, key in fn._input_keys.items()}, args)
+                        except (TypeError, ValueError, OverflowError):
+                            same = False
+                        if same:
+                            # Continue with the next sibling. Never repair the same position twice.
+                            proposed.append(({"name": name, "args": args}, parsed, specs[name]))
+                            value, proposed = self._validate_calls(response, visible, specs, proposed)
+                            continue
                     if "feedback" in decision:
                         value["pluginFeedback"] = decision["feedback"]
                     break
@@ -963,9 +976,10 @@ class Agent:
                 except (TypeError, ValueError):
                     return _Stop("error")
 
-    def _validate_calls(self, value, visible, specs):
+    def _validate_calls(self, value, visible, specs, proposed=None):
         if isinstance(value, dict) and "calls" in value:
-            calls, proposed = [], []
+            proposed = proposed or []
+            calls = [call for call, _, _ in proposed]
             try:
                 requested = []
                 for call in value["calls"]:
@@ -973,7 +987,7 @@ class Agent:
                     requested.append((name, call["args"], visible[name]))
             except (TypeError, KeyError):
                 return None, []
-            for name, args, fn in requested:
+            for name, args, fn in requested[len(proposed) :]:
                 try:
                     parsed = validate_arguments(fn.inputs, args, proposal=True)
                 except _ProposalOverflow:
