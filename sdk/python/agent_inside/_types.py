@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal, Never, NotRequired, Protocol, TypedDict, overload
 
@@ -130,6 +130,26 @@ class AgentHooks:
 
 
 @dataclass(frozen=True)
+class AsyncAgentHooks:
+    """Register only the hooks you need. Return None to leave the request unchanged."""
+
+    before_generate: (
+        Callable[[BeforeGenerateInput], BeforeGenerateOutput | None | Coroutine[Any, Any, BeforeGenerateOutput | None]]
+        | None
+    ) = None
+    after_generate: (
+        Callable[[AfterGenerateInput], AfterGenerateOutput | None | Coroutine[Any, Any, AfterGenerateOutput | None]]
+        | None
+    ) = None
+    on_validation_error: (
+        Callable[
+            [ValidationErrorInput], ValidationErrorOutput | None | Coroutine[Any, Any, ValidationErrorOutput | None]
+        ]
+        | None
+    ) = None
+
+
+@dataclass(frozen=True)
 class AgentPlugin:
     """Trusted local hooks with a unique ID such as 'stock-check'.
 
@@ -140,6 +160,19 @@ class AgentPlugin:
 
     id: str
     hooks: AgentHooks
+
+
+@dataclass(frozen=True)
+class AsyncAgentPlugin:
+    """Register trusted hooks that may return coroutines.
+
+    Set timeout_ms from 1 to 60,000 for each coroutine. An expired hook
+    cannot change its request. A synchronous callback cannot be preempted.
+    """
+
+    id: str
+    hooks: AsyncAgentHooks
+    timeout_ms: int
 
 
 @dataclass

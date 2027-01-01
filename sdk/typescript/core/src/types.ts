@@ -478,12 +478,23 @@ type PluginHooks = {
   readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
 };
 
+type AwaitableHooks = {
+  [K in keyof PluginHooks]: NonNullable<PluginHooks[K]> extends (input: infer I) => infer O
+    ? (input: I) => Maybe<O | void>
+    : never;
+};
+
 /** Trusted local code. Register only plugins allowed to see the question and all public reads. */
-export type AgentPlugin = {
+export type AgentPlugin<Mode extends 'sync' | 'async' = 'sync'> = {
   /** A stable name unique within this agent, for example unit-conversion. */
   readonly id: string;
-  readonly hooks: PluginHooks;
-};
+} & (Mode extends 'async'
+  ? {
+      /** Opt into awaiting native promises. Use a positive integer up to 60,000 milliseconds per hook. */
+      readonly timeoutMs: number;
+      readonly hooks: AwaitableHooks;
+    }
+  : { readonly hooks: PluginHooks });
 
 export type PluginChanges = {
   feedback?: string;
@@ -503,6 +514,7 @@ export type PluginAccess = {
 
 export type PluginCallback = {
   call: (input: object) => unknown;
+  timeoutMs?: number;
 };
 
 export type PluginReply = { wire: string; reads: boolean };
@@ -518,7 +530,7 @@ export type ModelOptions = (
     }
 ) & {
   /** Run trusted local hooks in registration order. */
-  plugins?: readonly AgentPlugin[];
+  plugins?: readonly (AgentPlugin | AgentPlugin<'async'>)[];
   limits?: {
     /** Steps per question (1–255, default 5). If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. */
     maxSteps?: number;

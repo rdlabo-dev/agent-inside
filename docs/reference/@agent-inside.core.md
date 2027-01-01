@@ -221,18 +221,18 @@ readonly id: string;
 ### AgentPlugin
 
 ```ts
-type AgentPlugin = object;
+type AgentPlugin<Mode extends "sync" | "async" = "sync"> = object & (Mode extends "async" ? object : object);
 ```
 
 Trusted local code. Register only plugins allowed to see the question and all public reads.
 
-#### Properties
+#### Type Parameters
 
-##### hooks
+| Type Parameter | Default type |
+| ------ | ------ |
+| `Mode` *extends* `"sync"` \| `"async"` | `"sync"` |
 
-```ts
-readonly hooks: PluginHooks;
-```
+#### Type Declaration
 
 ##### id
 

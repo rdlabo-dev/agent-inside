@@ -41,13 +41,20 @@ function capture(value: unknown, limit: number): PluginReply | undefined {
 
 // The only reference to the turn reachable through these accessors is cleared
 // on return or settlement. Do not use Promise.resolve on an arbitrary thenable.
-function invoke(callback: PluginCallback, input: object, access: PluginAccess | undefined, limit: number) {
+function invoke(
+  callback: PluginCallback,
+  input: object,
+  access: PluginAccess | undefined,
+  limit: number,
+  signal?: AbortSignal,
+) {
   function getReads() {
     if (!access) throw new Error('Expired getReads');
     return access.getReads();
   }
 
   let value: unknown;
+  const original = access;
   try {
     value = callback.call(
       Object.freeze({
@@ -65,8 +72,28 @@ function invoke(callback: PluginCallback, input: object, access: PluginAccess | 
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
       // The intrinsic brand check also works for a rejected promise from another realm.
-      void Promise.prototype.then.call(value, undefined, () => {});
-      return;
+      let finish: ((output?: unknown) => void) | undefined;
+      void Promise.prototype.then.call(
+        value,
+        (output: unknown) => finish?.(output),
+        () => finish?.(),
+      );
+      const { timeoutMs } = callback;
+      if (!timeoutMs || signal?.aborted) return;
+      access = original;
+      return new Promise<ReturnType<typeof capture>>(resolve => {
+        const deadline = performance.now() + timeoutMs;
+        const cancel = () => finish?.();
+        const timer = setTimeout(cancel, timeoutMs);
+        finish = output => {
+          access = undefined;
+          finish = undefined;
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', cancel);
+          resolve(signal?.aborted || performance.now() >= deadline ? undefined : capture(output, limit));
+        };
+        signal?.addEventListener('abort', cancel, { once: true });
+      });
     }
   } catch {
     // A foreign object is still subject to the same fail-closed read policy.
@@ -106,6 +133,9 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
     const { id, hooks } = plugin;
     if (typeof id !== 'string' || id.length >= remaining || !hooks || typeof hooks !== 'object' || Array.isArray(hooks))
       throw new TypeError('Expected a plugin ID and hooks');
+    const timeoutMs = 'timeoutMs' in plugin ? plugin.timeoutMs : undefined;
+    if (timeoutMs !== undefined && (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 60_000))
+      throw new TypeError('Invalid plugin timeoutMs');
     remaining -= id.length + 1;
     ids.push(id);
 
@@ -114,7 +144,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       if (fn === undefined) continue;
       if (typeof fn !== 'function') throw new TypeError('Expected a ' + key + ' function');
       const list = callbacks.get(key) ?? [];
-      list.push({ call: fn.bind(hooks) });
+      list.push({ call: fn.bind(hooks), timeoutMs });
       callbacks.set(key, list);
     }
   }
@@ -155,10 +185,15 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
         if (reply) replies.push(reply);
       }
 
-      function next(): PluginChanges | undefined {
+      function next(): PluginChanges | undefined | Promise<PluginChanges | undefined> {
         while (index < list.length) {
           recheck();
-          const reply = invoke(list[index++], input, access, limit);
+          const reply = invoke(list[index++], input, access, limit, signal);
+          if (reply instanceof Promise)
+            return reply.then(value => {
+              collect(value);
+              return next();
+            });
           collect(reply);
         }
         if (!replies.length) return;

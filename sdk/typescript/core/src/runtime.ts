@@ -415,7 +415,7 @@ export function runtime<C extends object>({
           let selection: PluginChanges | undefined;
           if (attempt) {
             const pending = attempt.beforeGenerate();
-            selection = attempt.finalize(pending);
+            selection = attempt.finalize(pending instanceof Promise ? await pending : pending);
             if (!answer && selection?.answer) {
               checkAccess();
               signal?.throwIfAborted();
@@ -491,7 +491,7 @@ export function runtime<C extends object>({
           }
           if (attempt && response && (response.calls || typeof response.text === 'string')) {
             const pending = attempt.response(response);
-            const decision = pending;
+            const decision = pending instanceof Promise ? await pending : pending;
             if (decision?.retry) {
               reset();
               input = { pluginRetry: decision.retry.feedback };
@@ -506,7 +506,7 @@ export function runtime<C extends object>({
             if (parsed.issues) {
               const issue = validationIssue(parsed.issues[0]);
               const pending = hooks?.invalid(call, issue.path);
-              const repair = pending;
+              const repair = pending instanceof Promise ? await pending : pending;
               if (repair?.args && visible.get(call.name)!.read) {
                 const corrected = await check(schema, structuredClone(repair.args));
                 if (!corrected.issues && unchanged(repair.args, corrected.value)) {

@@ -28,11 +28,17 @@ def bind_plugins(plugins):
 
     ids, callbacks = [], {}
     remaining = Turn.body_limit()
+    missing = object()
     for plugin in plugins:
         try:
             name, hooks = plugin.id, plugin.hooks
+            timeout = getattr(plugin, "timeout_ms", missing)
         except Exception as error:
             raise TypeError("Expected a plugin with id and hooks") from error
+        if timeout is missing:
+            timeout = None
+        elif type(timeout) is not int or not 1 <= timeout <= 60_000:
+            raise ValueError("Expected timeout_ms from 1 to 60000")
         if type(name) is not str or len(name) >= remaining:
             raise TypeError("Invalid plugin ID")
         remaining -= len(name) + 1
@@ -48,7 +54,7 @@ def bind_plugins(plugins):
                 continue
             if not callable(callback):
                 raise TypeError("Invalid hook")
-            callbacks.setdefault(stage, []).append(callback)
+            callbacks.setdefault(stage, []).append((callback, timeout))
     if not Turn.valid_plugins(json.dumps(ids, separators=(",", ":"))):
         raise TypeError("Invalid or duplicate plugin ID")
     return callbacks
@@ -152,9 +158,13 @@ class _Access:
         self.check = check
         self.source = source
         self.cache = None
+        self.deadline = None
+
+    def active(self):
+        return self.check is not None and (self.deadline is None or asyncio.get_running_loop().time() < self.deadline)
 
     def read(self):
-        if self.check is None:
+        if not self.active():
             raise RuntimeError("This accessor expired with its hook")
         self.check()
         if self.cache is None:
@@ -164,6 +174,41 @@ class _Access:
 
     def close(self):
         self.source = self.cache = self.check = None
+
+
+async def _settle(coroutine, timeout, access, limit):
+    # Finish and snapshot inside the coroutine task, before any later callback
+    # can mutate the reply or use a retained accessor.
+    delay = timeout / 1000
+    access.deadline = asyncio.get_running_loop().time() + delay
+
+    async def finish():
+        try:
+            value = await coroutine
+            if access.active():
+                access.close()
+                return _reply(value, limit)
+        finally:
+            access.close()
+
+    def consume(task):
+        if task.cancelled():
+            # Cancellation can precede the first instruction of finish().
+            coroutine.close()
+        else:
+            task.exception()
+
+    task = asyncio.create_task(finish())
+    try:
+        done, _ = await asyncio.wait({task}, timeout=delay)
+        if done and not task.cancelled():
+            return task.result()
+    finally:
+        # Do not block a turn on a callback that suppresses cancellation.
+        access.close()
+        if not task.done():
+            task.cancel()
+        task.add_done_callback(consume)
 
 
 def _tool(name, spec):
@@ -236,7 +281,7 @@ class TurnHooks:
             result.append(PluginRead(tools[key], deepcopy(call["args"]), deepcopy(row["result"])))
         return tuple(result)
 
-    def before_generate(self, cmd, tools):
+    async def before_generate(self, cmd, tools):
         self.direct = False
         self.step += 1
         self.cmd = cmd
@@ -251,21 +296,24 @@ class TurnHooks:
         def request(access):
             return BeforeGenerateInput(self.question, self.step, _tools(tools), access.read, self.answer_only)
 
-        changes = self._run("beforeGenerate", request)
+        changes = await self._run("beforeGenerate", request)
         if not fresh:
             changes.pop("answer", None)
         return changes
 
-    def _run(self, stage, make_input):
+    async def _run(self, stage, make_input):
         replies, fields = [], set()
         limit = self.turn.body_limit()
-        for callback in self.callbacks[stage]:
+        for callback, timeout in self.callbacks[stage]:
             self.check()
             access = _Access(self.check, self._reads)
             try:
                 value = callback(make_input(access))
-                access.close()
-                reply = _reply(value, limit)
+                if timeout is not None and iscoroutine(value):
+                    reply = await _settle(value, timeout, access, limit)
+                else:
+                    access.close()
+                    reply = _reply(value, limit)
                 if reply:
                     raw, keys = reply
                     replies.append(raw)
@@ -289,7 +337,7 @@ class TurnHooks:
         self.check()
         return json.loads(merged) if merged else {}
 
-    def review(self, response, visible):
+    async def review(self, response, visible):
         if not isinstance(response, dict):
             return {}
         if "calls" in response:
@@ -318,9 +366,9 @@ class TurnHooks:
             tools = _tools({name: self.specs[name] for name in visible})
             return AfterGenerateInput(self.question, self.step, tools, access.read, deepcopy(calls), text)
 
-        return self._run("afterGenerate", draft)
+        return await self._run("afterGenerate", draft)
 
-    def validation(self, name, args, issue):
+    async def validation(self, name, args, issue):
         if type(args) is not dict:
             return {}
         try:
@@ -334,7 +382,7 @@ class TurnHooks:
                 self.question, self.step, tool, deepcopy(public), _Issue(tuple(issue.get("path", ())))
             )
 
-        return self._run("validation", invalid)
+        return await self._run("validation", invalid)
 
 
 def narrow(kwargs, visible, changes):

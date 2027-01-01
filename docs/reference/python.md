@@ -14,7 +14,7 @@ Only register trusted plugins. They can inspect the question, public tool
 definitions and all authorized public reads from the current turn.
 
 ```text
-Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[AgentPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[AgentPlugin | AsyncAgentPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -114,6 +114,25 @@ Hooks run synchronously.
 
 ```text
 AgentPlugin(id: str, hooks: AgentHooks)
+```
+
+### `AsyncAgentHooks`
+
+Register only the hooks you need. Return None to leave the request unchanged.
+
+```text
+AsyncAgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None | Coroutine[Any, Any, BeforeGenerateOutput | None]] | None = None, after_generate: Callable[[AfterGenerateInput], AfterGenerateOutput | None | Coroutine[Any, Any, AfterGenerateOutput | None]] | None = None, on_validation_error: Callable[[ValidationErrorInput], ValidationErrorOutput | None | Coroutine[Any, Any, ValidationErrorOutput | None]] | None = None)
+```
+
+### `AsyncAgentPlugin`
+
+Register trusted hooks that may return coroutines.
+
+Set timeout_ms from 1 to 60,000 for each coroutine. An expired hook
+cannot change its request. A synchronous callback cannot be preempted.
+
+```text
+AsyncAgentPlugin(id: str, hooks: AsyncAgentHooks, timeout_ms: int)
 ```
 
 ### `Attachment`

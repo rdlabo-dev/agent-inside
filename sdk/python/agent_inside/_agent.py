@@ -21,6 +21,7 @@ from ._storage import Conversation
 from ._stream import stream_turn
 from ._types import (
     AgentPlugin,
+    AsyncAgentPlugin,
     Restored,
     Result,
     StreamResult,
@@ -222,7 +223,7 @@ class Agent:
         limits: _AgentLimits | None = None,
         time_zone: str | None = None,
         tools: _Tools = (),
-        plugins: Sequence[AgentPlugin] = (),
+        plugins: Sequence[AgentPlugin | AsyncAgentPlugin] = (),
         version: str | None = None,
         logger: logging.Logger | None = None,
     ):
@@ -590,7 +591,7 @@ class Agent:
                     progress("generate")
 
                 limits["on_ready"] = ready
-                changes = hooks.before_generate(cmd, tools)
+                changes = await hooks.before_generate(cmd, tools)
                 narrow(kwargs, visible, changes)
                 if text := changes.get("context"):
                     prompt = f"Context:\n{text}\n\n{original}"
@@ -903,7 +904,7 @@ class Agent:
             response = await infer(cmd, specs, visible, hooks)
 
             if hooks and not hooks.direct and "afterGenerate" in hooks.callbacks:
-                decision = hooks.review(response, visible)
+                decision = await hooks.review(response, visible)
                 if "retry" in decision:
                     value, proposed = {"pluginRetry": decision["retry"]["feedback"]}, []
                     continue
@@ -913,7 +914,7 @@ class Agent:
                     invalid = value["invalidCall"]
                     name = invalid["name"]
                     args = response["calls"][len(proposed)]["args"]
-                    decision = hooks.validation(name, args, invalid)
+                    decision = await hooks.validation(name, args, invalid)
 
                     if "args" in decision and name not in self._actions:
                         args = decision["args"]
