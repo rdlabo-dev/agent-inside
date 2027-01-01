@@ -1,7 +1,7 @@
 {
   "lookups": [
     ["unit-conversion", "What is the shipment mass in kilograms?", "mass", "Shipment mass (g)", 1250, "1.25kg"],
-    ["length-facts", "Is the overall length of the rope at least 120 cm?", "total", "Total length of the rope (mm)", 1200, "total(cm)>=120: true"]
+    ["length-comparison", "Is the overall length of the rope at least 120 cm?", "total", "Total length of the rope (mm)", 1200, "total(cm)>=120: true"]
   ],
   "siblings": [["same", false], ["unknown", false], ["json", false], ["unrelated", true]]
 }

@@ -120,6 +120,7 @@ corresponding wheels separately.
 | A tool reports… | The user asks… | Factory and extra fact |
 | --- | --- | --- |
 | Shipment mass of 1,250 g | What is the shipment mass in kilograms? | [`unitConversion()`](calculators/unit-conversion/) adds `1.25kg` |
+| Usable rope length of 120 cm | Is the usable length over 120 cm? | [`lengthComparison()`](calculators/length-comparison/) adds `usable(cm)>120: false` |
 
 The prototypes supplied 3 of 32 requested conversions and 10 of 32
 requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
@@ -130,20 +131,24 @@ Use your existing model and stock tools.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
-import { unitConversion } from '@agent-inside/plugins';
+import { unitConversion, lengthComparison } from '@agent-inside/plugins';
 
 createAgent({
   model,
   tools,
-  plugins: [unitConversion({ dimensions: ['mass'] })],
+  plugins: [
+    unitConversion({ dimensions: ['mass'] }),
+    lengthComparison(),
+  ],
 });
 ```
 
 ```python
 from agent_inside import Agent
 from agent_inside_unit_conversion import unit_conversion
+from agent_inside_length_comparison import length_comparison
 
-Agent(model, tools=tools, plugins=[unit_conversion(dimensions=["mass"])])
+Agent(model, tools=tools, plugins=[unit_conversion(dimensions=["mass"]), length_comparison()])
 ```
 
 Each calculator uses the same public hook as your own plugins. It looks
@@ -194,7 +199,7 @@ For **Python**, activate your app's virtual environment and install the
 SDK and the wheel for each calculator you need.
 
 ```sh
-uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl
+uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl "$repo"/plugins/dist/packages/length-comparison/*.whl
 ```
 
 If you have several builds in `dist/`, use the exact filenames for your version.
