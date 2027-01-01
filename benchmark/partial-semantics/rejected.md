@@ -155,6 +155,8 @@ The [later live study][handoff] stopped at 3,946 of 24,600 development paths. It
 | **Validation** Infer intent from valid arguments | Six of eight wrong proposals passed the original validators. A model turned 8.5 guests into eight. | **Reject validation as proof of intent.** A valid value can still be a substitution. | Keep validation and check the value against the current request separately. |
 | **E and K** Let the model authorize retries and substitutions | Luna allowed 12/27 unsupported retries and 15/33 unsupported substitutions. The first local rules allowed 12 and 18. Explicit host checks allowed zero of either. | **Reject those shortcuts.** The trials measured proposals on synthetic inputs. No operation ran. | The host establishes current state, authority, effect and any user decision, including withdrawals. |
 
+See [plan verification](plan-verification/README.md#rejected-approaches) for the limits of matching words, checking quotations and trying another answer after rejecting a plan.
+
 ## Verify the record
 
 [Archived sources][archive] include the protocols, fixtures and saved measurements. The SDK prototype and second-unit findings come from the [research log][log]. The [study commands](README.md#audit-the-results) cover the oracle totals and follow-up counts. To recheck the field matcher and vector studies offline, start in `experiments/partial-semantics` in the same snapshot after building it.
