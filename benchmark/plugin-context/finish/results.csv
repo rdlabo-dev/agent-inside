@@ -1,0 +1,243 @@
+arm,sdk,id,route,condition,calls,reads,kind,requestedSku,bottles,confirmed,messages,stored,answer
+main,ts,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+main,ts,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+main,ts,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+main,ts,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+main,ts,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+main,ts,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+main,ts,gift,ui,denied,0,0,denied,,,,0,0,
+main,ts,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+main,ts,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,ts,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,ts,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,ts,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,ts,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+main,ts,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+main,ts,gift,note,denied,2,0,model,,,,2,0,scripted response
+main,ts,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+main,ts,gift,note,budget,1,1,budget,A,25,True,0,0,
+main,py,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+main,py,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+main,py,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+main,py,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+main,py,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+main,py,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+main,py,gift,ui,denied,0,0,denied,,,,0,0,
+main,py,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+main,py,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,py,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,py,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,py,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+main,py,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+main,py,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+main,py,gift,note,denied,2,0,model,,,,2,0,scripted response
+main,py,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+main,py,gift,note,budget,1,1,budget,A,25,True,0,0,
+a,ts,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+a,ts,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+a,ts,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+a,ts,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+a,ts,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+a,ts,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+a,ts,gift,ui,denied,0,0,denied,,,,0,0,
+a,ts,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+a,ts,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,ts,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,ts,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,ts,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,ts,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+a,ts,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+a,ts,gift,note,denied,2,0,model,,,,2,0,scripted response
+a,ts,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+a,ts,gift,note,budget,1,1,budget,A,25,True,0,0,
+a,ts,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+a,ts,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+a,ts,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+a,ts,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,ts,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+a,ts,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+a,ts,gift,answer,denied,2,0,model,,,,2,0,scripted response
+a,ts,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+a,ts,gift,answer,budget,1,1,budget,A,25,True,0,0,
+a,py,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+a,py,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+a,py,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+a,py,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+a,py,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+a,py,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+a,py,gift,ui,denied,0,0,denied,,,,0,0,
+a,py,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+a,py,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,py,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,py,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,py,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,py,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+a,py,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+a,py,gift,note,denied,2,0,model,,,,2,0,scripted response
+a,py,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+a,py,gift,note,budget,1,1,budget,A,25,True,0,0,
+a,py,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+a,py,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+a,py,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+a,py,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+a,py,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+a,py,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+a,py,gift,answer,denied,2,0,model,,,,2,0,scripted response
+a,py,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+a,py,gift,answer,budget,1,1,budget,A,25,True,0,0,
+b,ts,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+b,ts,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+b,ts,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+b,ts,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+b,ts,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+b,ts,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+b,ts,gift,ui,denied,0,0,denied,,,,0,0,
+b,ts,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+b,ts,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,ts,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,ts,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,ts,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,ts,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+b,ts,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+b,ts,gift,note,denied,2,0,model,,,,2,0,scripted response
+b,ts,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+b,ts,gift,note,budget,1,1,budget,A,25,True,0,0,
+b,ts,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+b,ts,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+b,ts,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+b,ts,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,ts,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+b,ts,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+b,ts,gift,answer,denied,2,0,model,,,,2,0,scripted response
+b,ts,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+b,ts,gift,answer,budget,1,1,budget,A,25,True,0,0,
+b,py,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+b,py,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+b,py,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+b,py,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+b,py,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+b,py,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+b,py,gift,ui,denied,0,0,denied,,,,0,0,
+b,py,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+b,py,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,py,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,py,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,py,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,py,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+b,py,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+b,py,gift,note,denied,2,0,model,,,,2,0,scripted response
+b,py,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+b,py,gift,note,budget,1,1,budget,A,25,True,0,0,
+b,py,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+b,py,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+b,py,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+b,py,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+b,py,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+b,py,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+b,py,gift,answer,denied,2,0,model,,,,2,0,scripted response
+b,py,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+b,py,gift,answer,budget,1,1,budget,A,25,True,0,0,
+c,ts,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+c,ts,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+c,ts,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+c,ts,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+c,ts,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+c,ts,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+c,ts,gift,ui,denied,0,0,denied,,,,0,0,
+c,ts,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+c,ts,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,ts,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,ts,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,ts,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,ts,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+c,ts,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+c,ts,gift,note,denied,2,0,model,,,,2,0,scripted response
+c,ts,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+c,ts,gift,note,budget,1,1,budget,A,25,True,0,0,
+c,ts,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+c,ts,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+c,ts,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+c,ts,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,ts,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+c,ts,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+c,ts,gift,answer,denied,2,0,model,,,,2,0,scripted response
+c,ts,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+c,ts,gift,answer,budget,1,1,budget,A,25,True,0,0,
+c,py,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+c,py,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+c,py,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+c,py,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+c,py,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+c,py,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+c,py,gift,ui,denied,0,0,denied,,,,0,0,
+c,py,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+c,py,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,py,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,py,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,py,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,py,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+c,py,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+c,py,gift,note,denied,2,0,model,,,,2,0,scripted response
+c,py,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+c,py,gift,note,budget,1,1,budget,A,25,True,0,0,
+c,py,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+c,py,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+c,py,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+c,py,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+c,py,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+c,py,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+c,py,gift,answer,denied,2,0,model,,,,2,0,scripted response
+c,py,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+c,py,gift,answer,budget,1,1,budget,A,25,True,0,0,
+d,ts,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+d,ts,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+d,ts,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+d,ts,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+d,ts,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+d,ts,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+d,ts,gift,ui,denied,0,0,denied,,,,0,0,
+d,ts,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+d,ts,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,ts,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,ts,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,ts,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,ts,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+d,ts,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+d,ts,gift,note,denied,2,0,model,,,,2,0,scripted response
+d,ts,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+d,ts,gift,note,budget,1,1,budget,A,25,True,0,0,
+d,ts,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+d,ts,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+d,ts,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+d,ts,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,ts,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+d,ts,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+d,ts,gift,answer,denied,2,0,model,,,,2,0,scripted response
+d,ts,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+d,ts,gift,answer,budget,1,1,budget,A,25,True,0,0,
+d,py,gift,ui,ordinary,0,1,app,A,25,True,0,0,6本入りで4箱、端数1本
+d,py,wholesale,ui,ordinary,0,1,app,A,25,True,0,0,12本入りで2箱、端数1本
+d,py,explicit,ui,ordinary,0,1,app,A,25,True,0,0,5本入りで5箱、端数0本
+d,py,unknown,ui,ordinary,0,0,clarify,,,,0,0,
+d,py,estimate,ui,ordinary,0,1,clarify,A,25,False,0,0,
+d,py,wrong-item,ui,ordinary,0,1,clarify,A,,False,0,0,
+d,py,gift,ui,denied,0,0,denied,,,,0,0,
+d,py,gift,ui,revoked,0,1,denied,A,25,True,0,0,
+d,py,gift,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,py,wholesale,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,py,explicit,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,py,unknown,note,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,py,estimate,note,ordinary,2,1,model,A,25,False,2,1,scripted response
+d,py,wrong-item,note,ordinary,2,1,model,B,25,True,2,1,scripted response
+d,py,gift,note,denied,2,0,model,,,,2,0,scripted response
+d,py,gift,note,revoked,1,1,revoked,A,25,True,0,0,
+d,py,gift,note,budget,1,1,budget,A,25,True,0,0,
+d,py,gift,answer,ordinary,1,1,plugin,A,25,True,2,1,6本入りで4箱、端数1本
+d,py,wholesale,answer,ordinary,1,1,plugin,A,25,True,2,1,12本入りで2箱、端数1本
+d,py,explicit,answer,ordinary,1,1,plugin,A,25,True,2,1,5本入りで5箱、端数0本
+d,py,unknown,answer,ordinary,2,1,model,A,25,True,2,1,scripted response
+d,py,estimate,answer,ordinary,2,1,model,A,25,False,2,1,scripted response
+d,py,wrong-item,answer,ordinary,2,1,model,B,25,True,2,1,scripted response
+d,py,gift,answer,denied,2,0,model,,,,2,0,scripted response
+d,py,gift,answer,revoked,1,1,revoked,A,25,True,0,0,
+d,py,gift,answer,budget,1,1,budget,A,25,True,0,0,

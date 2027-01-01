@@ -1,0 +1,17 @@
+id,question,view,items,expected,stocktake,dispatch,blind,screen,stale,none,effectOfSwap
+stocktake,Aは何箱になる？,stocktake,"[[""A"",25,true]]",満箱は2箱、残り1本,満箱は2箱、残り1本,全量を送るには3箱必要,,満箱は2箱、残り1本,全量を送るには3箱必要,,purpose-and-count
+dispatch,Aは何箱になる？,dispatch,"[[""A"",25,true]]",全量を送るには3箱必要,満箱は2箱、残り1本,全量を送るには3箱必要,,全量を送るには3箱必要,満箱は2箱、残り1本,,purpose-and-count
+unspecified,Aは何箱になる？,,"[[""A"",25,true]]",,満箱は2箱、残り1本,全量を送るには3箱必要,,,,,unchanged
+full-stock,Aは何箱になる？,stocktake,"[[""A"",24,true]]",満箱は2箱、残り0本,満箱は2箱、残り0本,全量を送るには2箱必要,,満箱は2箱、残り0本,全量を送るには2箱必要,,purpose
+full-ship,Aは何箱になる？,dispatch,"[[""A"",24,true]]",全量を送るには2箱必要,満箱は2箱、残り0本,全量を送るには2箱必要,,全量を送るには2箱必要,満箱は2箱、残り0本,,purpose
+one-stock,Aは何箱になる？,stocktake,"[[""A"",1,true]]",満箱は0箱、残り1本,満箱は0箱、残り1本,全量を送るには1箱必要,,満箱は0箱、残り1本,全量を送るには1箱必要,,purpose-and-count
+one-ship,Aは何箱になる？,dispatch,"[[""A"",1,true]]",全量を送るには1箱必要,満箱は0箱、残り1本,全量を送るには1箱必要,,全量を送るには1箱必要,満箱は0箱、残り1本,,purpose-and-count
+zero-ship,Aは何箱になる？,dispatch,"[[""A"",0,true]]",全量を送るには0箱必要,満箱は0箱、残り0本,全量を送るには0箱必要,,全量を送るには0箱必要,満箱は0箱、残り0本,,purpose
+only-full,Aの満箱は何箱？,dispatch,"[[""A"",25,true]]",満箱は2箱、残り1本,満箱は2箱、残り1本,満箱は2箱、残り1本,満箱は2箱、残り1本,満箱は2箱、残り1本,満箱は2箱、残り1本,,unchanged
+ship-all,Aを全量送るには何箱必要？,stocktake,"[[""A"",25,true]]",全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,,unchanged
+ship-without-screen,Aを全量送るには何箱必要？,,"[[""A"",25,true]]",全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,全量を送るには3箱必要,,unchanged
+estimate,Aは何箱になる？,dispatch,"[[""A"",25,false]]",,,,,,,,unchanged
+unknown,Aは何箱になる？,dispatch,"[[""A"",null,true]]",,,,,,,,unchanged
+other,Aは何箱になる？,dispatch,"[[""B"",25,true]]",,,,,,,,unchanged
+batch,Aは何箱になる？,dispatch,"[[""A"",25,true],[""B"",20,true]]",,,,,,,,unchanged
+action,Aを全量送って,dispatch,"[[""A"",25,true]]",,,,,,,,unchanged

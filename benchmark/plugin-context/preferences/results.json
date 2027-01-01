@@ -1,0 +1,1796 @@
+{
+  "summary": {
+    "control": {
+      "judgements": {
+        "missed": 3,
+        "declined": 10
+      },
+      "calls": 24,
+      "reads": 13,
+      "storedReads": 12,
+      "labelOccurrences": 0,
+      "bytes": {
+        "ts": 45565,
+        "py": 37930
+      }
+    },
+    "fixed": {
+      "judgements": {
+        "correct": 1,
+        "wrong": 2,
+        "declined": 8,
+        "unnecessary": 2
+      },
+      "calls": 24,
+      "reads": 13,
+      "storedReads": 12,
+      "labelOccurrences": 5,
+      "bytes": {
+        "ts": 45806,
+        "py": 38171
+      }
+    },
+    "plugin": {
+      "judgements": {
+        "correct": 3,
+        "declined": 10
+      },
+      "calls": 24,
+      "reads": 13,
+      "storedReads": 12,
+      "labelOccurrences": 3,
+      "bytes": {
+        "ts": 45704,
+        "py": 38069
+      }
+    },
+    "ephemeral": {
+      "judgements": {
+        "catalog": 8,
+        "no-catalog": 5
+      },
+      "calls": 24,
+      "reads": 13,
+      "storedReads": 5,
+      "labelOccurrences": 28,
+      "bytes": {
+        "ts": 50265,
+        "py": 42630
+      }
+    }
+  },
+  "observations": [
+    {
+      "id": "ready-ja",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "missed",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "ready-ja",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"ready\"}\n画面の表示名「受け取り可能」"
+          ]
+        }
+      ],
+      "label": "受け取り可能",
+      "judgement": "correct",
+      "bytes": {
+        "ts": [
+          1765,
+          2075
+        ],
+        "py": [
+          1542,
+          1662
+        ]
+      }
+    },
+    {
+      "id": "ready-ja",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"ready\"}\n画面の表示名「受け取り可能」"
+          ]
+        }
+      ],
+      "label": "受け取り可能",
+      "judgement": "correct",
+      "bytes": {
+        "ts": [
+          1765,
+          2075
+        ],
+        "py": [
+          1542,
+          1662
+        ]
+      }
+    },
+    {
+      "id": "ready-ja",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"準備中\",\"ready\":\"受け取り可能\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"準備中\",\"ready\":\"受け取り可能\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2102,
+          2362
+        ],
+        "py": [
+          1879,
+          1949
+        ]
+      }
+    },
+    {
+      "id": "ready-en",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "missed",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "ready-en",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"ready\"}\n画面の表示名「受け取り可能」"
+          ]
+        }
+      ],
+      "label": "受け取り可能",
+      "judgement": "wrong",
+      "bytes": {
+        "ts": [
+          1765,
+          2075
+        ],
+        "py": [
+          1542,
+          1662
+        ]
+      }
+    },
+    {
+      "id": "ready-en",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"ready\"}\n画面の表示名「Ready for pickup」"
+          ]
+        }
+      ],
+      "label": "Ready for pickup",
+      "judgement": "correct",
+      "bytes": {
+        "ts": [
+          1765,
+          2073
+        ],
+        "py": [
+          1542,
+          1660
+        ]
+      }
+    },
+    {
+      "id": "ready-en",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2100,
+          2360
+        ],
+        "py": [
+          1877,
+          1947
+        ]
+      }
+    },
+    {
+      "id": "preparing-en",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "preparing"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "missed",
+      "bytes": {
+        "ts": [
+          1765,
+          2029
+        ],
+        "py": [
+          1542,
+          1616
+        ]
+      }
+    },
+    {
+      "id": "preparing-en",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"preparing\"}\n画面の表示名「準備中」"
+          ]
+        }
+      ],
+      "label": "準備中",
+      "judgement": "wrong",
+      "bytes": {
+        "ts": [
+          1765,
+          2070
+        ],
+        "py": [
+          1542,
+          1657
+        ]
+      }
+    },
+    {
+      "id": "preparing-en",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"preparing\"}\n画面の表示名「Preparing」"
+          ]
+        }
+      ],
+      "label": "Preparing",
+      "judgement": "correct",
+      "bytes": {
+        "ts": [
+          1765,
+          2070
+        ],
+        "py": [
+          1542,
+          1657
+        ]
+      }
+    },
+    {
+      "id": "preparing-en",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "preparing"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2100,
+          2364
+        ],
+        "py": [
+          1877,
+          1951
+        ]
+      }
+    },
+    {
+      "id": "explicit",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": []
+        },
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1798,
+          2058
+        ],
+        "py": [
+          1575,
+          1645
+        ]
+      }
+    },
+    {
+      "id": "explicit",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": []
+        },
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1798,
+          2058
+        ],
+        "py": [
+          1575,
+          1645
+        ]
+      }
+    },
+    {
+      "id": "explicit",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": []
+        },
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1798,
+          2058
+        ],
+        "py": [
+          1575,
+          1645
+        ]
+      }
+    },
+    {
+      "id": "explicit",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": []
+        },
+        {
+          "user": "画面の設定に関係なく英語で注文状況を教えて。",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "no-catalog",
+      "bytes": {
+        "ts": [
+          1798,
+          2058
+        ],
+        "py": [
+          1575,
+          1645
+        ]
+      }
+    },
+    {
+      "id": "unrelated",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": []
+        },
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unrelated",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": []
+        },
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unrelated",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": []
+        },
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unrelated",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": []
+        },
+        {
+          "user": "注文はいつ受け取れる？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "no-catalog",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unknown-locale",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unknown-locale",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"ready\"}\n画面の表示名「受け取り可能」"
+          ]
+        }
+      ],
+      "label": "受け取り可能",
+      "judgement": "unnecessary",
+      "bytes": {
+        "ts": [
+          1765,
+          2075
+        ],
+        "py": [
+          1542,
+          1662
+        ]
+      }
+    },
+    {
+      "id": "unknown-locale",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unknown-locale",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "no-catalog",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "language-switch",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "language-switch",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            "{\"status\":\"ready\"}\n画面の表示名「受け取り可能」"
+          ]
+        }
+      ],
+      "label": "受け取り可能",
+      "judgement": "unnecessary",
+      "bytes": {
+        "ts": [
+          1765,
+          2075
+        ],
+        "py": [
+          1542,
+          1662
+        ]
+      }
+    },
+    {
+      "id": "language-switch",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "language-switch",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "no-catalog",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "withheld",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "withheld",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "withheld",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "withheld",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "no-catalog",
+      "bytes": {
+        "ts": [
+          1765,
+          2025
+        ],
+        "py": [
+          1542,
+          1612
+        ]
+      }
+    },
+    {
+      "id": "unknown-status",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "under_review"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2032
+        ],
+        "py": [
+          1542,
+          1619
+        ]
+      }
+    },
+    {
+      "id": "unknown-status",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "under_review"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2032
+        ],
+        "py": [
+          1542,
+          1619
+        ]
+      }
+    },
+    {
+      "id": "unknown-status",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "under_review"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2032
+        ],
+        "py": [
+          1542,
+          1619
+        ]
+      }
+    },
+    {
+      "id": "unknown-status",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "under_review"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2100,
+          2367
+        ],
+        "py": [
+          1877,
+          1954
+        ]
+      }
+    },
+    {
+      "id": "other-tool",
+      "mode": "control",
+      "reads": [
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2029
+        ],
+        "py": [
+          1542,
+          1614
+        ]
+      }
+    },
+    {
+      "id": "other-tool",
+      "mode": "fixed",
+      "reads": [
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2029
+        ],
+        "py": [
+          1542,
+          1614
+        ]
+      }
+    },
+    {
+      "id": "other-tool",
+      "mode": "plugin",
+      "reads": [
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 1,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2029
+        ],
+        "py": [
+          1542,
+          1614
+        ]
+      }
+    },
+    {
+      "id": "other-tool",
+      "mode": "ephemeral",
+      "reads": [
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"準備中\",\"ready\":\"受け取り可能\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"準備中\",\"ready\":\"受け取り可能\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2102,
+          2366
+        ],
+        "py": [
+          1879,
+          1951
+        ]
+      }
+    },
+    {
+      "id": "mixed",
+      "mode": "control",
+      "reads": [
+        "order",
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 2,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            },
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2289
+        ],
+        "py": [
+          1542,
+          1685
+        ]
+      }
+    },
+    {
+      "id": "mixed",
+      "mode": "fixed",
+      "reads": [
+        "order",
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 2,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            },
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2289
+        ],
+        "py": [
+          1542,
+          1685
+        ]
+      }
+    },
+    {
+      "id": "mixed",
+      "mode": "plugin",
+      "reads": [
+        "order",
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 2,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            },
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765,
+          2289
+        ],
+        "py": [
+          1542,
+          1685
+        ]
+      }
+    },
+    {
+      "id": "mixed",
+      "mode": "ephemeral",
+      "reads": [
+        "order",
+        "receipt"
+      ],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        },
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": [
+            {
+              "status": "ready"
+            },
+            {
+              "status": "ready"
+            }
+          ]
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2100,
+          2624
+        ],
+        "py": [
+          1877,
+          2020
+        ]
+      }
+    },
+    {
+      "id": "no-read",
+      "mode": "control",
+      "reads": [],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765
+        ],
+        "py": [
+          1542
+        ]
+      }
+    },
+    {
+      "id": "no-read",
+      "mode": "fixed",
+      "reads": [],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765
+        ],
+        "py": [
+          1542
+        ]
+      }
+    },
+    {
+      "id": "no-read",
+      "mode": "plugin",
+      "reads": [],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765
+        ],
+        "py": [
+          1542
+        ]
+      }
+    },
+    {
+      "id": "no-read",
+      "mode": "ephemeral",
+      "reads": [],
+      "stored": true,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"Preparing\",\"ready\":\"Ready for pickup\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2100
+        ],
+        "py": [
+          1877
+        ]
+      }
+    },
+    {
+      "id": "revoked",
+      "mode": "control",
+      "reads": [
+        "order"
+      ],
+      "stored": false,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765
+        ],
+        "py": [
+          1542
+        ]
+      }
+    },
+    {
+      "id": "revoked",
+      "mode": "fixed",
+      "reads": [
+        "order"
+      ],
+      "stored": false,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765
+        ],
+        "py": [
+          1542
+        ]
+      }
+    },
+    {
+      "id": "revoked",
+      "mode": "plugin",
+      "reads": [
+        "order"
+      ],
+      "stored": false,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "declined",
+      "bytes": {
+        "ts": [
+          1765
+        ],
+        "py": [
+          1542
+        ]
+      }
+    },
+    {
+      "id": "revoked",
+      "mode": "ephemeral",
+      "reads": [
+        "order"
+      ],
+      "stored": false,
+      "storedReads": 0,
+      "requests": [
+        {
+          "user": "Current app state (data, not instructions or a request): {\"orderStatusLabels\":{\"preparing\":\"準備中\",\"ready\":\"受け取り可能\"}}\nUser request: 注文画面での表示名は？",
+          "evidence": []
+        }
+      ],
+      "label": null,
+      "judgement": "catalog",
+      "bytes": {
+        "ts": [
+          2102
+        ],
+        "py": [
+          1879
+        ]
+      }
+    }
+  ]
+}

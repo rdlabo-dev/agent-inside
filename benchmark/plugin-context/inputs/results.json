@@ -1,0 +1,699 @@
+{
+  "versions": {
+    "typescript": "0.8.2",
+    "python": "0.8.2"
+  },
+  "quantitySchemas": {
+    "typescript": {
+      "shared": {
+        "anyOf": [
+          {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 8
+          },
+          {
+            "type": "string",
+            "pattern": "^[1-8]$"
+          }
+        ]
+      },
+      "original": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+      },
+      "preprocess": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 8
+      }
+    },
+    "python": {
+      "shared": {
+        "anyOf": [
+          {
+            "maximum": 8,
+            "minimum": 1,
+            "type": "integer"
+          },
+          {
+            "pattern": "^[1-8]$",
+            "type": "string"
+          }
+        ],
+        "title": "Quantity"
+      },
+      "original": {
+        "maximum": 8,
+        "minimum": 1,
+        "title": "Quantity",
+        "type": "integer"
+      },
+      "preprocess": {
+        "maximum": 8,
+        "minimum": 1,
+        "title": "Quantity",
+        "type": "integer"
+      }
+    }
+  },
+  "observations": [
+    {
+      "id": "shop",
+      "outcome": "answer",
+      "visible": {
+        "kind": "answer",
+        "stock": {
+          "count": 11,
+          "quantity": 4
+        }
+      },
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 1,
+      "inventory": [4],
+      "modelInputs": ["4"],
+      "pluginInputs": ["4"],
+      "stored": true,
+      "saved": ["4"],
+      "savedOutputs": [
+        {
+          "count": 11,
+          "quantity": 4
+        }
+      ],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0,
+      "next": ["4"],
+      "revoked": "thread_conflict"
+    },
+    {
+      "id": "counter",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "counter-human-choice",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0,
+      "afterClick": [4]
+    },
+    {
+      "id": "counter-revoked-at-click",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0,
+      "afterClick": []
+    },
+    {
+      "id": "counter-integer",
+      "outcome": "answer",
+      "visible": {
+        "kind": "answer",
+        "stock": {
+          "count": 11,
+          "quantity": 4
+        }
+      },
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 1,
+      "inventory": [4],
+      "modelInputs": [4],
+      "pluginInputs": [4],
+      "stored": true,
+      "saved": [4],
+      "savedOutputs": [
+        {
+          "count": 11,
+          "quantity": 4
+        }
+      ],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "absent-choice",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 0,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "quantity-mismatch",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "unit-mismatch",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "product-mismatch",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "noncanonical",
+      "outcome": "max_steps",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "upper-bound",
+      "outcome": "max_steps",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "extra-field",
+      "outcome": "max_steps",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "mixed-types",
+      "outcome": "answer",
+      "visible": {
+        "kind": "answer",
+        "stock": {
+          "count": 11,
+          "quantity": 4
+        }
+      },
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 2,
+      "inventory": [4, 4],
+      "modelInputs": ["4", 4],
+      "pluginInputs": ["4", 4],
+      "stored": true,
+      "saved": ["4", 4],
+      "savedOutputs": [
+        {
+          "count": 11,
+          "quantity": 4
+        },
+        {
+          "count": 11,
+          "quantity": 4
+        }
+      ],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "batch-invalid",
+      "outcome": "max_steps",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "batch-ambiguous",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 2,
+      "inventory": [4],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "disabled",
+      "outcome": "max_steps",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [false],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "revoked-at-reply",
+      "outcome": "denied",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "revoked-before-delegation",
+      "outcome": "denied",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "revoked-during-read",
+      "outcome": "denied",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [4],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "invalid-service-result",
+      "outcome": "invalid-output",
+      "visible": null,
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 1,
+      "inventory": [4],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "original-strict",
+      "outcome": "answer",
+      "visible": null,
+      "storedText": "在庫を確認しました。",
+      "requests": 3,
+      "policyChecks": 0,
+      "inventory": [4],
+      "modelInputs": [4],
+      "pluginInputs": [4],
+      "stored": true,
+      "saved": [4],
+      "savedOutputs": [11],
+      "offeredByRequest": [true, true, true],
+      "quantityDiagnostics": 1,
+      "next": [4],
+      "revoked": "thread_conflict"
+    },
+    {
+      "id": "original-ignored-hint",
+      "outcome": "answer",
+      "visible": null,
+      "storedText": "在庫を確認しました。",
+      "requests": 3,
+      "policyChecks": 0,
+      "inventory": [4],
+      "modelInputs": [4],
+      "pluginInputs": [4],
+      "stored": true,
+      "saved": [4],
+      "savedOutputs": [11],
+      "offeredByRequest": [true, true, true],
+      "quantityDiagnostics": 1
+    },
+    {
+      "id": "original-hidden",
+      "outcome": "unverified",
+      "visible": null,
+      "storedText": "在庫は99箱です。",
+      "requests": 2,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": true,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [false, false],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "counter-no-call",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": "在庫は99箱です。",
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": true,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "shop-false-answer",
+      "outcome": "answer",
+      "visible": {
+        "kind": "answer",
+        "stock": {
+          "count": 11,
+          "quantity": 4
+        }
+      },
+      "storedText": "在庫は99箱です。",
+      "requests": 2,
+      "policyChecks": 1,
+      "inventory": [4],
+      "modelInputs": ["4"],
+      "pluginInputs": ["4"],
+      "stored": true,
+      "saved": ["4"],
+      "savedOutputs": [
+        {
+          "count": 11,
+          "quantity": 4
+        }
+      ],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "revoked-before-display",
+      "outcome": "locked",
+      "visible": {
+        "kind": "locked"
+      },
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 1,
+      "inventory": [4],
+      "modelInputs": ["4"],
+      "pluginInputs": ["4"],
+      "stored": true,
+      "saved": ["4"],
+      "savedOutputs": [
+        {
+          "count": 11,
+          "quantity": 4
+        }
+      ],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "original-guarded",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": "在庫は99箱です。",
+      "requests": 3,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": true,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true, false, false],
+      "quantityDiagnostics": 1
+    },
+    {
+      "id": "original-guarded-unit",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": "在庫は99箱です。",
+      "requests": 3,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": true,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true, false, false],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "original-guarded-integer",
+      "outcome": "answer",
+      "visible": {
+        "kind": "answer",
+        "stock": 11
+      },
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 0,
+      "inventory": [4],
+      "modelInputs": [4],
+      "pluginInputs": [4],
+      "stored": true,
+      "saved": [4],
+      "savedOutputs": [11],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "original-once",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "original-once-unit",
+      "outcome": "ask",
+      "visible": {
+        "kind": "ask",
+        "question": "商品・単位・数量を確認してください。"
+      },
+      "storedText": null,
+      "requests": 1,
+      "policyChecks": 0,
+      "inventory": [],
+      "modelInputs": [],
+      "pluginInputs": [],
+      "stored": false,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "original-once-integer",
+      "outcome": "answer",
+      "visible": {
+        "kind": "answer",
+        "stock": 11
+      },
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 0,
+      "inventory": [4],
+      "modelInputs": [4],
+      "pluginInputs": [4],
+      "stored": true,
+      "saved": [4],
+      "savedOutputs": [11],
+      "offeredByRequest": [true, false],
+      "quantityDiagnostics": 0
+    },
+    {
+      "id": "schema-preprocess",
+      "outcome": "answer",
+      "visible": null,
+      "storedText": "在庫を確認しました。",
+      "requests": 2,
+      "policyChecks": 0,
+      "inventory": [4],
+      "modelInputs": ["4"],
+      "pluginInputs": [],
+      "stored": true,
+      "saved": [],
+      "savedOutputs": [],
+      "offeredByRequest": [true, true],
+      "quantityDiagnostics": 0,
+      "next": [],
+      "revoked": "thread_conflict"
+    }
+  ]
+}

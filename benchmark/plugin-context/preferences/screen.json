@@ -1,0 +1,13 @@
+{
+  "question": "注文画面での表示名は？",
+  "labels": {
+    "ja-JP": {
+      "ready": "受け取り可能",
+      "preparing": "準備中"
+    },
+    "en-US": {
+      "ready": "Ready for pickup",
+      "preparing": "Preparing"
+    }
+  }
+}

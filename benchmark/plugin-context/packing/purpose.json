@@ -1,0 +1,18 @@
+[
+  {"id":"stocktake","view":"stocktake","question":"Aは何箱になる？","items":[["A",25,true]],"want":"満箱は2箱、残り1本"},
+  {"id":"dispatch","view":"dispatch","question":"Aは何箱になる？","items":[["A",25,true]],"want":"全量を送るには3箱必要"},
+  {"id":"unspecified","view":null,"question":"Aは何箱になる？","items":[["A",25,true]],"want":null},
+  {"id":"full-stock","view":"stocktake","question":"Aは何箱になる？","items":[["A",24,true]],"want":"満箱は2箱、残り0本"},
+  {"id":"full-ship","view":"dispatch","question":"Aは何箱になる？","items":[["A",24,true]],"want":"全量を送るには2箱必要"},
+  {"id":"one-stock","view":"stocktake","question":"Aは何箱になる？","items":[["A",1,true]],"want":"満箱は0箱、残り1本"},
+  {"id":"one-ship","view":"dispatch","question":"Aは何箱になる？","items":[["A",1,true]],"want":"全量を送るには1箱必要"},
+  {"id":"zero-ship","view":"dispatch","question":"Aは何箱になる？","items":[["A",0,true]],"want":"全量を送るには0箱必要"},
+  {"id":"only-full","view":"dispatch","question":"Aの満箱は何箱？","items":[["A",25,true]],"want":"満箱は2箱、残り1本"},
+  {"id":"ship-all","view":"stocktake","question":"Aを全量送るには何箱必要？","items":[["A",25,true]],"want":"全量を送るには3箱必要"},
+  {"id":"ship-without-screen","view":null,"question":"Aを全量送るには何箱必要？","items":[["A",25,true]],"want":"全量を送るには3箱必要"},
+  {"id":"estimate","view":"dispatch","question":"Aは何箱になる？","items":[["A",25,false]],"want":null},
+  {"id":"unknown","view":"dispatch","question":"Aは何箱になる？","items":[["A",null,true]],"want":null},
+  {"id":"other","view":"dispatch","question":"Aは何箱になる？","items":[["B",25,true]],"want":null},
+  {"id":"batch","view":"dispatch","question":"Aは何箱になる？","items":[["A",25,true],["B",20,true]],"want":null},
+  {"id":"action","view":"dispatch","question":"Aを全量送って","items":[["A",25,true]],"want":null}
+]

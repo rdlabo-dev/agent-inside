@@ -1,0 +1,22 @@
+[
+  {"id":"gift","question":"Aは何箱になる？","size":6,"items":[["A",25,true]],"want":"6本入りで4箱、端数1本"},
+  {"id":"wholesale","question":"Aは何箱になる？","size":12,"items":[["A",25,true]],"want":"12本入りで2箱、端数1本"},
+  {"id":"unknown","question":"Aは何箱になる？","size":null,"items":[["A",25,true]],"want":null},
+  {"id":"switched","question":"Aは何箱になる？","size":5,"items":[["A",25,true]],"want":"5本入りで5箱、端数0本"},
+  {"id":"explicit","question":"Aを5本ずつ詰めると何箱？","size":12,"items":[["A",25,true]],"want":"5本入りで5箱、端数0本"},
+  {"id":"explicit-no-default","question":"Aを10本ずつ詰めると何箱？","size":null,"items":[["A",25,true]],"want":"10本入りで2箱、端数5本"},
+  {"id":"too-few","question":"Aは何箱になる？","size":12,"items":[["A",3,true]],"want":"12本入りで0箱、端数3本"},
+  {"id":"zero","question":"Aは何箱になる？","size":6,"items":[["A",0,true]],"want":"6本入りで0箱、端数0本"},
+  {"id":"exact","question":"Bは何箱になる？","size":12,"items":[["B",36,true]],"want":"12本入りで3箱、端数0本"},
+  {"id":"wrong-item","question":"Aは何箱になる？","size":6,"items":[["B",25,true]],"want":null},
+  {"id":"different-item-first","question":"Aは何箱になる？","size":12,"items":[["B",7,true],["A",25,true]],"index":1,"want":"12本入りで2箱、端数1本"},
+  {"id":"estimate","question":"Aは何箱になる？","size":12,"items":[["A",25,false]],"want":null},
+  {"id":"missing","question":"Aは何箱になる？","size":6,"items":[["A",null,true]],"want":null},
+  {"id":"invalid-default","question":"Aは何箱になる？","size":0,"items":[["A",25,true]],"want":null},
+  {"id":"invalid-explicit","question":"Aを0本ずつ詰めると何箱？","size":6,"items":[["A",25,true]],"want":null},
+  {"id":"negative","question":"Aは何箱になる？","size":6,"items":[["A",-1,true]],"want":null},
+  {"id":"explicit-exclusion","question":"Aは箱数に直さないで、本数だけ教えて。","size":6,"items":[["A",25,true]],"want":null},
+  {"id":"conflict","question":"Aは6本か12本で迷っている。何箱になる？","size":6,"items":[["A",25,true]],"want":null},
+  {"id":"wrong-focus","question":"Aの価格は？","size":6,"items":[["A",25,true]],"want":null},
+  {"id":"other-phrasing","question":"A、箱に詰めたら何ケース分？","size":6,"items":[["A",25,true]],"want":"6本入りで4箱、端数1本"}
+]

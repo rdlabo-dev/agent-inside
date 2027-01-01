@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<link rel="icon" href="data:,">
+<title>自分のアプリで決めること｜Agent Inside 実験ノート</title>
+<style>__CSS__</style>
+</head>
+<body>
+<header><div class="brand"><span class="mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>Agent Inside <span class="tiny">実験ノート</span></div>
+<nav aria-label="ページ内"><a href="#workshop">入数</a><a href="#purpose">用途</a><a href="#write">実装</a><a href="#test">反例</a><a href="#choices">使い分け</a><a href="#decisions">12の用途</a></nav></header>
+<main>
+<div class="hero">
+<div class="eyebrow">Plugin workshop &nbsp; / &nbsp; #624</div>
+<h1><span>「1ケース」は、</span><span>あなたの店で何本？</span></h1>
+<p>同じ質問、同じ在庫でも、売場と配送で「ケース」の意味が変わります。どんな時に補足し、いつ見送るかを、アプリ開発者が自分で決めてコードにします。</p>
+</div>
+<section id="workshop" aria-labelledby="try-title">
+<div class="lab">
+<div class="line"><h2 id="try-title">売場と配送のルールを試す</h2><button type="button" id="reset">初期値に戻す</button></div>
+<p>商品Aの在庫を照会しました。配送用のケースを変えて、次のモデル入力に付く注記を見比べてください。</p>
+<form id="demo">
+<label>質問<select id="question"><option>A、箱に詰めたら何ケース分？</option><option>Aは何箱になる？</option><option>Aを5本ずつ詰めると何箱？</option><option>Bは何箱になる？</option><option>Aを発送して</option></select></label>
+<label>在庫（本）<input type="number" id="bottles" min="0" max="9999999" required step="1" value="25"></label>
+<label>情報の確度<select id="confirmed"><option value="yes">確定</option><option value="no">推定</option></select></label>
+<label>配送用のケース<select id="units"><option value="12">12本</option><option value="6">6本</option><option value="8">8本</option><option value="24">24本</option><option value="">未設定</option></select></label>
+</form>
+<div class="meta" id="facts"></div>
+<div id="out" class="examples" aria-live="polite"></div>
+<p class="meta">ここでは満箱の数と端数を計算します。「箱」はどの画面も6本入りです。本人が本数を指定したらその値を優先します。補足を見送っても、モデルが確認を返す保証はありません。</p>
+</div>
+<p class="tiny" style="margin-top:12px">実装した TypeScript のフックをブラウザ内で実行。照会はテストデータです。SDK の認可処理や実モデルの呼び出しはこのデモに含みません。</p>
+</section>
+<section id="purpose">
+<div class="eyebrow">もう一つの例　/　計算方法を自分で決める</div>
+<h2>25本を12本ずつ詰めたら、2箱？ 3箱？</h2>
+<p>棚卸では満箱の数を、全量発送の見積もりでは端数用の箱も含めて数えます。ここではどの画面も12本入りです。本人が数え方を明示したら、画面の設定より優先します。</p>
+<div class="lab" style="margin-top:18px">
+<form id="which">
+<label>質問<select id="intent"><option>Aは何箱になる？</option><option>Aの満箱は何箱？</option><option>Aを全量送るには何箱必要？</option><option>Aを全量送って</option></select></label>
+<label>在庫（本）<input type="number" id="quantity" min="0" max="9999999" required step="1" value="25"></label>
+<label>情報の確度<select id="certainty"><option value="yes">確定</option><option value="no">推定</option></select></label>
+<label>アプリが渡す用途<select id="binding"><option value="screen">作業画面と一致</option><option value="blind">渡さない</option><option value="stale">棚卸と全量を逆にする</option></select></label>
+</form>
+<div id="purpose-out" class="examples" aria-live="polite"></div>
+<div class="line"><p class="meta">梱包の試算に限ります。出荷依頼への介入はありません。</p><button id="inspect">計算のコードを見る</button></div>
+</div>
+</section>
+<section id="write">
+<div class="eyebrow">01 &nbsp; / &nbsp; 自分で書く部分</div>
+<h2>店で決めた条件をひとつの関数にする</h2>
+<p>例えば、配送では1ケース12本、未設定なら判断しないと決めます。梱包の計算と、照会のどの行に補足するかは別々にテストできます。上で選んだ配送の設定が登録例に反映されます。</p>
+<div class="line modes">
+<div class="tabs" role="group" aria-label="コードの言語"><button type="button" data-lang="ts" aria-pressed="true">TypeScript</button><button type="button" data-lang="py" aria-pressed="false">Python</button></div>
+<select id="pick" aria-label="実装を選択">
+<option value="connect">配送画面での登録例</option>
+<option value="packing/purpose">用途に合わせて計算を変える</option>
+<option value="packing/shop">店ごとの「ケース」の意味</option>
+<option value="packing/rules">質問の判定と計算</option>
+<option value="packing/packing">公開フックから補足する</option>
+<option value="packing/try">手元で動く小さな例</option>
+<option value="preferences/app">表示中の言語を選ぶ</option>
+<option value="preferences/labels">表示名を補足する</option>
+<option value="inputs/apps">数量を受理する・確認する</option>
+<option value="finish/answer">試作限定 · 会話内で直接回答</option>
+</select>
+</div>
+<p id="explain" class="meta"></p>
+<div class="source"><div class="line"><code id="filename"></code><button type="button" id="copy">コピー</button></div><pre tabindex="0"><code id="snippet"></code></pre></div>
+<p class="tiny">登録例は既存のモデルと在庫ツールを利用します。完全なファイルを読むには上のメニューを切り替えてください。</p>
+</section>
+<section id="test">
+<div class="eyebrow">02 &nbsp; / &nbsp; 反例と再試験</div>
+<h2>一律に決めたとき、何を間違えるか</h2>
+<p>表の正否は次のモデル入力に付いた補足を採点しています。最終回答の正答率は測っていません。設定を変えたデモとは独立した固定の記録です。</p>
+<h3 class="sub">最初の20件　補足が必要な10件と、見送りたい10件</h3>
+<div id="base"></div>
+<p class="meta">設定を分けても「何ケース分？」を1件見逃しました。実例を見てから言い回しに対応すると、この20件は単純な言い換えでも店舗別の実装でもすべて通ります。</p>
+<h3 class="sub">追加の11件　ケースと箱が同じかどうかを変える</h3>
+<div id="more"></div>
+<p class="meta">追加したテストは既知の見逃しをもとに設計しました。この結果から、初めて聞く表現にも対応できるとは言えません。</p>
+<h3 class="sub">用途別の16件　満箱を数えるか、必要な箱を数えるか</h3>
+<div id="applied"></div>
+<p class="meta">補足する方式は本人が数え方を指定したときにその指定を優先します。末尾の2行は、同じ16件でアプリが渡す情報だけを変えた追加対照です。必要とされた項目を補わなければ、計算が正しくても誤補足に数えました。どの画面かはアプリが把握している前提です。</p>
+<details id="per-case">
+<summary>取り違えた7件の内訳を見る<small>箱数まで違う4件・数は同じで用途が違う3件</small></summary>
+<p class="meta">参考として、返した一文の箱数だけでも比較しました。例えば24本なら、満箱も発送に必要な箱も2箱です。箱数が同じでも、依頼された用途の説明を提供しなければ主評価では用途違いとします。</p>
+<div id="swapped"></div>
+</details>
+<h3 class="sub">並行の24ターン　設定が混ざる例</h3>
+<div id="timing"></div>
+<p class="meta">照会の完了を待ち合わせ、2つの処理を必ず重ねました。4通りの順序を run・stream・handle で再生。設定ごとにエージェントを固定するか、Node の AsyncLocalStorage または Python の ContextVar でターン別に分離しました。</p>
+<div class="box alert">全員で1つの変数を書き換えると、順次処理では発見できなかった取り違えが12件起きました。意図的に重ねた再現例です。実運用の発生率や同一スレッドでの競合は測っていません。</div>
+</section>
+<section id="choices">
+<div class="eyebrow">03 &nbsp; / &nbsp; どこに書くか</div>
+<h2>変えたい振る舞いで、実装場所が変わる</h2>
+<h3 class="sub">画面の言葉を教えるなら、表示中の辞書を参照する</h3>
+<p>同じ <code>ready</code> でも日本語の注文画面では「受け取り可能」、英語では「Ready for pickup」。設定変更中や共有不可のときは見送ります。</p>
+<div id="labels"></div>
+<p class="meta">同じ13条件です。辞書を先に渡す方法では、保存される照会数も変わります。照会後の権限失効で、すでに送った辞書は取り戻せません。</p>
+<h3 class="sub">数量の意味を決めるなら、入力を受ける場所で判定する</h3>
+<p>本人が商品と4箱を選択済みでも、モデルは数字を文字列 <code>"4"</code> で提案しました。通販と対面の2行は同じ公開ツールに別の業務ルールを設定したものです。</p>
+<div id="repair"></div>
+<p class="meta">元の厳密なツールと比べるとモデル向けの入力・出力定義も変わります。再提案の有無と処理上限を台本で指定しています。回数はこの台本での実測です。</p>
+<div id="storage" class="box alert"></div>
+<h3 class="sub">回答を確定するなら、何を履歴に残すかを決める</h3>
+<p>対象と単位が明確な1件で比較します。UIはアプリが自分で在庫を照会します。会話経路では、モデルが在庫を照会した後に、誰が文面を確定するかが変わります。</p>
+<div id="finish"></div>
+<p class="meta">直接回答の試作はA〜Dで同じ動作でした。単位不明・推定・商品不一致の3件では、通常応答に戻ります。モデルの文章は固定で、注記を正しく採用するかは未検証です。</p>
+<div class="box">照会を拒否した試験では、ツール実行0回でも通常のモデル応答が保存されました。照会後に権限が失効すると、次の生成も会話の保存もありませんでした。</div>
+</section>
+<section id="decisions">
+<div class="eyebrow">04 &nbsp; / &nbsp; 12の用途</div>
+<h2>自分が決めるルールと、SDKに必要な処理</h2>
+<p>以前の比較を、アプリ開発者がどこで判断を反映できるかという視点で読み直しました。最後の欄は、その条件を求めたときの設計上の考察です。</p>
+<div id="matrix"></div>
+</section>
+</main>
+<footer><p class="meta"><b>Agent Inside</b>　基準版 <code>e19692cc</code> とローカル試作 A〜D。TypeScript・Python の配布物と合成データを使用。表は両者で照合した代表1組です。実モデル通信なし。<br>梱包の記録は <code>packing/results/</code>、会話の記録は <code>finish/results.csv</code>。追試の手順は同梱の <code>REPRODUCE.md</code> を参照してください。</p></footer>
+<script id="receipts" type="application/json">__ROWS__</script>
+<script>__HOOK__</script>
+<script>(() => {__PAGE__})()</script>
+</body>
+</html>

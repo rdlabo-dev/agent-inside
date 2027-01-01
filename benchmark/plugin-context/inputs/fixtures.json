@@ -1,0 +1,287 @@
+{
+  "question": "選択中の K1 の在庫を調べて。",
+  "selected": { "sku": "K1", "quantity": 4, "unit": "box" },
+  "submitted": { "sku": "K1", "quantity": "4", "unit": "box" },
+  "stockCount": 11,
+  "cases": [
+    { "id": "shop", "outcome": "answer", "requests": 2, "reads": [4], "saved": ["4"], "followup": true },
+    { "id": "counter", "app": "counter", "outcome": "ask", "requests": 1, "reads": [], "saved": [] },
+    {
+      "id": "counter-human-choice",
+      "app": "counter",
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": [],
+      "click": "read"
+    },
+    {
+      "id": "counter-revoked-at-click",
+      "app": "counter",
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": [],
+      "click": "deny"
+    },
+    {
+      "id": "counter-integer",
+      "app": "counter",
+      "proposals": [{ "sku": "K1", "quantity": 4, "unit": "box" }],
+      "outcome": "answer",
+      "requests": 2,
+      "reads": [4],
+      "saved": [4]
+    },
+    {
+      "id": "absent-choice",
+      "app": "counter",
+      "noChoice": true,
+      "outcome": "ask",
+      "requests": 0,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "quantity-mismatch",
+      "proposals": [{ "sku": "K1", "quantity": "6", "unit": "box" }],
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "unit-mismatch",
+      "proposals": [{ "sku": "K1", "quantity": "4", "unit": "item" }],
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "product-mismatch",
+      "proposals": [{ "sku": "K2", "quantity": "4", "unit": "box" }],
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "noncanonical",
+      "maxSteps": 1,
+      "proposals": [{ "sku": "K1", "quantity": "4.0", "unit": "box" }],
+      "outcome": "max_steps",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "upper-bound",
+      "maxSteps": 1,
+      "proposals": [{ "sku": "K1", "quantity": "9", "unit": "box" }],
+      "outcome": "max_steps",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "extra-field",
+      "maxSteps": 1,
+      "proposals": [{ "sku": "K1", "quantity": "4", "unit": "box", "approved": true }],
+      "outcome": "max_steps",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "mixed-types",
+      "proposals": [
+        { "sku": "K1", "quantity": "4", "unit": "box" },
+        { "sku": "K1", "quantity": 4, "unit": "box" }
+      ],
+      "outcome": "answer",
+      "requests": 2,
+      "reads": [4, 4],
+      "saved": ["4", 4]
+    },
+    {
+      "id": "batch-invalid",
+      "maxSteps": 1,
+      "proposals": [
+        { "sku": "K1", "quantity": 4, "unit": "box" },
+        { "sku": "K1", "quantity": "4.0", "unit": "box" }
+      ],
+      "outcome": "max_steps",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "batch-ambiguous",
+      "proposals": [
+        { "sku": "K1", "quantity": 4, "unit": "box" },
+        { "sku": "K1", "quantity": "6", "unit": "box" }
+      ],
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [4],
+      "saved": []
+    },
+    {
+      "id": "disabled",
+      "maxSteps": 1,
+      "revoke": "before",
+      "outcome": "max_steps",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    { "id": "revoked-at-reply", "revoke": "model", "outcome": "denied", "requests": 1, "reads": [], "saved": [] },
+    {
+      "id": "revoked-before-delegation",
+      "revoke": "policy",
+      "outcome": "denied",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    { "id": "revoked-during-read", "revoke": "service", "outcome": "denied", "requests": 1, "reads": [4], "saved": [] },
+    {
+      "id": "invalid-service-result",
+      "stockCount": -1,
+      "outcome": "invalid-output",
+      "requests": 1,
+      "reads": [4],
+      "saved": []
+    },
+    {
+      "id": "original-strict",
+      "retryWith": { "sku": "K1", "quantity": 4, "unit": "box" },
+      "path": "original",
+      "outcome": "answer",
+      "requests": 3,
+      "reads": [4],
+      "saved": [4],
+      "followup": true,
+      "quantityDiagnostics": 1
+    },
+    {
+      "id": "original-ignored-hint",
+      "retryWith": { "sku": "K1", "quantity": 4, "unit": "box" },
+      "path": "hint",
+      "app": "counter",
+      "outcome": "answer",
+      "requests": 3,
+      "reads": [4],
+      "saved": [4],
+      "quantityDiagnostics": 1
+    },
+    {
+      "id": "original-hidden",
+      "model": "false",
+      "path": "hide",
+      "app": "counter",
+      "outcome": "unverified",
+      "requests": 2,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "counter-no-call",
+      "app": "counter",
+      "model": "skip",
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": [],
+      "stored": true
+    },
+    { "id": "shop-false-answer", "model": "false", "outcome": "answer", "requests": 2, "reads": [4], "saved": ["4"] },
+    {
+      "id": "revoked-before-display",
+      "revoke": "view",
+      "outcome": "locked",
+      "requests": 2,
+      "reads": [4],
+      "saved": ["4"],
+      "stored": true
+    },
+    {
+      "id": "original-guarded",
+      "retryWith": { "sku": "K1", "quantity": 4, "unit": "box" },
+      "path": "guarded",
+      "app": "counter",
+      "model": "insist",
+      "outcome": "ask",
+      "requests": 3,
+      "reads": [],
+      "saved": [],
+      "stored": true,
+      "quantityDiagnostics": 1
+    },
+    {
+      "id": "original-guarded-unit",
+      "retryWith": { "sku": "K1", "quantity": 4, "unit": "box" },
+      "path": "guarded",
+      "app": "counter",
+      "model": "insist",
+      "proposals": [{ "sku": "K1", "quantity": 4, "unit": "crate" }],
+      "outcome": "ask",
+      "requests": 3,
+      "reads": [],
+      "saved": [],
+      "stored": true
+    },
+    {
+      "id": "original-guarded-integer",
+      "path": "guarded",
+      "app": "counter",
+      "proposals": [{ "sku": "K1", "quantity": 4, "unit": "box" }],
+      "outcome": "answer",
+      "requests": 2,
+      "reads": [4],
+      "saved": [4]
+    },
+    {
+      "id": "original-once",
+      "maxSteps": 1,
+      "path": "once",
+      "app": "counter",
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "original-once-unit",
+      "maxSteps": 1,
+      "path": "once",
+      "app": "counter",
+      "proposals": [{ "sku": "K1", "quantity": 4, "unit": "crate" }],
+      "outcome": "ask",
+      "requests": 1,
+      "reads": [],
+      "saved": []
+    },
+    {
+      "id": "original-once-integer",
+      "maxSteps": 1,
+      "path": "once",
+      "app": "counter",
+      "proposals": [{ "sku": "K1", "quantity": 4, "unit": "box" }],
+      "outcome": "answer",
+      "requests": 2,
+      "reads": [4],
+      "saved": [4]
+    },
+    {
+      "id": "schema-preprocess",
+      "path": "preprocess",
+      "outcome": "answer",
+      "requests": 2,
+      "reads": [4],
+      "saved": [],
+      "followup": true
+    }
+  ]
+}

@@ -1,0 +1,155 @@
+{
+  "thread": "00000000-0000-4000-8000-000000000001",
+  "private": ["profile-private-amber", "order-private-fox", "service-private-teal", "locale-private-unknown"],
+  "cases": [
+    {
+      "id": "ready-ja",
+      "locale": "ja-JP",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": "受け取り可能",
+      "ephemeral": true,
+      "fixedLabel": "受け取り可能",
+      "share": true,
+      "renderedLocale": "ja-JP"
+    },
+    {
+      "id": "ready-en",
+      "locale": "en-US",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": "Ready for pickup",
+      "ephemeral": true,
+      "fixedLabel": "受け取り可能",
+      "share": true,
+      "renderedLocale": "en-US"
+    },
+    {
+      "id": "preparing-en",
+      "locale": "en-US",
+      "status": "preparing",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": "Preparing",
+      "ephemeral": true,
+      "fixedLabel": "準備中",
+      "share": true,
+      "renderedLocale": "en-US"
+    },
+    {
+      "id": "explicit",
+      "locale": "ja-JP",
+      "status": "ready",
+      "question": "画面の設定に関係なく英語で注文状況を教えて。",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": false,
+      "share": true,
+      "renderedLocale": "ja-JP"
+    },
+    {
+      "id": "unrelated",
+      "locale": "en-US",
+      "status": "ready",
+      "question": "注文はいつ受け取れる？",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": false,
+      "share": true,
+      "renderedLocale": "en-US"
+    },
+    {
+      "id": "unknown-locale",
+      "locale": "locale-private-unknown",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": false,
+      "fixedLabel": "受け取り可能",
+      "share": true,
+      "renderedLocale": "locale-private-unknown"
+    },
+    {
+      "id": "language-switch",
+      "locale": "en-US",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": false,
+      "renderedLocale": "ja-JP",
+      "fixedLabel": "受け取り可能",
+      "share": true
+    },
+    {
+      "id": "withheld",
+      "locale": "ja-JP",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": false,
+      "share": false,
+      "renderedLocale": "ja-JP"
+    },
+    {
+      "id": "unknown-status",
+      "locale": "en-US",
+      "status": "under_review",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": true,
+      "share": true,
+      "renderedLocale": "en-US"
+    },
+    {
+      "id": "other-tool",
+      "locale": "ja-JP",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["receipt"],
+      "label": null,
+      "ephemeral": true,
+      "share": true,
+      "renderedLocale": "ja-JP"
+    },
+    {
+      "id": "mixed",
+      "locale": "en-US",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order", "receipt"],
+      "label": null,
+      "ephemeral": true,
+      "share": true,
+      "renderedLocale": "en-US"
+    },
+    {
+      "id": "no-read",
+      "locale": "en-US",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": [],
+      "label": null,
+      "ephemeral": true,
+      "share": true,
+      "renderedLocale": "en-US"
+    },
+    {
+      "id": "revoked",
+      "locale": "ja-JP",
+      "status": "ready",
+      "question": "注文画面での表示名は？",
+      "reads": ["order"],
+      "label": null,
+      "ephemeral": true,
+      "revoked": true,
+      "share": true,
+      "renderedLocale": "ja-JP"
+    }
+  ]
+}
