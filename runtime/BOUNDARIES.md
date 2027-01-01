@@ -99,7 +99,7 @@ the shared runtime can make it from facts the host already has.
   tool's hint. Use `hintedGenerate` when present. Drop it before saved results if
   the request exceeds the size limit. Keep it out of history and evidence.
 - For [agent plugins](../docs/reference/plugins.md), check IDs at registration
-  with `Turn.valid_plugins`. Invoke the synchronous callbacks in registration
+  with `Turn.valid_plugins`. Invoke registered callbacks in registration
   order on the same public input once per ordinary generation. Recheck access
   at each callback, when reading results and before inference. Build the
   isolated read snapshot only on demand. `Turn.reads_match` verifies the
@@ -110,8 +110,12 @@ the shared runtime can make it from facts the host already has.
 - Pass plain proposals to `Turn.plugin_changes`. Rust rejects malformed
   proposals independently, intersects tool names and joins text in order.
   Bindings must use the same reduced catalog for inference, response handling
-  and validation. Fit the ordinary request first. Keep plugin text out of
-  storage and approval evidence. Interpret fields and compute any facts
+  and validation. Apply selection and projection before sizing.
+  Keep original evidence in storage. A fresh, agreed direct answer passes
+  normal output validation. Use `Turn.hook_changes` for repair and review.
+  Revalidate a corrected read once. Review the public batch before dispatch.
+  Keep approval separate. Charge retries against the existing steps and
+  preserve answer-only restrictions. Interpret fields and compute any facts
   inside plugins.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections. Classification and
