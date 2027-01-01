@@ -1,5 +1,5 @@
 import type { AgentPlugin } from '@agent-inside/core';
-import { calculator } from '#calculator';
+import { calculator } from './_runtime/host.js';
 import type { UnitConversionOptions } from './types.js';
 
 const names = ['length', 'mass', 'volume', 'duration', 'energy'] as const;

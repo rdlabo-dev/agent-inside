@@ -71,12 +71,12 @@ definitions, and all public arguments and results of eligible lookups
 from this turn.
 
 [Build and install the local SDK and calculator](../../README.md#install-a-local-package)
-from this checkout with `name=unit-conversion`. Keep your existing
+from this checkout. Keep your existing
 model and lookup.
 
 ```js
 import { createAgent } from '@agent-inside/core';
-import { unitConversion } from '@agent-inside/unit-conversion';
+import { unitConversion } from '@agent-inside/plugins';
 
 export function shipmentAgent(model, findShipments) {
   return createAgent({
@@ -137,7 +137,7 @@ by `skipped` without a model, network connection or credentials.
 Save as `check-mass.mjs` and run `node check-mass.mjs` with Node 24.
 
 ```js
-import { unitConversion } from '@agent-inside/unit-conversion'
+import { unitConversion } from '@agent-inside/plugins'
 
 const convert = unitConversion({ dimensions: ['mass'] }).hooks.beforeGenerate
 const mass = { type: 'integer', description: 'Shipment mass (g)' }

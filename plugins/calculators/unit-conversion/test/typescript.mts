@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { unitConversion } from '@agent-inside/unit-conversion';
+import { unitConversion } from '@agent-inside/plugins';
 import { calculate } from './tests/invoke.mts';
 import panel from './dist/panel.json' with { type: 'json' };
 

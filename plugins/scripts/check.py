@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from columns import columns, siblings
-from pack import BIN, HERE, ROOT, RUNTIME, build, run, save
+from pack import BIN, HERE, ROOT, RUNTIME, build, npm_package, run, save
 
 OFFICIAL = HERE / "calculators"
 PROBE = HERE / "test/zero-probe"
@@ -79,7 +79,8 @@ def imports(app, ids):
         head, *words = slug.split("-")
         camel = head + "".join(part.capitalize() for part in words)
         snake = slug.replace("-", "_")
-        js.append(f"import {{ {camel} as make{i} }} from '@agent-inside/{slug}';")
+        package = slug if slug == PROBE.name else "plugins"
+        js.append(f"import {{ {camel} as make{i} }} from '@agent-inside/{package}';")
         py.append(f"from agent_inside_{snake} import {snake} as make{i}")
     names = ", ".join(f"make{i}" for i in range(len(ids)))
     js.append(f"export const factories = [{names}] as const;")
@@ -109,7 +110,11 @@ def verify(app, plugins, env, examples=False):
         for plugin in plugins:
             shutil.copyfile(plugin / "test/typescript.mts", app / "example.mts")
             shutil.copyfile(plugin / "test/python.py", app / "example.py")
-            declarations = sorted((app / "node_modules/@agent-inside" / plugin.name / "lib").rglob("*.d.ts"))
+            declarations = sorted(
+                (app / "node_modules/@agent-inside" / (plugin.name if plugin == PROBE else "plugins") / "lib").rglob(
+                    "*.d.ts"
+                )
+            )
             assert declarations, plugin.name
             run(*tsc, "example.mts", *declarations, cwd=app, env=env)
             run("node", "example.mts", cwd=app, env=env)
@@ -124,9 +129,14 @@ def verify(app, plugins, env, examples=False):
         "--define:globalThis.process=undefined",
         "--format=esm",
         "--outfile=browser.mjs",
+        "--metafile=bundle.json",
         cwd=app,
         env=env,
     )
+    # Unused factories must not pull their embedded Wasm into the browser app.
+    inputs = json.loads((app / "bundle.json").read_text())["outputs"]["browser.mjs"]["inputs"]
+    engines = {Path(path).parent.parent.name for path in inputs if path.endswith("/_runtime/binary.js")}
+    assert engines == set(panel["ids"]), (engines, panel["ids"])
     js = json.loads(run("node", "tests/installed.mjs", cwd=app, env=env, capture=True))
     py = json.loads(run(sys.executable, "-B", "tests/installed.py", cwd=app, env=env, capture=True))
     assert js == py
@@ -149,7 +159,7 @@ def verify(app, plugins, env, examples=False):
     return js
 
 
-def exercise(stage, packages):
+def exercise(stage, packages, archive, probe):
     """Install a fixed SDK, add built archives and remove one without rebuilding them."""
     app = stage / "consumer"
     (app / "dist").mkdir(parents=True)
@@ -165,8 +175,11 @@ def exercise(stage, packages):
     plugins = list(packages)
     official = [plugin for plugin in plugins if plugin != PROBE]
     report = {}
-    for plugin, (tarball, wheel) in packages.items():
-        run("npm", "install", *npm_flags, tarball, cwd=app, env=env)
+    if archive:
+        run("npm", "install", *npm_flags, archive, cwd=app, env=env)
+    for plugin, (_, wheel) in packages.items():
+        if plugin == PROBE:
+            run("npm", "install", *npm_flags, probe, cwd=app, env=env)
         run("uv", "pip", "install", *uv, "--no-deps", wheel, cwd=app, env=env)
         result = verify(app, [plugin], env, examples=True)
         if official and plugin == official[-1]:
@@ -175,7 +188,8 @@ def exercise(stage, packages):
         if PROBE in packages:
             verify(app, plugins, env)
         removed = plugins[-1]
-        run("npm", "uninstall", *npm_flags, f"@agent-inside/{removed.name}", cwd=app, env=env)
+        if removed == PROBE:
+            run("npm", "uninstall", *npm_flags, f"@agent-inside/{removed.name}", cwd=app, env=env)
         run("uv", "pip", "uninstall", *uv, f"agent-inside-{removed.name}", cwd=app, env=env)
         assert not (app / f"node_modules/@agent-inside/{removed.name}").exists()
         assert not (app / ("agent_inside_" + removed.name.replace("-", "_"))).exists()
@@ -195,8 +209,8 @@ def main():
         plugins = [OFFICIAL / name for name in names]
     else:
         plugins = sorted(folder for folder in OFFICIAL.iterdir() if folder.is_dir()) + [PROBE]
-    if OFFICIAL / PROBE.name in plugins:
-        raise ValueError(f"{PROBE.name} is reserved for testing")
+    if OFFICIAL / PROBE.name in plugins or OFFICIAL / "plugins" in plugins:
+        raise ValueError("Reserved calculator name")
     for plugin in plugins:
         validate(plugin)
     plan(plugins)
@@ -207,17 +221,24 @@ def main():
         work = stage / "sources"
         work.mkdir()
         packages = {p: build(p, work / p.name, stage / "target") for p in plugins}
-        report = exercise(stage, packages)
+        engines = {p: wasm for p, (wasm, _) in packages.items() if p != PROBE}
+        archive = npm_package(engines, stage, "plugins") if engines else None
+        probe = npm_package({PROBE: packages[PROBE][0]}, stage, PROBE.name) if PROBE in packages else None
+        report = exercise(stage, packages, archive, probe)
         if PROBE in packages:
             output = stage / "sample"
-            save({PROBE: packages.pop(PROBE)}, output, full=True)
+            save({PROBE: (probe, packages.pop(PROBE)[1])}, output, full=True)
             sample = output / PROBE.name
             assert len(list(sample.iterdir())) == 2
             other = sample / "agent-inside-zero-probe-other.tgz"
             other.touch()
             save({}, output, full=True)
             assert list(sample.iterdir()) == [other]
-        save(packages, OUT / "packages", full=not names)
+        artifacts = {plugin: [wheel] for plugin, (_, wheel) in packages.items()}
+        # A partial test bundle must never replace the complete npm package.
+        if archive and not names:
+            artifacts[Path("plugins")] = [archive]
+        save(artifacts, OUT / "packages", full=not names)
         # A checkout with only the test probe must not report stale observations.
         observations = stage / "installed-observations.json"
         observations.write_text(json.dumps(report, ensure_ascii=False, separators=(",", ":")))

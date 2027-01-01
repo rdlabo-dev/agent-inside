@@ -11,8 +11,9 @@ function manifest(name) {
 
 const core = manifest('core');
 for (const id of panel.ids) {
-  const pkg = manifest(id);
-  assert.equal(pkg.name, '@agent-inside/' + id);
+  const name = id === 'zero-probe' ? id : 'plugins';
+  const pkg = manifest(name);
+  assert.equal(pkg.name, '@agent-inside/' + name);
   assert.equal(pkg.version, core.version);
   assert.equal(pkg.peerDependencies[core.name], core.version);
 }

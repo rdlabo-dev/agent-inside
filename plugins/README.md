@@ -112,56 +112,44 @@ No lookup result needs to be copied for this plugin.
 
 ## Try an official calculator
 
-Open the relevant directory in [calculators](calculators/) to test one
-package offline.
+[Install the local build](#install-a-local-package). TypeScript apps
+import named factories from **`@agent-inside/plugins`**. Register only
+the ones that should run for this agent. Python apps install the
+corresponding wheels separately.
 
-| A tool reports… | The user asks… | A calculator can add… |
+| A tool reports… | The user asks… | Factory and extra fact |
 | --- | --- | --- |
-| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | `1.25kg` from `unit-conversion` |
-| Usable rope length of 120 cm | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` from `length-facts` |
+| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | [`unitConversion()`](calculators/unit-conversion/) adds `1.25kg` |
 
 The prototypes supplied 3 of 32 requested conversions and 10 of 32
 requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
 They added nothing on 64 controls. This measures which notes reached the
 model. Test the quality of its answers separately.
 
-[Install](#install-a-local-package) just the calculators you need. The
-following examples use both with an existing stock lookup. Omit either
-entry and its import to try the other on its own.
+Use your existing model and stock tools.
 
-```js
-import { createAgent } from '@agent-inside/core'
-import { unitConversion } from '@agent-inside/unit-conversion'
-import { lengthFacts } from '@agent-inside/length-facts'
+```ts
+import { createAgent } from '@agent-inside/core';
+import { unitConversion } from '@agent-inside/plugins';
 
-export function stockAgent(model, findStock) {
-  return createAgent({
-    model,
-    tools: { findStock },
-    plugins: [unitConversion({ dimensions: ['mass'] }), lengthFacts()],
-  })
-}
+createAgent({
+  model,
+  tools,
+  plugins: [unitConversion({ dimensions: ['mass'] })],
+});
 ```
 
 ```python
 from agent_inside import Agent
 from agent_inside_unit_conversion import unit_conversion
-from agent_inside_length_facts import length_facts
 
-
-def stock_agent(model, find_stock):
-    return Agent(
-        model,
-        tools=[find_stock],
-        plugins=[unit_conversion(dimensions=["mass"]), length_facts()],
-    )
+Agent(model, tools=tools, plugins=[unit_conversion(dimensions=["mass"])])
 ```
 
 Each calculator uses the same public hook as your own plugins. It looks
 for one matching column and declines uncertain cases independently.
 The filter above keeps only mass conversion notes. It does not restrict
 read access. Notes that fit reach the model in registration order.
-Test for conflicts when enabling both.
 
 If another plugin supplies `replacements`, the model sees that view
 followed by any notes that fit. Calculators and review hooks still see
@@ -180,45 +168,32 @@ result, saved lookup and MCP response remain unchanged.
 
 ## Install a local package
 
-Use a checkout that contains the calculator you want in
-`plugins/calculators/`. The SDK and packages here are experimental. A
-registry release with the same version may predate this API. Follow the
-[repository setup](../CONTRIBUTING.md#build-and-check) once. At the
-repository root, run the assignment for the directory in your checkout.
-
-| Calculator | Shell command |
-| --- | --- |
-| Convert measurements | `name=unit-conversion` |
-| Compare lengths | `name=length-facts` |
-
-Build the chosen package in that shell.
+These plugins are experimental. Use the SDK and plugins from the same
+checkout. A registry release with the same version may predate this API.
+After [setup](../CONTRIBUTING.md#build-and-check), build from the repository root.
 
 ```sh
 repo="$PWD"
-npm run build:plugin -- "$name"
+npm run build:plugin
 ```
 
-For **TypeScript**, pack the SDK at the repository root. In the same
-shell, switch to your npm project and install the local files. The tool
-examples use Zod 4.
+For **TypeScript**, pack the SDK, then install it and the single plugins
+archive in your app. The tool examples use Zod 4.
 
 ```sh
 npm pack ./sdk/typescript/core --pack-destination dist
 cd /path/to/your/npm-project
-npm install "$repo"/dist/agent-inside-core-*.tgz "$repo"/plugins/dist/packages/"$name"/*.tgz zod@4
+npm install "$repo"/dist/agent-inside-core-*.tgz "$repo"/plugins/dist/packages/plugins/*.tgz zod@4
 ```
 
-For **Python**, activate your app's virtual environment in that shell.
-The SDK wheel comes from `npm run setup`.
+For **Python**, activate your app's virtual environment and install the
+SDK and the wheel for each calculator you need.
 
 ```sh
-uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/"$name"/*.whl
+uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl
 ```
 
-Use the archives for one matching build. If you have several builds in
-`dist/`, replace the wildcards with the filenames for your version.
-Each calculator has its own npm tarball and wheel. Install only what
-your agent uses.
+If you have several builds in `dist/`, use the exact filenames for your version.
 
 ## Build and check
 
@@ -239,9 +214,12 @@ the Python spelling of release candidates. A package's ID stays the same
 across upgrades. Keep the lockfile, exact application configuration and
 input data when reproducing a result.
 
-You can install and remove each calculator individually. Keep the SDK
-and the calculators you use on the same version. Installing both adds
-two copies of the shared arithmetic.
+The npm archive includes all official calculators. Each has a separate
+Wasm module. Bundlers such as esbuild can remove unused modules when
+you import individual factories. Using multiple calculators includes
+their separate copies of the arithmetic code. A targeted check such as
+`npm run build:plugin -- unit-conversion` tests a subset and updates
+its Python wheel only. Run the full build to refresh the npm archive.
 
 **Import cost and execution cost differ.** A static TypeScript import
 can put the bindings and encoded Wasm in your app bundle even before a
