@@ -20,11 +20,19 @@ for both to answer **1,875 g**. No plugin ran.
 | The model sees the right record and units but still makes arithmetic mistakes. | Try an optional calculator. Test a question it should handle and one it must leave alone. |
 | The model gets distracted by similar tools. | Test a plugin that narrows the list for one request. Check that it retains every tool needed for questions with multiple parts. |
 
-A plugin runs locally before the model answers or proposes tools. It can
-narrow the tool list, give the model context or attach a note to a lookup.
-It adds no model call. Extra text can increase input tokens. Compare the
-full task with the same model and tools, with and without the plugin.
-Check final answers, missed lookups, retries and cost.
+Start with the [hook](../docs/reference/plugins.md#hook-signatures) that
+matches the decision your app needs to make.
+
+| Decision | TypeScript | Python |
+| --- | --- | --- |
+| What should the next model request include? Can the app already answer from fresh reads? | `beforeGenerate` | `before_generate` |
+| How can the model fix invalid input? Can the app repair a read and submit it for validation again? | `onValidationError` | `on_validation_error` |
+| Should the agent reject a proposed batch or draft and try again? | `afterGenerate` | `after_generate` |
+
+The calculators use only the first hook. They add notes without making
+a model call. A review that requests a retry consumes another step.
+Compare final answers, missed lookups, retries and cost with and without
+the plugin.
 
 **Register only trusted code.** Plugins run inside your app. They can
 read the question, available tool definitions and all public arguments
@@ -41,11 +49,11 @@ The plugin checks the booking ID and adds `all paired` for two guests.
 Asking for the total leaves the request unchanged. Run the examples
 without credentials.
 
-Use the public `AgentPlugin` type with a stable ID and one synchronous
-hook. Call `getReads()` (Python `get_reads()`) only for questions that
-need a result. For tool selection, use just the question and tool
-definitions. Return nothing when unsure. Keep the code in your app or
-distribute it as a package. You can do both without Rust or a change to
+Use the public `AgentPlugin` type with a stable ID. For this example,
+one synchronous hook is enough. Call `getReads()` (Python `get_reads()`)
+only for questions that need a result. For tool selection, use just the
+question and tool definitions. Return nothing when unsure.
+Keep the code in your app or distribute it as a package. You can do both without Rust or a change to
 Agent Inside.
 
 <details>
@@ -56,11 +64,11 @@ and returns names in relevance order. Here an empty ranking means the
 ranker is unsure. The plugin leaves the request unchanged in that case.
 Returning an empty tool list would hide **every** tool.
 
-The [64 KiB request limit](../docs/reference/context.md#limits) applies
-before this hook runs. If the request still exceeds it after the SDK
-removes optional information, the agent stops with `request_size`.
-Reduce the registered catalog first. The ranker can only narrow a list
-that already fits.
+The SDK runs the ranker once before checking the
+[64 KiB request limit](../docs/reference/context.md#limits).
+A shorter list can make an oversized catalog fit. If the request still
+exceeds the limit after optional information is removed, the agent stops
+with `request_size`.
 
 ```ts
 import type { AgentPlugin, PluginTool } from '@agent-inside/core'
@@ -104,59 +112,55 @@ No lookup result needs to be copied for this plugin.
 
 ## Try an official calculator
 
-Open the relevant directory in [calculators](calculators/) to test one
-package offline.
+[Install the local build](#install-a-local-package). TypeScript apps
+import named factories from **`@agent-inside/plugins`**. Register only
+the ones that should run for this agent. Python apps install the
+corresponding wheels separately.
 
-| A tool reports… | The user asks… | A calculator can add… |
+| A tool reports… | The user asks… | Factory and extra fact |
 | --- | --- | --- |
-| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | `1.25kg` from `unit-conversion` |
-| Usable rope length of 120 cm | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` from `length-facts` |
+| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | [`unitConversion()`](calculators/unit-conversion/) adds `1.25kg` |
 
 The prototypes supplied 3 of 32 requested conversions and 10 of 32
 requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
 They added nothing on 64 controls. This measures which notes reached the
 model. Test the quality of its answers separately.
 
-[Install](#install-a-local-package) just the calculators you need. The
-following examples use both with an existing stock lookup. Omit either
-entry and its import to try the other on its own.
+Use your existing model and stock tools.
 
-```js
-import { createAgent } from '@agent-inside/core'
-import { unitConversion } from '@agent-inside/unit-conversion'
-import { lengthFacts } from '@agent-inside/length-facts'
+```ts
+import { createAgent } from '@agent-inside/core';
+import { unitConversion } from '@agent-inside/plugins';
 
-export function stockAgent(model, findStock) {
-  return createAgent({
-    model,
-    tools: { findStock },
-    plugins: [unitConversion({ dimensions: ['mass'] }), lengthFacts()],
-  })
-}
+createAgent({
+  model,
+  tools,
+  plugins: [unitConversion({ dimensions: ['mass'] })],
+});
 ```
 
 ```python
 from agent_inside import Agent
 from agent_inside_unit_conversion import unit_conversion
-from agent_inside_length_facts import length_facts
 
-
-def stock_agent(model, find_stock):
-    return Agent(
-        model,
-        tools=[find_stock],
-        plugins=[unit_conversion(dimensions=["mass"]), length_facts()],
-    )
+Agent(model, tools=tools, plugins=[unit_conversion(dimensions=["mass"])])
 ```
 
 Each calculator uses the same public hook as your own plugins. It looks
 for one matching column and declines uncertain cases independently.
 The filter above keeps only mass conversion notes. It does not restrict
-read access. Notes that fit reach the model in registration order.
-Test for conflicts when enabling both.
+read access. When included, notes appear in registration order.
 
-For a successful conversion, the model sees the original result followed
-by a line like this.
+If another plugin supplies `replacements`, keep every row in its original
+position with its identifier so each calculation matches the right item.
+Calculators and review hooks still see the authorized original readings.
+
+The [64 KiB limit](../docs/reference/context.md#limits) applies to the
+full model request. If the replacement fits only without the notes, the
+SDK can send it without them. If the SDK falls back to the original
+results, it does not retry the replacement's notes with those results.
+
+For a successful conversion, the calculator adds a line like this.
 
 ```json
 {"calculation":{"description":"Shipment mass (g)","fact":"1.25kg","field":"mass","plugin":"unit-conversion"}}
@@ -168,45 +172,32 @@ result, saved lookup and MCP response remain unchanged.
 
 ## Install a local package
 
-Use a checkout that contains the calculator you want in
-`plugins/calculators/`. The SDK and packages here are experimental. A
-registry release with the same version may predate this API. Follow the
-[repository setup](../CONTRIBUTING.md#build-and-check) once. At the
-repository root, run the assignment for the directory in your checkout.
-
-| Calculator | Shell command |
-| --- | --- |
-| Convert measurements | `name=unit-conversion` |
-| Compare lengths | `name=length-facts` |
-
-Build the chosen package in that shell.
+These plugins are experimental. Use the SDK and plugins from the same
+checkout. A registry release with the same version may predate this API.
+After [setup](../CONTRIBUTING.md#build-and-check), build from the repository root.
 
 ```sh
 repo="$PWD"
-npm run build:plugin -- "$name"
+npm run build:plugin
 ```
 
-For **TypeScript**, pack the SDK at the repository root. In the same
-shell, switch to your npm project and install the local files. The tool
-examples use Zod 4.
+For **TypeScript**, pack the SDK, then install it and the single plugins
+archive in your app. The tool examples use Zod 4.
 
 ```sh
 npm pack ./sdk/typescript/core --pack-destination dist
 cd /path/to/your/npm-project
-npm install "$repo"/dist/agent-inside-core-*.tgz "$repo"/plugins/dist/packages/"$name"/*.tgz zod@4
+npm install "$repo"/dist/agent-inside-core-*.tgz "$repo"/plugins/dist/packages/plugins/*.tgz zod@4
 ```
 
-For **Python**, activate your app's virtual environment in that shell.
-The SDK wheel comes from `npm run setup`.
+For **Python**, activate your app's virtual environment and install the
+SDK and the wheel for each calculator you need.
 
 ```sh
-uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/"$name"/*.whl
+uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl
 ```
 
-Use the archives for one matching build. If you have several builds in
-`dist/`, replace the wildcards with the filenames for your version.
-Each calculator has its own npm tarball and wheel. Install only what
-your agent uses.
+If you have several builds in `dist/`, use the exact filenames for your version.
 
 ## Build and check
 
@@ -227,9 +218,12 @@ the Python spelling of release candidates. A package's ID stays the same
 across upgrades. Keep the lockfile, exact application configuration and
 input data when reproducing a result.
 
-You can install and remove each calculator individually. Keep the SDK
-and the calculators you use on the same version. Installing both adds
-two copies of the shared arithmetic.
+The npm archive includes all official calculators. Each has a separate
+Wasm module. Bundlers such as esbuild can remove unused modules when
+you import individual factories. Using multiple calculators includes
+their separate copies of the arithmetic code. A targeted check such as
+`npm run build:plugin -- unit-conversion` tests a subset and updates
+its Python wheel only. Run the full build to refresh the npm archive.
 
 **Import cost and execution cost differ.** A static TypeScript import
 can put the bindings and encoded Wasm in your app bundle even before a

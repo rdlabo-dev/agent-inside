@@ -1,8 +1,8 @@
 # Official calculators
 
-Each directory contains one independently installable plugin. The SDK
-never searches this directory. The app chooses which packages to install
-and which agents use them.
+Each directory provides a named export in `@agent-inside/plugins` and a
+Python wheel. The build discovers these directories. The SDK only runs
+the factories your app registers.
 
 Start with the [tool and plugin examples](../README.md) to decide if a
 calculator would help. Then [install the local package](../README.md#install-a-local-package)
@@ -52,7 +52,7 @@ Check each filter with supported and excluded inputs in both SDKs.
 The [check](../scripts/check.py) compares raw and optimized Wasm, exercises
 the installed public APIs and checks the same results in both SDKs. It
 covers single-field, record and list shapes, both registration orders,
-revoked access and removal of an independently installed calculator.
+revoked access, unused Wasm removal in browser bundles and uninstalling the test probe.
 `plugins/dist/installed-observations.json` records the official calculators
 checked by the last successful run. It contains `{}` after a probe-only run.
 The fixed model always returns `done`. The checks establish which

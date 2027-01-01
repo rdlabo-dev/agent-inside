@@ -5,7 +5,7 @@ import { createAgent, memoryStorage, tool } from '@agent-inside/core';
 
 const { cases, setups } = panel;
 
-export async function journey(row, plugins, shape, revoke = false) {
+export async function journey(row, plugins, shape, revoke = false, projection) {
   const [id, question, field, description, tokens] = row;
   const values = tokens.map(token => JSON.parse(token));
   let allowed = true;
@@ -89,7 +89,7 @@ export async function journey(row, plugins, shape, revoke = false) {
     if (output.type === 'json') continue;
     const [original, note, ...extra] = output.value.split('\n');
     assert.deepEqual(extra, []);
-    assert.deepEqual(JSON.parse(original), tools[notes.length].output);
+    assert.deepEqual(JSON.parse(original), projection ?? tools[notes.length].output);
     notes.push(JSON.parse(note).calculation);
   }
   return { requests, notes, saved, reads: executions.length, savedReads: tools.length };
@@ -97,6 +97,7 @@ export async function journey(row, plugins, shape, revoke = false) {
 
 export async function replay(byId) {
   await checkSiblings(byId);
+  for (const plugin of byId.values()) await checkProjection(plugin);
   const all = {};
   for (const shape of ['single', 'record', 'list']) {
     const report = [];
@@ -170,5 +171,37 @@ async function checkSiblings(byId) {
     assert.deepEqual(seen, [data], [id, kind].join(' '));
     const outputs = requests[1].filter(m => m.role === 'tool').map(m => m.content[0].output.value);
     assert.deepEqual(outputs, expected, [id, kind].join(' '));
+  }
+}
+
+// The calculator must use the original values even when another plugin
+// replaces them with product titles for the model.
+async function checkProjection(plugin) {
+  const row = cases.find(item => item[5]?.[0] === plugin.id);
+  const baseline = await journey(row, [plugin], 'list');
+  const titles = row[4].map((_, i) => 'Offer ' + i);
+  const reviewed = [];
+  const display = {
+    id: 'titles',
+    timeoutMs: 1000,
+    hooks: {
+      beforeGenerate({ step }) {
+        if (step) return { replacements: [{ readIndex: 0, result: titles }] };
+      },
+      async afterGenerate({ text, getReads }) {
+        if (!text) return;
+        await Promise.resolve();
+        reviewed.push(getReads()[0].result);
+      },
+    },
+  };
+  for (const order of [
+    [display, plugin],
+    [plugin, display],
+  ]) {
+    const result = await journey(row, order, 'list', false, titles);
+    assert.deepEqual(result.notes, baseline.notes);
+    assert.deepEqual(result.saved, baseline.saved);
+    assert.deepEqual(reviewed.splice(0), [baseline.saved.at(-1).tools[0].output]);
   }
 }
