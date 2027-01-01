@@ -544,14 +544,15 @@ class Agent:
             purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
             prompt = cmd.get("compress", question)
             history = cmd["history"]
-            alternate = measured = None
+            alternate = measured = hints = None
             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=history)
 
             def shrink(error):
                 nonlocal prompt
-                nonlocal history, alternate, measured
+                nonlocal history, alternate, measured, hints
 
                 if error.args == ("request_size",) and (prompt is not original or kwargs["history"] is not history):
+                    hints = prompt, history, kwargs["history"]
                     prompt, kwargs["history"] = original, history
                     return True
                 if error.args == ("request_size",) and alternate is not None:
@@ -565,9 +566,18 @@ class Agent:
                     if measured < error.size:
                         kwargs["history"] = history = alternate
                     alternate = None
-                return omit_optional(
+                if not omit_optional(
                     kwargs, error, question_bytes, kwargs["tools"] if adapted else None, cmd["generate"]
-                )
+                ):
+                    return False
+                # Retry the saved hints once per smaller base request. Notes
+                # belong only to the view they were originally attached to.
+                if hints:
+                    prompt, view, annotated = hints
+                    if history is view:
+                        kwargs["history"] = annotated
+                    hints = None
+                return True
 
             if purpose is None:
                 if "screen" in cmd:
