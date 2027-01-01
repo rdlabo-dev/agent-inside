@@ -48,16 +48,6 @@ fn validate(reply: &Value, offered: &HashSet<&str>, reads: usize) -> Option<()> 
     Some(())
 }
 
-fn same_schema(prior: &str, now: &str) -> bool {
-    match (
-        serde_json::from_str::<Value>(prior),
-        serde_json::from_str::<Value>(now),
-    ) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
-}
-
 fn append(target: &mut Value, text: &Value) {
     if let Value::String(prior) = target {
         prior.push('\n');
@@ -94,12 +84,10 @@ impl Turn {
         let Ok(current) = serde_json::from_str::<Value>(schemas) else {
             return false;
         };
-        self.read_outputs.iter().all(|(name, original)| {
-            let Some(prior) = original else { return false };
-            let Some(now) = current[name].as_str() else {
-                return false;
-            };
-            prior == now || same_schema(prior, now)
+        self.read_outputs.iter().all(|prior| {
+            current[&prior.name]
+                .as_str()
+                .is_some_and(|now| prior.matches(now))
         })
     }
 

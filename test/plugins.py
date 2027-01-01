@@ -56,6 +56,16 @@ async def journey(row, plugins, access=None):
     if shape == "array" and any(None in items for items in values):
         value = NotRequired[value]
     Item = TypedDict("Item", {**extra, field: value})
+
+    def middle_schema(schema):
+        if len(calls) == 1:
+            if row["middleSchema"] == "changed":
+                schema["properties"][field]["description"] = "Count of cases"
+            else:
+                schema["properties"] = dict(reversed(schema["properties"].items()))
+
+    if "middleSchema" in row:
+        Item.__pydantic_config__ = ConfigDict(json_schema_extra=middle_schema)
     if "itemSchema" in row:
         Item.__pydantic_config__ = ConfigDict(json_schema_extra=row["itemSchema"])
     Reading = Item
@@ -184,7 +194,7 @@ def on_follow_up(name, callback):
 async def check_snapshots():
     # Replay the original list, nullable and mixed-tool requests. A trusted
     # plugin sees every public column, never prior turns or incomplete batches.
-    for row in [*fixtures["cases"], *selection, *checks["unverified"], checks["changing"]]:
+    for row in [*fixtures["cases"], *selection, *checks["unverified"], *checks["repeated"], checks["changing"]]:
         snapshots = []
 
         def observe(ctx):

@@ -59,7 +59,9 @@ The first request has no reads, even in a saved conversation. A later
 request can include earlier reads **from this turn** alongside newer
 ones. Use their indices from this invocation. If the batch was truncated,
 argument validation changed the input or the SDK cannot verify the output
-schemas, the hook gets no reads. Loss of required access stops the turn.
+schemas, the hook gets no reads. Reordering object keys in an output
+schema preserves access. Changing a field's unit in its description
+invalidates the batch. Loss of required access stops the turn.
 Keep application checks in place even when the agent has plugins.
 
 ## What the hook returns
