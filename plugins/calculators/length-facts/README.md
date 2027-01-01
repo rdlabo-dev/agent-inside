@@ -61,7 +61,7 @@ the model twice selected an extra roll for a 120 cm cut despite seeing the
 unit. Adding `120 cm = 1200 mm` fixed both attempts. That experiment tested
 a conversion. It did not measure this package's comparisons.
 
-**Coverage is narrow.** In a separate [check of this package](../../../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added),
+**Coverage is narrow.** In a separate [scripted test of the earlier package](../../../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added),
 it supplied **10 of 32** expected calculations, missed 22 and stayed
 silent on all 32 controls. It handled “Is the usable length less than
 72 cm?” but missed “Is the cord at least 90 cm long from end to end?”
@@ -70,8 +70,10 @@ accuracy or speed estimate for this package.
 
 ## Try it with the existing tool
 
-Use a read-only agent. The SDK skips calculations on turns that offer
-actions, include files or screen context, or request a typed reply.
+[Register only trusted plugins](../../../docs/reference/plugins.md#failures-and-trust).
+They run in the app process and can read the question, available tool
+definitions, and all public arguments and results of eligible lookups
+from this turn.
 
 [Build and install the local SDK and calculator](../../README.md#install-a-local-package)
 from this checkout with `name=length-facts`. Keep your existing
@@ -111,56 +113,78 @@ result, saved readings and MCP response unchanged.
 Omit `plugins` to repeat the test with the same model and tool. Compare
 the final answers, especially when a question leaves the choice of length
 open. Skipping a calculation does not force the model to clarify.
-Use trusted plugins only. They can see the question, public field
-descriptions and selected readings.
 
 ## Check the boundary offline
 
-After installation, try one public reading without a model,
-network connection or credentials. Both examples print `usable(cm)>=120: true`
-followed by `usable(cm)>120: false`. These examples call the calculator
-directly. During an agent run the SDK supplies the readings and checks
-whether more than one field matches.
+After installation, call the public hook with a sample lookup. The
+agent normally supplies this data. Both examples print `usable(cm)>=120: true`
+followed by `usable(cm)>120: false` without a model or credentials.
 
-Save the TypeScript example as `check-length.mts` and run
-`node check-length.mts` with Node 24.
+Save as `check-length.mts` and run `node check-length.mts` with Node 24.
 
 ```ts
-import { lengthFacts } from '@agent-inside/length-facts';
+import { lengthFacts } from '@agent-inside/length-facts'
 
-const check = lengthFacts();
-const reading = { field: 'usable', description: 'Usable length of the rope (cm)', values: ['120'] };
+const check = lengthFacts().hooks.beforeGenerate
+if (!check) throw new Error('Missing length hook')
+const properties = {
+  total: { type: 'integer', description: 'Total length of the rope (mm)' },
+  usable: { type: 'integer', description: 'Usable length of the rope (cm)' },
+} as const
+const tool = {
+  name: 'readRope', description: 'Measure a rope', inputSchema: {},
+  outputSchema: { type: 'object', properties },
+} as const
+const getReads = () => [{ tool, args: {}, result: { total: 1350, usable: 120 } }]
+
 for (const bound of ['at least', 'over']) {
-  const question = `Is the usable length of the rope ${bound} 120 cm?`;
-  console.log(check.provideReadFacts({ question, ...reading })?.[0]);
+  const question = `Is the usable length of the rope ${bound} 120 cm?`
+  const changes = check({ question, step: 1, tools: [], answerOnly: true, getReads })
+  const note = changes?.notes?.[0]?.text
+  console.log(note ? JSON.parse(note).calculation.fact : 'skipped')
 }
 ```
 
-Save the Python example as `check_length.py` and run `python check_length.py`
-in the environment where you installed the wheel.
+Save as `check_length.py` and run `python check_length.py` in the
+environment where you installed the wheel.
 
 ```python
-from agent_inside import ReadMeasurement
+import json
+from agent_inside import BeforeGenerateInput, PluginRead, PluginTool
 from agent_inside_length_facts import length_facts
 
-check = length_facts()
+check = length_facts().hooks.before_generate
+assert check is not None
+properties = {
+    "total": {"type": "integer", "description": "Total length of the rope (mm)"},
+    "usable": {"type": "integer", "description": "Usable length of the rope (cm)"},
+}
+tool = PluginTool(
+    name="read_rope", description="Measure a rope", input_schema={},
+    output_schema={"type": "object", "properties": properties},
+)
+read = PluginRead(tool=tool, args={}, result={"total": 1350, "usable": 120})
+
 for bound in ("at least", "over"):
-    question = f"Is the usable length of the rope {bound} 120 cm?"
-    reading = ReadMeasurement(question, "usable", "Usable length of the rope (cm)", ("120",))
-    facts = check.provide_read_facts(reading)
-    print(facts[0] if facts else None)
+    ctx = BeforeGenerateInput(
+        question=f"Is the usable length of the rope {bound} 120 cm?",
+        step=1, tools=(), answer_only=True, get_reads=lambda: (read,),
+    )
+    changes = check(ctx)
+    note = changes["notes"][0]["text"] if changes else None
+    print(json.loads(note)["calculation"]["fact"] if note else "skipped")
 ```
 
 ## What the tests cover
 
 - The calculator recognizes some English and Japanese questions. It
   skips negation, corrections and unrelated measurements. When two
-  fields plausibly match, the SDK sends neither value to the calculator.
+  fields plausibly match, this calculator declines to add a note.
 - For “Which rolls can supply a continuous 120 cm piece?”, a field named
   `remaining` described as `Remaining roll length (mm)` can turn 850 mm
   into `remaining=85cm`. A roll's original length says nothing about how
   much is left, so it cannot support that calculation.
-- The [51 examples](test/cases.json), [18 field choices](test/choices.json)
+- The [examples](test/cases.json), [field choices](test/choices.json)
   and [Rust tests](runtime/tests.rs) include near misses such as a
   correction from length to diameter. The [TypeScript](test/typescript.mts)
   and [Python](test/python.py) checks use the installed packages. The

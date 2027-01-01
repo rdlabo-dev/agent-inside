@@ -16,7 +16,7 @@ import { connect, parseModelJson } from './provider.js';
 import { accessKeys, checkOptions, decisionInput, previewOption, stepLimit } from './options.js';
 import { handlers } from './handlers.js';
 import { indexTools } from './catalog.js';
-import { registerReadPlugins } from './read-facts.js';
+import { registerPlugins } from './plugins.js';
 import { conversation } from './thread.js';
 import { streamTurn } from './stream.js';
 import type {
@@ -170,7 +170,7 @@ export function runtime<C extends object>({
   const maxSteps = stepLimit(limits);
   const connection = model && connect(model, router);
   const { catalog, actions } = indexTools(tools);
-  const readPlugins = registerReadPlugins(plugins);
+  const bindPlugins = registerPlugins(plugins);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
   function action(name: string, context: C) {
@@ -264,7 +264,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      const readFacts = readPlugins?.(turn, question, checkAccess);
+      const hooks = bindPlugins?.(turn, question, checkAccess);
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -380,6 +380,7 @@ export function runtime<C extends object>({
             const proposed = checked[cmd.callIndex ?? 0];
             const readOK = unchanged(args, proposed.value);
             const result = await handler.invoke(proposed, context, name, logger, signal);
+            hooks?.recordRead(name);
             input = { result, readOK, outputSchema: outputs?.get(name) };
             continue;
           }
@@ -403,11 +404,6 @@ export function runtime<C extends object>({
           const checkSize = (size: number) =>
             Turn.limit_reason(questionBytes, size, totals.totalTokens, tokenBudget) as Stop['limitReason'];
           let limitReason = checkSize(request.bytes);
-          // Only add facts if the complete request fits. Never displace a schema or a saved read.
-          if (!limitReason && readFacts && !compress && !classify) {
-            const facts = readFacts(cmd.history, request.outputs, answerReads);
-            if (facts) request.includeFacts(facts, bytes => !checkSize(bytes));
-          }
           let compact = false;
           while (limitReason === 'request_size') {
             const omit = Turn.request_omission(
@@ -428,6 +424,11 @@ export function runtime<C extends object>({
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
+          // Run once after the unmodified request fits. Optional text never displaces app data.
+          if (hooks && !compress && !classify) {
+            const changes = hooks.beforeGenerate(cmd, answerReads ?? visible, request);
+            if (changes) request.apply(changes, bytes => !checkSize(bytes));
+          }
           if (!classify) progress(compress ? 'compress' : 'generate');
           checkAccess();
           signal?.throwIfAborted();

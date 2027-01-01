@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from columns import columns, siblings
 from pack import BIN, HERE, ROOT, RUNTIME, build, run, save
 
 OFFICIAL = HERE / "calculators"
@@ -89,6 +90,8 @@ def imports(app, ids):
 
 def verify(app, plugins, env, examples=False):
     panel = plan(plugins)
+    panel["columns"] = columns(panel["ids"], ROOT / "test/read-facts.json")
+    panel["siblings"] = list(siblings(panel["ids"], HERE / "test/siblings.json"))
     (app / "dist/panel.json").write_text(json.dumps(panel))
     imports(app, panel["ids"])
     tsc = [
@@ -131,7 +134,18 @@ def verify(app, plugins, env, examples=False):
     keys = [(row[0], setting) for row in panel["cases"] for setting in panel["setups"][1:]]
     for mode in ("single", "record", "list"):
         assert [(row[0], row[1]) for row in js[mode]] == keys
-    print("Verified", panel["ids"], len(panel["cases"]), "questions,", len(panel["choices"]), "competing columns")
+    print(
+        "Verified",
+        panel["ids"],
+        len(panel["cases"]),
+        "questions,",
+        len(panel["choices"]),
+        "competing columns,",
+        len(panel["columns"]),
+        "numeric and schema checks,",
+        len(panel["siblings"]),
+        "two-tool checks",
+    )
     return js
 
 

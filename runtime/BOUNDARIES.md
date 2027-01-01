@@ -97,18 +97,19 @@ the shared runtime can make it from facts the host already has.
   Rust keeps one definition per read name for tool-free answers in this
   turn. Use `hintedGenerate` when present. Drop it before saved results if
   the request exceeds the size limit. Keep it out of history and evidence.
-- For an agent with local calculators, check the IDs with `Turn.valid_read_plugins`.
-  Before generation, pass the currently visible schemas for this turn's
-  authorized reads to `Turn.read_fields`. Match the question against described
-  numeric fields without sending values to calculators. Give `Turn.read_measurement`
-  one row of matches per plugin. If a matcher fails, discard its entire row
-  of matches.
-  Rust requires a single column and all its values in call and row order.
-  Only matched plugins get that column. Earlier exchanges never contribute.
-  Recheck access before each callback and model request. `Turn.read_facts`
-  pairs the sole valid reply with the selected records and leaves other
-  results alone. Use that copy only for generation.
-  Omit all notes first if the request is too large. Never write them to storage.
+- For [agent plugins](../docs/reference/plugins.md), check IDs at registration
+  with `Turn.valid_plugins`. Invoke the synchronous callbacks in registration
+  order on the same public input once per ordinary generation. Recheck access
+  at each callback, when reading results and before inference. Build the
+  isolated read snapshot only on demand. `Turn.reads_match` verifies the
+  current definitions and batch integrity. Exclude saved reads and expire
+  each accessor on return.
+- Pass plain proposals to `Turn.plugin_changes`. Rust rejects malformed
+  proposals independently, intersects tool names and joins text in order.
+  Bindings must use the same reduced catalog for inference, response handling
+  and validation. Fit the ordinary request first. Keep plugin text out of
+  storage and approval evidence. Interpret fields and compute any facts
+  inside plugins.
 - Pass an optional `maxSteps` beside `open` and `guidance` for a question.
   Rust counts generation steps, including corrections. Classification and
   compression leave the count unchanged. A completed or duplicate read on

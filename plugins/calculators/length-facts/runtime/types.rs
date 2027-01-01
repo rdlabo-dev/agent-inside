@@ -1,7 +1,7 @@
 use crate::types::{Number, Unit};
 use alloc::string::String;
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Scope {
     Unspecified,
     Total,

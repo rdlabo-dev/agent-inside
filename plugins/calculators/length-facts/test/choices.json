@@ -16,5 +16,11 @@
   ["全長が120cm以上のロープを教えて", {"total":["ロープの全長（mm）",1300],"usable":["有効長（mm）",900]}, ["total","total(cm)>=120: true"]],
   ["全長が120cm以上のロープを教えて", {"total":["ロープの全長（mm）",1300],"other":["長さ（mm）",900]}, null],
   ["ロープの有効長は120cm以上ですか？", {"usable":["ロープ有効長（mm）",1300],"other":["有効長（mm）",900]}, null],
-  ["Which ropes are at least 120 cm long?", {"total":["Total length of the rope (mm)",1300],"other":["Usable length of a hose (mm)",900]}, ["total","total(cm)>=120: true"]]
+  ["Which ropes are at least 120 cm long?", {"total":["Total length of the rope (mm)",1300],"other":["Usable length of a hose (mm)",900]}, ["total","total(cm)>=120: true"]],
+  ["ロープの全長は120cm以上ですか？", {"total":["ロープの全長（mm）",1200],"other":["各ロープの全長（mm）",850]}, null],
+  ["各ロープの全長は120cm以上ですか？", {"total":["ロープの全長（mm）",1200],"other":["各ロープの全長（mm）",850]}, null],
+  ["各ロープの全長は120cm以上ですか？", {"total":["ロープの全長（mm）",1200],"other":["各ホースの全長（mm）",850]}, ["total","total(cm)>=120: true"]],
+  ["Is the rope at least 120 cm long overall?", {"total":["Total length of the rope (mm)",1200],"usable":["Usable length of the rope (mm)",850]}, ["total","total(cm)>=120: true"]],
+  ["Is the rope at least 120 cm long?", {"total":["Total length of the rope (mm)",1200],"usable":["Usable length of the rope (mm)",850]}, null],
+  ["それぞれのロープの全長は120cm以上ですか？", {"total":["ロープの全長（mm）",1200],"other":["それぞれのロープの全長（mm）",850]}, null]
 ]

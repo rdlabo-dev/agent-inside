@@ -1,27 +1,33 @@
-import type { ReadFactsPlugin } from '@agent-inside/core';
+import type { AgentPlugin, BeforeGenerateInput } from '@agent-inside/core';
 import * as engine from './engine.js';
 import decode from './binary.js';
-import type { Filter } from './types.js';
 
 let loaded = false;
 
-export function calculator(id: string, accepts?: Filter): ReadFactsPlugin {
-  function acceptsDescription(description: string) {
+export function calculator(id: string, dimensions?: string[]): AgentPlugin {
+  function beforeGenerate({ question, step, getReads }: BeforeGenerateInput) {
+    if (!step) return;
     if (!loaded) {
       engine.initSync({ module: decode() });
       loaded = true;
     }
-    return !accepts || accepts(engine, description);
+    if (!engine.applicable(question)) return;
+
+    const reads = getReads().map(({ tool, result }) => [tool.name, tool.outputSchema, result]);
+    const notes: { readIndex: number; text: string }[] = [];
+    engine.annotate(
+      question,
+      reads,
+      {
+        add(readIndex, field, description, array, list, facts) {
+          const calculation = { array, description, ...(list ? { facts } : { fact: facts[0] }), field, plugin: id };
+          notes.push({ readIndex, text: JSON.stringify({ calculation }) });
+        },
+      },
+      dimensions,
+    );
+    if (notes.length) return { notes };
   }
 
-  return Object.freeze({
-    id,
-    matchesField(question, field, description) {
-      return acceptsDescription(description) && engine.matches_field(question, field, description);
-    },
-    provideReadFacts({ question, field, description, values }) {
-      if (!acceptsDescription(description)) return;
-      return engine.evaluate(question, field, description, [...values]);
-    },
-  });
+  return Object.freeze({ id, hooks: Object.freeze({ beforeGenerate }) });
 }

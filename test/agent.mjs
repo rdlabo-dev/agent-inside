@@ -149,6 +149,11 @@ for (const scenario of cases) {
           tools.some(t => t.name === 'booking'),
           context.allowed,
         );
+        if (scenario.hideFirst)
+          assert.equal(
+            tools.some(t => t.name === scenario.hideFirst),
+            generates > 1,
+          );
         const def = tools.find(t => t.name === 'tables');
         assert.ok(def.description.includes('totalJPY'));
         assert.ok(def.inputSchema.properties.guests);
@@ -199,8 +204,14 @@ for (const scenario of cases) {
   const selected = scenario.tiers
     ? { routine: provider('routine'), reasoning: provider('reasoning'), advanced: provider('advanced') }
     : model;
+  const hooks = [];
+  function beforeGenerate({ step, tools }) {
+    hooks.push(step);
+    if (!step) return { activeTools: tools.map(t => t.name).filter(name => name !== scenario.hideFirst) };
+  }
   const agent = createAgent({
     model: selected,
+    plugins: scenario.hideFirst ? [{ id: 'limit-tools', hooks: { beforeGenerate } }] : undefined,
     router: scenario.tiers?.[0] === 'router' ? provider('router') : undefined,
     limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
@@ -254,6 +265,7 @@ for (const scenario of cases) {
     assert.doesNotMatch(JSON.stringify(logs), /guests|20000|private|four|mutated/);
   }
   if (expectedEvents) assert.deepEqual(events, expectedEvents);
+  if (scenario.hideFirst) assert.deepEqual(hooks, [0, 1, 2]);
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);
   if (clock) clock.mock.restore();
@@ -316,10 +328,11 @@ console.log('TypeScript', cases.length, 'shared cases passed');
 // Each question has its own counter, even when the same agent is busy or the thread is reused.
 {
   const model = {
-    async doGenerate({ tools }) {
+    async doGenerate({ tools, prompt }) {
       const usage = { inputTokens: { total: 1 }, outputTokens: { total: 0 } };
       if (!tools.length) return { usage, content: [{ type: 'text', text: '19:00 is open' }] };
-      return { usage, content: [{ type: 'tool-call', toolName: 'tables', input: '{"guests":4}' }] };
+      const input = JSON.stringify({ guests: prompt.at(-1).content[0].text === 'Parallel' ? 3 : 4 });
+      return { usage, content: [{ type: 'tool-call', toolName: 'tables', input }] };
     },
   };
   for (const maxSteps of [0, -1, 256, 1.5, NaN, Infinity, true, false, '2', null])
@@ -329,12 +342,22 @@ console.log('TypeScript', cases.length, 'shared cases passed');
   createAgent({ model, limits: { maxSteps: 255 } });
 
   const limits = { maxSteps: 1 };
-  const agent = createAgent({ model, tools: { tables }, limits });
+  const seen = {};
+  function beforeGenerate({ question, step, getReads }) {
+    (seen[question] ??= []).push([step, getReads().map(r => r.result.totalJPY)]);
+  }
+  const plugins = [{ id: 'inspect', hooks: { beforeGenerate } }];
+  const agent = createAgent({ model, tools: { tables }, limits, plugins });
   limits.maxSteps = 2;
   const storage = memoryStorage();
   const [first, parallel] = await Promise.all([agent.run('First', { storage }), agent.stream('Parallel').result]);
   const next = await agent.run('Next', { storage, threadId: first.threadId });
   for (const reply of [first, parallel, next]) assert.equal(reply.usage.requests, 2);
+  for (const [question, total] of Object.entries({ First: 20000, Parallel: 15000, Next: 20000 }))
+    assert.deepEqual(seen[question], [
+      [0, []],
+      [1, [total]],
+    ]);
   calls.length = 0;
   await assert.rejects(agent.run('Budget', { tokenBudget: 1 }), { reason: 'limit', limitReason: 'token_budget' });
   assert.deepEqual(calls, [4]);
@@ -359,8 +382,18 @@ console.log('TypeScript', cases.length, 'shared cases passed');
       return { content: [{ type: 'text', text: 'Found' }] };
     },
   };
-  const agent = createAgent({ model, tools: { lookup }, limits: { maxSteps: 1 } });
+  const attempts = [];
+  function beforeGenerate({ step, answerOnly }) {
+    attempts.push([step, answerOnly]);
+  }
+  const plugins = [{ id: 'inspect', hooks: { beforeGenerate } }];
+  const agent = createAgent({ model, tools: { lookup }, limits: { maxSteps: 1 }, plugins });
   assert.equal((await agent.run('Find it')).output, 'Found');
+  // Rebuilding without optional schemas does not count as another generation.
+  assert.deepEqual(attempts, [
+    [0, false],
+    [1, true],
+  ]);
 }
 
 // Dropping output hints cannot bring an oversized question under its own limit.

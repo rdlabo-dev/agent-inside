@@ -9,7 +9,7 @@ from typing import Annotated, Literal, TypedDict
 from unittest import TestCase
 from unittest.mock import patch
 
-from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside import Agent, AgentError, AgentHooks, AgentPlugin, memory_storage, tool
 from agent_inside.providers import chat
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from tools import booking, calls, tables
@@ -116,6 +116,8 @@ async def check(case, clock=None):
                 assert not tools
             else:
                 assert any(t["function"]["name"] == "booking" for t in tools) == context.allowed
+                if "hideFirst" in case:
+                    assert any(t["function"]["name"] == case["hideFirst"] for t in tools) == (generates > 1)
                 definition = next(t["function"] for t in tools if t["function"]["name"] == "tables")
                 assert "totalJPY" in definition["description"]
                 assert "guests" in definition["parameters"]["properties"]
@@ -168,8 +170,21 @@ async def check(case, clock=None):
         if case["tiers"][0] == "router":
             router = chat(create, model="router")
     limits = {"max_steps": case["maxSteps"]} if "maxSteps" in case else None
+    hooks = []
+
+    def before_generate(ctx):
+        hooks.append(ctx.step)
+        if not ctx.step:
+            return {"active_tools": [t.name for t in ctx.tools if t.name != case["hideFirst"]]}
+
+    plugins = (
+        [AgentPlugin(id="limit-tools", hooks=AgentHooks(before_generate=before_generate))]
+        if "hideFirst" in case
+        else []
+    )
     agent = Agent(
         model,
+        plugins=plugins,
         router=router,
         limits=limits,
         time_zone=case.get("timeZone"),
@@ -212,6 +227,8 @@ async def check(case, clock=None):
         assert not any(secret in str(logs) for secret in ("guests", "20000", "private", "four"))
     if "events" in case:
         assert events == case["events"]
+    if "hideFirst" in case:
+        assert hooks == [0, 1, 2]
     assert calls == case["calls"] and not case["steps"] and not case.get("tiers")
 
 
@@ -264,7 +281,8 @@ async def generation_limits():
     async def generate(question, *, tools, **kwargs):
         await asyncio.sleep(0)
         if tools:
-            return {"calls": [{"name": "tables", "args": {"guests": 4}}]}, 1
+            guests = 3 if question == "Parallel" else 4
+            return {"calls": [{"name": "tables", "args": {"guests": guests}}]}, 1
         return {"text": "19:00 is open"}, 1
 
     model = Item(generate=generate)
@@ -277,12 +295,20 @@ async def generation_limits():
     Agent(model, limits={"max_steps": 255})
 
     limits = {"max_steps": 1}
-    agent = Agent(model, tools=[tables], limits=limits)
+    seen = {}
+
+    def before_generate(ctx):
+        seen.setdefault(ctx.question, []).append((ctx.step, [read.result["totalJPY"] for read in ctx.get_reads()]))
+
+    inspect = AgentPlugin(id="inspect", hooks=AgentHooks(before_generate=before_generate))
+    agent = Agent(model, tools=[tables], limits=limits, plugins=[inspect])
     limits["max_steps"] = 2
     storage = memory_storage()
     first, parallel = await asyncio.gather(agent.run("First", storage=storage), agent.stream("Parallel").result)
     following = await agent.run("Next", storage=storage, thread_id=first.thread_id)
     assert [reply.usage.requests for reply in (first, parallel, following)] == [2, 2, 2]
+    for question, total in {"First": 20000, "Parallel": 15000, "Next": 20000}.items():
+        assert seen[question] == [(0, []), (1, [total])]
     calls.clear()
     with TestCase().assertRaises(AgentError) as stopped:
         await agent.run("Budget", token_budget=1)
@@ -331,8 +357,16 @@ async def optional_answer_schema():
             reply = Item(content="Found", tool_calls=[])
         return Item(choices=[Item(message=reply)])
 
-    agent = Agent(chat(create, model="mock"), tools=[lookup], limits={"max_steps": 1})
+    attempts = []
+
+    def before_generate(ctx):
+        attempts.append((ctx.step, ctx.answer_only))
+
+    inspect = AgentPlugin(id="inspect", hooks=AgentHooks(before_generate=before_generate))
+    agent = Agent(chat(create, model="mock"), tools=[lookup], limits={"max_steps": 1}, plugins=[inspect])
     assert (await agent.run("Find it")).output == "Found"
+    # Rebuilding without optional schemas does not count as another generation.
+    assert attempts == [(0, False), (1, True)]
 
 
 asyncio.run(optional_answer_schema())

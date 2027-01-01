@@ -49,5 +49,15 @@
   ["length-suffix","Is the cable over 1 m in usable length?","v","Usable length of the cable (mm)",["1000","1020"],["length-facts","v(m)>1: false","v(m)>1: true"]],
   ["length-suffix-other","Is the cable over 1 m in usable length?","v","Total length of the cable (mm)",["1020"],null],
   ["length-no-more","Is the overall length of this hose no more than 2 m?","l","Overall hose length (cm)",["200"],["length-facts","l(m)<=2: true"]],
-  ["length-no-more-denied","Is the overall length of this hose not more than 2 m?","l","Overall hose length (cm)",["200"],null]
+  ["length-no-more-denied","Is the overall length of this hose not more than 2 m?","l","Overall hose length (cm)",["200"],null],
+  ["ja-length-each-only","各ロープの全長は120cm以上ですか？","total","ロープの全長（mm）",["1200"],["length-facts","total(cm)>=120: true"]],
+  ["en-overall-case","Is the rope over 120 cm long OVERALL?","total","Total length of the rope (mm)",["1200"],["length-facts","total(cm)>120: false"]],
+  ["en-overall-usable","Is the rope at least 120 cm long overall?","usable","Usable length of the rope (mm)",["1200"],null],
+  ["en-overall-conflict","Is the rope over 120 cm long overall or under 150 cm?","total","Total length of the rope (mm)",["1200"],null],
+  ["rope-place-one","各務原店のロープの全長は120cm以上ですか？","total","各務原店のロープの全長（mm）",["1000"],["length-facts","total(cm)>=120: false"]],
+  ["rope-place-multiple","各務原店のロープの全長は120cm以上ですか？","total","各務原店のロープの全長（mm）",["1000","1200"],null],
+  ["rope-place-explicit","それぞれの各務原店のロープの全長は120cm以上ですか？","total","各務原店のロープの全長（mm）",["1000","1200"],["length-facts","total(cm)>=120: false","total(cm)>=120: true"]],
+  ["rope-place-shortened","務原店のロープの全長は120cm以上ですか？","total","各務原店のロープの全長（mm）",["1000"],null],
+  ["rope-control-one","加古川店のロープの全長は120cm以上ですか？","total","加古川店のロープの全長（mm）",["1000"],["length-facts","total(cm)>=120: false"]],
+  ["rope-control-multiple","加古川店のロープの全長は120cm以上ですか？","total","加古川店のロープの全長（mm）",["1000","1200"],["length-facts","total(cm)>=120: false","total(cm)>=120: true"]]
 ]

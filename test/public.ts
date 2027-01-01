@@ -57,8 +57,11 @@ import type {
   LogEntry,
   ProgressStage,
   Read,
-  ReadFactsPlugin,
-  ReadMeasurement,
+  AgentPlugin,
+  BeforeGenerateInput,
+  BeforeGenerateOutput,
+  PluginRead,
+  PluginTool,
   Restored,
   StreamEvent,
   StreamResult,
@@ -78,26 +81,45 @@ type _Stage = Check<Same<ProgressStage, 'compress' | 'generate' | 'tool' | 'read
 type _Reason = Check<Same<AgentError['reason'], 'error' | 'limit' | 'max_steps' | 'thread_conflict'>>;
 type _Limit = Check<Same<AgentError['limitReason'], 'request_size' | 'token_budget' | undefined>>;
 
-const parity: ReadFactsPlugin = {
-  id: 'even-count',
-  matchesField(question, field, description) {
-    [question, field, description] satisfies [string, string, string];
-    return field === 'count' && description === 'Item count';
+const selector = {
+  id: 'lookup',
+  hooks: {
+    beforeGenerate(input): BeforeGenerateOutput | undefined {
+      input satisfies BeforeGenerateInput;
+      const { question, step, tools, getReads, answerOnly } = input;
+      [question, step, answerOnly] satisfies [string, number, boolean];
+      tools satisfies readonly PluginTool[];
+      const reads = getReads() satisfies readonly PluginRead[];
+      if (!reads.length) return { activeTools: tools.map(tool => tool.name) };
+      const read = reads[0];
+      const tuple = read.tool.outputSchema?.prefixItems;
+      if (Array.isArray(tuple)) tuple.length satisfies number;
+      [read.args, read.result] satisfies [JSONValue, JSONValue];
+      // @ts-expect-error the host owns the lookup result
+      read.result = null;
+      // @ts-expect-error the host owns the offered tool definitions
+      tools[0].description = 'changed';
+      // @ts-expect-error only public definitions, never executable tools
+      read.tool.execute(read.args);
+      return { context: question, notes: [{ readIndex: 0, text: read.tool.name }] };
+    },
   },
-  provideReadFacts(reading) {
-    reading satisfies ReadMeasurement;
-    // @ts-expect-error plugins cannot change public readings
-    reading.values[0] = '2';
-    return reading.values.map(value => String(Number(value) % 2 === 0));
+} satisfies AgentPlugin;
+const observe = {
+  id: 'observe',
+  hooks: {
+    beforeGenerate({ step }) {
+      step satisfies number;
+    },
   },
-};
-createAgent({ model, plugins: [parity] });
-// @ts-expect-error plugins must select a field before receiving values
-createAgent({ model, plugins: [{ id: parity.id, provideReadFacts: parity.provideReadFacts }] });
-// @ts-expect-error field selection is synchronous
-createAgent({ model, plugins: [{ ...parity, matchesField: async () => true }] });
-// @ts-expect-error calculations are synchronous
-createAgent({ model, plugins: [{ ...parity, provideReadFacts: async () => ['true'] }] });
+} satisfies AgentPlugin;
+createAgent({ model, plugins: [selector, observe] });
+// @ts-expect-error plugins require hooks
+createAgent({ model, plugins: [{ id: selector.id }] });
+// @ts-expect-error plugins run synchronously
+createAgent({ model, plugins: [{ ...selector, hooks: { beforeGenerate: async () => ({ context: 'hint' }) } }] });
+// @ts-expect-error notes require the position of a fresh read
+createAgent({ model, plugins: [{ ...selector, hooks: { beforeGenerate: () => ({ notes: [{ text: 'hint' }] }) } }] });
 
 const storage: ThreadStorage = memoryStorage();
 const goal: CompressionGoal = { goal: 'Dinner', constraints: ['Four guests'] };

@@ -16,13 +16,32 @@ const { memory } = optimized.initSync({ module: binary });
 const page = 65_536;
 assert.ok(memory.buffer.byteLength <= 2 * page, 'Unexpected initial Wasm memory');
 const panel = JSON.parse(readFileSync(cases, 'utf8'));
+
+function calculate(engine, question, field, description, tokens) {
+  const notes = [];
+  if (!engine.applicable(question)) return notes;
+  const items = { type: 'object', properties: { [field]: { type: 'number', description } } };
+  const rows = tokens.map(token => ({ [field]: JSON.parse(token) }));
+  const reads = [['listItems', { type: 'array', items }, rows]];
+  engine.annotate(question, reads, {
+    add(...parts) {
+      notes.push(parts);
+    },
+  });
+  return notes;
+}
+
 for (const [name, question, field, description, tokens, expected] of panel) {
   for (const reverse of [false, true]) {
     const order = values => (reverse ? values.toReversed() : values);
     const args = [question, field, description, order(tokens)];
-    const actual = optimized.evaluate(...args);
-    assert.deepEqual(raw.evaluate(...args), actual, name);
-    assert.deepEqual(actual, expected ? order(expected.slice(1)) : undefined, name);
+    const actual = calculate(optimized, ...args);
+    assert.deepEqual(calculate(raw, ...args), actual, name);
+    assert.deepEqual(
+      actual,
+      expected ? [[0, field, description, undefined, true, order(expected.slice(1))]] : [],
+      name,
+    );
   }
 }
 
@@ -30,7 +49,7 @@ for (const [name, question, field, description, tokens, expected] of panel) {
 const warm = memory.buffer.byteLength;
 for (let i = 0; i < 64; i++) {
   for (const [, question, field, description, tokens] of panel) {
-    optimized.evaluate(question, field, description, tokens);
+    calculate(optimized, question, field, description, tokens);
   }
 }
 assert.ok(memory.buffer.byteLength <= warm + page, 'Wasm memory keeps growing on repeated readings');

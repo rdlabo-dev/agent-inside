@@ -43,7 +43,7 @@ for name in package.exports:
     obj = package[name]
     render(obj)
     if obj.is_class:
-        instance = {"ThreadStorage": "storage", "ReadFactsPlugin": "plugin"}.get(name, name.lower())
+        instance = "storage" if name == "ThreadStorage" else name.lower()
         methods(obj, f"{instance}.")
 
 for options, title in (

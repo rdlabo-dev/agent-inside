@@ -5,12 +5,16 @@ from typing import Any, Literal, assert_type
 from agent_inside import (
     Agent,
     AgentError,
+    AgentHooks,
+    AgentPlugin,
+    BeforeGenerateInput,
+    BeforeGenerateOutput,
     Compression,
     CompressionGoal,
     Message,
+    PluginRead,
+    PluginTool,
     ProgressStage,
-    ReadFactsPlugin,
-    ReadMeasurement,
     Restored,
     Result,
     StreamEvent,
@@ -37,15 +41,19 @@ def closed_cases(result: Result[str], event: StreamEvent, stage: ProgressStage, 
     assert_type(error.limit_reason, Literal["request_size", "token_budget"] | None)
 
 
-class Parity:
-    id = "even-count"
+def before_generate(ctx: BeforeGenerateInput) -> BeforeGenerateOutput | None:
+    assert_type(ctx.question, str)
+    assert_type(ctx.step, int)
+    assert_type(ctx.answer_only, bool)
+    tools = assert_type(ctx.tools, tuple[PluginTool, ...])
+    reads = assert_type(ctx.get_reads(), tuple[PluginRead, ...])
+    if not reads:
+        return {"active_tools": [tool.name for tool in tools]}
+    return {"context": ctx.question, "notes": [{"read_index": 0, "text": reads[0].tool.name}]}
 
-    def matches_field(self, question: str, field: str, description: str) -> bool:
-        return field == "count" and description == "Item count"
 
-    def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
-        assert_type(reading.values, tuple[str, ...])
-        return tuple(str(int(value) % 2 == 0).lower() for value in reading.values)
+async def asynchronous(ctx: BeforeGenerateInput) -> BeforeGenerateOutput:
+    return {"context": ctx.question}
 
 
 class Answer(BaseModel):
@@ -116,9 +124,9 @@ async def check(show: bool) -> None:
     lookup(2)  # type: ignore[call-overload]
     lookup("2", context="host")  # type: ignore[call-overload]
     model = chat(lookup, model="offline")
-    parity: ReadFactsPlugin = Parity()
-    assert_type(parity.matches_field("Can I pair up all the items?", "count", "Item count"), bool)
-    Agent(model, plugins=[parity])
+    select = AgentPlugin(id="lookup", hooks=AgentHooks(before_generate=before_generate))
+    Agent(model, plugins=[select])
+    AgentHooks(before_generate=asynchronous)  # type: ignore[arg-type]
     _, generated = await model.generate("Hello", tools={}, system="", history=[])
     assert_type(generated, int | None)
     Agent({"routine": model, "reasoning": model, "advanced": model}, router=model)

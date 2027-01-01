@@ -152,7 +152,7 @@ See how the [harness handles a turn](docs/concepts/agent-loop.md), how to
 
 - [Developer guide](docs/README.md)
 - [Models and structured output](docs/README.md#guides)
-- [When to describe a tool result or add a calculator](plugins/README.md)
+- [When to improve a tool or add a plugin](plugins/README.md)
 - [MCP and authorization](docs/README.md#mcp)
 - [Release notes](https://github.com/rdlabo-dev/agent-inside/releases)
 - [Build and test](CONTRIBUTING.md#build-and-check)

@@ -8,7 +8,7 @@ from typing import Annotated, Any
 from unittest import TestCase
 from unittest.mock import AsyncMock, patch
 
-from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside import Agent, AgentError, AgentHooks, AgentPlugin, memory_storage, tool
 from agent_inside._limits import Limit
 from agent_inside.providers import chat, create_google
 from agent_inside.redis import redis_storage
@@ -38,7 +38,13 @@ async def check_compression():
 
     logger = logging.Logger("compression", logging.DEBUG)
     logger.addHandler(Record())
-    agent = Agent(chat(reply, model="offline"), logger=logger)
+    generations = []
+
+    def before_generate(ctx):
+        generations.append((ctx.question, ctx.step))
+
+    inspect = AgentPlugin(id="inspect", hooks=AgentHooks(before_generate=before_generate))
+    agent = Agent(chat(reply, model="offline"), logger=logger, plugins=[inspect])
     storage = memory_storage()
     thread_id = None
     for i in range(41):
@@ -51,6 +57,9 @@ async def check_compression():
     assert len(prompts) == 41 and len(saved.history) == 80
     assert saved.history[0]["content"] == "Topic 1".ljust(335, ".") and "Terrace" not in str(saved.history)
     await agent.run("Change dinner to three", thread_id=thread_id, storage=storage)
+    # No plugin callback for restore or compression. Each new turn starts at zero.
+    assert len(generations) == 42 and generations[-1] == ("Change dinner to three", 0)
+    assert all(not step and "private screen" not in question for question, step in generations)
     assert len(prompts[-2]) == 2
     assert "private screen" not in str(prompts[-2])
     assert json.loads(prompts[-2][-1]["content"])["dialogue"][0] == ["Topic 0".ljust(335, "."), "OK"]

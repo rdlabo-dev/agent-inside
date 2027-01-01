@@ -12,18 +12,29 @@ use crate::{
 pub(super) fn single_clause(text: &str) -> Option<&str> {
     let clause = text
         .trim()
-        .trim_end_matches(['。', '.', '!', '?', '！', '？'])
+        .trim_end_matches(['。', '.', '!', '?', '！', '？'].as_slice())
         .trim();
-    if clause.matches('、').count() > 1
-        || clause.contains(['。', '！', '？', '!', '?', '，', ',', ';', '；', '\n', '\r'])
-        || clause.match_indices('.').any(|(i, _)| {
-            let bytes = clause.as_bytes();
-            i == 0
+    let mut pauses = 0;
+    let bytes = clause.as_bytes();
+    for (i, ch) in clause.char_indices() {
+        match ch {
+            '、' => {
+                pauses += 1;
+                if pauses > 1 {
+                    return None;
+                }
+            }
+            '。' | '！' | '？' | '!' | '?' | '，' | ',' | ';' | '；' | '\n' | '\r' => {
+                return None;
+            }
+            '.' if i == 0
                 || !bytes[i - 1].is_ascii_digit()
-                || !bytes.get(i + 1).is_some_and(u8::is_ascii_digit)
-        })
-    {
-        return None;
+                || !bytes.get(i + 1).is_some_and(u8::is_ascii_digit) =>
+            {
+                return None;
+            }
+            _ => (),
+        }
     }
     Some(clause)
 }
@@ -50,13 +61,18 @@ pub(super) fn resolve<'a>(clause: &'a str, field: &Field<'_>) -> Option<(Quantit
     if negated(q.before) || negated(q.after) {
         return None;
     }
-    if q.operator.is_some() && !q.after.is_empty() {
-        let tail = q.after.to_ascii_lowercase();
-        if COMPARISONS.iter().any(|&(en, ja, op)| {
-            contains_phrase(&tail, ja) || contains_phrase(&tail, op) || contains_phrase(&tail, en)
-        }) {
-            return None;
-        }
+    if q.operator.is_some()
+        && !q.after.is_empty()
+        && COMPARISONS.iter().any(|&(en, ja, op)| {
+            contains_phrase(q.after, ja)
+                || contains_phrase(q.after, op)
+                || unit::split_phrase(q.after, en).is_some_and(|(head, tail)| {
+                    !head.as_bytes().last().is_some_and(u8::is_ascii_alphabetic)
+                        && !tail.as_bytes().first().is_some_and(u8::is_ascii_alphabetic)
+                })
+        })
+    {
+        return None;
     }
     Some((q, evidence))
 }
@@ -74,7 +90,7 @@ fn requested<'a>(q: &Quantity<'a>, field: &Field<'_>) -> Option<Field<'a>> {
         return selection(list, q.after, field);
     }
     let head = clause
-        .strip_suffix(['が', 'は', '、'])
+        .strip_suffix(['が', 'は', '、'].as_slice())
         .or_else(|| clause.strip_suffix("って"))
         .unwrap_or(clause)
         .trim_end();
@@ -136,22 +152,26 @@ fn japanese_ending(tail: &str) -> &str {
         ],
     )
     .unwrap_or(tail);
-    let subject = subject.strip_suffix(['を', 'は']).unwrap_or(subject);
+    let subject = subject
+        .strip_suffix(['を', 'は'].as_slice())
+        .unwrap_or(subject);
     prefix(subject, &["の", "ある"]).unwrap_or(subject)
 }
 
 // Only a remaining roll length can support a request to cut a piece.
 fn cut_request(q: &Quantity<'_>, field: &Field<'_>) -> Option<Field<'static>> {
-    let before = q.before.trim().to_ascii_lowercase();
-    let intent = before.strip_suffix(" continuous").unwrap_or(&before);
-    let cut = match intent {
-        "which rolls can supply a" | "which roll can supply a" => q.after == "piece",
-        "can i cut a" | "can we cut a" => q.after == "piece from the roll",
-        "このロールの残りから" | "ロールの残りから" => {
-            matches!(q.after, "取れますか" | "取れる" | "取れます")
-        }
-        _ => false,
-    };
+    let before = q.before.trim();
+    let intent = suffix(before, &[" continuous"]).unwrap_or(before);
+    let cut = [
+        ("which rolls can supply a", "piece"),
+        ("which roll can supply a", "piece"),
+        ("can i cut a", "piece from the roll"),
+        ("can we cut a", "piece from the roll"),
+    ]
+    .iter()
+    .any(|(start, end)| intent.eq_ignore_ascii_case(start) && q.after == *end)
+        || ["このロールの残りから", "ロールの残りから"].contains(&intent)
+            && ["取れますか", "取れる", "取れます"].contains(&q.after);
     cut.then_some(Field {
         scope: Scope::Remaining,
         noun: Some(if field.noun == Some("ロール") {
@@ -210,7 +230,10 @@ fn length_ending(tail: &str) -> bool {
 fn before_marker<'a>(text: &'a str, marker: &str) -> Option<&'a str> {
     let (head, tail) = text.split_at_checked(text.len().checked_sub(marker.len())?)?;
     (tail.eq_ignore_ascii_case(marker)
-        && !head.ends_with(|c: char| c.is_ascii_alphanumeric() || c == '_'))
+        && !head
+            .as_bytes()
+            .last()
+            .is_some_and(|b| b.is_ascii_alphanumeric() || *b == b'_'))
     .then_some(head)
 }
 
@@ -234,7 +257,7 @@ fn comparison<'a>(
     let left = left.trim_end();
     let right = right.trim_start();
     // Recognize inclusive bounds before their strict suffixes.
-    for (phrase, op) in [
+    for &(phrase, op) in &[
         ("no more than", "<="),
         ("no less than", ">="),
         ("exceed", ">"),
@@ -244,7 +267,7 @@ fn comparison<'a>(
             return Some((head.trim_end(), Some(op), right));
         }
     }
-    for (word, op) in [
+    for &(word, op) in &[
         ("以内", "<="),
         ("を超えますか", ">"),
         ("を下回りますか", "<"),
@@ -253,48 +276,60 @@ fn comparison<'a>(
             return Some((left, Some(op), tail.trim_start()));
         }
     }
-    let mut choices = COMPARISONS.into_iter().filter_map(|(word, suffix, op)| {
+    let mut selected = None;
+    for &(word, suffix, op) in &COMPARISONS {
         let head = before_marker(left, word);
         let tail = right.strip_prefix(suffix);
-        (head.is_some() || tail.is_some()).then(|| {
-            (
+        if head.is_some() || tail.is_some() {
+            if selected.is_some() {
+                return None;
+            }
+            selected = Some((
                 head.unwrap_or(left).trim_end(),
                 Some(op),
                 tail.unwrap_or(right).trim_start(),
-            )
-        })
-    });
-    if let Some(item) = choices.next() {
-        return choices.next().is_none().then_some(item);
+            ));
+        }
     }
-    if let Some(op) = COMPARISONS
-        .iter()
-        .map(|item| item.2)
-        .find(|op| left.ends_with(op))
-    {
-        return Some((left.strip_suffix(op)?.trim_end(), Some(op), right));
+    if selected.is_some() {
+        return selected;
     }
-    Some(match right.to_ascii_lowercase().as_str() {
-        "or longer" | "or more" => (left, Some(">="), ""),
-        "or shorter" | "or less" => (left, Some("<="), ""),
-        _ => (left, None, right),
-    })
+    for &(_, _, op) in &COMPARISONS {
+        if let Some(head) = left.strip_suffix(op) {
+            return Some((head.trim_end(), Some(op), right));
+        }
+    }
+    for &(phrase, op) in &[
+        ("or longer", ">="),
+        ("or more", ">="),
+        ("or shorter", "<="),
+        ("or less", "<="),
+    ] {
+        if right.eq_ignore_ascii_case(phrase) {
+            return Some((left, Some(op), ""));
+        }
+    }
+    Some((left, None, right))
 }
 
 // Callers must account for both sides of the match, including any qualifiers.
-fn quantity(text: &str) -> Option<Quantity<'_>> {
+pub(super) fn quantity(text: &str) -> Option<Quantity<'_>> {
     let mut rest = text;
     let mut found = None;
-    while let Some(i) = rest.find(|c: char| c.is_ascii_digit()) {
+    while let Some(i) = rest.as_bytes().iter().position(u8::is_ascii_digit) {
         let number = rest.get(i..)?;
         let left = text.get(..text.len() - number.len())?;
-        rest = number.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.');
+        let len = number
+            .bytes()
+            .take_while(|b| b.is_ascii_digit() || *b == b'.')
+            .count();
+        rest = number.get(len..)?;
         // A serial such as B42 does not supply a quantity. An additional
         // number, even in a different unit, can change the operation.
-        if left.ends_with(|c: char| c.is_ascii_alphabetic()) {
+        if left.as_bytes().last().is_some_and(u8::is_ascii_alphabetic) {
             continue;
         }
-        let suffix = rest.trim_start_matches([' ', '\t']);
+        let suffix = rest.trim_start_matches([' ', '\t'].as_slice());
         let (unit, tail) = unit::split(suffix)?;
         let amount = number.get(..number.len() - rest.len())?;
         let (before, operator, after) = comparison(left, tail)?;
@@ -314,11 +349,14 @@ fn quantity(text: &str) -> Option<Quantity<'_>> {
 
 // A bare comparison would reverse the meaning of a negated condition.
 fn negated(s: &str) -> bool {
-    s.split(|c: char| !c.is_ascii_alphabetic()).any(|word| {
-        ["not", "no", "never"]
+    s.as_bytes()
+        .split(|c| !c.is_ascii_alphabetic())
+        .any(|word| {
+            ["not", "no", "never"]
+                .iter()
+                .any(|n| word.eq_ignore_ascii_case(n.as_bytes()))
+        })
+        || ["ない", "なく", "ません", "ず", "n't", "n’t"]
             .iter()
-            .any(|n| word.eq_ignore_ascii_case(n))
-    }) || ["ない", "なく", "ません", "ず", "n't", "n’t"]
-        .iter()
-        .any(|n| contains_phrase(s, n))
+            .any(|n| contains_phrase(s, n))
 }

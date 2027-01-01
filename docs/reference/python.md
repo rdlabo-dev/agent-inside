@@ -10,10 +10,11 @@ Create a chat agent with a model and optional tools.
 
 With routine, reasoning and advanced models, pass router to classify each question
 with a separate model. By default the routine model handles classification.
-Register only trusted plugins allowed to see the complete question and all eligible readings.
+Only register trusted plugins. They can inspect the question, public tool
+definitions and all authorized public reads from the current turn.
 
 ```text
-Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[ReadFactsPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
+Agent(model: object, *, router: object | None = None, limits=None, time_zone: str | None = None, tools=(), plugins: Sequence[AgentPlugin] = (), version: str | None = None, logger: logging.Logger | None = None)
 ```
 
 ### `async agent.restore`
@@ -68,6 +69,25 @@ AgentError(reason, limit_reason=None)
 Raise before writing when the approved revision is stale. Managed actions report not_executed.
 
 
+### `AgentHooks`
+
+Run before_generate synchronously. Return None to leave the request unchanged.
+
+```text
+AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None)
+```
+
+### `AgentPlugin`
+
+Trusted local hooks with a unique ID such as 'stock-check'.
+
+Start the ID with a lowercase ASCII letter. Use only lowercase ASCII letters
+and digits, optionally separating words with a single hyphen.
+
+```text
+AgentPlugin(id: str, hooks: AgentHooks)
+```
+
 ### `Attachment`
 
 A file for one turn. Supply media_type and data (bytes), with an optional filename.
@@ -75,6 +95,30 @@ A file for one turn. Supply media_type and data (bytes), with an optional filena
 - `media_type: str`
 - `data: bytes`
 - `filename: NotRequired[str]`
+
+### `BeforeGenerateInput`
+
+The original question and available tools for one model request.
+
+Step starts at zero and counts ordinary generations, including retries and
+the final answer-only request. Call get_reads() only during the hook. It
+returns complete, authorized public reads for this turn in execution order.
+Saved conversation data stays private.
+
+```text
+BeforeGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_reads: Callable[[], tuple[PluginRead, ...]], answer_only: bool)
+```
+
+### `BeforeGenerateOutput`
+
+Narrow the offered tools or add context and notes for this request only.
+
+The agent intersects active_tools lists and appends text in registration order.
+An unknown tool name or invalid note invalidates this hook's entire proposal.
+
+- `active_tools: list[str] | tuple[str, ...]`
+- `context: str`
+- `notes: list[PluginNote] | tuple[PluginNote, ...]`
 
 ### `Compression`
 
@@ -106,39 +150,28 @@ Original text with a stable, increasing ID within this thread.
 A stage reported while a turn is running.
 
 
-### `ReadFactsPlugin`
+### `PluginNote`
 
-A trusted local calculator with a unique, stable ID such as unit-conversion.
+Append text to the model's view of a result at a zero-based index in get_reads().
 
-Only one field may match across plugins. The agent uses a calculation when
-exactly one matching plugin returns a complete, valid response.
+- `read_index: int`
+- `text: str`
 
-- `id: str`
+### `PluginRead`
 
-### `plugin.matches_field`
-
-Select a described numeric field synchronously before seeing any values.
+One authorized lookup from this turn with the tool definition offered for that call.
 
 ```text
-plugin.matches_field(question: str, field: str, description: str, /)
+PluginRead(tool: PluginTool, args: dict[str, JsonValue], result: JsonValue)
 ```
 
-### `plugin.provide_read_facts`
+### `PluginTool`
 
-Return one nonblank fact per reading synchronously, or None to decline.
+A public tool definition without its implementation or application context.
 
 ```text
-plugin.provide_read_facts(measurement: ReadMeasurement, /)
+PluginTool(name: str, description: str, input_schema: dict[str, Any], output_schema: dict[str, Any] | None = None)
 ```
-
-### `ReadMeasurement`
-
-The question and one field of fresh reads, in tool-call and row order as decimal strings.
-
-- `question: str`
-- `field: str`
-- `description: str`
-- `values: tuple[str, ...]`
 
 ### `Restored`
 

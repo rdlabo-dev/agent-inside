@@ -1,35 +1,23 @@
 import assert from 'node:assert/strict';
 import { lengthFacts } from '@agent-inside/length-facts';
+import { calculate } from './tests/invoke.mts';
 
 const plugin = lengthFacts();
-const reading = {
-  field: 'length',
-  description: 'Total length of the rope in millimeters.',
-  values: ['120', '1200'],
-};
+const total = 'Total length of the rope in millimeters.';
 
 function facts(question: string) {
-  return plugin.provideReadFacts({ question, ...reading });
+  return calculate(plugin, question, 'length', total, ['120', '1200']);
 }
 
 assert.deepEqual(facts('at least 120 cm'), ['length(cm)>=120: false', 'length(cm)>=120: true']);
 assert.equal(facts('Is the combined length at least 120 cm?'), undefined);
 
 const question = 'Is the usable length of the rope over 120 cm?';
-const description = 'Usable length of the rope (cm)';
-assert.equal(plugin.matchesField(question, 'total', reading.description), false);
-assert.equal(plugin.matchesField(question, 'usable', description), true);
-assert.equal(plugin.matchesField(question, 'price', 'Price (USD)'), false);
+const usable = 'Usable length of the rope (cm)';
+assert.equal(calculate(plugin, question, 'total', total, ['120']), undefined);
+assert.equal(calculate(plugin, question, 'price', 'Price (USD)', ['120']), undefined);
 assert.equal(facts(question), undefined);
-assert.deepEqual(
-  plugin.provideReadFacts({
-    question: 'Is the usable length of the rope at least 120 cm?',
-    field: 'usable',
-    description,
-    values: ['120'],
-  }),
-  ['usable(cm)>=120: true'],
-);
-assert.deepEqual(plugin.provideReadFacts({ question, field: 'usable', description, values: ['120'] }), [
-  'usable(cm)>120: false',
+assert.deepEqual(calculate(plugin, 'Is the usable length of the rope at least 120 cm?', 'usable', usable, ['120']), [
+  'usable(cm)>=120: true',
 ]);
+assert.deepEqual(calculate(plugin, question, 'usable', usable, ['120']), ['usable(cm)>120: false']);

@@ -4,24 +4,32 @@ mod request;
 mod tests;
 mod types;
 
-use crate::types::{Dimension::Length, Measurement, Number, Unit};
+use crate::types::{Dimension::Length, Measurement, Number, Prefix, Unit};
 use crate::unit;
 use alloc::{borrow::ToOwned, string::String, vec::Vec};
 use types::{Check, Evidence, Field, Scope};
 
+pub(crate) fn applicable(question: &str) -> bool {
+    request::quantity(question).is_some()
+}
+
 pub(crate) fn matches_field(question: &str, field: &str, description: &str) -> bool {
     // Leave plausible but incomplete fields in contention. Otherwise the
     // first fully described length could win solely because of its wording.
-    check(question, field, description).is_some()
+    check(question, field, description, false).is_some()
 }
 
 // Both entry points use only the question and public schema to select a
 // field. A value in a different column says nothing about this one.
-fn check(question: &str, field: &str, description: &str) -> Option<Check> {
+fn check(question: &str, field: &str, description: &str, multiple: bool) -> Option<Check> {
     let definition = unit::normalize(description);
     let (label, stored) = source(field, &definition)?;
     let question = unit::normalize(request::single_clause(question)?);
-    let (target, evidence) = request::resolve(&question, &subject(label)?)?;
+    let (question, label, prefix) = unit::subjects(&question, label);
+    let (target, mut evidence) = request::resolve(question, &subject(label)?)?;
+    if prefix == Prefix::SourceOnly || (prefix == Prefix::Shared && multiple) {
+        evidence = Evidence::Possible;
+    }
     let amount = Number::parse(target.amount)?;
     Some(Check {
         evidence,
@@ -47,40 +55,54 @@ pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>> {
     {
         return None;
     }
-    let check = check(input.question, field, input.description)?;
+    let check = check(
+        input.question,
+        field,
+        input.description,
+        input.values.len() > 1,
+    )?;
     if matches!(check.evidence, Evidence::Possible)
         || (check.comparison.is_none() && check.stored == check.target)
     {
         return None;
     }
     let symbol = check.target.symbol;
-    input
-        .values
-        .iter()
-        .map(|value| {
-            let number = check
-                .stored
-                .convert_decimal(Number::parse(value)?, check.target)?;
-            if let Some((op, amount, literal)) = &check.comparison {
-                let pass = satisfies(number, op, *amount)?;
-                let result = if pass { ": true" } else { ": false" };
-                return Some(String::from(field) + "(" + symbol + ")" + op + literal + result);
-            }
-            Some(String::from(field) + "=" + &number.decimal() + symbol)
-        })
-        .collect()
+    let mut output = Vec::with_capacity(input.values.len());
+    for value in input.values {
+        let number = check
+            .stored
+            .convert_decimal(Number::parse(value)?, check.target)?;
+        if let Some((op, amount, literal)) = &check.comparison {
+            let pass = satisfies(number, op, *amount)?;
+            let result = if pass { ": true" } else { ": false" };
+            output.push(String::from(field) + "(" + symbol + ")" + op + literal + result);
+            continue;
+        }
+        output.push(String::from(field) + "=" + &number.decimal() + symbol);
+    }
+    Some(output)
 }
 
 // Compare only the scale difference. Overflow abstains for the whole batch.
 fn satisfies(value: Number, op: &str, bound: Number) -> Option<bool> {
     let difference = bound.places - value.places;
-    let factor = 10_i128.checked_pow(difference.unsigned_abs())?;
-    let mut left = value.raw;
-    let mut right = bound.raw;
-    if difference > 0 {
-        left = left.checked_mul(factor)?;
+    // The scale factor itself must fit in i128, even for zero.
+    if difference.unsigned_abs() > 38 {
+        return None;
+    }
+    let (mut left, mut right) = (value.raw, bound.raw);
+    let scaled = if difference > 0 {
+        &mut left
     } else {
-        right = right.checked_mul(factor)?;
+        &mut right
+    };
+    // Check the decimal shift before multiplying. This also avoids a
+    // general wide multiplication routine in the small Wasm package.
+    for _ in 0..difference.unsigned_abs() {
+        if scaled.unsigned_abs() > i128::MAX as u128 / 10 {
+            return None;
+        }
+        *scaled *= 10;
     }
     match op {
         ">=" => Some(left >= right),
@@ -92,7 +114,7 @@ fn satisfies(value: Number, op: &str, bound: Number) -> Option<bool> {
 }
 
 fn source<'a>(field: &str, definition: &'a str) -> Option<(&'a str, Unit)> {
-    let text = definition.trim().trim_end_matches(['。', '.']);
+    let text = definition.trim().trim_end_matches(['。', '.'].as_slice());
     let text = text
         .strip_prefix(field)
         .and_then(|s| {
@@ -127,8 +149,7 @@ fn subject(label: &str) -> Option<Field<'_>> {
         return japanese(label);
     }
     let label = without_article(label);
-    let (scope, phrase) = label
-        .split_once(' ')
+    let (scope, phrase) = unit::split_first(label, " ")
         .and_then(|(word, rest)| Some((scope_word(word)?, rest)))
         .unwrap_or((Scope::Unspecified, label));
     if phrase.eq_ignore_ascii_case("length") {
@@ -139,7 +160,7 @@ fn subject(label: &str) -> Option<Field<'_>> {
     } else {
         let stem = suffix(phrase, &[" length"])?;
         // A noun can precede the qualifier, as in "rope total length".
-        stem.rsplit_once(' ')
+        unit::split_last(stem, " ")
             .filter(|_| scope == Scope::Unspecified)
             .and_then(|(noun, word)| Some((scope_word(word)?, noun)))
             .unwrap_or((scope, stem))
@@ -148,36 +169,39 @@ fn subject(label: &str) -> Option<Field<'_>> {
 }
 
 fn scope_word(word: &str) -> Option<Scope> {
-    match word.to_ascii_lowercase().as_str() {
-        "total" | "overall" => Some(Scope::Total),
-        "usable" => Some(Scope::Usable),
-        "remaining" => Some(Scope::Remaining),
-        "end-to-end" => Some(Scope::EndToEnd),
-        _ => None,
-    }
+    [
+        ("total", Scope::Total),
+        ("overall", Scope::Total),
+        ("usable", Scope::Usable),
+        ("remaining", Scope::Remaining),
+        ("end-to-end", Scope::EndToEnd),
+    ]
+    .into_iter()
+    .find_map(|(label, scope)| word.eq_ignore_ascii_case(label).then_some(scope))
 }
 
 fn object_word(word: &str) -> bool {
     !word.is_empty()
         && word.bytes().all(|c| c.is_ascii_alphabetic())
         && scope_word(word).is_none()
-        && !matches!(
-            word.to_ascii_lowercase().as_str(),
-            "combined"
-                | "diameter"
-                | "length"
-                | "and"
-                | "or"
-                | "average"
-                | "approximate"
-                | "estimated"
-                | "minimum"
-                | "maximum"
-                | "previous"
-                | "original"
-                | "yesterday"
-                | "prior"
-        )
+        && ![
+            "combined",
+            "diameter",
+            "length",
+            "and",
+            "or",
+            "average",
+            "approximate",
+            "estimated",
+            "minimum",
+            "maximum",
+            "previous",
+            "original",
+            "yesterday",
+            "prior",
+        ]
+        .iter()
+        .any(|w| word.eq_ignore_ascii_case(w))
 }
 
 fn japanese_letter(c: char) -> bool {
@@ -194,33 +218,33 @@ fn japanese(label: &str) -> Option<Field<'_>> {
         ("残り長さ", Scope::Remaining),
         ("長さ", Scope::Unspecified),
     ]
-    .into_iter()
-    .find_map(|(term, scope)| Some((label.strip_suffix(term)?, scope)))?;
+    .iter()
+    .find_map(|(term, scope)| Some((label.strip_suffix(*term)?, *scope)))?;
     if head.is_empty() {
         return Some(Field { noun: None, scope });
     }
     // Both ロープの全長 and the compound ロープ全長 describe the same scope.
-    let noun = head.strip_suffix(['の', '、', 'は', 'が']).unwrap_or(head);
+    let noun = head
+        .strip_suffix(['の', '、', 'は', 'が'].as_slice())
+        .unwrap_or(head);
     measured(scope, noun)
 }
 
 // Only short literal phrases are searched. Exact UTF-8 bytes preserve case and word order.
 fn contains_phrase(text: &str, phrase: &str) -> bool {
-    let needle = phrase.as_bytes();
-    needle.is_empty()
-        || text
-            .as_bytes()
-            .windows(needle.len())
-            .any(|part| part.first() == needle.first() && part == needle)
+    phrase.is_empty() || unit::split_first(text, phrase).is_some()
 }
 
 fn measured(scope: Scope, noun: &str) -> Option<Field<'_>> {
     if noun.is_ascii() {
-        if noun.split(' ').count() > 2 || !noun.split(' ').all(object_word) {
+        if !match unit::split_first(noun, " ") {
+            Some((first, second)) => object_word(first) && object_word(second),
+            None => object_word(noun),
+        } {
             return None;
         }
     } else if noun.is_empty()
-        || noun.contains(['は', 'を', 'が'])
+        || noun.contains(['は', 'を', 'が'].as_slice())
         || !noun.chars().all(japanese_letter)
         || [
             "合計",
