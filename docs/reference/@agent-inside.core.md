@@ -231,26 +231,8 @@ Trusted local code. Register only plugins allowed to see the question and all pu
 ##### hooks
 
 ```ts
-readonly hooks: object;
+readonly hooks: PluginHooks;
 ```
-
-###### beforeGenerate?
-
-```ts
-readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
-```
-
-Run synchronously before each answer generation. Return nothing to leave the request unchanged.
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `input` | [`BeforeGenerateInput`](#beforegenerateinput) |
-
-###### Returns
-
-[`BeforeGenerateOutput`](#beforegenerateoutput) \| `void`
 
 ##### id
 
@@ -258,7 +240,7 @@ Run synchronously before each answer generation. Return nothing to leave the req
 readonly id: string;
 ```
 
-A stable name unique within this agent, for example `unit-conversion`.
+A stable name unique within this agent, for example unit-conversion.
 
 ***
 
@@ -268,7 +250,7 @@ A stable name unique within this agent, for example `unit-conversion`.
 type BeforeGenerateInput = object;
 ```
 
-The same unmodified snapshot for every plugin on this generation.
+An isolated snapshot of one ordinary request, shared across registered hooks.
 
 #### Properties
 
@@ -346,7 +328,15 @@ Text for the model only. The app's tool context stays private.
 readonly notes?: readonly object[];
 ```
 
-Append `{ readIndex, text }` to a lookup. Index into `getReads()`, starting at zero.
+Append a note to a lookup. Index into getReads(), starting at zero.
+
+##### replacements?
+
+```ts
+readonly replacements?: readonly object[];
+```
+
+Display a different public JSON value to this model request only.
 
 ***
 
@@ -657,7 +647,7 @@ toolId?: string;
 type PluginRead = object;
 ```
 
-A fresh lookup with the public arguments and result seen by the model.
+A fresh lookup with the original public arguments and result.
 
 #### Properties
 

@@ -420,14 +420,14 @@ export type PluginTool = {
   readonly outputSchema?: Readonly<ReturnType<StandardJSONSchemaV1.Converter['output']>>;
 };
 
-/** A fresh lookup with the public arguments and result seen by the model. */
+/** A fresh lookup with the original public arguments and result. */
 export type PluginRead = {
   readonly tool: PluginTool;
   readonly args: Readonly<Call['args']>;
   readonly result: JSONValue;
 };
 
-/** The same unmodified snapshot for every plugin on this generation. */
+/** An isolated snapshot of one ordinary request, shared across registered hooks. */
 export type BeforeGenerateInput = {
   readonly question: string;
   /** Zero-based answer generation number, including retries. Separate from the maxSteps budget. */
@@ -445,25 +445,43 @@ export type BeforeGenerateOutput = {
   readonly activeTools?: readonly string[];
   /** Text for the model only. The app's tool context stays private. */
   readonly context?: string;
-  /** Append `{ readIndex, text }` to a lookup. Index into `getReads()`, starting at zero. */
+  /** Append a note to a lookup. Index into getReads(), starting at zero. */
   readonly notes?: readonly { readonly readIndex: number; readonly text: string }[];
+  /** Display a different public JSON value to this model request only. */
+  readonly replacements?: readonly { readonly readIndex: number; readonly result: JSONValue }[];
+};
+
+type PluginHooks = {
+  /** Adjust one ordinary model request. Return nothing to leave it unchanged. */
+  readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
 };
 
 /** Trusted local code. Register only plugins allowed to see the question and all public reads. */
 export type AgentPlugin = {
-  /** A stable name unique within this agent, for example `unit-conversion`. */
+  /** A stable name unique within this agent, for example unit-conversion. */
   readonly id: string;
-  readonly hooks: {
-    /** Run synchronously before each answer generation. Return nothing to leave the request unchanged. */
-    readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
-  };
+  readonly hooks: PluginHooks;
 };
 
 export type PluginChanges = {
   activeTools?: string[];
   context?: string;
   notes?: Record<number, string>;
+  replacements?: Record<number, JSONValue>;
 };
+
+export type PluginAccess = {
+  getReads: BeforeGenerateInput['getReads'];
+  readCount: () => number;
+};
+
+export type PluginCallback = {
+  call: (input: object) => unknown;
+};
+
+export type PluginReply = { wire: string; reads: boolean };
+
+export type PluginRequest = { offered: string; outputs: ReadonlyMap<string, string> };
 
 export type ModelOptions = (
   | { model: Model | ModelTiers; router?: never }
@@ -473,7 +491,7 @@ export type ModelOptions = (
       router: Model;
     }
 ) & {
-  /** Run trusted local hooks in registration order before answer generation. */
+  /** Run trusted local hooks in registration order. */
   plugins?: readonly AgentPlugin[];
   limits?: {
     /** Steps per question (1–255, default 5). If the last step ends in a completed or duplicate lookup, the model gets one extra reply without tools. */

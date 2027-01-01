@@ -1,4 +1,4 @@
-//! A hook may narrow one inference and append text. It never edits the turn.
+//! Proposals affect one inference. The host validates and executes calls.
 use crate::{LIMIT, REQUEST_LIMIT, Turn, types::Phase};
 use serde_json::{Value, json};
 use std::collections::HashSet;
@@ -40,6 +40,15 @@ fn validate(reply: &Value, offered: &HashSet<&str>, reads: usize) -> Option<()> 
                         return None;
                     }
                     text(&note["text"])?;
+                }
+            }
+            "replacements" => {
+                for entry in value.as_array()? {
+                    if entry.as_object()?.len() != 2 || entry["readIndex"].as_u64()? >= reads as u64
+                    {
+                        return None;
+                    }
+                    entry.get("result")?;
                 }
             }
             _ => return None,
@@ -99,6 +108,8 @@ impl Turn {
         let proposals: Value = serde_json::from_str(replies).ok()?;
         let mut changes = Value::Null;
         let mut remaining = REQUEST_LIMIT;
+
+        let mut views: Vec<(u64, Option<&Value>)> = Vec::new();
         for proposal in proposals.as_array()? {
             if validate(proposal, &offered, read_count).is_none() {
                 continue;
@@ -122,6 +133,18 @@ impl Turn {
                 continue;
             };
             remaining = left;
+            if let Some(items) = proposal["replacements"].as_array() {
+                for entry in items {
+                    // The original read batch is small. Track only the indices a
+                    // plugin actually touched, independent of any claimed count.
+                    let index = entry["readIndex"].as_u64()?;
+                    if let Some((_, candidate)) = views.iter_mut().find(|(k, _)| *k == index) {
+                        *candidate = None;
+                    } else {
+                        views.push((index, entry.get("result")));
+                    }
+                }
+            }
             if let Some(context) = proposal.get("context") {
                 append(&mut changes["context"], context);
             }
@@ -130,6 +153,12 @@ impl Turn {
                     let index = note["readIndex"].to_string();
                     append(&mut changes["notes"][index], &note["text"]);
                 }
+            }
+        }
+
+        for (index, candidate) in views {
+            if let Some(view) = candidate {
+                changes["replacements"][index.to_string()] = view.clone();
             }
         }
         (!changes.is_null()).then(|| changes.to_string())
@@ -143,6 +172,29 @@ mod tests {
     fn changes(replies: Value) -> Value {
         let value = Turn::plugin_changes(r#"["first","second","third"]"#, 2, &replies.to_string());
         value.map_or(Value::Null, |s| serde_json::from_str(&s).unwrap())
+    }
+
+    #[test]
+    fn show_only_uncontested_views_and_append_notes_to_projection() {
+        let first =
+            json!({"replacements":[{"readIndex":0,"result":null},{"readIndex":1,"result":2}]});
+        let note = json!({"notes":[{"readIndex":1,"text":"preserve"}]});
+        for pair in [json!([first, note]), json!([note, first])] {
+            assert_eq!(
+                changes(pair),
+                json!({"replacements":{"0":null,"1":2},"notes":{"1":"preserve"}})
+            );
+        }
+        for bad in [
+            json!({"readIndex":2,"result":0}),
+            json!({"readIndex":1,"other":1}),
+        ] {
+            assert_eq!(
+                changes(json!([{"replacements":[bad],"context":"bad"},first])),
+                json!({"replacements":{"0":null,"1":2}})
+            );
+        }
+        assert_eq!(changes(json!([first, first, first])), Value::Null);
     }
 
     #[test]

@@ -16,7 +16,7 @@ from typing_extensions import TypeVar
 from ._callbacks import ChatAdapter, _IncompleteResponse, resolve, tool_description
 from ._limits import Limit, PreflightLimit, RebuildRequest, check_request, compact_json, omit_optional, record, usage
 from ._log import emit, finish, observe
-from ._plugins import annotated_history, before_generate, bind_plugins
+from ._plugins import TurnHooks, bind_plugins, model_history, narrow
 from ._storage import Conversation
 from ._stream import stream_turn
 from ._types import (
@@ -539,23 +539,36 @@ class Agent:
             emitted = True
             _observer.on_text(delta)
 
-        step = 0
-
-        async def infer(cmd, tools, turn=None, visible=None, read_specs=None):
+        async def infer(cmd, tools, visible=None, hooks=None):
             purpose = "compress" if "compress" in cmd else "classify" if "classify" in cmd else None
             prompt = cmd.get("compress", question)
-            kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=cmd["history"])
+            history = cmd["history"]
+            alternate = measured = None
+            kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=history)
 
             def shrink(error):
                 nonlocal prompt
-                if isinstance(error, RebuildRequest):
+                nonlocal history, alternate, measured
+                if isinstance(error, RebuildRequest) and "prepare" in limits:
+                    del limits["prepare"]
                     return True
-                if error.args == ("request_size",) and (
-                    prompt is not original or kwargs["history"] is not cmd["history"]
-                ):
-                    prompt, kwargs["history"] = original, cmd["history"]
+                if error.args == ("request_size",) and (prompt is not original or kwargs["history"] is not history):
+                    prompt, kwargs["history"] = original, history
                     return True
-                return omit_optional(kwargs, error, question_bytes, tools if adapted else None, cmd["generate"])
+                if error.args == ("request_size",) and alternate is not None:
+                    # A projection can either rescue an oversized request or make
+                    # it too large. Compare actual adapter payloads before omissions.
+                    if measured is None:
+                        measured = error.size
+                        history, alternate = alternate, history
+                        kwargs["history"] = history
+                        return True
+                    if measured < error.size:
+                        kwargs["history"] = history = alternate
+                    alternate = None
+                return omit_optional(
+                    kwargs, error, question_bytes, kwargs["tools"] if adapted else None, cmd["generate"]
+                )
 
             if purpose is None:
                 if "screen" in cmd:
@@ -572,47 +585,38 @@ class Agent:
             limits = dict(question_bytes=question_bytes, total=totals.total_tokens, budget=token_budget)
             if _observer is not None and purpose != "classify":
                 limits["on_ready"] = lambda: progress(purpose or "generate")
-            if self._plugins and purpose is None:
+            if hooks and not Turn.limit_reason(question_bytes, 0, totals.total_tokens, token_budget):
 
+                def ready():
+                    hooks.check()
+                    progress("generate")
+
+                limits["on_ready"] = ready
+
+                # Wait for a fitting payload. Rebuild once without rerunning hooks.
                 def prepare():
-                    nonlocal step, prompt
-                    # Wait for a complete, fitting provider request. A rebuild never invokes hooks twice.
-                    del limits["prepare"]
-                    changes = before_generate(
-                        self._plugins,
-                        turn,
-                        question,
-                        step,
-                        cmd,
-                        tools,
-                        read_specs,
-                        lambda name: _output_schema(self._tools[name]),
-                        has_access,
-                    )
-                    step += 1
+                    nonlocal prompt, history, alternate
+                    changes = hooks.before_generate(cmd, tools)
                     if not changes:
+                        del limits["prepare"]
                         return False
-                    active = changes.get("activeTools")
-                    narrowed = active is not None and len(active) < len(visible)
-                    if narrowed:
-                        kwargs["tools"] = {name: kwargs["tools"][name] for name in active}
-                        for name in visible.keys() - kwargs["tools"].keys():
-                            del visible[name]
+
+                    narrow(kwargs, visible, changes)
+                    if not adapted:
+                        kwargs["tools"] = deepcopy(kwargs["tools"])
                     if text := changes.get("context"):
-                        prompt = f"Context:\n{text}\n\n{prompt}"
-                    if notes := changes.get("notes"):
-                        kwargs["history"] = annotated_history(cmd["history"], notes, adapted)
-                    # Removing definitions can only shrink a custom model's already checked payload.
-                    return (adapted and narrowed) or "context" in changes or "notes" in changes
+                        prompt = f"Context:\n{text}\n\n{original}"
+                    history, alternate, kwargs["history"] = model_history(history, changes, adapted)
+                    return True
 
                 limits["prepare"] = prepare
             if adapted:
                 # Check size and budget together once the provider payload is ready.
                 kwargs["_limits"] = limits
             else:
-                # Custom models receive mutable dictionaries. Keep the offered
-                # definitions intact for the next request's validation and hints.
-                kwargs["tools"] = deepcopy(tools)
+                # Custom models receive mutable dictionaries. Keep the original
+                # evidence intact for validation and later hooks.
+                kwargs["tools"] = deepcopy(kwargs["tools"])
                 while True:
                     try:
                         check_request([[prompt], kwargs], **limits)
@@ -620,6 +624,8 @@ class Agent:
                     except PreflightLimit as error:
                         if not shrink(error):
                             raise
+                if hooks:
+                    kwargs["history"] = deepcopy(kwargs["history"])
             if purpose is None and files:
                 kwargs["files"] = tuple(file.copy() for file in files)
             if adapted and _observer is not None and purpose is None:
@@ -687,6 +693,7 @@ class Agent:
         start = time.perf_counter() if self._logger is not None else 0
         try:
             result = await self._loop(
+                question,
                 context,
                 value,
                 save,
@@ -720,6 +727,7 @@ class Agent:
 
     async def _loop(
         self,
+        question,
         context,
         value,
         save,
@@ -738,7 +746,9 @@ class Agent:
         output = None
         proposed = []
         unverified = []
-        read_specs = [] if self._plugins else None
+        hooks = None
+        if self._plugins and question is not None:
+            hooks = TurnHooks(self._plugins, turn, question, has_access, lambda name: _output_schema(self._tools[name]))
 
         while True:
             if not has_access():
@@ -862,9 +872,8 @@ class Agent:
                 value = {"result": result, "readOK": same}
                 if spec is not None and "outputSchema" in spec:
                     value["outputSchema"] = compact_json(spec["outputSchema"])
-                if read_specs is not None:
-                    # Keep only the offered definition reference for this executed call.
-                    read_specs.append(spec)
+                if hooks:
+                    hooks.read_specs.append(spec)
                 unverified.append(result)
                 continue
             if "compress" in cmd or "classify" in cmd:
@@ -890,10 +899,13 @@ class Agent:
                 visible.clear()
             disclosed_tools.update(visible)
             specs = {name: self._spec(name, fn) for name, fn in visible.items()}
-            response = await infer(cmd, specs, turn, visible, read_specs)
+            response = await infer(cmd, specs, visible, hooks)
+
             value, proposed = self._validate_calls(response, visible, specs)
             if isinstance(value, _Stop):
+                reset()
                 return value
+
             if adapter and value is not None and "text" in value:
                 raw = value["text"]
                 try:

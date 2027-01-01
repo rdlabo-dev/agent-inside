@@ -1,11 +1,19 @@
+"""Prepare one ordinary generation without changing the saved turn."""
+
+import asyncio
 import json
+import math
 from collections.abc import Sequence
 from copy import deepcopy
 from inspect import iscoroutine
 
 from ._callbacks import _AnnotatedRead
 from ._limits import compact_json
-from ._types import BeforeGenerateInput, PluginRead, PluginTool
+from ._types import (
+    BeforeGenerateInput,
+    PluginRead,
+    PluginTool,
+)
 
 
 def bind_plugins(plugins):
@@ -22,171 +30,250 @@ def bind_plugins(plugins):
             name, callback = plugin.id, plugin.hooks.before_generate
         except Exception as error:
             raise TypeError("Expected a plugin with id and hooks") from error
-        if type(name) is not str or len(name) >= remaining or callback is not None and not callable(callback):
-            raise TypeError("Invalid plugin ID or hook")
+        if type(name) is not str or len(name) >= remaining:
+            raise TypeError("Invalid plugin ID")
         remaining -= len(name) + 1
         ids.append(name)
         if callback is not None:
+            if not callable(callback):
+                raise TypeError("Invalid hook")
             callbacks.append(callback)
     if not Turn.valid_plugins(json.dumps(ids, separators=(",", ":"))):
         raise TypeError("Invalid or duplicate plugin ID")
     return tuple(callbacks)
 
 
-def _proposal(value, limit):
-    """Copy bounded primitives only. The shared runtime validates and merges each whole proposal."""
+def _bounded_json(value, limit):
+    """Check plain JSON and cap work before allocating an encoded copy."""
+    remaining = limit
+
+    def visit(item, depth):
+        nonlocal remaining
+        remaining -= 1
+        if depth > 35 or remaining < 0:
+            raise ValueError
+        if type(item) is str:
+            remaining -= len(item)
+        elif type(item) in (list, dict):
+            if len(item) > remaining:
+                raise ValueError
+            if type(item) is list:
+                for entry in item:
+                    visit(entry, depth + 1)
+            else:
+                for key, entry in item.items():
+                    if type(key) is not str:
+                        raise ValueError
+                    remaining -= len(key) + 2
+                    visit(entry, depth + 1)
+        elif type(item) is int:
+            if not -(2**63) <= item < 2**64:
+                raise ValueError
+        elif type(item) is float:
+            if not math.isfinite(item):
+                raise ValueError
+        elif item is not None and type(item) is not bool:
+            raise ValueError
+
+    visit(value, 0)
+    if remaining < 0:
+        raise ValueError
+    text = compact_json(value)
+    if len(text.encode()) > limit:
+        raise ValueError
+    return text
+
+
+def _wire(value, limit):
+    """Translate only SDK fields. Keep tool data and embedded dictionary keys intact."""
+    if type(value) is not dict or not 0 < len(value) <= 5:
+        raise ValueError
+    reply = {}
+    for key, item in value.items():
+        if type(key) is not str or key not in ("active_tools", "context", "notes", "replacements"):
+            raise ValueError
+        if key in ("active_tools", "notes", "replacements") and type(item) is tuple:
+            if len(item) > limit:
+                raise ValueError
+            item = list(item)
+        if key in ("notes", "replacements"):
+            if type(item) is not list or len(item) > limit // 20:
+                raise ValueError
+            entries = []
+            for entry in item:
+                if type(entry) is not dict or len(entry) != 2 or any(type(k) is not str for k in entry):
+                    raise ValueError
+                index = entry["read_index"]
+                if type(index) is not int:
+                    raise ValueError
+                field = "text" if key == "notes" else "result"
+                entries.append({"readIndex": index, field: entry[field]})
+            item = entries
+        reply["activeTools" if key == "active_tools" else key] = item
+    return _bounded_json(reply, limit), reply.keys()
+
+
+def _reply(value, limit):
+    if value is None:
+        return None
     if iscoroutine(value):
         value.close()
         return None
-    keys = ("active_tools", "context", "notes")
-    if type(value) is not dict or not 0 < len(value) <= len(keys):
+    try:
+        return _wire(value, limit)
+    except Exception:
         return None
-    if any(type(key) is not str or key not in keys for key in value):
-        return None
 
-    remaining = limit
 
-    def string(text):
-        nonlocal remaining
-        if type(text) is not str:
-            raise ValueError
-        remaining -= len(text) + 1
-        if remaining < 0:
-            raise ValueError
-        return text
+class _Access:
+    """Each invocation owns fresh accessors. Retaining one keeps no source alive."""
 
-    proposal = {}
-    if "context" in value:
-        proposal["context"] = string(value["context"])
-    if "active_tools" in value:
-        names = value["active_tools"]
-        if type(names) not in (list, tuple):
-            return None
-        proposal["activeTools"] = [string(name) for name in names]
-    if "notes" in value:
-        notes = value["notes"]
-        if type(notes) not in (list, tuple) or len(notes) > limit // len('{"readIndex":0,"text":""}'):
-            return None
-        proposal["notes"] = []
-        for note in notes:
-            if type(note) is not dict or len(note) != 2 or any(type(key) is not str for key in note):
-                return None
-            index = note["read_index"]
-            if type(index) is not int or index.bit_length() > 53:
-                return None
-            proposal["notes"].append({"readIndex": index, "text": string(note["text"])})
-    raw = compact_json(proposal)
-    return raw if len(raw.encode()) <= limit else None
+    def __init__(self, check, source):
+        self.check = check
+        self.source = source
+        self.cache = None
+
+    def read(self):
+        if self.check is None:
+            raise RuntimeError("This accessor expired with its hook")
+        self.check()
+        if self.cache is None:
+            self.cache = self.source()
+            self.check()
+        return self.cache
+
+    def close(self):
+        self.source = self.cache = self.check = None
 
 
 def _tool(name, spec):
     return PluginTool(name, spec["description"], spec["inputSchema"], spec.get("outputSchema"))
 
 
-def _invoke(callback, question, step, definitions, source, answer_only, check_access):
-    # Each callback owns a detached copy. Retaining get_reads cannot extend its lifetime.
-    cached = None
+class TurnHooks:
+    """Bound callbacks shared by one ordinary turn. The runtime owns every merge."""
 
-    def get_reads():
-        nonlocal cached
-        if source is None:
-            raise RuntimeError("get_reads is only available during before_generate")
-        check_access()
-        if cached is None:
-            cached = source()
-            check_access()
-        return cached
+    def __init__(self, callbacks, turn, question, has_access, refresh):
+        self.callbacks = callbacks
+        self.turn = turn
+        self.question = str.__str__(question)
+        self.has_access = has_access
+        self.task = asyncio.current_task()
+        self.cancelling = self.task.cancelling()
+        self.refresh = refresh
+        self.denied = None
+        self.step = -1
+        self.read_specs = []
 
-    try:
-        tools = tuple(_tool(name, spec) for name, spec in json.loads(definitions).items())
-        return callback(BeforeGenerateInput(question, step, tools, get_reads, answer_only))
-    finally:
-        cached = source = check_access = None
-
-
-def before_generate(callbacks, turn, question, step, cmd, specs, read_specs, refresh, has_access):
-    """Use current declarations for selection and the executed call's declaration for each result."""
-    answer_only = bool(cmd.get("answerOnly"))
-    definitions = compact_json(specs)
-    question = str.__str__(question)
-    rows = None
-    encoded = {}
-    denied = None
-
-    def check_access():
-        nonlocal denied
-        # A callback cannot swallow a host authorization failure from get_reads().
-        if denied is not None:
-            raise denied
+    def check(self):
+        # A callback cannot swallow an authorization failure observed by an accessor.
+        if self.task.cancelling() > self.cancelling:
+            raise asyncio.CancelledError
+        if self.denied is not None:
+            raise self.denied
         try:
-            if not has_access():
+            if not self.has_access():
                 raise PermissionError("Access denied")
         except Exception as error:
-            denied = error
+            self.denied = error
             raise
 
-    def eligible():
-        nonlocal rows
-        if rows is not None:
-            return rows
-        rows = ()
-        fresh = tuple(row for row in cmd["history"] if "call" in row)
-        if not fresh or len(fresh) != len(read_specs):
-            return rows
-        schemas = {}
-        try:
-            for row in fresh:
-                name = row["call"]["name"]
-                if name not in schemas:
-                    schemas[name] = compact_json(refresh(name) if answer_only else specs[name]["outputSchema"])
-            if turn.reads_match(compact_json(schemas)):
-                rows = fresh
-        except Exception:
-            # Optional schema refresh cannot block an otherwise valid final answer.
-            pass
-        return rows
+    def _eligible(self):
+        if self.rows is not None:
+            return self.rows
+        self.rows = ()
+        current = tuple(row for row in self.cmd["history"] if "call" in row)
+        if current and len(current) == len(self.read_specs):
+            schemas = {}
+            try:
+                for row in current:
+                    name = row["call"]["name"]
+                    if name not in schemas:
+                        schema = self.refresh(name) if self.answer_only else self.specs[name]["outputSchema"]
+                        schemas[name] = compact_json(schema)
+                if self.turn.reads_match(compact_json(schemas)):
+                    self.rows = current
+            except Exception:
+                # An optional schema refresh cannot block an otherwise valid answer.
+                pass
+        return self.rows
 
-    def source():
-        if not (entries := eligible()):
+    def _reads(self):
+        if not (rows := self._eligible()):
             return ()
-        # Share only the encoded definition across hooks. Each hook gets its own
-        # objects, and a later call to the same tool can have a different schema.
-        tools, items = {}, []
-        for row, spec in zip(entries, read_specs, strict=True):
-            call = row["call"]
+        tools, result = {}, []
+        for row, spec in zip(rows, self.read_specs, strict=True):
+            # Repeated calls can carry different definitions of the same tool.
             key = id(spec)
+            call = row["call"]
             if key not in tools:
-                if key not in encoded:
-                    encoded[key] = compact_json(spec)
-                tools[key] = _tool(call["name"], json.loads(encoded[key]))
-            items.append(PluginRead(tools[key], deepcopy(call["args"]), deepcopy(row["result"])))
-        return tuple(items)
+                tools[key] = _tool(call["name"], deepcopy(spec))
+            result.append(PluginRead(tools[key], deepcopy(call["args"]), deepcopy(row["result"])))
+        return tuple(result)
 
-    replies = []
-    check_access()
-    for callback in callbacks:
-        try:
-            result = _invoke(callback, question, step, definitions, source, answer_only, check_access)
-            if result is not None and (proposal := _proposal(result, turn.body_limit())):
-                if result.get("notes"):
-                    eligible()
-                replies.append(proposal)
-        except Exception:
-            pass
-        check_access()
-    if not replies:
-        return None
-    changes = turn.plugin_changes(compact_json(list(specs)), len(rows or ()), "[" + ",".join(replies) + "]")
-    return json.loads(changes) if changes else None
+    def before_generate(self, cmd, tools):
+        self.step += 1
+        self.cmd = cmd
+        self.specs = tools
+        self.answer_only = bool(cmd.get("answerOnly"))
+        self.rows = None
+        replies, fields = [], set()
+        limit = self.turn.body_limit()
+        definitions = compact_json(tools)
+        for callback in self.callbacks:
+            self.check()
+            access = _Access(self.check, self._reads)
+            try:
+                catalog = tuple(_tool(name, spec) for name, spec in json.loads(definitions).items())
+                value = callback(BeforeGenerateInput(self.question, self.step, catalog, access.read, self.answer_only))
+                access.close()
+                reply = _reply(value, limit)
+                if reply:
+                    raw, keys = reply
+                    replies.append(raw)
+                    fields.update(keys)
+            except Exception:
+                # Isolate an optional hook failure. Host failures survive through check().
+                pass
+            finally:
+                access.close()
+                self.check()
+        if not replies:
+            return {}
+        count = len(self._eligible()) if fields.intersection(("notes", "replacements")) else 0
+        names = compact_json(list(tools)) if "activeTools" in fields else "[]"
+        merged = self.turn.plugin_changes(names, count, "[" + ",".join(replies) + "]")
+        self.check()
+        changes = json.loads(merged) if merged else {}
+        return changes
 
 
-def annotated_history(history, notes, adapted):
-    updated = history.copy()
+def narrow(kwargs, visible, changes):
+    active = changes.get("activeTools")
+    if active is not None and len(active) < len(visible):
+        # Response validation must use exactly the set offered to the model.
+        kwargs["tools"] = {name: kwargs["tools"][name] for name in active}
+        for name in visible.keys() - kwargs["tools"].keys():
+            del visible[name]
+
+
+def model_history(rows, changes, adapted):
+    """Prefer a projected view without optional text before dropping a projection."""
+    notes = changes.get("notes")
+    projections = changes.get("replacements")
+    if not notes and not projections:
+        return rows, None, rows
+    view = rows.copy() if projections else rows
+    annotated = rows.copy() if notes else view
     index = 0
-    for position, row in enumerate(history):
-        if "call" in row:
-            if note := notes.get(str(index)):
-                text = compact_json(row["result"]) + "\n" + note
-                updated[position] = dict(row, result=_AnnotatedRead(text) if adapted else text)
-            index += 1
-    return updated
+    for position, row in enumerate(rows):
+        if "call" not in row:
+            continue
+        key = str(index)
+        index += 1
+        if projections and key in projections:
+            view[position] = annotated[position] = dict(row, result=projections[key])
+        if notes and key in notes:
+            text = compact_json(view[position]["result"]) + "\n" + notes[key]
+            annotated[position] = dict(row, result=_AnnotatedRead(text) if adapted else text)
+    return view, rows if projections else None, annotated

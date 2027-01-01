@@ -74,7 +74,9 @@ def check_request(payload, *, question_bytes=0, total=None, budget=None, on_read
 
     size = len(compact_json(payload).encode())
     if reason := Turn.limit_reason(question_bytes, size, total, budget):
-        raise PreflightLimit(reason)
+        failure = PreflightLimit(reason)
+        failure.size = size
+        raise failure
     if prepare is not None and prepare():
         raise RebuildRequest
     if on_ready is not None:

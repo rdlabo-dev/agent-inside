@@ -264,7 +264,7 @@ export function runtime<C extends object>({
 
     async function loop(): Promise<TurnResult> {
       const turn = new Turn();
-      const hooks = bindPlugins?.(turn, question, checkAccess);
+      const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
       let prepared: Awaited<ReturnType<Action<C>[typeof handlers]['prepare']>> | undefined;
@@ -424,16 +424,22 @@ export function runtime<C extends object>({
             continue;
           }
           if (limitReason) return { stop: 'limit', limitReason };
-          // Run once after the unmodified request fits. Optional text never displaces app data.
-          if (hooks && !compress && !classify) {
-            const changes = hooks.beforeGenerate(cmd, answerReads ?? visible, request);
+          const attempt = !compress && !classify ? hooks?.request(cmd, answerReads ?? visible, request) : undefined;
+          if (attempt) {
+            const pending = attempt.beforeGenerate();
+            const selection = pending;
+            if (selection) request.select(selection);
+            attempt.bind(request);
+            const changes = selection;
+
             if (changes) request.apply(changes, bytes => !checkSize(bytes));
           }
+          let response;
           if (!classify) progress(compress ? 'compress' : 'generate');
           checkAccess();
           signal?.throwIfAborted();
           const start = logger ? performance.now() : 0;
-          let reply, response, tokens;
+          let reply, tokens;
           try {
             reply = await request.send(signal, streamObserver);
             if (reply.response instanceof Error) throw reply.response;
@@ -469,12 +475,13 @@ export function runtime<C extends object>({
             const schema = visible.get(call.name)!.inputSchema;
             const parsed = await check(schema, structuredClone(call.args));
             if (parsed.issues) {
+              const issue = validationIssue(parsed.issues[0]);
               input = {
                 invalidCall: {
                   name: call.name,
                   args: call.args,
                   schema: request.inputSchema(call.name),
-                  ...validationIssue(parsed.issues[0]),
+                  ...issue,
                 },
               };
               continue steps;

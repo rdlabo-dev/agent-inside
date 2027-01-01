@@ -71,7 +71,7 @@ Raise before writing when the approved revision is stale. Managed actions report
 
 ### `AgentHooks`
 
-Run before_generate synchronously. Return None to leave the request unchanged.
+Register only the hooks you need. Return None to leave the request unchanged.
 
 ```text
 AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None)
@@ -83,6 +83,7 @@ Trusted local hooks with a unique ID such as 'stock-check'.
 
 Start the ID with a lowercase ASCII letter. Use only lowercase ASCII letters
 and digits, optionally separating words with a single hyphen.
+Hooks run synchronously.
 
 ```text
 AgentPlugin(id: str, hooks: AgentHooks)
@@ -111,14 +112,15 @@ BeforeGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get
 
 ### `BeforeGenerateOutput`
 
-Narrow the offered tools or add context and notes for this request only.
+Narrow tools, annotate current reads or supply context for this request.
 
-The agent intersects active_tools lists and appends text in registration order.
-An unknown tool name or invalid note invalidates this hook's entire proposal.
+Replacements change only the model's view. Notes annotate that view.
+Conflicting replacements keep the original result.
 
 - `active_tools: list[str] | tuple[str, ...]`
 - `context: str`
 - `notes: list[PluginNote] | tuple[PluginNote, ...]`
+- `replacements: list[_Replacement] | tuple[_Replacement, ...]`
 
 ### `Compression`
 
