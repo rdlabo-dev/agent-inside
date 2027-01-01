@@ -9,7 +9,7 @@ _ALL = get_args(Dimension.__value__)
 
 
 def unit_conversion(*, dimensions: list[Dimension] | tuple[Dimension, ...] = _ALL) -> AgentPlugin:
-    """Convert a named quantity exactly for one reading or an explicit request for each. Omit dimensions to enable all five."""
+    """Add exact conversions to the next model request. Omit dimensions to enable all five."""
     if dimensions is _ALL:
         return calculator("unit-conversion")
     if not isinstance(dimensions, (tuple, list)) or not dimensions:

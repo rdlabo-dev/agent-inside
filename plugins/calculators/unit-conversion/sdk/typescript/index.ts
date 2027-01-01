@@ -1,11 +1,12 @@
+import type { AgentPlugin } from '@agent-inside/core';
 import { calculator } from '#calculator';
 import type { UnitConversionOptions } from './types.js';
 
 const names = ['length', 'mass', 'volume', 'duration', 'energy'] as const;
 const supported = new Set<string>(names);
 
-/** Convert a named quantity exactly for one reading or an explicit request for each. Omit dimensions to enable all five. */
-export function unitConversion(options: UnitConversionOptions<typeof names> = {}) {
+/** Add exact conversions to the next model request. Omit dimensions to enable all five. */
+export function unitConversion(options: UnitConversionOptions<typeof names> = {}): AgentPlugin {
   if (
     !options ||
     typeof options !== 'object' ||

@@ -112,6 +112,22 @@ Compare final answers on your own questions, including the ones the tool
 cannot answer. A missing calculation leaves the ordinary model request
 intact. It does not force the model to ask for clarification.
 
+## Combine with an app plugin
+
+The note `1.25kg` describes the shipment. It cannot establish its net
+mass or whether a carrier accepts the parcel.
+
+This calculator uses only [`beforeGenerate`](../../../docs/reference/plugins.md#hook-signatures)
+(Python `before_generate`). It adds a note and leaves the final answer
+to the model.
+
+If your app shortens a lookup with `replacements`, keep item identifiers
+and row order intact. The calculator uses the original readings, even
+when registered after your plugin. The model receives the shorter view
+and any notes that fit. An `afterGenerate` reviewer can check the draft
+against those same original readings. A direct `answer` from another
+plugin bypasses model generation and draft review.
+
 ## Check one conversion offline
 
 After installation, call the public hook with a sample lookup. The

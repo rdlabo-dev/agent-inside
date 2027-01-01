@@ -20,11 +20,19 @@ for both to answer **1,875 g**. No plugin ran.
 | The model sees the right record and units but still makes arithmetic mistakes. | Try an optional calculator. Test a question it should handle and one it must leave alone. |
 | The model gets distracted by similar tools. | Test a plugin that narrows the list for one request. Check that it retains every tool needed for questions with multiple parts. |
 
-A plugin runs locally before the model answers or proposes tools. It can
-narrow the tool list, give the model context or attach a note to a lookup.
-It adds no model call. Extra text can increase input tokens. Compare the
-full task with the same model and tools, with and without the plugin.
-Check final answers, missed lookups, retries and cost.
+Start with the [hook](../docs/reference/plugins.md#hook-signatures) that
+matches the decision your app needs to make.
+
+| Decision | TypeScript | Python |
+| --- | --- | --- |
+| What should the next model request include? Can the app already answer from fresh reads? | `beforeGenerate` | `before_generate` |
+| How can the model fix invalid input? Can the app repair a read and submit it for validation again? | `onValidationError` | `on_validation_error` |
+| Should the agent reject a proposed batch or draft and try again? | `afterGenerate` | `after_generate` |
+
+The calculators use only the first hook. They add notes without making
+a model call. A review that requests a retry consumes another step.
+Compare final answers, missed lookups, retries and cost with and without
+the plugin.
 
 **Register only trusted code.** Plugins run inside your app. They can
 read the question, available tool definitions and all public arguments
@@ -41,11 +49,11 @@ The plugin checks the booking ID and adds `all paired` for two guests.
 Asking for the total leaves the request unchanged. Run the examples
 without credentials.
 
-Use the public `AgentPlugin` type with a stable ID and one synchronous
-hook. Call `getReads()` (Python `get_reads()`) only for questions that
-need a result. For tool selection, use just the question and tool
-definitions. Return nothing when unsure. Keep the code in your app or
-distribute it as a package. You can do both without Rust or a change to
+Use the public `AgentPlugin` type with a stable ID. For this example,
+one synchronous hook is enough. Call `getReads()` (Python `get_reads()`)
+only for questions that need a result. For tool selection, use just the
+question and tool definitions. Return nothing when unsure.
+Keep the code in your app or distribute it as a package. You can do both without Rust or a change to
 Agent Inside.
 
 <details>
@@ -56,11 +64,11 @@ and returns names in relevance order. Here an empty ranking means the
 ranker is unsure. The plugin leaves the request unchanged in that case.
 Returning an empty tool list would hide **every** tool.
 
-The [64 KiB request limit](../docs/reference/context.md#limits) applies
-before this hook runs. If the request still exceeds it after the SDK
-removes optional information, the agent stops with `request_size`.
-Reduce the registered catalog first. The ranker can only narrow a list
-that already fits.
+The SDK runs the ranker once before checking the
+[64 KiB request limit](../docs/reference/context.md#limits).
+A shorter list can make an oversized catalog fit. If the request still
+exceeds the limit after optional information is removed, the agent stops
+with `request_size`.
 
 ```ts
 import type { AgentPlugin, PluginTool } from '@agent-inside/core'
@@ -155,8 +163,12 @@ The filter above keeps only mass conversion notes. It does not restrict
 read access. Notes that fit reach the model in registration order.
 Test for conflicts when enabling both.
 
-For a successful conversion, the model sees the original result followed
-by a line like this.
+If another plugin supplies `replacements`, the model sees that view
+followed by any notes that fit. Calculators and review hooks still see
+the authorized original readings. Preserve row order and item identifiers
+in the view so each fact stays associated with the correct item.
+
+For a successful conversion, the calculator adds a line like this.
 
 ```json
 {"calculation":{"description":"Shipment mass (g)","fact":"1.25kg","field":"mass","plugin":"unit-conversion"}}
