@@ -1,7 +1,7 @@
-from agent_inside_length_facts import length_facts
+from agent_inside_length_comparison import length_comparison
 from tests.invoke import calculate
 
-plugin = length_facts()
+plugin = length_comparison()
 total = "Total length of the rope in millimeters."
 
 

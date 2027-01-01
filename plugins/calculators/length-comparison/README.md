@@ -12,7 +12,7 @@ needs at least 120 cm of usable rope. Should you include it?
 If the agent recommends this rope for **over** 120 cm of usable length,
 it might have used the total length or counted equality as “over”.
 **Fix the field descriptions first.** If the model still mishandles
-the comparison, the experimental `length-facts` plugin can calculate
+the comparison, the experimental `length-comparison` plugin can calculate
 the result locally.
 
 ## Make the two lengths clear in the tool
@@ -76,25 +76,25 @@ definitions, and all public arguments and results of eligible lookups
 from this turn.
 
 [Build and install the local SDK and calculator](../../README.md#install-a-local-package)
-from this checkout with `name=length-facts`. Keep your existing
+from this checkout with `name=length-comparison`. Keep your existing
 model and lookup.
 
 ```js
 import { createAgent } from '@agent-inside/core';
-import { lengthFacts } from '@agent-inside/length-facts';
+import { lengthComparison } from '@agent-inside/length-comparison';
 
 export function ropeAgent(model, readRope) {
-  return createAgent({ model, tools: { readRope }, plugins: [lengthFacts()] });
+  return createAgent({ model, tools: { readRope }, plugins: [lengthComparison()] });
 }
 ```
 
 ```python
 from agent_inside import Agent
-from agent_inside_length_facts import length_facts
+from agent_inside_length_comparison import length_comparison
 
 
 def rope_agent(model, read_rope):
-    return Agent(model, tools=[read_rope], plugins=[length_facts()])
+    return Agent(model, tools=[read_rope], plugins=[length_comparison()])
 ```
 
 The model gets the original record and, when the calculator can match a
@@ -139,9 +139,9 @@ followed by `usable(cm)>120: false` without a model or credentials.
 Save as `check-length.mts` and run `node check-length.mts` with Node 24.
 
 ```ts
-import { lengthFacts } from '@agent-inside/length-facts'
+import { lengthComparison } from '@agent-inside/length-comparison'
 
-const check = lengthFacts().hooks.beforeGenerate
+const check = lengthComparison().hooks.beforeGenerate
 if (!check) throw new Error('Missing length hook')
 const properties = {
   total: { type: 'integer', description: 'Total length of the rope (mm)' },
@@ -167,9 +167,9 @@ environment where you installed the wheel.
 ```python
 import json
 from agent_inside import BeforeGenerateInput, PluginRead, PluginTool
-from agent_inside_length_facts import length_facts
+from agent_inside_length_comparison import length_comparison
 
-check = length_facts().hooks.before_generate
+check = length_comparison().hooks.before_generate
 assert check is not None
 properties = {
     "total": {"type": "integer", "description": "Total length of the rope (mm)"},

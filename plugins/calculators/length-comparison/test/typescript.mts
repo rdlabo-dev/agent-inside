@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { lengthFacts } from '@agent-inside/length-facts';
+import { lengthComparison } from '@agent-inside/length-comparison';
 import { calculate } from './tests/invoke.mts';
 
-const plugin = lengthFacts();
+const plugin = lengthComparison();
 const total = 'Total length of the rope in millimeters.';
 
 function facts(question: string) {

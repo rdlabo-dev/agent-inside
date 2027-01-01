@@ -118,7 +118,7 @@ package offline.
 | A tool reports… | The user asks… | A calculator can add… |
 | --- | --- | --- |
 | Shipment mass of 1,250 g | What is the shipment mass in kilograms? | `1.25kg` from `unit-conversion` |
-| Usable rope length of 120 cm | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` from `length-facts` |
+| Usable rope length of 120 cm | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` from `length-comparison` |
 
 The prototypes supplied 3 of 32 requested conversions and 10 of 32
 requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
@@ -132,13 +132,13 @@ entry and its import to try the other on its own.
 ```js
 import { createAgent } from '@agent-inside/core'
 import { unitConversion } from '@agent-inside/unit-conversion'
-import { lengthFacts } from '@agent-inside/length-facts'
+import { lengthComparison } from '@agent-inside/length-comparison'
 
 export function stockAgent(model, findStock) {
   return createAgent({
     model,
     tools: { findStock },
-    plugins: [unitConversion({ dimensions: ['mass'] }), lengthFacts()],
+    plugins: [unitConversion({ dimensions: ['mass'] }), lengthComparison()],
   })
 }
 ```
@@ -146,14 +146,14 @@ export function stockAgent(model, findStock) {
 ```python
 from agent_inside import Agent
 from agent_inside_unit_conversion import unit_conversion
-from agent_inside_length_facts import length_facts
+from agent_inside_length_comparison import length_comparison
 
 
 def stock_agent(model, find_stock):
     return Agent(
         model,
         tools=[find_stock],
-        plugins=[unit_conversion(dimensions=["mass"]), length_facts()],
+        plugins=[unit_conversion(dimensions=["mass"]), length_comparison()],
     )
 ```
 
@@ -189,7 +189,7 @@ repository root, run the assignment for the directory in your checkout.
 | Calculator | Shell command |
 | --- | --- |
 | Convert measurements | `name=unit-conversion` |
-| Compare lengths | `name=length-facts` |
+| Compare lengths | `name=length-comparison` |
 
 Build the chosen package in that shell.
 
