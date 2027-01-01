@@ -149,14 +149,16 @@ Agent(model, tools=tools, plugins=[unit_conversion(dimensions=["mass"])])
 Each calculator uses the same public hook as your own plugins. It looks
 for one matching column and declines uncertain cases independently.
 The filter above keeps only mass conversion notes. It does not restrict
-read access. Notes that fit reach the model in registration order.
+read access. When included, notes appear in registration order.
 
-If another plugin supplies `replacements`, the SDK uses that view only
-if the full request fits the [64 KiB limit](../docs/reference/context.md#limits).
-Otherwise, it keeps the original results. The SDK then adds any notes that fit.
+If another plugin supplies `replacements`, keep every row in its original
+position with its identifier so each calculation matches the right item.
 Calculators and review hooks still see the authorized original readings.
-Preserve row order and item identifiers in the replacement view so each
-fact stays associated with the correct item.
+
+The [64 KiB limit](../docs/reference/context.md#limits) applies to the
+full model request. If the replacement fits only without the notes, the
+SDK can send it without them. If the SDK falls back to the original
+results, it does not retry the replacement's notes with those results.
 
 For a successful conversion, the calculator adds a line like this.
 
