@@ -1,11 +1,9 @@
 mod catalog;
 mod compression;
-mod decimal;
 mod http;
 mod model_json;
-mod plugin_id;
+mod plugins;
 mod policy;
-mod read_facts;
 mod reads;
 mod repair;
 mod snapshot;
@@ -295,6 +293,7 @@ impl Turn {
             .read_outputs
             .iter()
             .filter_map(|(name, schema)| Some((name, schema.as_ref()?)))
+            .filter(|(_, schema)| !catalog::unconstrained(schema))
             .peekable();
         if details.is_none() && definitions.peek().is_none() {
             return;
@@ -494,7 +493,7 @@ impl Turn {
                 && !self.history.iter().any(|entry| entry["call"] == call)
             {
                 // The first call already consumed its step at generation.
-                // A truncated batch must not look like a complete measurement.
+                // A truncated batch must not be disclosed as a complete set.
                 if self.queued.len() > usize::from(self.remaining) {
                     self.incomplete_reads = true;
                 } else {
@@ -617,9 +616,7 @@ impl Turn {
                 }
                 // One definition cannot describe results from conflicting or omitted schemas.
                 if let Some(name) = call_name(&call) {
-                    let schema = input["outputSchema"]
-                        .as_str()
-                        .filter(|s| !catalog::unconstrained(s));
+                    let schema = input["outputSchema"].as_str();
                     self.read_outputs
                         .entry(name.to_owned())
                         .and_modify(|old| {

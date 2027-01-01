@@ -1,0 +1,110 @@
+# Agent plugins
+
+Use a plugin to narrow the tools for **one model request**, supply a short
+hint, or annotate an authorized lookup. To try it offline, follow the
+[TypeScript](../typescript/agent.md#adjust-the-next-model-request) or
+[Python](../python/agent.md#adjust-the-next-model-request) booking example.
+
+Register trusted objects in `plugins` when creating an agent. Each object
+has an `id` and `hooks`. Start the ID with a lowercase ASCII letter. Use
+lowercase ASCII letters, digits and single hyphens between words. Invalid
+or duplicate IDs fail at agent creation. Keep versions in the package.
+
+## When the hook runs
+
+The SDK calls `hooks.beforeGenerate` in TypeScript or
+`hooks.before_generate` in Python synchronously before the model answers
+or proposes tools. This includes the first request, the next request after
+a batch of lookups, corrections and a final reply without tools. The hook
+works the same way in `run`, `stream` and host-side `handle`.
+
+The ordinary request must first fit the [64 KiB limit](context.md#limits).
+If the request still exceeds it after the SDK removes optional information,
+the agent stops with `request_size`. Neither the hooks nor the model run
+for that request. Shorten the tool definitions or register fewer tools.
+`activeTools` (Python `active_tools`) can only narrow a catalog that fits.
+
+Rebuilding a request to fit the limit adds no hook call. The SDK skips
+hooks during routing, classification, history compression, direct tool
+calls and MCP requests. A hook cannot replace model or tool execution,
+return a final answer, or approve a change.
+
+## What the hook receives
+
+Every plugin sees the same original input. Treat it as read-only. See
+`BeforeGenerateInput` in [TypeScript](@agent-inside.core.md#beforegenerateinput)
+and [Python](python.md#beforegenerateinput).
+
+| TypeScript | Python | Value |
+| --- | --- | --- |
+| `question` | `question` | The user's question for this turn. |
+| `step` | `step` | Zero-based count of ordinary model requests within this turn. A correction or final answer advances it. |
+| `tools` | `tools` | Available definitions, each with `name`, `description`, `inputSchema` and optional `outputSchema` (Python `input_schema`, `output_schema`). |
+| `getReads()` | `get_reads()` | New authorized lookups in execution order. Each has a `tool` definition, public `args` and public `result`. |
+| `answerOnly` | `answer_only` | The model must answer without tools. The list is empty. You can still annotate a lookup. |
+
+For example, a single model request at step 0 can trigger two lookups.
+The next model request is step 1 even though each lookup used a step of
+the execution budget (`limits.maxSteps` or `limits["max_steps"]`).
+Each new question starts again at 0.
+
+The `tools` list describes **this request**. Each read's `tool` carries the
+definition offered **when the model requested that lookup**. Interpret
+`args` using that definition. For example, if a temperature input changes
+from Celsius to Fahrenheit between requests, the earlier reading of 22
+still has its Celsius input schema.
+
+The read function expires when the hook returns. It runs no tools.
+The first request has no reads, even in a saved conversation. A later
+request can include earlier reads **from this turn** alongside newer
+ones. Use their indices from this invocation. If the batch was truncated,
+argument validation changed the input or the SDK cannot verify the output
+schemas, the hook gets no reads. Loss of required access stops the turn.
+Keep application checks in place even when the agent has plugins.
+
+## What the hook returns
+
+Return `undefined` in TypeScript or `None` in Python to leave the request
+alone. Otherwise return an object or dictionary containing any of these
+fields. The SDK runs plugins in registration order. See
+`BeforeGenerateOutput` in [TypeScript](@agent-inside.core.md#beforegenerateoutput)
+and [Python](python.md#beforegenerateoutput).
+
+| TypeScript | Python | Effect for this request |
+| --- | --- | --- |
+| `activeTools` | `active_tools` | Offer only names present in every supplied list. The original order is preserved. An empty list offers no tools. |
+| `context` | `context` | Add text before the question. This text **goes to the model**. The app's private `context` passed to tools stays separate. |
+| `notes` | `notes` | Append text to individual lookup results. Each entry has a zero-based `readIndex` (Python `read_index`) and `text`. |
+
+For example, one plugin keeps `tables` and `hours`. Another keeps `tables`
+and `menu`. Only `tables` is offered. The SDK rejects a model call for
+a tool outside that set. The next generation starts from the currently
+authorized tools again. Use the app's access checks and `enabled` to enforce
+permissions. A filter can accidentally hide a necessary tool.
+
+The SDK joins context strings and notes on the same read with line breaks
+in registration order. A result with notes reaches the model as the original
+JSON followed by those lines. The SDK does not resolve conflicts between
+notes. Check combined plugins in both orders. Hints can add input tokens.
+They leave saved evidence unchanged, though the model may repeat them in
+an answer or proposed call.
+
+## Failures and trust
+
+- A hook that throws, returns an asynchronous result, names an unavailable
+  tool, refers to a missing read, or returns malformed data loses its entire
+  proposal. Other plugins can still contribute.
+- Keep each context string and note nonblank and at most 16 KiB in UTF-8.
+  A serialized proposal must fit in 64 KiB. The [ordinary request](context.md#limits)
+  takes priority. The SDK can drop extra text to preserve tools and history.
+  Valid tool filters still apply when the hints do not fit. Keep hooks
+  fast and free of side effects.
+- **Install only code you trust with every public field.** The original
+  [calculator prototype](https://github.com/rdlabo-dev/agent-inside/tree/23d3747f20e9a58b8911b5bbe953ddf1edf23821)
+  withheld values until calculators agreed on a column. Here a plugin
+  can inspect the complete public results of all eligible lookups.
+  Lazy access saves copying. It provides no field-level isolation.
+- The SDK supplies no tool execution functions, private application context
+  or credentials through the hook. Keep secrets out of public descriptions,
+  inputs and results. Plugins run in the app process without a sandbox.
+  Expiring the read function cannot recall data that a plugin already copied.

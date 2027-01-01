@@ -14,30 +14,20 @@ impl Turn {
     }
 
     #[staticmethod]
-    #[pyo3(name = "valid_read_plugins")]
-    fn py_valid_read_plugins(ids: &str) -> bool {
-        Self::valid_read_plugins(ids)
+    #[pyo3(name = "valid_plugins")]
+    fn py_valid_plugins(ids: &str) -> bool {
+        Self::valid_plugins(ids)
     }
 
-    #[pyo3(name = "read_fields")]
-    fn py_read_fields(&self, schemas: &str, count: usize) -> Option<String> {
-        self.read_fields(schemas, count)
-    }
-
-    #[pyo3(name = "read_measurement")]
-    fn py_read_measurement(&self, selections: &str) -> Option<String> {
-        self.read_measurement(selections)
+    #[pyo3(name = "reads_match")]
+    fn py_reads_match(&self, schemas: &str) -> bool {
+        self.reads_match(schemas)
     }
 
     #[staticmethod]
-    #[pyo3(name = "read_fact_size")]
-    fn py_read_fact_size(fact: &str) -> usize {
-        Self::read_fact_size(fact)
-    }
-
-    #[pyo3(name = "read_facts")]
-    fn py_read_facts(&self, replies: &str) -> Option<String> {
-        self.read_facts(replies)
+    #[pyo3(name = "plugin_changes")]
+    fn py_plugin_changes(names: &str, read_count: usize, replies: &str) -> Option<String> {
+        Self::plugin_changes(names, read_count, replies)
     }
 
     #[staticmethod]

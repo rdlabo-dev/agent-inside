@@ -70,6 +70,14 @@ node --input-type=module -e 'process.getBuiltinModule = undefined; await import(
 node -p 'JSON.stringify({...require("./package.json"),devDependencies:require(process.argv[1]).devDependencies})' "$manifest" > package.next
 mv package.next package.json
 npm install --ignore-scripts --no-audit --no-fund --omit=dev --save-exact zod@4.5.4
+# Running local tests before a build must not ship machine-specific bytecode.
+python - <<'PYTHON'
+from pathlib import Path
+from zipfile import ZipFile
+
+with ZipFile(next(Path.cwd().glob("agent_inside-*.whl"))) as package:
+    assert not any(name.endswith(".pyc") for name in package.namelist())
+PYTHON
 uv pip install ./*.whl
 python -c 'from importlib.metadata import version; import sys; assert version("agent-inside") == sys.argv[1]' "$python_version"
 test -z "$(find node_modules/@modelcontextprotocol -mindepth 1 -print -quit 2>/dev/null)"
@@ -95,7 +103,7 @@ if [ "${1:-}" = --updates ]; then
 fi
 python -B test/python_guides.py
 python -m mypy --strict test/public.py test/compat/consumer.py readme.py lookup.py plugin.py booking.py testing.py
-tsc --allowJs --checkJs --strict --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts plugin.mts booking.mts testing.mts
+tsc --allowJs --checkJs --strict --noUncheckedIndexedAccess --noEmit --skipLibCheck --target es2023 --module nodenext readme.mjs lookup.mts plugin.mts booking.mts testing.mts
 tsc -p test --skipLibCheck false
 tsc -p test/tsconfig.worker.json
 # Check inferred exports after moving declarations away from their source and its relative imports.
@@ -105,8 +113,8 @@ node test/compat/consumer.ts
 python -B test/compat/consumer.py
 node test/agent.mjs
 python -B test/agent.py
-node test/read-facts.mjs
-python -B test/read_facts.py
+node test/plugins.mjs
+python -B test/plugins.py
 node test/stream.mjs
 python -B test/stream.py
 node test/model.mjs

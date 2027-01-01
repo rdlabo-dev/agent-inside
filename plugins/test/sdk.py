@@ -3,10 +3,10 @@
 import json
 from copy import deepcopy
 from pathlib import Path
-from typing import Annotated, TypedDict
+from typing import Annotated, Any, TypedDict
 
-from agent_inside import Agent, memory_storage, tool
-from pydantic import Field
+from agent_inside import Agent, AgentHooks, AgentPlugin, memory_storage, tool
+from pydantic import Field, JsonValue
 
 PANEL = json.loads(Path("dist/panel.json").read_text())
 
@@ -99,6 +99,7 @@ async def journey(row, plugins, shape, revoke=False):
 
 
 async def replay(by_id):
+    await check_siblings(by_id)
     all_reports = {}
     for shape in ("single", "record", "list"):
         report = []
@@ -127,3 +128,44 @@ async def replay(by_id):
     first = next(row for row in PANEL["cases"] if row[4])
     await journey([*first[:4], first[4][:1], None], list(by_id.values()), "record", True)
     return all_reports
+
+
+async def check_siblings(by_id):
+    for key, question, field, description, kind, data, expected in PANEL["siblings"]:
+        Measurement = TypedDict("Measurement", {field: Annotated[int, Field(description=description)]})
+        schemas = {
+            "same": Measurement,
+            "unknown": Any,
+            "json": JsonValue,
+            "unrelated": TypedDict("Item", {"status": str}),
+        }
+
+        @tool()
+        def first() -> Measurement:
+            """Read an item"""
+            return data[0]
+
+        @tool()
+        def second() -> schemas[kind]:
+            """Read an item"""
+            return data[1]
+
+        seen, requests = [], []
+
+        def inspect(ctx):
+            if ctx.step:
+                seen.append([r.result for r in ctx.get_reads()])
+
+        observer = AgentPlugin(id="inspect-reads", hooks=AgentHooks(before_generate=inspect))
+
+        class Scripted:
+            def generate(self, text, **options):
+                requests.append(options)
+                if len(requests) == 1:
+                    return {"calls": [dict(name=name, args={}) for name in ("first", "second")]}
+                return {"text": "done"}
+
+        await Agent(Scripted(), tools=[first, second], plugins=[by_id[key], observer]).run(question)
+        assert same_json(seen, [data]), (key, kind)
+        outputs = [entry["result"] for entry in requests[1]["history"]]
+        assert same_json(outputs, expected), (key, kind, outputs)

@@ -23,6 +23,6 @@ for (const question of [reading.question, 'What is the total for booking B42?'])
   if (question === reading.question) {
     const [row, note] = output.value.split('\n');
     assert.deepEqual(JSON.parse(row), record);
-    assert.equal(JSON.parse(note).calculation.fact, 'all paired');
+    assert.equal(note, 'all paired');
   } else assert.deepEqual(output, { type: 'json', value: record });
 }

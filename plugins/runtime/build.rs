@@ -2,7 +2,7 @@
 use std::{env, fs, path::PathBuf};
 
 fn main() {
-    // The calculators iterate over bounded readings and do not recurse.
+    // The calculators inspect one record or list and at most one named list per path.
     if env::var("CARGO_CFG_TARGET_ARCH").as_deref() == Ok("wasm32") {
         println!("cargo:rustc-cdylib-link-arg=-zstack-size=65536");
     }

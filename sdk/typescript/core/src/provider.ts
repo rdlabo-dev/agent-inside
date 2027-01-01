@@ -11,16 +11,26 @@ import type {
   LanguageModelV4Usage,
   SharedV4ProviderMetadata,
 } from '@ai-sdk/provider';
-import type { Attachment, Entry, Inference, Catalog, ModelOptions, StreamObserver } from './types.js';
+import type {
+  Attachment,
+  Entry,
+  Inference,
+  Catalog,
+  ModelTool,
+  ModelOptions,
+  PluginChanges,
+  ReadPair,
+  StreamObserver,
+} from './types.js';
 
-function prompt(system: string, question: string, history: Entry[], facts?: readonly (string | null)[]) {
+function prompt(system: string, question: string, history: Entry[], notes?: PluginChanges['notes']) {
   const messages: LanguageModelV4Prompt = [{ role: 'system', content: system }];
-  function addRead({ call, result }: Extract<Entry, { call: unknown }>, toolCallId: string, fact?: string) {
+  function addRead({ call, result }: ReadPair, toolCallId: string, note?: string) {
     const ref = { toolCallId, toolName: call.name };
     // Some providers flatten both text and JSON results into one string.
     const output =
-      fact !== undefined
-        ? { type: 'text' as const, value: fact }
+      note !== undefined
+        ? { type: 'text' as const, value: JSON.stringify(result) + '\n' + note }
         : typeof result === 'string'
           ? { type: 'text' as const, value: `'${result}'` }
           : { type: 'json' as const, value: result };
@@ -45,7 +55,7 @@ function prompt(system: string, question: string, history: Entry[], facts?: read
   let index = 0;
   for (const entry of history) {
     if ('call' in entry) {
-      addRead(entry, 'read' + index, facts?.[index] ?? undefined);
+      addRead(entry, 'read' + index, notes?.[index]);
       index++;
     }
   }
@@ -89,7 +99,7 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
   function prepare(
     cmd: Inference,
     question: string,
-    visible: Catalog,
+    visible: Map<string, ModelTool>,
     { files, output, compact }: { files: readonly Attachment[]; output?: string; compact?: boolean },
   ) {
     if (cmd.screen) question = cmd.screen + question;
@@ -121,15 +131,25 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
     const bytes = jsonBytes(options);
     return {
       bytes,
+      offered,
       outputs,
-      includeFacts(facts: readonly (string | null)[], fits: (bytes: number) => boolean) {
-        const annotated = prompt(system, question, cmd.history, facts);
+      apply({ activeTools, context, notes }: PluginChanges, fits: (bytes: number) => boolean) {
+        // Use the same per-request catalog for dispatch, streaming and input validation.
+        if (activeTools) {
+          const selected = new Set(activeTools);
+          for (const name of visible.keys()) if (!selected.has(name)) visible.delete(name);
+          options.tools = options.tools!.filter(tool => visible.has(tool.name));
+        }
+        if (!context && !notes) return;
+        const text = context ? 'Context:\n' + context + '\n\n' + question : question;
+        const annotated = prompt(system, text, cmd.history, notes);
         if (fits(jsonBytes({ ...options, prompt: annotated.messages }))) {
           view = annotated;
           options.prompt = view.messages;
         }
       },
       inputSchema(name: string) {
+        if (!visible.has(name)) return;
         const definitions: typeof tools = JSON.parse(offered);
         return definitions.find(tool => tool.name === name)?.inputSchema;
       },
@@ -626,7 +646,7 @@ async function consumeStream(
       }
       if ((part.type === 'tool-input-start' || part.type === 'tool-call') && !sawTool()) {
         observer.onReset?.();
-        observer.onTool?.(part.toolName);
+        observer.onTool?.(visible.has(part.toolName) ? part.toolName : undefined);
       }
       switch (part.type) {
         case 'stream-start':

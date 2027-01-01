@@ -1,9 +1,9 @@
 use crate::types::Number;
-use alloc::string::{String, ToString};
+use alloc::string::String;
 
 impl Number {
     pub fn parse(s: &str) -> Option<Self> {
-        let (whole, fraction) = s.split_once('.').unwrap_or((s, ""));
+        let (whole, fraction) = crate::unit::split_first(s, ".").unwrap_or((s, ""));
         if s.len() > 38
             || whole.is_empty()
             || s.ends_with('.')
@@ -26,9 +26,18 @@ impl Number {
     }
 
     pub fn decimal(self) -> String {
-        let raw = self.raw.to_string();
         if self.raw == 0 {
-            return raw;
+            return String::from("0");
+        }
+        // A signed 128-bit integer has at most 39 decimal digits.
+        let mut raw = String::with_capacity(39);
+        let mut magnitude = self.raw.unsigned_abs();
+        while magnitude > 0 {
+            raw.insert(0, (b'0' + (magnitude % 10) as u8) as char);
+            magnitude /= 10;
+        }
+        if self.raw < 0 {
+            raw.insert(0, '-');
         }
         let point = raw.len() as i64 - i64::from(self.places);
         crate::decimal::render(raw.trim_end_matches('0'), point)

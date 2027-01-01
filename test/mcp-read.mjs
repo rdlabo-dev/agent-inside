@@ -2,7 +2,7 @@ import { type as ark } from 'arktype';
 import assert from 'node:assert/strict';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
-import { tool } from '@agent-inside/core';
+import { createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { createMcpServer } from '@agent-inside/mcp';
 import { tables, booking, calls } from './tools.ts';
@@ -23,7 +23,25 @@ assert.throws(
   () => createMcpServer({ name: 'venue', version: '1', tools: { converted, alias: converted } }),
   /Duplicate tool id/,
 );
+// Filtering this agent's catalog must not affect the same app function or MCP.
+const hooks = [];
+function beforeGenerate({ tools }) {
+  hooks.push(tools.map(t => t.name));
+  return { activeTools: [] };
+}
+const agent = createAgent({
+  model: {
+    async doGenerate({ tools }) {
+      assert.deepEqual(tools, []);
+      return { content: [{ type: 'text', text: 'Skipped' }] };
+    },
+  },
+  tools: { converted },
+  plugins: [{ id: 'skip', hooks: { beforeGenerate } }],
+});
+assert.equal((await agent.run('Skip the lookup')).output, 'Skipped');
 const direct = await converted({ guests: 2 });
+assert.deepEqual(hooks, [['converted']]);
 assert.deepEqual(direct, { seats: '3' });
 
 const invalid = tool({
@@ -65,6 +83,7 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     received = undefined;
     const seats = await client.callTool({ name: 'converted', arguments: { guests: 2 } });
     assert.deepEqual(seats.structuredContent, direct);
+    assert.deepEqual(hooks, [['converted']]);
     assert.ok(received instanceof AbortSignal);
     const info = tools.find(t => t.name === 'tables');
     assert.equal(info.inputSchema.properties.guests.type, 'integer');

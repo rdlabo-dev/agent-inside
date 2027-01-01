@@ -4,7 +4,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import TestCase
 
-from agent_inside import Agent, AgentError, memory_storage, tool
+from agent_inside import Agent, AgentError, AgentHooks, AgentPlugin, memory_storage, tool
 from agent_inside.providers import chat, create_google, create_openai
 from pydantic import BaseModel, Field
 from turn import capture
@@ -485,6 +485,14 @@ async def main():
         assert turn.get("totalTokens") == (total if reason else None)
 
     # 7. ASGI SSE emits progress, text, reset, result
+    sent, hooks = [], []
+
+    def before_generate(ctx):
+        reads = ctx.get_reads()
+        hooks.append(ctx.step)
+        if reads:
+            return {"active_tools": [], "notes": [{"read_index": 0, "text": "Last slot: " + reads[0].result[-1]}]}
+
     model = _scripted_openai(
         [
             _aiter(
@@ -502,11 +510,15 @@ async def main():
                     _openai_chunk(total_tokens=6),
                 ]
             ),
-        ]
+        ],
+        on_call=sent.append,
     )
-    agent = Agent(model, tools=[tables])
+    last_slot = AgentPlugin(id="last-slot", hooks=AgentHooks(before_generate=before_generate))
+    agent = Agent(model, tools=[tables], plugins=[last_slot])
     status, frames = await _asgi_sse(agent, {"question": "Table for 2?"}, context={"guest": "Ada"})
     assert status == 200
+    assert hooks == [0, 1] and not sent[1].get("tools")
+    assert sent[1]["messages"][-1]["content"] == '["19:00","20:00"]\nLast slot: 20:00'
     assert frames == [
         {"event": "progress", "data": {"stage": "generate"}},
         {"event": "text", "data": "Checking..."},

@@ -16,37 +16,61 @@ Run examples that use `await` inside your app’s async handler. Close the clien
 | --- | --- | --- |
 | `model` | Propose tool calls and turn their results into answers | Use the model from `create_openai()` |
 | `tools` | Register the tools the agent can call | Register `tables` to check availability |
-| `plugins` | [Add a calculated fact after a lookup](#add-a-calculated-fact-after-a-lookup) | Omit for ordinary lookups |
+| `plugins` | [Adjust the next model request](#adjust-the-next-model-request) | Omit for ordinary lookups |
 | `limits` | [Limit steps](#limit-steps-per-question) per question | Keep the default of five |
 | `router` | [Choose a classifier](#route-questions-by-difficulty) for a three-tier model | Omit it for a single model |
 | `version` | Check that the tool contract still matches when resuming a saved operation | Omit it for lookups. Set it for [booking changes](../../docs/python/approval.md#request-approval-in-chat) |
 | `logger` | Record model and tool calls | [Enable logging](../../docs/python/agent.md#log-calls-and-token-usage) as needed |
 
 <!-- text=agent-plugin-install -->
-If you already have a trusted calculator, pass it alongside the same tools. With your model, `get_booking` tool and `GuestPairs` class, use `Agent(model, tools=[get_booking], plugins=[GuestPairs()])`. Compare the same questions with and without that option.
+With your model, the [booking tool above](#let-the-model-choose-between-tools) and `pairs` below, register the plugin on one agent. Omit `plugins` to compare.
+
+```python id=agent-plugin-register
+booking_agent = Agent(model, tools=[get_booking], plugins=[pairs])
+```
 
 ```python id=agent-plugin
-from agent_inside import ReadMeasurement
+from re import fullmatch
+
+from agent_inside import (
+    AgentHooks, AgentPlugin, BeforeGenerateInput, BeforeGenerateOutput, PluginRead, PluginTool,
+)
 
 
-class GuestPairs:
-    id = "guest-pairs"
+def guest_pairs(ctx: BeforeGenerateInput) -> BeforeGenerateOutput | None:
+    target = fullmatch(r"Can every guest on booking (\w+) sit in a pair\?", ctx.question)
+    if not target:
+        return None
 
-    def matches_field(self, question: str, field: str, description: str) -> bool:
-        return question == "Can every guest on booking B42 sit in a pair?" and description == "Party size"
+    reads = ctx.get_reads()
+    if len(reads) != 1:
+        return None
+    read = reads[0]
+    if read.tool.name != "get_booking" or read.args != {"booking_id": target[1]}:
+        return None
+    guests = read.result.get("guests") if isinstance(read.result, dict) else None
+    if type(guests) is not int or guests < 1:
+        return None
 
-    def provide_read_facts(self, reading: ReadMeasurement) -> tuple[str, ...] | None:
-        if any("." in n for n in reading.values):
-            return None
-        return tuple("all paired" if int(n) % 2 == 0 else "one left over" for n in reading.values)
+    text = "all paired" if guests % 2 == 0 else "one left over"
+    return {"notes": [{"read_index": 0, "text": text}]}
 
 
-reading = ReadMeasurement("Can every guest on booking B42 sit in a pair?", "guests", "Party size", ("5",))
-pairs = GuestPairs()
-if pairs.matches_field(reading.question, reading.field, reading.description):
-    facts = pairs.provide_read_facts(reading)
-    if facts:
-        print(facts[0])  # one left over
+pairs = AgentPlugin(id="guest-pairs", hooks=AgentHooks(before_generate=guest_pairs))
+sample = PluginRead(
+    tool=PluginTool(name="get_booking", description="Look up a booking", input_schema={}),
+    args={"booking_id": "B42"},
+    result={"guests": 5, "total": 100},
+)
+reading = BeforeGenerateInput(
+    question="Can every guest on booking B42 sit in a pair?",
+    step=1,
+    answer_only=True,
+    tools=(),
+    get_reads=lambda: (sample,),
+)
+if changes := guest_pairs(reading):
+    print(changes["notes"][0]["text"])  # one left over
 ```
 
 ```python id=agent-conversation
