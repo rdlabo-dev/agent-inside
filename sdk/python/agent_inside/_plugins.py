@@ -93,7 +93,7 @@ def _invoke(callback, question, step, definitions, source, answer_only, check_ac
             raise RuntimeError("get_reads is only available during before_generate")
         check_access()
         if cached is None:
-            cached = deepcopy(source())
+            cached = source()
             check_access()
         return cached
 
@@ -109,7 +109,8 @@ def before_generate(callbacks, turn, question, step, cmd, specs, read_specs, ref
     answer_only = bool(cmd.get("answerOnly"))
     definitions = compact_json(specs)
     question = str.__str__(question)
-    rows = reads = None
+    rows = None
+    encoded = {}
     denied = None
 
     def check_access():
@@ -146,20 +147,20 @@ def before_generate(callbacks, turn, question, step, cmd, specs, read_specs, ref
         return rows
 
     def source():
-        nonlocal reads
-        if reads is None:
-            if not (entries := eligible()):
-                return ()
-            # Calls in one batch can share a definition. A later call to the same tool may not.
-            tools, items = {}, []
-            for row, spec in zip(entries, read_specs, strict=True):
-                call = row["call"]
-                key = id(spec)
-                if key not in tools:
-                    tools[key] = _tool(call["name"], json.loads(compact_json(spec)))
-                items.append(PluginRead(tools[key], call["args"], row["result"]))
-            reads = tuple(items)
-        return reads
+        if not (entries := eligible()):
+            return ()
+        # Share only the encoded definition across hooks. Each hook gets its own
+        # objects, and a later call to the same tool can have a different schema.
+        tools, items = {}, []
+        for row, spec in zip(entries, read_specs, strict=True):
+            call = row["call"]
+            key = id(spec)
+            if key not in tools:
+                if key not in encoded:
+                    encoded[key] = compact_json(spec)
+                tools[key] = _tool(call["name"], json.loads(encoded[key]))
+            items.append(PluginRead(tools[key], deepcopy(call["args"]), deepcopy(row["result"])))
+        return tuple(items)
 
     replies = []
     check_access()
