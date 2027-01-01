@@ -19,8 +19,5 @@ export function unitConversion(options: UnitConversionOptions<typeof names> = {}
   const allowed = new Set<string>(dimensions);
   if (allowed.size !== dimensions.length || [...allowed].some(name => !supported.has(name)))
     throw new TypeError('Expected unique supported dimensions');
-  return calculator('unit-conversion', (engine, description) => {
-    const dimension = engine.dimension(description);
-    return dimension !== undefined && allowed.has(dimension);
-  });
+  return calculator('unit-conversion', [...allowed]);
 }

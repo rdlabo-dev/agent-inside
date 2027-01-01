@@ -1,4 +1,4 @@
-# Calculator plugins for read-only tools
+# When does an agent need a plugin?
 
 A customer asks for the weight of a parcel in grams. Your shipping tool
 returns `1.875`. Is the model missing a unit, or did it get the conversion
@@ -14,89 +14,157 @@ for both to answer **1,875 g**. No plugin ran.
 | What you see | What to try |
 | --- | --- |
 | The lookup returns the wrong record or value. | Fix the lookup and check access in the app. |
-| A number has a fixed meaning, but the model lacks the unit, scope or tax basis. | Describe it once in the public output schema. See [TypeScript](../docs/typescript/tools.md#describe-ambiguous-output-fields) or [Python](../docs/python/tools.md#describe-ambiguous-output-fields). |
+| The model lacks the unit, scope or tax basis. | Describe each field once in the public output schema. See [TypeScript](../docs/typescript/tools.md#describe-ambiguous-output-fields) or [Python](../docs/python/tools.md#describe-ambiguous-output-fields). |
 | The unit varies by row, or the answer must always include it. | Return the unit with each value. A [request limit](../docs/reference/context.md#limits) can hide the schema. |
-| The app already applies a rounding policy or determines whether stock can be sold. | Return the authorized result of that calculation from the tool. |
-| The model sees the right measurement but still gets the math wrong. | Try a calculator on that agent. Test a question it should handle and one it must leave alone. |
+| The app already applies a rounding policy or determines whether stock can be sold. | Return the authorized decision from the tool. |
+| The model sees the right record and units but still makes arithmetic mistakes. | Try an optional calculator. Test a question it should handle and one it must leave alone. |
+| The model gets distracted by similar tools. | Test a plugin that narrows the list for one request. Check that it retains every tool needed for questions with multiple parts. |
 
-A calculator runs locally after an authorized lookup. It can add a fact
-to the next model request. The model still sees the original result and
-writes the final answer. The calculation adds no model call. It can add
-input tokens. The SDK keeps the original tool result in storage and leaves
-MCP responses unchanged.
+A plugin runs locally before the model answers or proposes tools. It can
+narrow the tool list, give the model context or attach a note to a lookup.
+It adds no model call. Extra text can increase input tokens. Compare the
+full task with the same model and tools, with and without the plugin.
+Check final answers, missed lookups, retries and cost.
 
-| A tool already reports… | The user asks… | A calculator can add… |
+**Register only trusted code.** Plugins run inside your app. They can
+read the question, available tool definitions and all public arguments
+and results of eligible lookups this turn. The SDK supplies results on
+demand to save work. Your app still controls what can be disclosed and
+which actions need approval. See [the hook contract](../docs/reference/plugins.md).
+
+## Write a plugin in your app
+
+The [TypeScript](../docs/typescript/agent.md#adjust-the-next-model-request)
+and [Python](../docs/python/agent.md#adjust-the-next-model-request) guides
+use a lookup to answer “Can every guest on booking B42 sit in a pair?”
+The plugin checks the booking ID and adds `all paired` for two guests.
+Asking for the total leaves the request unchanged. Run the examples
+without credentials.
+
+Use the public `AgentPlugin` type with a stable ID and one synchronous
+hook. Call `getReads()` (Python `get_reads()`) only for questions that
+need a result. For tool selection, use just the question and tool
+definitions. Return nothing when unsure. Keep the code in your app or
+distribute it as a package. You can do both without Rust or a change to
+Agent Inside.
+
+<details>
+<summary>Use an existing tool ranker without reading results</summary>
+
+Pass a local `rank` function that takes the question and tool definitions
+and returns names in relevance order. Here an empty ranking means the
+ranker is unsure. The plugin leaves the request unchanged in that case.
+Returning an empty tool list would hide **every** tool.
+
+The [64 KiB request limit](../docs/reference/context.md#limits) applies
+before this hook runs. If the request still exceeds it after the SDK
+removes optional information, the agent stops with `request_size`.
+Reduce the registered catalog first. The ranker can only narrow a list
+that already fits.
+
+```ts
+import type { AgentPlugin, PluginTool } from '@agent-inside/core'
+
+export function shortlist(
+  rank: (question: string, tools: readonly PluginTool[]) => readonly string[],
+): AgentPlugin {
+  return {
+    id: 'shortlist',
+    hooks: {
+      beforeGenerate({ question, tools }) {
+        if (tools.length <= 10) return
+        const names = rank(question, tools)
+        if (names.length) return { activeTools: names.slice(0, 10) }
+      },
+    },
+  }
+}
+```
+
+```python
+from agent_inside import AgentHooks, AgentPlugin
+
+
+def shortlist(rank):
+    def select(ctx):
+        if len(ctx.tools) <= 10:
+            return
+        names = rank(ctx.question, ctx.tools)
+        if names:
+            return {"active_tools": names[:10]}
+
+    return AgentPlugin(id="shortlist", hooks=AgentHooks(before_generate=select))
+```
+
+Register `shortlist(rank)` in `plugins`. Ranking determines membership.
+The SDK retains the original order when presenting the selected tools.
+No lookup result needs to be copied for this plugin.
+
+</details>
+
+## Try an official calculator
+
+Open the relevant directory in [calculators](calculators/) to test one
+package offline.
+
+| A tool reports… | The user asks… | A calculator can add… |
 | --- | --- | --- |
-| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | `1.25kg` from [unit conversion](https://github.com/rdlabo-dev/agent-inside/pull/625) |
-| Usable rope length of 120 cm | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` from [length comparison](https://github.com/rdlabo-dev/agent-inside/pull/626) |
+| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | `1.25kg` from `unit-conversion` |
+| Usable rope length of 120 cm | Is the usable length of the rope over 120 cm? | `usable(cm)>120: false` from `length-facts` |
 
-These experimental packages recognize limited phrasing. In a
-[scripted check](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added)
-they supplied 3 of 32 requested conversions and 10 of 32 requested length
-checks. A skipped calculation leaves the model to answer as usual. Test
-the final answers in your own app before keeping either package.
+The prototypes supplied 3 of 32 requested conversions and 10 of 32
+requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
+They added nothing on 64 controls. This measures which notes reached the
+model. Test the quality of its answers separately.
 
-## Use a calculator on one agent
+[Install](#install-a-local-package) just the calculators you need. The
+following examples use both with an existing stock lookup. Omit either
+entry and its import to try the other on its own.
 
-Pass a trusted object in `plugins` when creating the agent. Keep the model,
-tools and authorization as they are. Installing a package alone changes
-nothing. Omit `plugins` to compare or disable it.
+```js
+import { createAgent } from '@agent-inside/core'
+import { unitConversion } from '@agent-inside/unit-conversion'
+import { lengthFacts } from '@agent-inside/length-facts'
 
-Use a **read-only turn**. Offering an action disables the calculation even
-if the model never calls it. Files, screen context and typed replies also
-disable it. If the extra fact would exceed the request size limit, the SDK
-can drop it after the calculator has run.
-
-The [TypeScript](../docs/typescript/agent.md#add-a-calculated-fact-after-a-lookup)
-and [Python](../docs/python/agent.md#add-a-calculated-fact-after-a-lookup)
-guides define a booking lookup and a local `guestPairs` or `GuestPairs`
-calculator. With those objects, the only change is at agent creation.
-
-```diff
-- const agent = createAgent({ model, tools: { getBooking } })
-+ const agent = createAgent({ model, tools: { getBooking }, plugins: [guestPairs] })
+export function stockAgent(model, findStock) {
+  return createAgent({
+    model,
+    tools: { findStock },
+    plugins: [unitConversion({ dimensions: ['mass'] }), lengthFacts()],
+  })
+}
 ```
 
-```diff
-- agent = Agent(model, tools=[get_booking])
-+ agent = Agent(model, tools=[get_booking], plugins=[GuestPairs()])
+```python
+from agent_inside import Agent
+from agent_inside_unit_conversion import unit_conversion
+from agent_inside_length_facts import length_facts
+
+
+def stock_agent(model, find_stock):
+    return Agent(
+        model,
+        tools=[find_stock],
+        plugins=[unit_conversion(dimensions=["mass"]), length_facts()],
+    )
 ```
 
-“Can every guest on booking B42 sit in a pair?” can now add `all paired`
-for two guests. “What is the total for booking B42?” should leave the
-request unchanged. A package factory returns the same kind of object.
-See the [available calculator directories](calculators/) to try one.
+Each calculator uses the same public hook as your own plugins. It looks
+for one matching column and declines uncertain cases independently.
+The filter above keeps only mass conversion notes. It does not restrict
+read access. Notes that fit reach the model in registration order.
+Test for conflicts when enabling both.
 
-## Write a calculator for your app
-
-The booking example above uses only the public SDK. You can define the
-calculator in your app or distribute it in a package. You do not need to
-build Rust or register anything here.
-
-- Give the object a unique stable ID such as `guest-pairs`. The SDK rejects
-  duplicates when creating the agent. Your package manager handles versions.
-- Match the question, field name and public description before seeing values.
-  A match across two columns is ambiguous. No calculator gets either column.
-- For the selected column, return a fact for every reading, in order, or
-  decline the entire batch. A failed callback contributes nothing. If two
-  calculators produce complete answers, neither wins by registration order.
-- Use trusted code. The SDK checks access before each callback and inference.
-  The callbacks run in your process and can see the question and public field
-  metadata. Access revocation stops the turn. A callback cannot approve a write.
-
-The [shared runtime](../runtime/src/read_facts.rs) uses fresh reads, including
-new reads on a resumed conversation. It accepts records, lists of records
-and a named list inside a record. Missing readings in a valid result,
-ambiguous schemas and incomplete reads prevent a calculation. A later lookup
-starts from the original readings.
-A single complete answer adds a JSON line only to the model's copy.
+For a successful conversion, the model sees the original result followed
+by a line like this.
 
 ```json
-{"calculation":{"plugin":"unit-conversion","field":"mass","description":"Shipment mass (g)","fact":"1.25kg"}}
+{"calculation":{"description":"Shipment mass (g)","fact":"1.25kg","field":"mass","plugin":"unit-conversion"}}
 ```
 
-For a list, `facts` follows the row order. A named list also has an `array`
-key. Saved records, approvals, other tool outputs and MCP responses stay intact.
+This JSON is the calculator's choice of note text. For a list, `facts`
+follows row order. A named list also has an `array` key. The original
+result, saved lookup and MCP response remain unchanged.
 
 ## Install a local package
 
@@ -159,53 +227,16 @@ the Python spelling of release candidates. A package's ID stays the same
 across upgrades. Keep the lockfile, exact application configuration and
 input data when reproducing a result.
 
-A TypeScript package contains only its calculator's Wasm and bindings.
-It instantiates Wasm on the first field check. A wheel loads its own
-native extension on first use. You can install and remove each calculator
-individually. Upgrade the SDK and the official calculators you use together
-to the same version. Installing both calculators includes two copies of
-the shared arithmetic.
+You can install and remove each calculator individually. Keep the SDK
+and the calculators you use on the same version. Installing both adds
+two copies of the shared arithmetic.
 
-The package check allows 38,000 bytes of optimized Wasm per official
-calculator, leaving 24,000 bytes for SDK support in a 100,000-byte budget
-for two calculators. This counts raw Wasm before npm compression. It
-also checks the initial two pages of linear memory and storage reuse on
-repeat calls. These checks apply to the packages built here. They impose
-no limit on a calculator object defined in your app.
+**Import cost and execution cost differ.** A static TypeScript import
+can put the bindings and encoded Wasm in your app bundle even before a
+calculation runs. Python imports the binding code with the package.
+Each calculator waits until a generation after step 0 to instantiate its
+Wasm or import its Python native extension. To measure the app without
+a calculator, remove its import as well as its registration.
 
-## Add a calculator
-
-For an official calculator, start from [zero-probe](test/zero-probe/).
-Create one directory under `calculators/`. Its name is the ID both factories
-return. The [package check](scripts/check.py) derives the export names from
-that directory and calls each factory without arguments. Supply defaults
-for any options. These naming conventions apply to official packages only.
-An app can pass a local calculator object directly.
-
-| File | What belongs here |
-| --- | --- |
-| `runtime/mod.rs` | Select a field and calculate the complete batch in Rust. Keep declarations in `runtime/types.rs` when needed. |
-| `sdk/typescript/index.ts` | Export a camelCase factory. For `mass-converter`, `massConverter()` must work without arguments. Put aliases and interfaces in `types.ts`. The compiler emits the declarations. |
-| `sdk/python/__init__.py` | Export a snake_case factory. For `mass-converter`, `mass_converter()` must work without arguments. Put data and type declarations in `_types.py`. |
-| `test/cases.json` | Shared positive and negative examples. Each row has a case ID, question, field, public description, serialized number tokens and expected answer. Use `null` for a skip or an array of the ID followed by one fact per token. |
-| `test/choices.json` | Optional competing columns. Give a question, field-to-description-and-value pairs, and the expected field and fact or `null` for no disclosure. |
-| `test/typescript.mts` and `test/python.py` | Exercise the same examples and factory options against the installed packages. |
-| `README.md` | Show when a better tool is enough, what the calculator adds, supporting evidence, a working example and a case it misses. |
-
-Keep recognition and arithmetic in the [Rust module](runtime/src/lib.rs).
-Use the shared [decimal](../runtime/src/decimal.rs) and [unit](runtime/src/unit.rs)
-helpers where appropriate. The Wasm target uses `no_std` with `alloc`.
-Use `alloc` for strings and collections and `core` for library functions.
-Keep the parser iterative so that the stack stays bounded. Use the SDK
-bindings for language-specific validation and copy options at construction.
-A filter must apply during field selection and calculation.
-
-The [check](scripts/check.py) compares raw and optimized Wasm, exercises
-the installed public APIs and checks the same results in both SDKs. It
-covers single-field, record and list shapes, both registration orders,
-revoked access and removal of an independently installed calculator.
-`plugins/dist/installed-observations.json` records the official calculators
-checked by the last successful run. It contains `{}` after a probe-only run.
-The fixed model always returns `done`. The checks establish which
-facts reach the model. They cannot measure live answer quality, token use
-or latency.
+For size limits, package layout and tests, see
+[how to contribute an official calculator](calculators/README.md#add-a-calculator).

@@ -69,7 +69,6 @@ def python(plugin, stage, out, env):
     (package / module / "py.typed").touch()
     shared = package / module / "_runtime"
     shared.mkdir()
-    shutil.copyfile(source / "_types.py", shared / "_types.py")
     shutil.copyfile(source / "_host.py", shared / "__init__.py")
     shutil.copyfile(ROOT / "LICENSE", package / "LICENSE")
     template = Template((source / "pyproject.toml.in").read_text())

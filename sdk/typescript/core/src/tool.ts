@@ -11,7 +11,7 @@ import type {
   Input,
   Output,
 } from './types.js';
-import { CheckedInput, toolInput, validate } from './schema.js';
+import { CheckedInput, snapshot, toolInput, validate } from './schema.js';
 import { handlers } from './handlers.js';
 import type { Access, Read, Reader, Writer, Action } from './types.js';
 
@@ -215,45 +215,4 @@ export function tool<I extends ObjectSchema, O extends Schema, C extends object 
   const call = (input: Input<I>, ...[options]: Access<C>) =>
     invoke(input, options?.context as C, id, options?.logger, options?.signal);
   return Object.freeze(Object.assign(call, fields, { [handlers]: Object.freeze({ allowed, invoke }) }));
-}
-
-// The thread stores the original JSON. Copy validated values for this invocation
-// without invoking accessors, dropping class state or sharing mutable dates.
-function snapshot<T>(input: T): T {
-  const active = new Set<object>();
-  function copy(value: unknown): unknown {
-    if (
-      value === null ||
-      typeof value === 'string' ||
-      typeof value === 'boolean' ||
-      (typeof value === 'number' && Number.isFinite(value))
-    )
-      return value;
-    if (!value || typeof value !== 'object' || active.has(value)) throw new TypeError('Expected JSON input');
-    const proto = Object.getPrototypeOf(value);
-    const keys = Reflect.ownKeys(value);
-    if (proto === Date.prototype && !keys.length) {
-      const time = Date.prototype.getTime.call(value);
-      if (Number.isFinite(time)) return new Date(time);
-    }
-    active.add(value);
-    const field = (key: string) => {
-      const d = Object.getOwnPropertyDescriptor(value, key);
-      if (!d?.enumerable || !('value' in d)) throw new TypeError('Expected JSON input');
-      return d.value;
-    };
-    let result;
-    if (Array.isArray(value) && proto === Array.prototype && keys.length === value.length + 1) {
-      result = Array.from({ length: value.length }, (_, i) => copy(field(String(i))));
-    } else if ((proto === Object.prototype || proto === null) && keys.every(key => typeof key === 'string')) {
-      const entries = keys.sort().flatMap(key => {
-        const item = field(key);
-        return item === undefined ? [] : [[key, copy(item)]];
-      });
-      result = Object.fromEntries(entries);
-    } else throw new TypeError('Expected JSON input');
-    active.delete(value);
-    return result;
-  }
-  return copy(input) as T;
 }

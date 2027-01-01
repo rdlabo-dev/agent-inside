@@ -56,7 +56,7 @@ Even a correct label can leave arithmetic to the model. An
 added a conversion to the description on length tasks. Correct answers
 rose from 27 to 30 in 32 trials, with 162 more tokens overall.
 
-**Coverage is narrow.** In a separate [check of this package](../../../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added),
+**Coverage is narrow.** In a separate [scripted test of the earlier package](../../../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added),
 it supplied the expected conversion on **3 of 32** requests, missed 29 and
 stayed silent on all 32 controls. It converted a 1,650 mL reservoir to
 `1.65L` but missed “How long is this trim in meters? I need to mark it out
@@ -65,8 +65,10 @@ no live accuracy or speed estimate for this package.
 
 ## Try the same lookup
 
-Use a read-only agent. The SDK skips calculations on turns that offer
-actions, include files or screen context, or request a typed reply.
+[Register only trusted plugins](../../../docs/reference/plugins.md#failures-and-trust).
+They run in the app process and can read the question, available tool
+definitions, and all public arguments and results of eligible lookups
+from this turn.
 
 [Build and install the local SDK and calculator](../../README.md#install-a-local-package)
 from this checkout with `name=unit-conversion`. Keep your existing
@@ -77,7 +79,11 @@ import { createAgent } from '@agent-inside/core';
 import { unitConversion } from '@agent-inside/unit-conversion';
 
 export function shipmentAgent(model, findShipments) {
-  return createAgent({ model, tools: { findShipments }, plugins: [unitConversion()] });
+  return createAgent({
+    model,
+    tools: { findShipments },
+    plugins: [unitConversion({ dimensions: ['mass'] })],
+  });
 }
 ```
 
@@ -87,14 +93,13 @@ from agent_inside_unit_conversion import unit_conversion
 
 
 def shipment_agent(model, find_shipments):
-    return Agent(model, tools=[find_shipments], plugins=[unit_conversion()])
+    return Agent(model, tools=[find_shipments], plugins=[unit_conversion(dimensions=["mass"])])
 ```
 
 Omit `plugins` to compare against the described tool alone. The calculator
 makes no model call. A match adds input to the existing request. It leaves
-the tool result, saved readings and MCP response unchanged. Use trusted
-code only. A plugin can see the question, public field descriptions and
-the selected readings.
+the tool result, saved readings and MCP response unchanged. Filtering by
+dimension limits which notes reach the model. It leaves read access unchanged.
 
 | Ask about the same tool | Values in grams | Extra fact for the model |
 | --- | --- | --- |
@@ -109,20 +114,28 @@ intact. It does not force the model to ask for clarification.
 
 ## Check one conversion offline
 
-After installation, run either example without a model or credentials.
-These small checks call the calculator directly. During an agent run the
-SDK supplies the readings and checks whether more than one field matches.
+After installation, call the public hook with a sample lookup. The
+agent normally supplies this data. Both examples print `1.25kg` followed
+by `skipped` without a model, network connection or credentials.
 
 Save as `check-mass.mjs` and run `node check-mass.mjs` with Node 24.
 
 ```js
 import { unitConversion } from '@agent-inside/unit-conversion'
 
-const convert = unitConversion({ dimensions: ['mass'] })
-const reading = { field: 'mass', description: 'Shipment mass (g)', values: ['1250'] }
+const convert = unitConversion({ dimensions: ['mass'] }).hooks.beforeGenerate
+const mass = { type: 'integer', description: 'Shipment mass (g)' }
+const tool = {
+  name: 'findShipments', description: 'Look up a shipment', inputSchema: {},
+  outputSchema: { type: 'object', properties: { mass } },
+}
+const getReads = () => [{ tool, args: {}, result: { mass: 1250 } }]
+
 for (const kind of ['shipment', 'net shipment']) {
   const question = `What is the ${kind} mass in kilograms?`
-  console.log(convert.provideReadFacts({ question, ...reading })?.[0] ?? 'skipped')
+  const changes = convert({ question, step: 1, tools: [], answerOnly: true, getReads })
+  const note = changes?.notes?.[0]?.text
+  console.log(note ? JSON.parse(note).calculation.fact : 'skipped')
 }
 ```
 
@@ -130,22 +143,32 @@ Save as `check_mass.py` and run `python check_mass.py` in the environment
 where you installed the wheel.
 
 ```python
-from agent_inside import ReadMeasurement
+import json
+from agent_inside import BeforeGenerateInput, PluginRead, PluginTool
 from agent_inside_unit_conversion import unit_conversion
 
-convert = unit_conversion(dimensions=["mass"])
-for kind in ("shipment", "net shipment"):
-    question = f"What is the {kind} mass in kilograms?"
-    reading = ReadMeasurement(question, "mass", "Shipment mass (g)", ("1250",))
-    facts = convert.provide_read_facts(reading)
-    print(facts[0] if facts else "skipped")
-```
+convert = unit_conversion(dimensions=["mass"]).hooks.before_generate
+assert convert is not None
+mass = {"type": "integer", "description": "Shipment mass (g)"}
+tool = PluginTool(
+    name="find_shipments", description="Look up a shipment", input_schema={},
+    output_schema={"type": "object", "properties": {"mass": mass}},
+)
+read = PluginRead(tool=tool, args={}, result={"mass": 1250})
 
-Both print `1.25kg` followed by `skipped`.
+for kind in ("shipment", "net shipment"):
+    ctx = BeforeGenerateInput(
+        question=f"What is the {kind} mass in kilograms?",
+        step=1, tools=(), answer_only=True, get_reads=lambda: (read,),
+    )
+    changes = convert(ctx)
+    note = changes["notes"][0]["text"] if changes else None
+    print(json.loads(note)["calculation"]["fact"] if note else "skipped")
+```
 
 ## Optional limits and checks
 
-- The offline examples limit calculations to mass. Omit `dimensions` for
+- The examples limit conversions to mass. Omit `dimensions` for
   `length`, `mass`, `volume`, `duration` and `energy`. A supplied list must
   be nonempty and contain only distinct supported names.
 - The calculator recognizes some English and Japanese requests. It skips
@@ -153,10 +176,10 @@ Both print `1.25kg` followed by `skipped`.
   exact result for every requested reading. One second in minutes would
   require rounding, so the entire batch is skipped.
 - A second `Shipment mass (kg)` field may contain an official rounded value.
-  When both fields match, the SDK passes neither value to the calculator.
+  When both fields match, this calculator declines to add a note.
   A shorter label such as `Mass (kg)` can also make the choice ambiguous.
 
-See the [54 examples](test/cases.json), [20 field choices](test/choices.json)
+See the [examples](test/cases.json), [field choices](test/choices.json)
 and [Rust implementation](runtime/mod.rs). The [TypeScript](test/typescript.mts)
 and [Python](test/python.py) checks exercise the same installed package
 behavior and dimension filters. The shared [agent checks](../../README.md#build-and-check)

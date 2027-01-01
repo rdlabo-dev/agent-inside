@@ -69,7 +69,13 @@ await assert.rejects(createAgent({ model: unused }).run('Look', Object.create({ 
       return { content: [steps.shift()] };
     },
   };
-  assert.equal((await createAgent({ model: reader, tools: { party } }).run('Four guests')).output, 'Ask');
+  const seen = [];
+  function beforeGenerate({ tools }) {
+    seen.push(tools[0].inputSchema);
+  }
+  const plugins = [{ id: 'inspect', hooks: { beforeGenerate } }];
+  assert.equal((await createAgent({ model: reader, tools: { party }, plugins }).run('Four guests')).output, 'Ask');
+  assert.deepEqual(seen, [wire, wire]);
   assert.deepEqual(projections, ['schema', 'inputSchema', 'inputSchema']);
 }
 

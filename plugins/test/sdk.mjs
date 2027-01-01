@@ -96,6 +96,7 @@ export async function journey(row, plugins, shape, revoke = false) {
 }
 
 export async function replay(byId) {
+  await checkSiblings(byId);
   const all = {};
   for (const shape of ['single', 'record', 'list']) {
     const report = [];
@@ -128,4 +129,46 @@ export async function replay(byId) {
   const first = cases.find(row => row[4].length);
   await journey([...first.slice(0, 4), first[4].slice(0, 1), null], [...byId.values()], 'record', true);
   return all;
+}
+
+// Unknown output still reaches a trusted plugin. It cannot establish that
+// a second lookup is irrelevant to an official calculator.
+async function checkSiblings(byId) {
+  for (const [id, question, field, description, kind, data, expected] of panel.siblings) {
+    const same = z.object({ [field]: z.number().describe(description) });
+    const schemas = { same, unknown: z.unknown(), json: z.json(), unrelated: z.object({ status: z.string() }) };
+    function lookup(outputSchema, i) {
+      return tool({ description: 'Read an item', inputSchema: z.object({}), outputSchema, execute: () => data[i] });
+    }
+    const tools = { first: lookup(same, 0), second: lookup(schemas[kind], 1) };
+    const seen = [];
+    const observer = {
+      id: 'inspect-reads',
+      hooks: {
+        beforeGenerate({ getReads, step }) {
+          if (step) seen.push(getReads().map(read => read.result));
+        },
+      },
+    };
+    const requests = [];
+    const model = {
+      async doGenerate({ prompt }) {
+        requests.push(prompt);
+        const content =
+          requests.length === 1
+            ? Object.keys(tools).map(toolName => ({
+                type: 'tool-call',
+                toolName,
+                toolCallId: toolName,
+                input: '{}',
+              }))
+            : [{ type: 'text', text: 'done' }];
+        return { content };
+      },
+    };
+    await createAgent({ model, tools, plugins: [byId.get(id), observer] }).run(question);
+    assert.deepEqual(seen, [data], [id, kind].join(' '));
+    const outputs = requests[1].filter(m => m.role === 'tool').map(m => m.content[0].output.value);
+    assert.deepEqual(outputs, expected, [id, kind].join(' '));
+  }
 }

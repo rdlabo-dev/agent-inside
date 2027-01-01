@@ -5,7 +5,7 @@ from typing import Annotated
 from unittest.mock import AsyncMock
 
 import httpx2
-from agent_inside import Agent, memory_storage, tool
+from agent_inside import Agent, AgentHooks, AgentPlugin, memory_storage, tool
 from agent_inside._validation import input_schema
 from agent_inside.mcp import create_mcp_server, register_tools
 from agent_inside.providers import chat
@@ -133,8 +133,18 @@ class NoteModel:
         return {"text": "Hidden"}
 
 
-assert note(count=2) == "private 2"
-assert asyncio.run(Agent(NoteModel(), tools=[note]).run("Read note for two")).output == "Hidden"
+# Direct and MCP calls share this tool, while hooks belong to the agent alone.
+hooks = []
+
+
+def before_generate(ctx):
+    hooks.append([read.result for read in ctx.get_reads()])
+
+
+inspect = AgentPlugin(id="inspect", hooks=AgentHooks(before_generate=before_generate))
+agent = Agent(NoteModel(), tools=[note], plugins=[inspect])
+assert asyncio.run(agent.run("Read note for two")).output == "Hidden"
+assert note(count=2) == "private 2" and hooks == [[], ["hidden"]]
 
 
 async def assert_hidden(client):
@@ -179,6 +189,7 @@ async def main(mode, *, empty=False):
         result = await client.call_tool("note", {"partySize": 2})
         assert result.structured_content == ({"result": "hidden"} if mode == "legacy" else "hidden")
         assert "private" not in result.content[0].text
+        assert hooks == [[], ["hidden"]]
         info = tools["tables"]
         assert info.input_schema["properties"]["guests"]["type"] == "integer"
         fields = info.output_schema["properties"]

@@ -1,4 +1,4 @@
-use crate::types::{Dimension, Measurement, Number, Unit};
+use crate::types::{Dimension, Measurement, Number, Prefix, Unit};
 use crate::unit::{self, same_name};
 use alloc::{string::String, vec::Vec};
 
@@ -18,7 +18,15 @@ const PROPERTIES: [&str; 9] = [
 ];
 const WEIGHT_NAMES: [&str; 3] = ["重さ", "重量", "質量"];
 
-/// Include an already-converted column so the host can detect competing sources.
+// Look for a possible target without consulting any schema or value.
+pub(crate) fn applicable(question: &str) -> bool {
+    question.char_indices().any(|(i, _)| {
+        (i == 0 || !question.as_bytes()[i - 1].is_ascii_alphabetic())
+            && question.get(i..).and_then(unit::split).is_some()
+    })
+}
+
+/// An already-converted column still competes with the requested source.
 pub(crate) fn matches_field(question: &str, _field: &str, description: &str) -> bool {
     request(question, description).is_some()
 }
@@ -33,14 +41,12 @@ pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>> {
     if from == to || input.values.is_empty() {
         return None;
     }
-    input
-        .values
-        .iter()
-        .map(|value| {
-            let n = from.convert(Number::parse(value)?, to)?;
-            Some(n.decimal() + to.symbol)
-        })
-        .collect()
+    let mut output = Vec::with_capacity(input.values.len());
+    for value in input.values {
+        let n = from.convert(Number::parse(value)?, to)?;
+        output.push(n.decimal() + to.symbol);
+    }
+    Some(output)
 }
 
 // Bind the whole question to a public quantity before consulting any values.
@@ -53,7 +59,7 @@ fn request(question: &str, description: &str) -> Option<(Unit, Unit, Binding)> {
     let question = unit::normalize(question);
     let text = question
         .trim()
-        .trim_end_matches(['?', '。', '!', '.'])
+        .trim_end_matches(['?', '。', '!', '.'].as_slice())
         .trim();
     let (to, binding) = english(text, label).or_else(|| japanese(text, label))?;
     (from.dimension == to.dimension).then_some((from, to, binding))
@@ -65,26 +71,16 @@ fn prefix<'a>(text: &'a str, prefix: &str) -> Option<&'a str> {
     head.eq_ignore_ascii_case(prefix).then_some(rest)
 }
 
-// All markers are short, fixed phrases. Keep case and choose the same
-// occurrence as split_once or rsplit_once without a general substring search.
-fn splits<'a>(text: &'a str, marker: &str) -> impl DoubleEndedIterator<Item = (&'a str, &'a str)> {
-    text.as_bytes()
-        .windows(marker.len().max(1))
-        .enumerate()
-        .filter(move |(_, part)| *part == marker.as_bytes())
-        .filter_map(move |(i, _)| Some((text.get(..i)?, text.get(i + marker.len()..)?)))
-}
-
 fn english_request(text: &str) -> Option<(&str, &str, bool)> {
     let body = prefix(text, "can you ")
         .or_else(|| prefix(text, "could you "))
         .unwrap_or(text);
     let body = prefix(body, "please ").unwrap_or(body);
     if let Some(rest) = prefix(body, "how many ") {
-        if let Some((word, subject)) = splits(rest, " does ").next() {
+        if let Some((word, subject)) = unit::split_first(rest, " does ") {
             return Some((subject.strip_suffix(" weigh")?, word, true));
         }
-        let (word, noun) = splits(rest, " is ").next()?;
+        let (word, noun) = unit::split_first(rest, " is ")?;
         return Some((noun, word, false));
     }
     let phrase = [
@@ -101,12 +97,11 @@ fn english_request(text: &str) -> Option<(&str, &str, bool)> {
         "i'd like ",
         "i’d like ",
     ]
-    .into_iter()
+    .iter()
     .find_map(|intent| prefix(body, intent))
     .unwrap_or(body);
-    let (noun, word) = splits(phrase, " in ")
-        .next_back()
-        .or_else(|| splits(phrase, " to ").next_back())?;
+    let (noun, word) =
+        unit::split_last(phrase, " in ").or_else(|| unit::split_last(phrase, " to "))?;
     if let Some(subject) = prefix(noun, "how much does ").or_else(|| prefix(noun, "what does ")) {
         return Some((subject.strip_suffix(" weigh")?, word, true));
     }
@@ -131,7 +126,7 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     // Capacity is a full-container property. Current contents are a
     // different measurement even if both fields use the same unit.
     if let Some(body) = prefix(text, "how many ")
-        && let Some((word, subject)) = splits(body, " does ").next()
+        && let Some((word, subject)) = unit::split_first(body, " does ")
         && let Some(subject) = subject
             .strip_suffix(" hold when full")
             .or_else(|| subject.strip_suffix(" hold"))
@@ -150,7 +145,7 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     } else {
         quantity(noun)
     };
-    let (subject, word, each) = match splits(word, " for each ").next() {
+    let (subject, word, each) = match unit::split_first(word, " for each ") {
         Some((word, name)) if subject.is_empty() && !target.is_empty() && !name.is_empty() => {
             (name, word, true)
         }
@@ -167,7 +162,7 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     };
     let (source, kind, _) = quantity(label);
     // Colloquial "weigh" can refer to either mass label in a mass unit.
-    let weight = |word: &str| matches!(word, "mass" | "weight");
+    let weight = |word: &str| ["mass", "weight"].contains(&word);
     let compatible = if weight(target) {
         weight(kind) && to.dimension == Dimension::Mass
     } else {
@@ -195,8 +190,8 @@ fn quantity(phrase: &str) -> (&str, &str, bool) {
     let of = unit::split_phrase(phrase, " of ").or_else(|| {
         unit::split_phrase(phrase, " for ").filter(|(_, s)| prefix(s, "each ").is_some())
     });
-    let suffix = phrase.rsplit_once(' ');
-    for (kind, question) in [
+    let suffix = unit::split_last(phrase, " ");
+    for &(kind, question) in &[
         ("width", Some("how wide is ")),
         ("height", Some("how tall is ")),
         ("length", Some("how long is ")),
@@ -239,34 +234,30 @@ fn quantity(phrase: &str) -> (&str, &str, bool) {
 }
 
 fn japanese(text: &str, label: &str) -> Option<(Unit, Binding)> {
-    let each = text
-        .strip_prefix("それぞれの")
-        .or_else(|| text.strip_prefix('各'));
-    let text = each.unwrap_or(text);
+    let (text, label, prefix) = unit::subjects(text, label);
     let (tail, by_subject) = match japanese_tail(text, label) {
         Some((tail, by_subject)) => (tail, Some(by_subject)),
         None => (unnamed(text, label)?, None),
     };
     let tail = tail
-        .strip_prefix(['は', 'が', 'を', '、'])
+        .strip_prefix(['は', 'が', 'を', '、'].as_slice())
         .or_else(|| tail.strip_prefix("って"))
         .unwrap_or(tail)
         .trim();
     let repeated = tail.strip_prefix("それぞれ");
     let binding = match by_subject {
         None => Binding::Possible,
+        Some(_) if prefix == Prefix::SourceOnly => Binding::Possible,
         Some(true) => Binding::Each,
-        Some(false) if each.is_some() || repeated.is_some() => Binding::Each,
+        Some(false) if prefix == Prefix::Each || repeated.is_some() => Binding::Each,
         Some(false) => Binding::One,
     };
     let tail = repeated.unwrap_or(tail).trim_start();
     if let Some(spec) = tail.strip_prefix('何') {
         let (u, end) = unit::split(spec.trim_start())?;
-        return matches!(
-            end.trim(),
-            "" | "ですか" | "ある" | "ありますか" | "になりますか"
-        )
-        .then_some((u, binding));
+        return ["", "ですか", "ある", "ありますか", "になりますか"]
+            .contains(&end.trim())
+            .then_some((u, binding));
     }
     let (u, end) = unit::split(tail)?;
     let end = end.trim();
@@ -274,24 +265,30 @@ fn japanese(text: &str, label: &str) -> Option<(Unit, Binding)> {
         .strip_prefix("に直すと")
         .or_else(|| end.strip_prefix("に換算すると"))
     {
-        return matches!(
-            tail,
-            "いくつ" | "いくつになる" | "いくつですか" | "いくつでしょうか"
-        )
-        .then_some((u, binding));
+        return ["いくつ", "いくつになる", "いくつですか", "いくつでしょうか"]
+            .contains(&tail)
+            .then_some((u, binding));
     }
-    let verb = end
-        .strip_suffix("ください")
-        .or_else(|| end.strip_suffix("下さい"))
-        .or_else(|| end.strip_suffix("もらえる"))
-        .or_else(|| end.strip_suffix("もらえますか"))
-        .or_else(|| end.strip_suffix("ほしい"))
-        .or_else(|| end.strip_suffix("です"))
-        .unwrap_or(end);
-    matches!(
-        verb,
-        "で" | "で教えて" | "で表示して" | "で知りたい" | "に換算して" | "に直して"
-    )
+    let verb = [
+        "ください",
+        "下さい",
+        "もらえる",
+        "もらえますか",
+        "ほしい",
+        "です",
+    ]
+    .iter()
+    .find_map(|word| end.strip_suffix(word))
+    .unwrap_or(end);
+    [
+        "で",
+        "で教えて",
+        "で表示して",
+        "で知りたい",
+        "に換算して",
+        "に直して",
+    ]
+    .contains(&verb)
     .then_some((u, binding))
 }
 
@@ -299,8 +296,9 @@ fn japanese(text: &str, label: &str) -> Option<(Unit, Binding)> {
 // the rest of the request, even when one side omits the subject.
 fn unnamed<'a>(text: &'a str, label: &str) -> Option<&'a str> {
     let property = PROPERTIES
-        .into_iter()
-        .chain(WEIGHT_NAMES)
+        .iter()
+        .copied()
+        .chain(WEIGHT_NAMES.iter().copied())
         .find(|kind| label.ends_with(kind))?;
     let weight = WEIGHT_NAMES.contains(&property);
     let alternatives: &[&str] = if weight {
@@ -313,13 +311,13 @@ fn unnamed<'a>(text: &'a str, label: &str) -> Option<&'a str> {
     }
     if let Some(tail) = alternatives
         .iter()
-        .find_map(|term| splits(text, term).next_back().map(|p| p.1))
+        .find_map(|term| unit::split_last(text, term).map(|p| p.1))
     {
         return Some(tail);
     }
     // A request such as 商品は何グラム names the object but omits 重さ.
     if weight {
-        return text.rsplit_once(['は', 'が']).map(|p| p.1);
+        return text.rsplit_once(['は', 'が'].as_slice()).map(|p| p.1);
     }
     None
 }
@@ -334,17 +332,18 @@ fn japanese_tail<'a>(text: &'a str, label: &str) -> Option<(&'a str, bool)> {
     }
     // A topic pause or a possessive particle may vary before a known property.
     let kind = PROPERTIES
-        .into_iter()
-        .chain(WEIGHT_NAMES)
+        .iter()
+        .copied()
+        .chain(WEIGHT_NAMES.iter().copied())
         .find(|kind| label.ends_with(kind))?;
-    if let Some((topic, rest)) = bare.split_once('、') {
+    if let Some((topic, rest)) = unit::split_first(bare, "、") {
         // Only a packaging qualifier may move before the subject.
         // Swapping two nouns can turn the weight of an item into that of its box.
-        if let Some((scope, body)) = label.split_once('の')
-            && let Some((subject, property)) = body.split_once('の')
+        if let Some((scope, body)) = unit::split_first(label, "の")
+            && let Some((subject, property)) = unit::split_first(body, "の")
             && !topic.is_empty()
             && topic == subject
-            && matches!(scope, "包装込み" | "梱包込み")
+            && ["包装込み", "梱包込み"].contains(&scope)
         {
             let tail = rest
                 .strip_prefix(scope)?
@@ -382,7 +381,7 @@ fn japanese_tail<'a>(text: &'a str, label: &str) -> Option<(&'a str, bool)> {
     let tail = if WEIGHT_NAMES.contains(&kind) {
         // Only weight has a short form here. A bare "何cm" cannot
         // distinguish the length, width and height of the same product.
-        if let Some(question) = rest.strip_prefix(['は', 'が'])
+        if let Some(question) = rest.strip_prefix(['は', 'が'].as_slice())
             && question
                 .strip_prefix("それぞれ")
                 .unwrap_or(question)

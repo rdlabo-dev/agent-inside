@@ -1,31 +1,32 @@
-from types import ModuleType
+import json
 
-from agent_inside import ReadMeasurement
-
-from ._types import _Filter, _Settings
+from agent_inside import AgentHooks, AgentPlugin, BeforeGenerateInput, BeforeGenerateOutput, PluginNote
 
 
-class Calculator(_Settings):
-    __slots__ = ()
-
-    def _engine(self, description: str) -> ModuleType | None:
+def calculator(plugin_id: str, dimensions: tuple[str, ...] | None = None) -> AgentPlugin:
+    def before_generate(ctx: BeforeGenerateInput) -> BeforeGenerateOutput | None:
+        if not ctx.step:
+            return None
         from . import _calculators
 
-        if self.accepts and not self.accepts(_calculators, description):
+        if not _calculators.applicable(ctx.question):
             return None
-        return _calculators
 
-    def matches_field(self, question: str, field: str, description: str, /) -> bool:
-        engine = self._engine(description)
-        return engine is not None and engine.matches_field(question, field, description)
+        reads = [[r.tool.name, r.tool.output_schema, r.result] for r in ctx.get_reads()]
+        notes: list[PluginNote] = []
 
-    def provide_read_facts(self, measurement: ReadMeasurement, /) -> tuple[str, ...] | None:
-        engine = self._engine(measurement.description)
-        if engine is None:
-            return None
-        result = engine.evaluate(measurement.question, measurement.field, measurement.description, measurement.values)
-        return tuple(result) if result is not None else None
+        def add(index: int, field: str, description: str, array: str | None, is_list: bool, facts: list[str]) -> None:
+            calculation: dict[str, str | list[str]] = {"plugin": plugin_id, "field": field, "description": description}
+            if array is not None:
+                calculation["array"] = array
+            if is_list:
+                calculation["facts"] = facts
+            else:
+                calculation["fact"] = facts[0]
+            text = json.dumps({"calculation": calculation}, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
+            notes.append({"read_index": index, "text": text})
 
+        _calculators.annotate(ctx.question, reads, add, dimensions)
+        return {"notes": notes} if notes else None
 
-def calculator(plugin_id: str, accepts: _Filter | None = None) -> Calculator:
-    return Calculator(plugin_id, accepts)
+    return AgentPlugin(id=plugin_id, hooks=AgentHooks(before_generate=before_generate))

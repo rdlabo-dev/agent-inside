@@ -26,8 +26,8 @@ class _IncompleteResponse(RuntimeError):
         self.usage = usage
 
 
-class _CalculatedRead(str):
-    """The runtime has already formatted the original JSON and a calculation as model text."""
+class _AnnotatedRead(str):
+    """The model receives this JSON result and its appended notes as text."""
 
 
 class ChatAdapter:

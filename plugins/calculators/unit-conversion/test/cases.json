@@ -52,5 +52,12 @@
   ["convert-relabel-other","この箱、包装込みの重量は何グラム？","v","包装を除いた箱の重量（kg）",["1.46"],null],
   ["convert-topic","このラックの高さって何センチ？","h","ラックの高さ（mm）",["1230"],["unit-conversion","123cm"]],
   ["convert-overall","How long is the cord in meters?","l","Overall length of the cord (cm)",["245"],["unit-conversion","2.45m"]],
-  ["convert-polite-en","Can you express the length of the cord in meters?","l","Cord length (cm)",["245"],["unit-conversion","2.45m"]]
+  ["convert-polite-en","Can you express the length of the cord in meters?","l","Cord length (cm)",["245"],["unit-conversion","2.45m"]],
+  ["ja-weight-each-only","各商品の重さをkgで","w","各商品の重さ（g）",["465"],["unit-conversion","0.465kg"]],
+  ["mass-place-one","各務原店の荷物の重量をkgで教えてください","mass","各務原店の荷物の重量（g）",["1000"],["unit-conversion","1kg"]],
+  ["mass-place-multiple","各務原店の荷物の重量をkgで教えてください","mass","各務原店の荷物の重量（g）",["1000","2000"],null],
+  ["mass-place-explicit","それぞれの各務原店の荷物の重量をkgで教えてください","mass","各務原店の荷物の重量（g）",["1000","2000"],["unit-conversion","1kg","2kg"]],
+  ["mass-place-shortened","務原店の荷物の重量をkgで教えてください","mass","各務原店の荷物の重量（g）",["1000"],null],
+  ["mass-control-one","加古川店の荷物の重量をkgで教えてください","mass","加古川店の荷物の重量（g）",["1000"],["unit-conversion","1kg"]],
+  ["mass-control-multiple","加古川店の荷物の重量をkgで教えてください","mass","加古川店の荷物の重量（g）",["1000","2000"],null]
 ]

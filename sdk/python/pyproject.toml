@@ -19,3 +19,4 @@ features = ["python"]
 manifest-path = "../../runtime/Cargo.toml"
 module-name = "agent_inside._turn"
 python-source = "."
+exclude = ["**/__pycache__/**", "**/*.pyc"]

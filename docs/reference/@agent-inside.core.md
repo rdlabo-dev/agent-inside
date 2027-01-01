@@ -218,6 +218,138 @@ readonly id: string;
 
 ***
 
+### AgentPlugin
+
+```ts
+type AgentPlugin = object;
+```
+
+Trusted local code. Register only plugins allowed to see the question and all public reads.
+
+#### Properties
+
+##### hooks
+
+```ts
+readonly hooks: object;
+```
+
+###### beforeGenerate?
+
+```ts
+readonly beforeGenerate?: (input: BeforeGenerateInput) => BeforeGenerateOutput | void;
+```
+
+Run synchronously before each answer generation. Return nothing to leave the request unchanged.
+
+###### Parameters
+
+| Parameter | Type |
+| ------ | ------ |
+| `input` | [`BeforeGenerateInput`](#beforegenerateinput) |
+
+###### Returns
+
+[`BeforeGenerateOutput`](#beforegenerateoutput) \| `void`
+
+##### id
+
+```ts
+readonly id: string;
+```
+
+A stable name unique within this agent, for example `unit-conversion`.
+
+***
+
+### BeforeGenerateInput
+
+```ts
+type BeforeGenerateInput = object;
+```
+
+The same unmodified snapshot for every plugin on this generation.
+
+#### Properties
+
+##### answerOnly
+
+```ts
+readonly answerOnly: boolean;
+```
+
+The model must answer without requesting more tools.
+
+##### getReads
+
+```ts
+readonly getReads: () => readonly PluginRead[];
+```
+
+Only during this hook, access complete, authorized public reads from this turn in call order.
+
+###### Returns
+
+readonly [`PluginRead`](#pluginread)[]
+
+##### question
+
+```ts
+readonly question: string;
+```
+
+##### step
+
+```ts
+readonly step: number;
+```
+
+Zero-based answer generation number, including retries. Separate from the maxSteps budget.
+
+##### tools
+
+```ts
+readonly tools: readonly PluginTool[];
+```
+
+***
+
+### BeforeGenerateOutput
+
+```ts
+type BeforeGenerateOutput = object;
+```
+
+Changes for one model request. Neither the tool results nor saved conversation are edited.
+
+#### Properties
+
+##### activeTools?
+
+```ts
+readonly activeTools?: readonly string[];
+```
+
+Intersect with the available names. An empty list offers no tools.
+
+##### context?
+
+```ts
+readonly context?: string;
+```
+
+Text for the model only. The app's tool context stays private.
+
+##### notes?
+
+```ts
+readonly notes?: readonly object[];
+```
+
+Append `{ readIndex, text }` to a lookup. Index into `getReads()`, starting at zero.
+
+***
+
 ### Compression
 
 ```ts
@@ -519,6 +651,74 @@ toolId?: string;
 
 ***
 
+### PluginRead
+
+```ts
+type PluginRead = object;
+```
+
+A fresh lookup with the public arguments and result seen by the model.
+
+#### Properties
+
+##### args
+
+```ts
+readonly args: Readonly<Call["args"]>;
+```
+
+##### result
+
+```ts
+readonly result: JSONValue;
+```
+
+##### tool
+
+```ts
+readonly tool: PluginTool;
+```
+
+***
+
+### PluginTool
+
+```ts
+type PluginTool = object;
+```
+
+Public tool metadata, with no execution functions or host context.
+
+#### Properties
+
+##### description
+
+```ts
+readonly description: string;
+```
+
+##### inputSchema
+
+```ts
+readonly inputSchema: JSONSchema7;
+```
+
+##### name
+
+```ts
+readonly name: string;
+```
+
+##### outputSchema?
+
+```ts
+readonly outputSchema?: Readonly<ReturnType<StandardJSONSchemaV1.Converter["output"]>>;
+```
+
+Public output schema from the Standard Schema converter, targeting JSON Schema draft 2020-12.
+
+***
+
 ### ProgressStage
 
 ```ts
@@ -573,106 +773,6 @@ readonly inputSchema: ObjectSchema;
 
 ```ts
 readonly outputSchema: Schema;
-```
-
-***
-
-### ReadFactsPlugin
-
-```ts
-type ReadFactsPlugin = object;
-```
-
-A trusted local calculator. Keep both methods synchronous, deterministic and free of side effects.
-
-#### Properties
-
-##### id
-
-```ts
-readonly id: string;
-```
-
-A stable name unique within this agent, for example `unit-conversion`.
-
-#### Methods
-
-##### matchesField()
-
-```ts
-matchesField(
-   question: string,
-   field: string,
-   description: string
-): boolean;
-```
-
-Choose by question and field metadata. Only plugins matching a single unambiguous field receive its values.
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `question` | `string` |
-| `field` | `string` |
-| `description` | `string` |
-
-###### Returns
-
-`boolean`
-
-##### provideReadFacts()
-
-```ts
-provideReadFacts(measurement: ReadMeasurement): readonly string[] | undefined;
-```
-
-Return one nonblank fact per value or decline with undefined. Only one valid answer can contribute.
-
-###### Parameters
-
-| Parameter | Type |
-| ------ | ------ |
-| `measurement` | [`ReadMeasurement`](#readmeasurement) |
-
-###### Returns
-
-readonly `string`[] \| `undefined`
-
-***
-
-### ReadMeasurement
-
-```ts
-type ReadMeasurement = object;
-```
-
-One field of fresh reads, in tool-call and row order. Values are canonical decimal strings.
-
-#### Properties
-
-##### description
-
-```ts
-readonly description: string;
-```
-
-##### field
-
-```ts
-readonly field: string;
-```
-
-##### question
-
-```ts
-readonly question: string;
-```
-
-##### values
-
-```ts
-readonly values: readonly string[];
 ```
 
 ***

@@ -1,0 +1,39 @@
+{
+  "unverified": [
+    { "field": "count", "reads": [[4]], "schemaError": "changed" },
+    { "field": "count", "reads": [[4]], "transform": true }
+  ],
+  "changing": {
+    "field": "count", "reads": [[1250], [4]], "mixed": "price", "maxSteps": 2,
+    "priceLabels": ["Per pack", "Per item", "Per pack"], "fresh": [0, 0, 2]
+  },
+  "prices": {
+    "question": "How much to ship parcels 25 cm and 10 inches tall?",
+    "units": ["cm", "inches", "m"],
+    "heights": [25, 10]
+  },
+  "composition": [
+    { "id": "label", "tools": ["another", "measure"], "context": "Use the label." },
+    { "id": "inventory", "tools": ["measure"], "context": "Stock only." }
+  ],
+  "invalidIndices": [-1, 2, 0.5, "0", null, true],
+  "invalidNotes": [
+    { "readIndex": 0 },
+    { "text": "No index" },
+    { "readIndex": 0, "text": "   " },
+    { "readIndex": 0, "text": "ok", "extra": 1 },
+    { "readIndex": 0, "text": 3 }
+  ],
+  "structured": {
+    "question": "How many guests?",
+    "context": "Return a number.",
+    "first": "{\"guests\":\"two\"}",
+    "answer": { "guests": 2 }
+  },
+  "action": {
+    "question": "Reserve two seats",
+    "proposals": [7, 2],
+    "offered": [[], ["reserve"]],
+    "approved": [2]
+  }
+}

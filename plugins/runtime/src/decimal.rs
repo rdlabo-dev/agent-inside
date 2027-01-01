@@ -1,6 +1,6 @@
 //! Canonicalize the visible JSON number, without first converting it to f64.
-extern crate alloc;
-use self::alloc::string::String;
+use crate::unit;
+use alloc::string::String;
 
 const MAX: &str = "9007199254740991";
 
@@ -10,11 +10,15 @@ fn digits(s: &str) -> bool {
 
 pub(crate) fn canonical(token: &str) -> Option<String> {
     let unsigned = token.strip_prefix('-').unwrap_or(token);
-    let (mantissa, exponent) = unsigned.split_once(['e', 'E']).unwrap_or((unsigned, "0"));
-    if !digits(exponent.strip_prefix(['+', '-']).unwrap_or(exponent)) {
+    let (mantissa, exponent) = unit::split_phrase(unsigned, "e").unwrap_or((unsigned, "0"));
+    if !digits(
+        exponent
+            .strip_prefix(['+', '-'].as_slice())
+            .unwrap_or(exponent),
+    ) {
         return None;
     }
-    let (whole, fraction) = match mantissa.split_once('.') {
+    let (whole, fraction) = match unit::split_first(mantissa, ".") {
         Some((w, f)) if digits(f) => (w, f),
         Some(_) => return None,
         None => (mantissa, ""),

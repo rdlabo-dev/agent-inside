@@ -1,36 +1,82 @@
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Literal, NamedTuple, Never, NotRequired, Protocol, TypedDict, overload
+from typing import Any, Literal, Never, NotRequired, Protocol, TypedDict, overload
 
-from pydantic import BaseModel
+from pydantic import BaseModel, JsonValue
 
 
-class ReadMeasurement(NamedTuple):
-    """The question and one field of fresh reads, in tool-call and row order as decimal strings."""
+@dataclass(frozen=True)
+class PluginTool:
+    """A public tool definition without its implementation or application context."""
 
-    question: str
-    field: str
+    name: str
     description: str
-    values: tuple[str, ...]
+    input_schema: dict[str, Any]
+    output_schema: dict[str, Any] | None = None
 
 
-class ReadFactsPlugin(Protocol):
-    """A trusted local calculator with a unique, stable ID such as unit-conversion.
+@dataclass(frozen=True)
+class PluginRead:
+    """One authorized lookup from this turn with the tool definition offered for that call."""
 
-    Only one field may match across plugins. The agent uses a calculation when
-    exactly one matching plugin returns a complete, valid response.
+    tool: PluginTool
+    args: dict[str, JsonValue]
+    result: JsonValue
+
+
+@dataclass(frozen=True)
+class BeforeGenerateInput:
+    """The original question and available tools for one model request.
+
+    Step starts at zero and counts ordinary generations, including retries and
+    the final answer-only request. Call get_reads() only during the hook. It
+    returns complete, authorized public reads for this turn in execution order.
+    Saved conversation data stays private.
     """
 
-    @property
-    def id(self) -> str: ...
+    question: str
+    step: int
+    tools: tuple[PluginTool, ...]
+    get_reads: Callable[[], tuple[PluginRead, ...]]
+    answer_only: bool
 
-    def matches_field(self, question: str, field: str, description: str, /) -> bool:
-        """Select a described numeric field synchronously before seeing any values."""
-        ...
 
-    def provide_read_facts(self, measurement: ReadMeasurement, /) -> tuple[str, ...] | None:
-        """Return one nonblank fact per reading synchronously, or None to decline."""
-        ...
+class PluginNote(TypedDict):
+    """Append text to the model's view of a result at a zero-based index in get_reads()."""
+
+    read_index: int
+    text: str
+
+
+class BeforeGenerateOutput(TypedDict, total=False):
+    """Narrow the offered tools or add context and notes for this request only.
+
+    The agent intersects active_tools lists and appends text in registration order.
+    An unknown tool name or invalid note invalidates this hook's entire proposal.
+    """
+
+    active_tools: list[str] | tuple[str, ...]
+    context: str
+    notes: list[PluginNote] | tuple[PluginNote, ...]
+
+
+@dataclass(frozen=True)
+class AgentHooks:
+    """Run before_generate synchronously. Return None to leave the request unchanged."""
+
+    before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput | None] | None = None
+
+
+@dataclass(frozen=True)
+class AgentPlugin:
+    """Trusted local hooks with a unique ID such as 'stock-check'.
+
+    Start the ID with a lowercase ASCII letter. Use only lowercase ASCII letters
+    and digits, optionally separating words with a single hyphen.
+    """
+
+    id: str
+    hooks: AgentHooks
 
 
 @dataclass

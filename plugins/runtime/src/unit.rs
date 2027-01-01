@@ -1,6 +1,29 @@
-use crate::types::{Dimension, Number, Unit};
+use crate::types::{Dimension, Marker, Number, Prefix, Unit};
 use Dimension::*;
 use alloc::borrow::Cow;
+
+// All markers are short fixed literals. Use one search for grammatical
+// separators and exact tokens, checking UTF-8 boundaries at the split.
+fn split_marker<'a>(text: &'a str, marker: &str, mode: Marker) -> Option<(&'a str, &'a str)> {
+    let mut spans = text.as_bytes().windows(marker.len().max(1));
+    let found = |part: &[u8]| match mode {
+        Marker::LastIgnoringCase => part.eq_ignore_ascii_case(marker.as_bytes()),
+        _ => part == marker.as_bytes(),
+    };
+    let i = match mode {
+        Marker::First => spans.position(found),
+        _ => spans.rposition(found),
+    }?;
+    Some((text.get(..i)?, text.get(i + marker.len()..)?))
+}
+
+pub(crate) fn split_first<'a>(text: &'a str, marker: &str) -> Option<(&'a str, &'a str)> {
+    split_marker(text, marker, Marker::First)
+}
+
+pub(crate) fn split_last<'a>(text: &'a str, marker: &str) -> Option<(&'a str, &'a str)> {
+    split_marker(text, marker, Marker::Last)
+}
 
 // Only fold full-width ASCII in the temporary view. Never rewrite the message.
 pub fn normalize(s: &str) -> Cow<'_, str> {
@@ -42,7 +65,7 @@ const UNITS: &[(&str, Dimension, u32, &[&str])] = &[
 ];
 
 pub fn split(s: &str) -> Option<(Unit, &str)> {
-    let boundary = |tail: &str| !tail.starts_with(|c: char| c.is_ascii_alphabetic());
+    let boundary = |tail: &str| !tail.as_bytes().first().is_some_and(u8::is_ascii_alphabetic);
     for &(symbol, dimension, scale, names) in UNITS {
         let u = Unit {
             symbol,
@@ -63,7 +86,10 @@ pub fn split(s: &str) -> Option<(Unit, &str)> {
             {
                 let mut tail = s.get(name.len()..)?;
                 if name.is_ascii() {
-                    tail = tail.strip_prefix(['s', 'S']).unwrap_or(tail);
+                    tail = tail
+                        .strip_prefix('s')
+                        .or_else(|| tail.strip_prefix('S'))
+                        .unwrap_or(tail);
                     if !boundary(tail) {
                         continue;
                     }
@@ -75,6 +101,23 @@ pub fn split(s: &str) -> Option<(Unit, &str)> {
     None
 }
 
+// An initial 各 can belong to a name. If both the schema and the
+// question contain it, require separate evidence of a plural request.
+// A prefix on the schema alone can introduce ambiguity but cannot
+// establish that the user requested this field.
+pub fn subjects<'a, 'b>(text: &'a str, label: &'b str) -> (&'a str, &'b str, Prefix) {
+    let explicit = text.strip_prefix("それぞれの");
+    let text = explicit.unwrap_or(text);
+    let label = label.strip_prefix("それぞれの").unwrap_or(label);
+    match (text.strip_prefix('各'), label.strip_prefix('各')) {
+        (Some(_), Some(_)) if explicit.is_none() => (text, label, Prefix::Shared),
+        (Some(q), None) => (q, label, Prefix::Each),
+        (None, Some(s)) => (text, s, Prefix::SourceOnly),
+        _ if explicit.is_some() => (text, label, Prefix::Each),
+        _ => (text, label, Prefix::Plain),
+    }
+}
+
 pub fn named(word: &str) -> Option<Unit> {
     let (unit, rest) = split(word.trim())?;
     rest.is_empty().then_some(unit)
@@ -83,24 +126,28 @@ pub fn named(word: &str) -> Option<Unit> {
 // Sentence case and title case vary by word. Keep codes (AX-17), initialisms
 // and internal capitalization intact, including in a multi-word subject.
 pub fn same_name(text: &str, label: &str) -> bool {
-    text.eq_ignore_ascii_case(label)
-        && text.split(' ').zip(label.split(' ')).all(|(a, b)| {
-            a == b
-                || (a.len() > 1
-                    && a.as_bytes()[0].is_ascii_alphabetic()
-                    && a.as_bytes()[1..] == b.as_bytes()[1..]
-                    && a.as_bytes()[1..].iter().all(u8::is_ascii_lowercase))
-        })
+    if !text.eq_ignore_ascii_case(label) {
+        return false;
+    }
+    let mut different_initial = false;
+    let bytes = text.as_bytes();
+    for (i, (&a, &b)) in bytes.iter().zip(label.as_bytes()).enumerate() {
+        if i == 0 || bytes[i - 1] == b' ' {
+            different_initial = a != b;
+            if different_initial && !bytes.get(i + 1).is_some_and(u8::is_ascii_lowercase) {
+                return false;
+            }
+        } else if a != b || (different_initial && a != b' ' && !a.is_ascii_lowercase()) {
+            return false;
+        }
+    }
+    true
 }
 
 // Only the grammatical separator is case insensitive. Preserve the
 // original subject codes and unit symbols on either side.
 pub fn split_phrase<'a>(text: &'a str, separator: &str) -> Option<(&'a str, &'a str)> {
-    let index = text
-        .as_bytes()
-        .windows(separator.len().max(1))
-        .rposition(|part| part.eq_ignore_ascii_case(separator.as_bytes()))?;
-    Some((text.get(..index)?, text.get(index + separator.len()..)?))
+    split_marker(text, separator, Marker::LastIgnoringCase)
 }
 
 // Read the stored unit only from the public field description.
@@ -108,23 +155,23 @@ pub fn definition(description: &str) -> Option<(&str, Unit)> {
     if description.chars().any(char::is_control) {
         return None;
     }
-    let text = description.trim().trim_end_matches(['.', '。']);
-    let (label, word) = if let Some(pair) = [('(', ')'), ('[', ']')]
+    let text = description.trim().trim_end_matches(['.', '。'].as_slice());
+    let (label, word) = if let Some(pair) = [("(", ")"), ("[", "]")]
         .into_iter()
-        .find_map(|(open, close)| text.strip_suffix(close)?.rsplit_once(open))
+        .find_map(|(open, close)| split_last(text.strip_suffix(close)?, open))
     {
         pair
     } else if let Some(stem) = ["で表す", "で表します", "で表した値です", "で記録した値です"]
         .iter()
         .find_map(|s| text.strip_suffix(s))
     {
-        stem.rsplit_once('を')?
+        split_last(stem, "を")?
     } else {
         split_phrase(text, " in ")?
     };
     let label = label.trim();
     if label.is_empty()
-        || label.contains(['(', '[', '/', '。', ';'])
+        || label.contains(['(', '[', '/', '。', ';'].as_slice())
         || label
             .split_whitespace()
             .any(|word| word.is_ascii() && named(word).is_some())

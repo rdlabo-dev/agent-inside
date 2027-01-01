@@ -27,7 +27,7 @@ async def main():
         if question == reading.question:
             row, note = model.received.split("\n")
             assert json.loads(row) == record
-            assert json.loads(note)["calculation"]["fact"] == "all paired"
+            assert note == "all paired"
         else:
             assert model.received == record
 
