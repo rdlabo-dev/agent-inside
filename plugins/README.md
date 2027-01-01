@@ -151,10 +151,12 @@ for one matching column and declines uncertain cases independently.
 The filter above keeps only mass conversion notes. It does not restrict
 read access. Notes that fit reach the model in registration order.
 
-If another plugin supplies `replacements`, the model sees that view
-followed by any notes that fit. Calculators and review hooks still see
-the authorized original readings. Preserve row order and item identifiers
-in the view so each fact stays associated with the correct item.
+If another plugin supplies `replacements`, the SDK uses that view only
+if the full request fits the [64 KiB limit](../docs/reference/context.md#limits).
+Otherwise, it keeps the original results. The SDK then adds any notes that fit.
+Calculators and review hooks still see the authorized original readings.
+Preserve row order and item identifiers in the replacement view so each
+fact stays associated with the correct item.
 
 For a successful conversion, the calculator adds a line like this.
 
