@@ -1,0 +1,4 @@
+source,trials,requests,observed,mean,p50,p90,p95,p99,max,gt16,gt32,gt48,gt56,gt64
+../results/raw/main,3400,7631,3400,2627,1808,5784,6491,6840,7955,0,0,0,0,0
+../followup/results/main,2530,5471,5471,2570,2000,4032,6514,10397,19859,4,0,0,0,0
+../followup/results/repeat,660,1433,1433,2785,2041,5590,7381,10343,14038,0,0,0,0,0

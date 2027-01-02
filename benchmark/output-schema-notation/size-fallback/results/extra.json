@@ -1,0 +1,690 @@
+[
+  {
+    "arm": "A",
+    "n": 16,
+    "prior": false,
+    "over": 2250,
+    "checks": [
+      [
+        "full",
+        67786,
+        0
+      ],
+      [
+        "none",
+        65194,
+        0
+      ]
+    ],
+    "sent": [
+      65194
+    ]
+  },
+  {
+    "arm": "A",
+    "n": 2,
+    "prior": true,
+    "over": 245,
+    "checks": [
+      [
+        "full",
+        65781,
+        1
+      ],
+      [
+        "full",
+        65525,
+        0
+      ]
+    ],
+    "sent": [
+      65525
+    ]
+  },
+  {
+    "arm": "A",
+    "n": 16,
+    "prior": true,
+    "over": 1800,
+    "checks": [
+      [
+        "full",
+        67336,
+        1
+      ],
+      [
+        "full",
+        67080,
+        0
+      ],
+      [
+        "none",
+        64516,
+        0
+      ]
+    ],
+    "sent": [
+      64516
+    ]
+  },
+  {
+    "arm": "A",
+    "n": 16,
+    "prior": true,
+    "over": 2200,
+    "checks": [
+      [
+        "full",
+        67736,
+        1
+      ],
+      [
+        "full",
+        67480,
+        0
+      ],
+      [
+        "none",
+        64916,
+        0
+      ]
+    ],
+    "sent": [
+      64916
+    ]
+  },
+  {
+    "arm": "A",
+    "n": 16,
+    "prior": true,
+    "over": 3000,
+    "checks": [
+      [
+        "full",
+        68536,
+        1
+      ],
+      [
+        "full",
+        68280,
+        0
+      ],
+      [
+        "none",
+        65716,
+        0
+      ]
+    ],
+    "sent": []
+  },
+  {
+    "arm": "A",
+    "n": 16,
+    "prior": false,
+    "over": 1,
+    "checks": [
+      [
+        "full",
+        65537,
+        0
+      ],
+      [
+        "none",
+        62945,
+        0
+      ]
+    ],
+    "sent": [
+      62945
+    ]
+  },
+  {
+    "arm": "A",
+    "sample": [
+      {
+        "bytes": 1486,
+        "kind": "full",
+        "hints": [
+          "{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"sku\",\"count\"],\"additionalProperties\":false}"
+        ],
+        "reads": 0,
+        "hash": "9ca67bf77f982210b947a3f1b5f1094f66e71ad2db7ed7ed64ff56bd862b06ce"
+      }
+    ]
+  },
+  {
+    "arm": "A",
+    "history": 10,
+    "checks": [
+      [
+        "full",
+        66607,
+        1
+      ],
+      [
+        "full",
+        66351,
+        0
+      ],
+      [
+        "none",
+        63787,
+        0
+      ]
+    ],
+    "sent": [
+      63787
+    ]
+  },
+  {
+    "arm": "A",
+    "history": 300,
+    "checks": [
+      [
+        "full",
+        74727,
+        1
+      ],
+      [
+        "full",
+        74471,
+        0
+      ],
+      [
+        "none",
+        71907,
+        0
+      ]
+    ],
+    "sent": []
+  },
+  {
+    "arm": "A",
+    "modes": [
+      "full",
+      "none",
+      "none",
+      "none",
+      "full"
+    ],
+    "sent": [
+      1486,
+      10059,
+      20993,
+      10129,
+      1821
+    ]
+  },
+  {
+    "arm": "B",
+    "n": 16,
+    "prior": false,
+    "over": 2250,
+    "checks": [
+      [
+        "full",
+        67786,
+        0
+      ],
+      [
+        "E",
+        65770,
+        0
+      ],
+      [
+        "none",
+        65194,
+        0
+      ]
+    ],
+    "sent": [
+      65194
+    ]
+  },
+  {
+    "arm": "B",
+    "n": 2,
+    "prior": true,
+    "over": 245,
+    "checks": [
+      [
+        "full",
+        65781,
+        1
+      ],
+      [
+        "full",
+        65525,
+        0
+      ]
+    ],
+    "sent": [
+      65525
+    ]
+  },
+  {
+    "arm": "B",
+    "n": 16,
+    "prior": true,
+    "over": 1800,
+    "checks": [
+      [
+        "full",
+        67336,
+        1
+      ],
+      [
+        "full",
+        67080,
+        0
+      ],
+      [
+        "E",
+        65078,
+        0
+      ]
+    ],
+    "sent": [
+      65078
+    ]
+  },
+  {
+    "arm": "B",
+    "n": 16,
+    "prior": true,
+    "over": 2200,
+    "checks": [
+      [
+        "full",
+        67736,
+        1
+      ],
+      [
+        "full",
+        67480,
+        0
+      ],
+      [
+        "E",
+        65478,
+        0
+      ]
+    ],
+    "sent": [
+      65478
+    ]
+  },
+  {
+    "arm": "B",
+    "n": 16,
+    "prior": true,
+    "over": 3000,
+    "checks": [
+      [
+        "full",
+        68536,
+        1
+      ],
+      [
+        "full",
+        68280,
+        0
+      ],
+      [
+        "E",
+        66278,
+        0
+      ],
+      [
+        "none",
+        65716,
+        0
+      ]
+    ],
+    "sent": []
+  },
+  {
+    "arm": "B",
+    "n": 16,
+    "prior": false,
+    "over": 1,
+    "checks": [
+      [
+        "full",
+        65537,
+        0
+      ],
+      [
+        "E",
+        63521,
+        0
+      ]
+    ],
+    "sent": [
+      63521
+    ]
+  },
+  {
+    "arm": "B",
+    "sample": [
+      {
+        "bytes": 1486,
+        "kind": "full",
+        "hints": [
+          "{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"sku\",\"count\"],\"additionalProperties\":false}"
+        ],
+        "reads": 0,
+        "hash": "9ca67bf77f982210b947a3f1b5f1094f66e71ad2db7ed7ed64ff56bd862b06ce"
+      }
+    ]
+  },
+  {
+    "arm": "B",
+    "history": 10,
+    "checks": [
+      [
+        "full",
+        66607,
+        1
+      ],
+      [
+        "full",
+        66351,
+        0
+      ],
+      [
+        "E",
+        64349,
+        0
+      ]
+    ],
+    "sent": [
+      64349
+    ]
+  },
+  {
+    "arm": "B",
+    "history": 300,
+    "checks": [
+      [
+        "full",
+        74727,
+        1
+      ],
+      [
+        "full",
+        74471,
+        0
+      ],
+      [
+        "E",
+        72469,
+        0
+      ],
+      [
+        "none",
+        71907,
+        0
+      ]
+    ],
+    "sent": []
+  },
+  {
+    "arm": "B",
+    "modes": [
+      "full",
+      "E",
+      "none",
+      "E",
+      "full"
+    ],
+    "sent": [
+      1486,
+      43189,
+      20993,
+      43259,
+      1821
+    ]
+  },
+  {
+    "arm": "C",
+    "n": 16,
+    "prior": false,
+    "over": 2250,
+    "checks": [
+      [
+        "full",
+        67786,
+        0
+      ],
+      [
+        "E",
+        65770,
+        0
+      ],
+      [
+        "none",
+        65194,
+        0
+      ]
+    ],
+    "sent": [
+      65194
+    ]
+  },
+  {
+    "arm": "C",
+    "n": 2,
+    "prior": true,
+    "over": 245,
+    "checks": [
+      [
+        "full",
+        65781,
+        1
+      ],
+      [
+        "E",
+        65543,
+        1
+      ],
+      [
+        "full",
+        65525,
+        0
+      ]
+    ],
+    "sent": [
+      65525
+    ]
+  },
+  {
+    "arm": "C",
+    "n": 16,
+    "prior": true,
+    "over": 1800,
+    "checks": [
+      [
+        "full",
+        67336,
+        1
+      ],
+      [
+        "E",
+        65334,
+        1
+      ]
+    ],
+    "sent": [
+      65334
+    ]
+  },
+  {
+    "arm": "C",
+    "n": 16,
+    "prior": true,
+    "over": 2200,
+    "checks": [
+      [
+        "full",
+        67736,
+        1
+      ],
+      [
+        "E",
+        65734,
+        1
+      ],
+      [
+        "full",
+        67480,
+        0
+      ],
+      [
+        "E",
+        65478,
+        0
+      ]
+    ],
+    "sent": [
+      65478
+    ]
+  },
+  {
+    "arm": "C",
+    "n": 16,
+    "prior": true,
+    "over": 3000,
+    "checks": [
+      [
+        "full",
+        68536,
+        1
+      ],
+      [
+        "E",
+        66534,
+        1
+      ],
+      [
+        "full",
+        68280,
+        0
+      ],
+      [
+        "E",
+        66278,
+        0
+      ],
+      [
+        "none",
+        65716,
+        0
+      ]
+    ],
+    "sent": []
+  },
+  {
+    "arm": "C",
+    "n": 16,
+    "prior": false,
+    "over": 1,
+    "checks": [
+      [
+        "full",
+        65537,
+        0
+      ],
+      [
+        "E",
+        63521,
+        0
+      ]
+    ],
+    "sent": [
+      63521
+    ]
+  },
+  {
+    "arm": "C",
+    "sample": [
+      {
+        "bytes": 1486,
+        "kind": "full",
+        "hints": [
+          "{\"type\":\"object\",\"properties\":{\"sku\":{\"type\":\"string\"},\"count\":{\"type\":\"integer\",\"minimum\":0,\"maximum\":9007199254740991}},\"required\":[\"sku\",\"count\"],\"additionalProperties\":false}"
+        ],
+        "reads": 0,
+        "hash": "9ca67bf77f982210b947a3f1b5f1094f66e71ad2db7ed7ed64ff56bd862b06ce"
+      }
+    ]
+  },
+  {
+    "arm": "C",
+    "history": 10,
+    "checks": [
+      [
+        "full",
+        66607,
+        1
+      ],
+      [
+        "E",
+        64605,
+        1
+      ]
+    ],
+    "sent": [
+      64605
+    ]
+  },
+  {
+    "arm": "C",
+    "history": 300,
+    "checks": [
+      [
+        "full",
+        74727,
+        1
+      ],
+      [
+        "E",
+        72725,
+        1
+      ],
+      [
+        "full",
+        74471,
+        0
+      ],
+      [
+        "E",
+        72469,
+        0
+      ],
+      [
+        "none",
+        71907,
+        0
+      ]
+    ],
+    "sent": []
+  },
+  {
+    "arm": "C",
+    "modes": [
+      "full",
+      "E",
+      "none",
+      "E",
+      "full"
+    ],
+    "sent": [
+      1486,
+      43189,
+      20993,
+      43259,
+      1821
+    ]
+  }
+]
