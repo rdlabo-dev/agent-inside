@@ -1,0 +1,4 @@
+model,arm,clusters,wins,losses,full_minus_arm_pt,low,high,sd_cluster_pt
+gpt-6-luna,none,60,35,14,11.67,2.22,21.11,37.74
+gpt-6-luna,names,60,19,14,2.78,-4.44,10.0,28.32
+gpt-6-luna,descriptions,60,13,17,-2.22,-8.33,3.33,23.66
