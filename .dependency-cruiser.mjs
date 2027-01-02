@@ -31,7 +31,7 @@ export default {
   options: {
     tsPreCompilationDeps: true,
     webpackConfig: { fileName: 'scripts/sdk-aliases.mjs' },
-    includeOnly: '^sdk/typescript/[^/]+/src/',
+    includeOnly: '^(sdk/typescript/[^/]+/src|plugins/sdk/typescript)/',
     exclude: '\\.spec\\.ts$',
   },
 };

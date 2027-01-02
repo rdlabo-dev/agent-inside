@@ -54,7 +54,7 @@ pub(crate) fn canonical(token: &str) -> Option<String> {
     Some(s)
 }
 
-// Both callers supply a bounded decimal point and ASCII digits with no
+// All callers supply a bounded decimal point and ASCII digits with no
 // trailing zeros. A unit conversion may shift beyond the input token limits.
 pub(crate) fn render(digits: &str, point: i64) -> String {
     let mut text = String::with_capacity(38);

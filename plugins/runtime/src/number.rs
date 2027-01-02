@@ -2,6 +2,20 @@ use crate::types::Number;
 use alloc::string::String;
 
 impl Number {
+    // Reuse the validated digits for power-of-ten conversions.
+    pub fn shifted_digits(self, value: &str) -> String {
+        let mut digits = String::from(value);
+        digits.retain(|c| c != '.');
+        let digits = digits.trim_start_matches('0');
+        if digits.is_empty() {
+            return String::from("0");
+        }
+        crate::decimal::render(
+            digits.trim_end_matches('0'),
+            digits.len() as i64 - i64::from(self.places),
+        )
+    }
+
     pub fn parse(s: &str) -> Option<Self> {
         let (whole, fraction) = crate::unit::split_first(s, ".").unwrap_or((s, ""));
         if s.len() > 38

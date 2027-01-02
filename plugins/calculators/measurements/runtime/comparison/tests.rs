@@ -1,6 +1,6 @@
 use super::{Measurement, calculate, matches_field};
 
-fn length_fact(question: &str, field: &str, description: &str, value: &str) -> Option<String> {
+fn measurement_fact(question: &str, field: &str, description: &str, value: &str) -> Option<String> {
     calculate(&Measurement {
         question,
         field,
@@ -20,12 +20,12 @@ fn express_a_read_in_the_requested_unit_without_deciding_eligibility() {
         ("1199.99999999999999999", "length=119.999999999999999999cm"),
     ] {
         assert_eq!(
-            length_fact(question, "length", description, recorded).as_deref(),
+            measurement_fact(question, "length", description, recorded).as_deref(),
             Some(expected)
         );
     }
     assert_eq!(
-        length_fact(
+        measurement_fact(
             "このロールの残りから120cm取れますか",
             "size",
             "Remaining length of the roll in meters.",
@@ -42,10 +42,10 @@ fn a_cut_requires_the_requested_roll_and_its_remaining_length() {
     let desk = "Total length of the desk (mm)";
     let roll = "Remaining roll length (mm)";
     assert!(!matches_field(question, "desk", desk));
-    assert_eq!(length_fact(question, "desk", desk, "1400"), None);
+    assert_eq!(measurement_fact(question, "desk", desk, "1400"), None);
     assert!(matches_field(question, "remaining", roll));
     assert_eq!(
-        length_fact(question, "remaining", roll, "850").as_deref(),
+        measurement_fact(question, "remaining", roll, "850").as_deref(),
         Some("remaining=85cm")
     );
     for unrelated in [
@@ -57,7 +57,7 @@ fn a_cut_requires_the_requested_roll_and_its_remaining_length() {
     }
     for partial in ["Remaining length (mm)", "Length of the roll (mm)"] {
         assert!(matches_field(question, "n", partial));
-        assert_eq!(length_fact(question, "n", partial, "850"), None);
+        assert_eq!(measurement_fact(question, "n", partial, "850"), None);
     }
     for ambiguous in [
         "Can I cut a 120 cm piece?",
@@ -82,7 +82,7 @@ fn only_the_stated_comparison_is_decided() {
         ("1.2m未満のもの", "length(m)<1.2: false"),
     ] {
         assert_eq!(
-            length_fact(question, "length", label, "120").as_deref(),
+            measurement_fact(question, "length", label, "120").as_deref(),
             Some(expected)
         );
     }
@@ -93,21 +93,21 @@ fn a_different_scope_gives_no_evidence_about_the_requested_field() {
     let question = "有効長が89cm以上のものは？";
     let total = "ホースの全長をミリメートルで表す。";
     let usable = "ホースの有効長をミリメートルで表す。";
-    assert_eq!(length_fact(question, "span", total, "890"), None);
+    assert_eq!(measurement_fact(question, "span", total, "890"), None);
     assert_eq!(
-        length_fact(question, "span", usable, "890").as_deref(),
+        measurement_fact(question, "span", usable, "890").as_deref(),
         Some("span(cm)>=89: true")
     );
     assert_eq!(
-        length_fact("Total length over 890mm", "span", usable, "890"),
+        measurement_fact("Total length over 890mm", "span", usable, "890"),
         None
     );
     assert_eq!(
-        length_fact("全長と有効長が89cm以上", "span", total, "890"),
+        measurement_fact("全長と有効長が89cm以上", "span", total, "890"),
         None
     );
     assert_eq!(
-        length_fact(question, "span", "Length of the hose in mm.", "890"),
+        measurement_fact(question, "span", "Length of the hose in mm.", "890"),
         None
     );
 }
@@ -115,7 +115,7 @@ fn a_different_scope_gives_no_evidence_about_the_requested_field() {
 #[test]
 fn compare_in_the_stored_unit_but_skip_identity_conversions() {
     let desc = "Usable length of the strap (cm)";
-    let note = |q| length_fact(q, "span", desc, "120");
+    let note = |q| measurement_fact(q, "span", desc, "120");
     assert_eq!(
         note("Is the usable length of the strap at least 120 cm?").as_deref(),
         Some("span(cm)>=120: true")
@@ -134,7 +134,7 @@ fn compare_in_the_stored_unit_but_skip_identity_conversions() {
         assert!(matches_field(question, "span", description));
     }
     assert_eq!(
-        length_fact(question, "span", "Remaining roll length (cm)", "120"),
+        measurement_fact(question, "span", "Remaining roll length (cm)", "120"),
         None
     );
 }
@@ -159,11 +159,15 @@ fn match_the_length_of_the_named_object_only() {
         ),
     ] {
         assert_eq!(
-            length_fact(question, "span", desc, "1200").as_deref(),
+            measurement_fact(question, "span", desc, "1200").as_deref(),
             Some("span(cm)>=120: true"),
             "{question}"
         );
-        assert_eq!(length_fact(other, "span", desc, "1200"), None, "{other}");
+        assert_eq!(
+            measurement_fact(other, "span", desc, "1200"),
+            None,
+            "{other}"
+        );
     }
 }
 
@@ -226,7 +230,7 @@ fn choose_by_public_description_before_reading_any_value() {
                 "{question}"
             );
             assert_eq!(
-                descriptions.map(|d| length_fact(question, "v", d, "120").is_some()),
+                descriptions.map(|d| measurement_fact(question, "v", d, "120").is_some()),
                 expected,
                 "{question}"
             );
@@ -239,12 +243,15 @@ fn ordinary_japanese_keys_preserve_the_public_field_name() {
     let question = "どのロープが120センチ以上？";
     let description = "ロープ有効長（mm）";
     assert_eq!(
-        length_fact(question, "有効長", description, "1200").as_deref(),
+        measurement_fact(question, "有効長", description, "1200").as_deref(),
         Some("有効長(cm)>=120: true")
     );
     for malformed in ["有効長=", "有効長\n", "有効長(cm)"] {
         assert!(matches_field(question, malformed, description));
-        assert_eq!(length_fact(question, malformed, description, "1200"), None);
+        assert_eq!(
+            measurement_fact(question, malformed, description, "1200"),
+            None
+        );
     }
 }
 
@@ -270,13 +277,13 @@ fn determiners_do_not_choose_a_different_measurement() {
     ] {
         assert!(matches_field(question, "span", description), "{question}");
         assert_eq!(
-            length_fact(question, "span", description, "900").as_deref(),
+            measurement_fact(question, "span", description, "900").as_deref(),
             Some("span(cm)>=120: false")
         );
     }
     let question = "Is the total length of cord AB over 1 m?";
     assert_eq!(
-        length_fact(question, "ABC", "Total length of cord AB (mm)", "1300").as_deref(),
+        measurement_fact(question, "ABC", "Total length of cord AB (mm)", "1300").as_deref(),
         Some("ABC(m)>1: true")
     );
     assert!(!matches_field(
@@ -302,6 +309,9 @@ fn omitted_subjects_and_scopes_compete_without_authorizing_a_fact() {
             "Is the rope over 1 m in usable length?",
             "Usable length (mm)",
         ),
+        ("Is the shipment mass under 2 kg?", "Mass (kg)"),
+        ("Is the shipment mass under 2 kg?", "Weight (g)"),
+        ("正味重量は1kg未満？", "重量（g）"),
         ("どのロープが120センチ以上？", "有効長（mm）"),
         ("ロープの全長は120cm以上？", "全長（mm）"),
         ("全長が120cm以上のロープを教えて", "長さ（mm）"),
@@ -311,7 +321,7 @@ fn omitted_subjects_and_scopes_compete_without_authorizing_a_fact() {
             "{question} {description}"
         );
         assert_eq!(
-            length_fact(question, "n", description, "1200"),
+            measurement_fact(question, "n", description, "1200"),
             None,
             "{question}"
         );
@@ -326,6 +336,8 @@ fn omitted_subjects_and_scopes_compete_without_authorizing_a_fact() {
             "Length of a hose (mm)",
         ),
         ("全長が120cm以上のロープを教えて", "有効長（mm）"),
+        ("Is the shipment mass under 2 kg?", "Item mass (kg)"),
+        ("Is the shipment mass under 2 kg?", "Mass (L)"),
         ("どのロープが120センチ以上？", "ホースの長さ（mm）"),
     ] {
         assert!(!matches_field(question, "n", description), "{question}");
@@ -389,7 +401,7 @@ fn match_the_whole_subject_and_scope_of_a_selection() {
 }
 
 #[test]
-fn strict_length_comparisons_never_include_the_boundary() {
+fn strict_measurement_comparisons_never_include_the_boundary() {
     for (q, description, op) in [
         (
             "Which straps are longer than 120 cm?",
@@ -405,7 +417,7 @@ fn strict_length_comparisons_never_include_the_boundary() {
         ("120cmより短いケーブルを教えて", "ケーブル全長（mm）", "<"),
     ] {
         assert_eq!(
-            length_fact(q, "n", description, "1200"),
+            measurement_fact(q, "n", description, "1200"),
             Some(format!("n(cm){op}120: false")),
             "{q}"
         );
@@ -427,7 +439,7 @@ fn changing_word_order_keeps_the_object_and_time_constraints() {
         (japanese, "120センチ以上のベルトはどれですか？"),
     ] {
         assert_eq!(
-            length_fact(prompt, "n", description, "1200").as_deref(),
+            measurement_fact(prompt, "n", description, "1200").as_deref(),
             Some("n(cm)>=120: true"),
             "{prompt}"
         );
@@ -480,7 +492,7 @@ fn do_not_guess_units_or_hide_qualifiers() {
         "Length in mm. This batch uses m.",
         "unit=cm\nひもの全長をミリメートルで記録した値です。",
     ] {
-        assert_eq!(length_fact("120cm以上", "length", desc, "120"), None);
+        assert_eq!(measurement_fact("120cm以上", "length", desc, "120"), None);
     }
     for question in [
         "120",
@@ -497,7 +509,7 @@ fn do_not_guess_units_or_hide_qualifiers() {
     ] {
         let description = "Total length of the cable in millimetres.";
         assert_eq!(
-            length_fact(question, "length", description, "1"),
+            measurement_fact(question, "length", description, "1"),
             None,
             "{question}"
         );
@@ -507,7 +519,7 @@ fn do_not_guess_units_or_hide_qualifiers() {
 #[test]
 fn a_correction_retracts_the_original_subject_even_without_punctuation() {
     let desc = "ケーブルの全長をミリメートルで表す。";
-    let note = |q| length_fact(q, "v", desc, "1200");
+    let note = |q| measurement_fact(q, "v", desc, "1200");
     for q in [
         "120cm以上のケーブルを選んで",
         "全長が120cm以上のものを選んで",
@@ -519,7 +531,7 @@ fn a_correction_retracts_the_original_subject_even_without_punctuation() {
             "。直径の話です。",
         ] {
             assert_eq!(
-                length_fact(&format!("{q}{suffix}"), "v", desc, "1200"),
+                measurement_fact(&format!("{q}{suffix}"), "v", desc, "1200"),
                 None
             );
         }
@@ -553,4 +565,40 @@ fn a_comparison_overflow_drops_the_whole_batch() {
         .unwrap(),
         ["length(mm)>=0.000000000000000000000000000001: false"]
     );
+}
+
+#[test]
+fn compare_one_bound_in_the_requested_unit() {
+    for (question, label, value, expected) in [
+        (
+            "Does the gross weight exceed 1000 g?",
+            "Gross weight (kg)",
+            "1",
+            "n(g)>1000: false",
+        ),
+        (
+            "残量って1Lを超えるかな？",
+            "残量（mL）",
+            "750",
+            "n(L)>1: false",
+        ),
+        ("120cm以上？", "全長（mm）", "1200", "n(cm)>=120: true"),
+        ("1.5kg未満？", "重量（g）", "1250", "n(kg)<1.5: true"),
+        ("1L以上？", "容量（mL）", "750", "n(L)>=1: false"),
+        (
+            "1.5分を超える？",
+            "所要時間（秒）",
+            "90",
+            "n(min)>1.5: false",
+        ),
+        ("2kWh以下？", "消費電力量（Wh）", "1500", "n(kWh)<=2: true"),
+        ("over 1 minute", "Duration (s)", "61", "n(min)>1: true"),
+        ("at most 3600 s", "Duration (h)", "1", "n(s)<=3600: true"),
+    ] {
+        assert_eq!(
+            measurement_fact(question, "n", label, value).as_deref(),
+            Some(expected),
+            "{question}"
+        );
+    }
 }

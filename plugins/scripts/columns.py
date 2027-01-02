@@ -70,7 +70,7 @@ def _readings(ids, fixture):
         field = case.get("field", "count")
         measure = fixture["measurements"][field]
         description = measure["description"]
-        plugin = "zero-probe" if field == "count" else "unit-conversion"
+        plugin = "zero-probe" if field == "count" else "measurements"
         reads = []
         for step, (batch, facts) in enumerate(zip(case["reads"], case["facts"], strict=True)):
             for value in batch:

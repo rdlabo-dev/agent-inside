@@ -222,6 +222,14 @@ def main():
         work.mkdir()
         packages = {p: build(p, work / p.name, stage / "target") for p in plugins}
         engines = {p: wasm for p, (wasm, _) in packages.items() if p != PROBE}
+        # Conversion and comparison share one engine. Reserve 24 kB for SDK support.
+        sizes = {p.name: (folder / "engine_bg.wasm").stat().st_size for p, (folder, _) in packages.items()}
+        for name, size in sizes.items():
+            limit = 50_000 if name == "measurements" else 38_000
+            assert size <= limit, f"{name} Wasm grew to {size} bytes (budget {limit})"
+        assert sum(sizes[p.name] for p in engines) <= 76_000, (
+            f"Official calculators exceed the shared Wasm budget: {sizes}"
+        )
         archive = npm_package(engines, stage, "plugins") if engines else None
         probe = npm_package({PROBE: packages[PROBE][0]}, stage, PROBE.name) if PROBE in packages else None
         report = exercise(stage, packages, archive, probe)

@@ -10,9 +10,11 @@ and try the offline check in its README. For a plugin in a single language,
 follow the [TypeScript](../../docs/typescript/agent.md#adjust-the-next-model-request)
 or [Python](../../docs/python/agent.md#adjust-the-next-model-request) guide.
 
-The package check allows 38,000 bytes of optimized Wasm per official
-calculator, leaving 24,000 bytes for SDK support in a 100,000-byte budget
-for two calculators. This counts raw Wasm before npm compression. It
+The [measurements](measurements/) plugin shares one Wasm module across
+conversion and comparison. The package check caps that module at 50,000
+bytes and other modules at 38,000 bytes each. All official modules together
+must fit in 76,000 bytes, reserving 24,000 bytes of the 100,000-byte budget
+for SDK support. This counts optimized Wasm before npm compression. It
 also checks the initial two pages of linear memory and storage reuse on
 repeat calls. These checks apply to the packages built here. They impose
 no limit on a calculator object defined in your app.

@@ -182,7 +182,35 @@ pub fn definition(description: &str) -> Option<(&str, Unit)> {
 }
 
 impl Unit {
-    // A calculator limited to metric lengths can omit general division.
+    // Compare only the scale difference. Overflow abstains for the whole batch.
+    pub fn satisfies(self, mut value: Number, op: &str, to: Unit, bound: Number) -> Option<bool> {
+        // Compare both sides in the same scale without rounding a repeating
+        // decimal such as 61 seconds expressed in minutes.
+        let (factor, divisor) = self.scale_value(&mut value, to)?;
+        let difference = bound.places - value.places;
+        // The scale factor itself must fit in i128, even for zero.
+        if difference.unsigned_abs() > 38 {
+            return None;
+        }
+        fn scaled(raw: i128, factor: u32, places: i32) -> Option<i128> {
+            let mut result = raw.checked_mul(i128::from(factor))?;
+            for _ in 0..places {
+                result = result.checked_mul(10)?;
+            }
+            Some(result)
+        }
+        let left = scaled(value.raw, factor, difference)?;
+        let right = scaled(bound.raw, divisor, -difference)?;
+        match op {
+            ">=" => Some(left >= right),
+            "<=" => Some(left <= right),
+            ">" => Some(left > right),
+            "<" => Some(left < right),
+            _ => None,
+        }
+    }
+
+    // Conversion for the roll-cutting request needs only decimal shifts.
     // Reject any residual ratio instead of rounding it.
     pub fn convert_decimal(self, mut value: Number, to: Unit) -> Option<Number> {
         let (factor, divisor) = self.scale_value(&mut value, to)?;

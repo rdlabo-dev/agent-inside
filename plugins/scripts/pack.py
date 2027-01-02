@@ -43,7 +43,7 @@ def npm_package(plugins, stage, name):
         "license": core["license"],
         "type": "module",
         "sideEffects": False,
-        "files": ["lib", "!lib/*/_runtime/*.d.ts"],
+        "files": ["lib", "!lib/*/_runtime/host.d.ts"],
         "exports": {".": {"types": "./lib/index.d.ts", "default": "./lib/index.js"}},
         "peerDependencies": {core["name"]: core["version"]},
     }
@@ -79,6 +79,7 @@ def python(plugin, stage, out, env):
     (package / module / "py.typed").touch()
     shared = package / module / "_runtime"
     shared.mkdir()
+    shutil.copyfile(source / "_types.py", shared / "_types.py")
     shutil.copyfile(source / "_host.py", shared / "__init__.py")
     shutil.copyfile(ROOT / "LICENSE", package / "LICENSE")
     template = Template((source / "pyproject.toml.in").read_text())
@@ -168,7 +169,15 @@ def build(plugin, stage, target):
         "--strip-debug",
         "--strip-producers",
         "-Oz",
+        # Restructure control flow before merging similar functions. Reorder
+        # after convergence so frequently called functions get short indices.
+        "--flatten",
+        "--rereloop",
+        "-Oz",
+        "--merge-similar-functions",
+        "-Oz",
         "--converge",
+        "--reorder-functions",
         "-o",
         binary,
         cwd=RUNTIME,

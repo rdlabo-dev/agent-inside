@@ -160,15 +160,40 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     } else {
         label
     };
+    Some((
+        to,
+        english_binding(subject, target, each, label, to.dimension)?,
+    ))
+}
+
+fn english_binding(
+    subject: &str,
+    target: &str,
+    each: bool,
+    label: &str,
+    dimension: Dimension,
+) -> Option<Binding> {
     let (source, kind, _) = quantity(label);
     // Colloquial "weigh" can refer to either mass label in a mass unit.
     let weight = |word: &str| ["mass", "weight"].contains(&word);
     let compatible = if weight(target) {
-        weight(kind) && to.dimension == Dimension::Mass
+        weight(kind) && dimension == Dimension::Mass
     } else {
         kind == target
     };
-    compatible.then_some((to, bind(subject, source, each)?))
+    compatible.then_some(bind(subject, source, each)?)
+}
+
+// A comparison can use the same ambiguity evidence as a conversion, but
+// only an exact label can confirm a named non-length comparison.
+pub(super) fn may_describe(name: &str, label: &str, dimension: Dimension) -> bool {
+    let (subject, target, each) = quantity(name);
+    if target.is_empty() {
+        return japanese_subject(name, label).is_some_and(|(tail, _)| tail.is_empty())
+            || label == "時間" && name.ends_with(label)
+            || name == "時間" && label.ends_with(name);
+    }
+    english_binding(subject, target, each, label, dimension).is_some()
 }
 
 fn determiner(phrase: &str) -> (&str, bool) {
@@ -233,12 +258,16 @@ fn quantity(phrase: &str) -> (&str, &str, bool) {
     (phrase, "", all)
 }
 
+fn japanese_subject<'a>(text: &'a str, label: &str) -> Option<(&'a str, Option<bool>)> {
+    match japanese_tail(text, label) {
+        Some((tail, by_subject)) => Some((tail, Some(by_subject))),
+        None => Some((unnamed(text, label)?, None)),
+    }
+}
+
 fn japanese(text: &str, label: &str) -> Option<(Unit, Binding)> {
     let (text, label, prefix) = unit::subjects(text, label);
-    let (tail, by_subject) = match japanese_tail(text, label) {
-        Some((tail, by_subject)) => (tail, Some(by_subject)),
-        None => (unnamed(text, label)?, None),
-    };
+    let (tail, by_subject) = japanese_subject(text, label)?;
     let tail = tail
         .strip_prefix(['は', 'が', 'を', '、'].as_slice())
         .or_else(|| tail.strip_prefix("って"))
