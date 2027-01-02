@@ -309,6 +309,9 @@ fn omitted_subjects_and_scopes_compete_without_authorizing_a_fact() {
             "Is the rope over 1 m in usable length?",
             "Usable length (mm)",
         ),
+        ("Is the shipment mass under 2 kg?", "Mass (kg)"),
+        ("Is the shipment mass under 2 kg?", "Weight (g)"),
+        ("正味重量は1kg未満？", "重量（g）"),
         ("どのロープが120センチ以上？", "有効長（mm）"),
         ("ロープの全長は120cm以上？", "全長（mm）"),
         ("全長が120cm以上のロープを教えて", "長さ（mm）"),
@@ -333,6 +336,8 @@ fn omitted_subjects_and_scopes_compete_without_authorizing_a_fact() {
             "Length of a hose (mm)",
         ),
         ("全長が120cm以上のロープを教えて", "有効長（mm）"),
+        ("Is the shipment mass under 2 kg?", "Item mass (kg)"),
+        ("Is the shipment mass under 2 kg?", "Mass (L)"),
         ("どのロープが120センチ以上？", "ホースの長さ（mm）"),
     ] {
         assert!(!matches_field(question, "n", description), "{question}");

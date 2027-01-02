@@ -1,4 +1,4 @@
-import type { names } from './options.js';
+import type { names } from './dimensions.js';
 
 export type MeasurementOptions = {
   dimensions?: readonly (typeof names)[number][];

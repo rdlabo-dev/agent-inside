@@ -1,6 +1,6 @@
+import { names } from './dimensions.js';
 import type { MeasurementOptions } from './types.js';
 
-export const names = ['length', 'mass', 'volume', 'duration', 'energy'] as const;
 const supported = new Set<string>(names);
 
 export function dimensions(options: MeasurementOptions) {

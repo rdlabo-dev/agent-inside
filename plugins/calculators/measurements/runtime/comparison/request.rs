@@ -1,3 +1,4 @@
+use super::super::conversion;
 use super::{
     contains_phrase, measured, prefix, subject, suffix,
     types::{Evidence, Field, Quantity, Scope},
@@ -55,12 +56,13 @@ pub(super) fn resolve(q: &Quantity<'_>, label: &str) -> Option<Evidence> {
         // Never drop a qualifier or borrow the length-specific cut grammar.
         q.operator?;
         let name = without_article(question_head(q.before));
-        if !matches!(q.after, "" | "ですか" | "か" | "かな")
-            || !(q.before.is_empty() || same_name(name, label))
-        {
+        if !matches!(q.after, "" | "ですか" | "か" | "かな") {
             return None;
         }
-        return Some(Evidence::Confirmed);
+        if q.before.is_empty() || same_name(name, label) {
+            return Some(Evidence::Confirmed);
+        }
+        return conversion::incomplete(name, label, q.unit.dimension).then_some(Evidence::Possible);
     }
     let field = subject(label)?;
     let requested = requested(q, &field)?;

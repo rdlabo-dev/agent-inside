@@ -160,15 +160,41 @@ fn english(text: &str, label: &str) -> Option<(Unit, Binding)> {
     } else {
         label
     };
+    Some((
+        to,
+        english_binding(subject, target, each, label, to.dimension)?,
+    ))
+}
+
+fn english_binding(
+    subject: &str,
+    target: &str,
+    each: bool,
+    label: &str,
+    dimension: Dimension,
+) -> Option<Binding> {
     let (source, kind, _) = quantity(label);
     // Colloquial "weigh" can refer to either mass label in a mass unit.
     let weight = |word: &str| ["mass", "weight"].contains(&word);
     let compatible = if weight(target) {
-        weight(kind) && to.dimension == Dimension::Mass
+        weight(kind) && dimension == Dimension::Mass
     } else {
         kind == target
     };
-    compatible.then_some((to, bind(subject, source, each)?))
+    compatible.then_some(bind(subject, source, each)?)
+}
+
+// A comparison can use the same ambiguity evidence as a conversion, but
+// only an exact label can confirm a named non-length comparison.
+pub(super) fn incomplete(name: &str, label: &str, dimension: Dimension) -> bool {
+    if !label.is_ascii() {
+        return unnamed(name, label) == Some("") || label == "時間" && name.ends_with(label);
+    }
+    let (subject, target, each) = quantity(name);
+    matches!(
+        english_binding(subject, target, each, label, dimension),
+        Some(Binding::Possible)
+    )
 }
 
 fn determiner(phrase: &str) -> (&str, bool) {

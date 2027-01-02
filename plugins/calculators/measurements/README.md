@@ -173,6 +173,11 @@ value or conversion requiring rounding can prevent a note for the entire
 batch. A list keeps its row order. Totals, ranking, compound conditions and
 business decisions are outside the scope of this plugin.
 
+For example, a question about shipment mass can match both `Shipment mass (g)`
+and `Mass (kg)`. The second label omits the subject, so the plugin skips the
+calculation. Labeling that field `Item mass (kg)` distinguishes the two.
+A generic `Mass (kg)` field alone cannot establish shipment mass either.
+
 In the [comparison replay](../../../benchmark/partial-semantics/comparison/),
 29 of 40 requested facts reached the hook output, with no extra facts on
 40 controls. “Is there less than 1 L left?” missed “Remaining volume (mL)”.
