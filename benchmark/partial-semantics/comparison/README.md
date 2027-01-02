@@ -39,7 +39,7 @@ Every dimension missed rows 4 and 8. Length also missed row 7.
 For example, “Is there less than
 1 L left?” did not match “Remaining volume (mL)”. The first question
 in each group is a bare threshold with just one candidate. With multiple
-candidates the [field-selection tests](../../../plugins/calculators/measurement-comparison/test/choices.json)
+candidates the [field-selection tests](../../../plugins/calculators/measurements/test/choices.json)
 also check that the plugin abstains or selects the named field.
 
 These are repeated patterns with small denominators. The rates do not

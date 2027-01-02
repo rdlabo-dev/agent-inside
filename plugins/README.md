@@ -112,65 +112,42 @@ No lookup result needs to be copied for this plugin.
 
 ## Try an official calculator
 
-[Install the local build](#install-a-local-package). TypeScript apps
-import named factories from **`@agent-inside/plugins`**. Register only
-the ones that should run for this agent. Python apps install the
-corresponding wheels separately.
+A shipping lookup returns `Shipment mass (g)`. The same customer might
+ask for the weight in kilograms or whether it is under 2 kg. If the model
+still gets the arithmetic wrong after you describe the field, try
+[`measurements()`](calculators/measurements/). One registration handles both questions.
 
-| A tool reports… | The user asks… | Factory and extra fact |
+| A tool reports | The user asks | Extra fact for the model |
 | --- | --- | --- |
-| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | [`unitConversion()`](calculators/unit-conversion/) adds `1.25kg` |
-| Usable rope length of 120 cm | Is the usable length over 120 cm? | [`measurementComparison()`](calculators/measurement-comparison/) adds `usable(cm)>120: false` |
+| Shipment mass of 1,250 g | What is the shipment mass in kilograms? | `1.25kg` |
+| Shipment mass of 1,250 g | Is the shipment mass under 2 kg? | `mass(kg)<2: true` |
+| Shipment mass of 1,250 g | What is the net shipment mass in kilograms? | None. The lookup does not identify net mass. |
 
-The prototypes supplied 3 of 32 requested conversions and 10 of 32
-requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
-They added nothing on 64 controls. This measures which notes reached the
-model. Test the quality of its answers separately.
-
-Use your existing model and stock tools.
+[Install the local build](#install-a-local-package). With your existing model and tools:
 
 ```ts
 import { createAgent } from '@agent-inside/core';
-import { unitConversion, measurementComparison } from '@agent-inside/plugins';
+import { measurements } from '@agent-inside/plugins';
 
-createAgent({
-  model,
-  tools,
-  plugins: [
-    unitConversion(),
-    measurementComparison(),
-  ],
-});
+createAgent({ model, tools, plugins: [measurements()] });
 ```
 
 ```python
 from agent_inside import Agent
-from agent_inside_unit_conversion import unit_conversion
-from agent_inside_measurement_comparison import measurement_comparison
+from agent_inside_measurements import measurements
 
-Agent(model, tools=tools, plugins=[unit_conversion(), measurement_comparison()])
+Agent(model, tools=tools, plugins=[measurements()])
 ```
 
-Each calculator uses the same public hook as your own plugins. It looks
-for one matching column and declines uncertain cases independently.
-Use either calculator alone or both together. By default each supports
-length, mass, volume, duration and energy. To limit calculations to the
-dimensions your app needs, pass a nonempty list to either factory.
+By default the plugin handles length, mass, volume, duration and energy.
+For a shipping app that only needs mass and volume, use
+`measurements({ dimensions: ['mass', 'volume'] })` in TypeScript or
+`measurements(dimensions=["mass", "volume"])` in Python.
+The filter limits calculations. Read access stays the same.
 
-```ts
-unitConversion({ dimensions: ['mass'] })
-measurementComparison({ dimensions: ['mass', 'volume'] })
-```
-
-```python
-unit_conversion(dimensions=["mass"])
-measurement_comparison(dimensions=["mass", "volume"])
-```
-
-The filter controls which calculations are added. Read access stays the
-same. When included, notes appear in registration order. See the
-[offline comparison results](../benchmark/partial-semantics/comparison/)
-for examples of matching and missed questions in each dimension.
+The [offline comparison results](../benchmark/partial-semantics/comparison/)
+show which questions received a calculation. A note can still lead to a
+wrong answer. Compare final answers with and without the plugin.
 
 If another plugin supplies `replacements`, keep every row in its original
 position with its identifier so each calculation matches the right item.
@@ -184,7 +161,7 @@ results, it does not retry the replacement's notes with those results.
 For a successful conversion, the calculator adds a line like this.
 
 ```json
-{"calculation":{"description":"Shipment mass (g)","fact":"1.25kg","field":"mass","plugin":"unit-conversion"}}
+{"calculation":{"description":"Shipment mass (g)","fact":"1.25kg","field":"mass","plugin":"measurements"}}
 ```
 
 This JSON is the calculator's choice of note text. For a list, `facts`
@@ -215,7 +192,7 @@ For **Python**, activate your app's virtual environment and install the
 SDK and the wheel for each calculator you need.
 
 ```sh
-uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl "$repo"/plugins/dist/packages/measurement-comparison/*.whl
+uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/measurements/*.whl
 ```
 
 If you have several builds in `dist/`, use the exact filenames for your version.
@@ -243,7 +220,7 @@ The npm archive includes all official calculators. Each has a separate
 Wasm module. Bundlers such as esbuild can remove unused modules when
 you import individual factories. Using multiple calculators includes
 their separate copies of the arithmetic code. A targeted check such as
-`npm run build:plugin -- unit-conversion` tests a subset and updates
+`npm run build:plugin -- measurements` tests a subset and updates
 its Python wheel only. Run the full build to refresh the npm archive.
 
 **Import cost and execution cost differ.** A static TypeScript import

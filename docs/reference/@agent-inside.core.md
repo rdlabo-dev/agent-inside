@@ -250,7 +250,7 @@ For callbacks returning promises use `AgentPlugin<'async'>` and supply `timeoutM
 readonly id: string;
 ```
 
-A stable name unique within this agent, for example unit-conversion.
+A stable name unique within this agent, for example measurements.
 
 ***
 

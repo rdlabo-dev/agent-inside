@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
-import { measurementComparison } from '@agent-inside/plugins';
+import { measurements } from '@agent-inside/plugins';
 
-const check = measurementComparison().hooks.beforeGenerate;
+const check = measurements().hooks.beforeGenerate;
 const inputs = JSON.parse(readFileSync(0, 'utf8'));
 const results = inputs.map(({ question, tool, result }) => {
   const getReads = () => [{ tool, args: {}, result }];

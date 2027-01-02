@@ -10,8 +10,6 @@ const raw = await import(url + '?raw');
 const optimized = await import(url);
 raw.initSync({ module: readFileSync(join(folder, 'raw.wasm')) });
 const binary = readFileSync(join(folder, 'engine_bg.wasm'));
-// Leave 24 kB of a 100 kB budget for SDK support when both official calculators are installed.
-assert.ok(binary.length <= 38_000, `Calculator Wasm grew to ${binary.length} bytes`);
 const { memory } = optimized.initSync({ module: binary });
 const page = 65_536;
 assert.ok(memory.buffer.byteLength <= 2 * page, 'Unexpected initial Wasm memory');

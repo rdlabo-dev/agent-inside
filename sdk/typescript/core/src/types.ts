@@ -498,7 +498,7 @@ type AwaitableHooks = {
  * (1–60,000 milliseconds per hook). Late results are ignored and read access expires.
  */
 export type AgentPlugin<Mode extends 'sync' | 'async' = 'sync'> = {
-  /** A stable name unique within this agent, for example unit-conversion. */
+  /** A stable name unique within this agent, for example measurements. */
   readonly id: string;
 } & (Mode extends 'async'
   ? {

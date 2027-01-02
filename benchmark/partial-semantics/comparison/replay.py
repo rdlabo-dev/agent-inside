@@ -74,16 +74,16 @@ def python_notes(check, question, tool, result):
 
 def replay(folder, inputs):
     (archive,) = (PACKAGES / "plugins").glob("*.tgz")
-    (wheel,) = (PACKAGES / "measurement-comparison").glob("*.whl")
+    (wheel,) = (PACKAGES / "measurements").glob("*.whl")
     with tarfile.open(archive) as npm:
         npm.extractall(folder / "node_modules/@agent-inside", filter="data")
     (folder / "node_modules/@agent-inside/package").rename(folder / "node_modules/@agent-inside/plugins")
     with zipfile.ZipFile(wheel) as package:
         package.extractall(folder)
     sys.path.insert(0, str(folder))
-    from agent_inside_measurement_comparison import measurement_comparison
+    from agent_inside_measurements import measurements
 
-    check = measurement_comparison().hooks.before_generate
+    check = measurements().hooks.before_generate
     shutil.copy(HERE / "compare.mjs", folder)
     node = subprocess.check_output(["node", "compare.mjs"], cwd=folder, input=json.dumps(inputs), text=True)
     return json.loads(node), [python_notes(check, **item) for item in inputs]
@@ -94,7 +94,7 @@ def observed(notes):
         return None
     ((index, note),) = notes
     calculation = note["calculation"]
-    assert index == 0 and calculation["plugin"] == "measurement-comparison"
+    assert index == 0 and calculation["plugin"] == "measurements"
     return calculation["field"], calculation["fact"]
 
 
