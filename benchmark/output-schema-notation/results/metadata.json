@@ -1,0 +1,31 @@
+{
+  "base": "ff82626b0221a40acb08dc16754576ac6681fc8b",
+  "start": "2027-01-02T13:51:02.668Z",
+  "last_start": "2027-01-02T15:36:43.493Z",
+  "planned": 3400,
+  "observed": 3400,
+  "models": [
+    "gpt-6-luna"
+  ],
+  "provider": "ChatGPT relay, Responses, low effort",
+  "temperature": "default",
+  "seed": null,
+  "steps": 5,
+  "workers": {
+    "at": "2027-01-02T13:57:50Z",
+    "completed": 116,
+    "old_workers": 6,
+    "new_workers": 4,
+    "interrupted_unknown_usage": [
+      "gpt-6-luna/shipping-8-0-difference/1/E",
+      "gpt-6-luna/shipping-8-0-difference/1/A",
+      "gpt-6-luna/shipping-8-0-difference/1/B",
+      "gpt-6-luna/shipping-8-0-difference/1/D",
+      "gpt-6-luna/support-5-0-compare/1/A",
+      "gpt-6-luna/support-5-0-compare/1/B"
+    ]
+  },
+  "transport_events": 4,
+  "usd": null,
+  "tokens": 3408492
+}

@@ -1,0 +1,38 @@
+{
+  "A": {
+    "js": 357928,
+    "minified": 255289,
+    "gzip": 165063,
+    "brotli": 159417,
+    "all": 242229,
+    "all_gzip": 157589,
+    "agent": 240820,
+    "agent_gzip": 157743,
+    "tool": 240379,
+    "tool_gzip": 157593
+  },
+  "D": {
+    "js": 359466,
+    "minified": 255807,
+    "gzip": 165257,
+    "brotli": 159603,
+    "all": 242743,
+    "all_gzip": 157777,
+    "agent": 241334,
+    "agent_gzip": 157941,
+    "tool": 240893,
+    "tool_gzip": 157793
+  },
+  "A2": {
+    "js": 357928,
+    "minified": 255289,
+    "gzip": 165063,
+    "brotli": 159417,
+    "all": 242229,
+    "all_gzip": 157589,
+    "agent": 240820,
+    "agent_gzip": 157743,
+    "tool": 240379,
+    "tool_gzip": 157593
+  }
+}

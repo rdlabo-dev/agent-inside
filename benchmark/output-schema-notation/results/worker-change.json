@@ -1,0 +1,14 @@
+{
+  "at": "2027-01-02T13:57:50Z",
+  "completed": 116,
+  "old_workers": 6,
+  "new_workers": 4,
+  "interrupted_unknown_usage": [
+    "gpt-6-luna/shipping-8-0-difference/1/E",
+    "gpt-6-luna/shipping-8-0-difference/1/A",
+    "gpt-6-luna/shipping-8-0-difference/1/B",
+    "gpt-6-luna/shipping-8-0-difference/1/D",
+    "gpt-6-luna/support-5-0-compare/1/A",
+    "gpt-6-luna/support-5-0-compare/1/B"
+  ]
+}

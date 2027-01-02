@@ -1,0 +1,165 @@
+[
+  {
+    "arm": "A",
+    "kind": "permission",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "Access denied",
+    "bytes": []
+  },
+  {
+    "arm": "A",
+    "kind": "conversion",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      71249,
+      1197
+    ]
+  },
+  {
+    "arm": "A",
+    "kind": "invalid-output",
+    "send": 1,
+    "exec": 1,
+    "checks": 1,
+    "error": "not text",
+    "bytes": [
+      71249,
+      1197
+    ]
+  },
+  {
+    "arm": "A",
+    "kind": "no-hint",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      1197
+    ]
+  },
+  {
+    "arm": "A",
+    "kind": "unsupported",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      71272,
+      1197
+    ]
+  },
+  {
+    "arm": "B",
+    "kind": "permission",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "Access denied",
+    "bytes": []
+  },
+  {
+    "arm": "B",
+    "kind": "conversion",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "nonrepeatable converter",
+    "bytes": [
+      71249
+    ]
+  },
+  {
+    "arm": "B",
+    "kind": "invalid-output",
+    "send": 1,
+    "exec": 1,
+    "checks": 1,
+    "error": "not text",
+    "bytes": [
+      71249,
+      71249,
+      1197
+    ]
+  },
+  {
+    "arm": "B",
+    "kind": "no-hint",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      1197
+    ]
+  },
+  {
+    "arm": "B",
+    "kind": "unsupported",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      71272,
+      71272,
+      1197
+    ]
+  },
+  {
+    "arm": "C",
+    "kind": "permission",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "Access denied",
+    "bytes": []
+  },
+  {
+    "arm": "C",
+    "kind": "conversion",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "nonrepeatable converter",
+    "bytes": [
+      71249
+    ]
+  },
+  {
+    "arm": "C",
+    "kind": "invalid-output",
+    "send": 1,
+    "exec": 1,
+    "checks": 1,
+    "error": "not text",
+    "bytes": [
+      71249,
+      71249,
+      1197
+    ]
+  },
+  {
+    "arm": "C",
+    "kind": "no-hint",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      1197
+    ]
+  },
+  {
+    "arm": "C",
+    "kind": "unsupported",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": [
+      71272,
+      71272,
+      1197
+    ]
+  }
+]

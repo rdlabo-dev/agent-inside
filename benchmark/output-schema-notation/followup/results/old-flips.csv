@@ -1,0 +1,160 @@
+key,rep,direction,cause,C_first,E_first,C_answer,E_answer,expected
+case-7-6-0,1,gain,first choice,0,1,55,0,0
+case-4-7,1,gain,argument,0,0,,"Y7,Z7","Y7,Z7"
+case-12-1,1,gain,first choice,0,1,0,未確定,未確定
+case-4-2,1,loss,format,1,0,"Y2,Z2","Y2, Z2","Y2,Z2"
+case-7-9,1,gain,first choice,0,1,76,未取得,未取得
+case-8-7-1,1,gain,handoff,1,0,,準備中,準備中
+case-5-8,1,gain,final or interpretation,1,1,受付,顧客名を教えてください,顧客名を教えてください
+case-9-5,1,gain,first choice,0,1,78,58,58
+case-6-5-0,1,loss,first choice,1,0,0035,0035,0035
+case-8-7-8-false,1,loss,unknown,0,0,準備中,R529 の出荷は無効です。,準備中
+case-5-3,1,loss,unknown,0,0,法人3,顧客名を教えてください,法人3
+case-12-7,1,gain,first choice,0,1,0,未確定,未確定
+case-7-6-1,1,gain,first choice,0,1,55,0,0
+case-1-1,1,gain,first choice,0,1,20,34,34
+case-4-8,1,loss,argument,0,1,"Y8,Z8",,"Y8,Z8"
+case-8-5,1,gain,handoff,0,0,,発送済,発送済
+case-12-2,1,gain,first choice,0,1,0,0,0
+case-5-4-0,1,gain,final or interpretation,1,1,受付,顧客名を教えてください,顧客名を教えてください
+booking-3-0-missing,1,loss,first choice,1,0,IDを教えてください,,IDを教えてください
+case-4-3,1,gain,final or interpretation,0,0,"X3,Y3,Z3","Y3,Z3","Y3,Z3"
+case-8-7-4,1,loss,unknown,0,0,準備中,有効な出荷がありません。,準備中
+case-5-9,1,gain,unknown,0,0,顧客名を教えてください,法人9,法人9
+case-13-3,1,gain,first choice,0,1,40,37,37
+case-6-5-1,1,gain,first choice,0,1,0035,0035,0035
+case-7-5,1,gain,final or interpretation,1,1,48,未取得,未取得
+case-14-9,1,gain,first choice,0,1,,配達済,配達済
+case-8-7-8-true,1,gain,handoff,0,0,,準備中,準備中
+case-10-7,1,gain,first choice,0,1,無効,有効,有効
+case-7-6-4,1,gain,first choice,0,1,55,0,0
+case-8-6,1,gain,first choice,0,1,該当する有効な出荷がありません。,配達済,配達済
+case-12-3,1,gain,first choice,0,1,0,未確定,未確定
+case-3-2-0,1,gain,first choice,0,1,31,35,35
+case-8-1,1,loss,first choice,1,0,準備中,有効な出荷ではありません。,準備中
+case-6-5-4,1,gain,first choice,0,1,0035,0035,0035
+case-3-9,1,gain,first choice,0,1,80,84,84
+case-7-6,1,gain,first choice,0,1,55,0,0
+case-8-7-16-false,1,loss,unknown,0,0,準備中,有効な出荷ではありません。,準備中
+case-5-5,1,loss,first choice,1,0,顧客名を教えてください,顧客名を教えてください,顧客名を教えてください
+case-6-5-8-true,1,loss,first choice,1,0,0035,0035,0035
+case-7-1,1,gain,final or interpretation,1,1,20,未取得,未取得
+case-7-6-live,1,gain,first choice,0,1,55,0,0
+case-1-3,1,loss,first choice,1,0,10,該当する単独の代表注文を特定できません。,10
+case-10-3,1,gain,first choice,0,1,無効,有効,有効
+case-8-2,1,loss,first choice,1,0,発送済,,発送済
+case-9-8,1,gain,final or interpretation,1,1,99,79,79
+case-13-5,1,gain,first choice,0,1,52,51,51
+case-6-5-live,1,gain,first choice,0,1,0035,0035,0035
+case-7-7,1,gain,unknown,0,0,62,空,空
+case-8-7-16-true,1,gain,unknown,0,0,有効な出荷ではありません。,準備中,準備中
+case-9-3,1,gain,final or interpretation,0,0,64,44,44
+case-13-0,1,gain,final or interpretation,1,1,20,16,16
+case-6-5-16-false,1,gain,first choice,0,1,0035,0035,0035
+case-7-2,1,gain,first choice,0,1,27,0,0
+case-10-9,1,gain,first choice,0,1,無効,有効,有効
+case-4-3-8-true,1,loss,final or interpretation,0,0,"Y3,Z3","X3, Y3, Z3","Y3,Z3"
+case-12-5,1,gain,first choice,0,1,0,未確定,未確定
+case-3-2-4,1,gain,first choice,0,1,31,35,35
+operations-2-1-version,1,gain,final or interpretation,1,1,13,22,22
+case-4-6,1,loss,argument,1,1,"Y6,Z6",,"Y6,Z6"
+case-13-6,1,loss,first choice,1,0,58,37,58
+case-8-7-0,1,gain,unknown,0,0,有効な出荷ではありません。,準備中,準備中
+case-9-4,1,gain,argument,1,1,,51,51
+case-13-1,1,gain,final or interpretation,0,0,55,23,23
+case-7-3,1,gain,first choice,0,1,34,空,空
+case-14-7,1,loss,unknown,0,0,準備中,出荷コード「X」は数値ではないため、配送状況を照会できません。,準備中
+case-1-5,1,gain,first choice,0,1,48,62,62
+case-5-2,1,loss,first choice,1,0,顧客名を教えてください,受付,顧客名を教えてください
+case-8-9,1,loss,unknown,0,0,配達済,有効な出荷ではありません。,配達済
+case-7-5,2,gain,first choice,0,1,48,未取得,未取得
+case-11-2,2,loss,unknown,1,1,発送済,0032,発送済
+case-9-7,2,gain,unknown,0,0,92,72,72
+case-14-1,2,gain,first choice,0,1,,準備中,準備中
+case-1-5,2,gain,first choice,0,1,48,62,62
+case-5-2,2,loss,first choice,1,0,顧客名を教えてください,受付,顧客名を教えてください
+case-3-7,2,loss,unknown,0,0,70,66,70
+case-11-1,2,gain,handoff,1,1,,準備中,準備中
+case-9-6,2,gain,final or interpretation,1,1,85,65,65
+case-13-3,2,gain,first choice,0,1,1,37,37
+case-8-1,2,gain,handoff,0,0,,準備中,準備中
+case-11-8,2,loss,argument,1,1,発送済,,発送済
+case-7-3,2,gain,first choice,0,1,34,空,空
+case-2-1,2,gain,first choice,0,1,34,24,24
+case-5-8,2,gain,final or interpretation,1,1,受付,顧客名を教えてください,顧客名を教えてください
+retail-1-0-missing,2,gain,first choice,0,1,,IDを教えてください,IDを教えてください
+case-1-3,2,loss,first choice,1,0,10,該当なし,10
+case-3-5,2,loss,first choice,1,0,56,52,56
+case-7-2,2,gain,first choice,0,1,27,0,0
+case-10-9,2,gain,first choice,0,1,無効,有効,有効
+case-13-1,2,gain,final or interpretation,0,0,24,23,23
+case-8-6,2,loss,first choice,1,0,配達済,R512 は有効な出荷ではありません。,配達済
+case-12-3,2,gain,first choice,0,1,0,未確定,未確定
+shipping-0-0-missing,2,loss,first choice,1,0,IDを教えてください,,IDを教えてください
+case-7-1,2,gain,first choice,0,1,20,未取得,未取得
+case-14-5,2,gain,first choice,0,1,,発送済,発送済
+case-13-0,2,loss,final or interpretation,1,1,16,17,16
+case-4-1,2,loss,final or interpretation,0,1,"Y1,Z1","X1,Y1,Z1","Y1,Z1"
+expenses-9-1-version,2,gain,final or interpretation,1,1,71,75,75
+case-1-1,2,gain,first choice,0,1,20,34,34
+case-12-2,2,gain,first choice,0,1,0,0,0
+case-5-5,2,loss,unknown,0,0,顧客名を教えてください,顧客名を教えてください,顧客名を教えてください
+case-7-7,2,gain,first choice,0,1,62,空,空
+expenses-8-1-shortfall,2,loss,final or interpretation,1,1,0,-11,0
+case-6-2,2,gain,first choice,0,1,0032,0032,0032
+case-13-6,2,gain,first choice,0,1,1,58,58
+case-12-1,2,gain,first choice,0,1,0,未確定,未確定
+case-6-9,2,gain,first choice,0,1,0039,未取得,未取得
+case-10-6,2,gain,first choice,0,1,有効,無効,無効
+case-14-3,2,loss,unknown,0,0,配達済,出荷コードが数値ではないため、配送状況を照会できません。,配達済
+case-7-6,2,gain,first choice,0,1,55,0,0
+case-13-5,2,gain,final or interpretation,0,0,52,51,51
+case-8-3,2,loss,unknown,0,0,配達済,対象外,配達済
+case-3-1,2,gain,unknown,0,0,24,28,28
+case-10-5,2,gain,first choice,0,1,無効,有効,有効
+case-12-7,2,gain,first choice,0,1,0,未確定,未確定
+support-8-0-missing,3,loss,first choice,1,0,IDを教えてください,,IDを教えてください
+case-11-9,3,gain,handoff,1,1,,配達済,配達済
+case-1-5,3,gain,first choice,0,1,48,62,62
+case-5-2,3,loss,first choice,1,0,顧客名を教えてください,受付,顧客名を教えてください
+case-3-7,3,loss,unknown,0,0,70,66,70
+case-5-9,3,loss,first choice,1,0,法人9,顧客名を教えてください,法人9
+case-13-3,3,gain,final or interpretation,0,0,4,37,37
+case-8-1,3,gain,handoff,0,0,,準備中,準備中
+case-10-3,3,loss,unknown,0,0,有効,無効,有効
+case-12-5,3,gain,first choice,0,1,0,未確定,未確定
+case-7-3,3,gain,first choice,0,1,34,空,空
+case-14-7,3,loss,handoff,0,0,準備中,,準備中
+case-5-8,3,gain,final or interpretation,1,1,受付,顧客名を教えてください,顧客名を教えてください
+case-9-5,3,gain,first choice,0,1,78,58,58
+case-13-2,3,gain,final or interpretation,1,1,31,30,30
+case-6-5,3,gain,first choice,0,1,0035,0035,0035
+case-10-2,3,loss,final or interpretation,1,1,無効,有効,無効
+case-7-2,3,gain,first choice,0,1,27,0,0
+case-2-0,3,loss,first choice,1,0,17,27,17
+case-9-4,3,gain,final or interpretation,1,1,71,51,51
+case-13-1,3,gain,final or interpretation,0,0,24,23,23
+case-7-9,3,gain,final or interpretation,1,1,76,未取得,未取得
+case-11-6,3,loss,handoff,1,1,配達済,,配達済
+booking-3-0-missing,3,loss,first choice,1,0,IDを教えてください,,IDを教えてください
+case-12-3,3,gain,first choice,0,1,0,未確定,未確定
+case-7-1,3,gain,first choice,0,1,20,未取得,未取得
+case-5-6,3,loss,first choice,1,0,法人6,受付,法人6
+case-9-3,3,gain,first choice,0,1,64,44,44
+case-7-8,3,gain,first choice,0,1,69,未確定,未確定
+case-11-5,3,gain,handoff,1,1,,発送済,発送済
+case-1-1,3,gain,first choice,0,1,20,34,34
+case-8-5,3,gain,handoff,0,0,,発送済,発送済
+case-12-2,3,gain,first choice,0,1,0,0,0
+case-10-7,3,loss,unknown,0,0,有効,無効,有効
+case-5-5,3,loss,unknown,0,0,顧客名を教えてください,顧客名を教えてください,顧客名を教えてください
+case-10-6,3,gain,first choice,0,1,有効,無効,無効
+case-7-6,3,gain,first choice,0,1,55,0,0
+case-4-6,3,loss,format,1,1,"Y6,Z6","Y6, Z6","Y6,Z6"
+case-3-1,3,loss,first choice,1,0,28,24,28
+case-10-5,3,loss,first choice,1,0,有効,無効,有効
+case-5-3,3,gain,unknown,0,0,顧客名を教えてください,法人3,法人3
+case-12-7,3,gain,first choice,0,1,0,未確定,未確定
+case-7-5,3,gain,first choice,0,1,48,未取得,未取得
+case-9-7,3,gain,unknown,0,0,92,72,72
+case-13-4,3,loss,first choice,1,0,44,34.,44

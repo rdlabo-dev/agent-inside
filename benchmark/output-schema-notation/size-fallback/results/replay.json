@@ -1,0 +1,17 @@
+[
+  {
+    "phase": "pilot",
+    "trials": 7,
+    "requests": 16
+  },
+  {
+    "phase": "main",
+    "trials": 80,
+    "requests": 178
+  },
+  {
+    "phase": "terra",
+    "trials": 20,
+    "requests": 46
+  }
+]

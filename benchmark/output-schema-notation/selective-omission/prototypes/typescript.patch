@@ -1,0 +1,50 @@
+diff --git a/sdk/typescript/core/src/provider.ts b/sdk/typescript/core/src/provider.ts
+index 0c3c984a..ce46c393 100644
+--- a/sdk/typescript/core/src/provider.ts
++++ b/sdk/typescript/core/src/provider.ts
+@@ -137,6 +137,26 @@ export function connect(model: ModelOptions['model'], router?: ModelOptions['rou
+       bytes,
+       offered,
+       outputs,
++      trimOutputs() {
++        const savings = [];
++        for (const tool of options.tools as typeof tools) {
++          if (!outputs.has(tool.name)) continue;
++          const base = visible.get(tool.name)!.description;
++          const saved = jsonBytes(tool.description) - jsonBytes(base);
++          if (saved > 0) savings.push({ tool, base, saved });
++        }
++        let size = this.bytes;
++        for (const { tool, base, saved } of savings.sort((a, b) => b.saved - a.saved)) {
++          tool.description = base;
++          outputs.delete(tool.name);
++          size -= saved;
++          if (!loadTurn().limit_reason(0, size, undefined, undefined)) break;
++        }
++        const actual = jsonBytes(options);
++        if (projection) projection.size -= this.bytes - actual;
++        this.bytes = actual;
++        this.offered = JSON.stringify(options.tools);
++      },
+       select(changes: PluginChanges) {
+         // The same catalog governs request, response decoding, dispatch and validation.
+         if (changes.activeTools) {
+diff --git a/sdk/typescript/core/src/runtime.ts b/sdk/typescript/core/src/runtime.ts
+index d7db4add..2a72d871 100644
+--- a/sdk/typescript/core/src/runtime.ts
++++ b/sdk/typescript/core/src/runtime.ts
+@@ -442,6 +442,14 @@ export function runtime<C extends object>({
+                 request.outputs.size > 0,
+                 !compact && !!cmd.hintedGenerate,
+               );
++              if (omit === 'outputSchema') {
++                request.trimOutputs();
++                limitReason = checkSize(request.bytes);
++                if (limitReason !== 'request_size') {
++                  request = { ...request };
++                  break;
++                }
++              }
+               if (omit === 'previousReads') {
+                 for (const entry of cmd.history) if ('user' in entry) delete entry.previousReads;
+               } else if (omit === 'outputSchema' || omit === 'hintedGenerate') compact = true;
