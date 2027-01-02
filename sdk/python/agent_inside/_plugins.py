@@ -2,13 +2,16 @@
 
 import asyncio
 import json
+import logging
 import math
 from collections.abc import Sequence
 from copy import deepcopy
 from inspect import iscoroutine
+from time import perf_counter
 
 from ._callbacks import _AnnotatedRead
 from ._limits import Limit, compact_json
+from ._log import emit
 from ._types import (
     AfterGenerateInput,
     BeforeGenerateInput,
@@ -187,9 +190,10 @@ async def _settle(coroutine, timeout, access, limit):
     async def finish():
         try:
             value = await coroutine
-            if access.active():
-                access.close()
-                return _reply(value, limit)
+            if not access.active():
+                raise TimeoutError
+            access.close()
+            return _reply(value, limit)
         finally:
             access.close()
 
@@ -205,6 +209,7 @@ async def _settle(coroutine, timeout, access, limit):
         done, _ = await asyncio.wait({task}, timeout=delay)
         if done and not task.cancelled():
             return task.result()
+        raise TimeoutError
     finally:
         # Do not block a turn on a callback that suppresses cancellation.
         access.close()
@@ -224,7 +229,8 @@ def _tools(specs):
 class TurnHooks:
     """Bound callbacks shared by one ordinary turn. The runtime owns every merge."""
 
-    def __init__(self, callbacks, turn, question, has_access, refresh):
+    def __init__(self, callbacks, turn, question, has_access, refresh, logger):
+        self.logger = logger
         self.callbacks = callbacks
         self.turn = turn
         self.question = str.__str__(question)
@@ -314,6 +320,7 @@ class TurnHooks:
         for callback, timeout in self.callbacks[stage]:
             self.check()
             access = _Access(self.check, self._reads)
+            start = perf_counter() if stage == "afterGenerate" and self.logger is not None else None
             try:
                 value = callback(make_input(access))
                 if timeout is not None and iscoroutine(value):
@@ -328,8 +335,9 @@ class TurnHooks:
                     replies.append(raw)
                     fields.update(keys)
             except Exception:
-                # Isolate an optional hook failure. Host failures survive through check().
-                pass
+                # Access and cancellation errors still stop the turn in check().
+                if start is not None:
+                    emit(self.logger, logging.WARNING, start, "review", failed=True)
             finally:
                 access.close()
                 self.check()

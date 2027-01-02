@@ -79,8 +79,8 @@ If your app shortens a lookup with `replacements`, keep item identifiers
 and row order intact. The calculator uses the original readings, even
 when registered after your plugin. The model receives the shorter view
 and any notes that fit. An `afterGenerate` reviewer can check the draft
-against those same original readings. A direct `answer` from another
-plugin bypasses model generation and draft review.
+against those same original readings. The reviewer also sees a direct
+`answer` from another plugin. Rejecting it lets the model answer instead.
 
 ## Check both questions offline
 

@@ -114,10 +114,18 @@ with the same field names and units. Explain positional rows in a note if
 the output schema describes objects. In Python use `list[PluginReplacement]`
 when collecting rows incrementally.
 
-Supply JSON text for structured answers. Normal answer validation still
-applies. A direct answer skips the model and its reviewer. Only return one
-if the app can check the answer itself. For a display with a known operation,
-calling the tool from the app may avoid even the first generation.
+Each `afterGenerate` reviewer also sees a direct `answer` as `text` with
+empty `calls`, before model-only filters and projections apply. Supply
+JSON text for structured answers. Normal output validation still applies.
+
+If no reviewer rejects the direct answer, the SDK skips the model call.
+If a reviewer returns `retry`, the SDK drops the direct answer and uses
+the prepared model request, including any tool restrictions. It sends
+neither the rejected text nor that review's feedback as a correction.
+The model response goes through review at the **same step**. Review each
+proposal even when the step number repeats. For example, a reviewer can
+reject a direct answer of 40 boxes and then check the model's answer of
+4 against the same stock lookup.
 
 ## Repair and review
 
@@ -133,7 +141,7 @@ precedence over hints. Conflicting corrections leave the normal error path
 in place. If the optional hint would exceed the turn's text limit, the
 SDK retries with the ordinary validation instruction alone.
 
-The reviewer receives the question, step, tools offered to the model and
+For a model response, the reviewer receives the question, step, offered tools and
 the same read accessor as before generation. For a draft, `calls` is empty
 and `text` is the proposed answer. For a batch, `text` is absent (Python
 `None`) and `calls` holds all validated calls. Use `call.name` and `call.args`
@@ -156,6 +164,9 @@ waits for acceptance, which increases time to first text.
   deadline passes, read access expires and late results are ignored even
   if the event loop has not yet run the timeout handler. Timing out cannot
   undo side effects or interrupt CPU-bound work. A reviewer is advisory.
+  If it throws or times out, the SDK [logs a warning](logging.md) when
+  configured and continues. An answer can reach the user without a successful
+  review. Another reviewer's explicit rejection still applies.
 - A hook that throws, times out, names an unavailable
   tool, refers to a missing read, or returns malformed data loses its entire
   proposal. Other plugins can still contribute.

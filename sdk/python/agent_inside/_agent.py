@@ -603,10 +603,13 @@ class Agent:
                 limits["on_ready"] = ready
                 changes = await hooks.before_generate(cmd, tools)
                 if "answer" in changes:
-                    # No provider request. The question and token budget were checked above.
+                    # Rejecting a shortcut leaves this request and its tool selection intact.
                     hooks.check()
-                    hooks.direct = True
-                    return {"text": changes["answer"]}
+                    candidate = {"text": changes.pop("answer")}
+                    decision = await hooks.review(candidate, visible) if "afterGenerate" in hooks.callbacks else {}
+                    if "retry" not in decision:
+                        hooks.direct = True
+                        return candidate
                 narrow(kwargs, visible, changes)
                 if text := changes.get("context"):
                     prompt = f"Context:\n{text}\n\n{original}"
@@ -756,7 +759,9 @@ class Agent:
         unverified = []
         hooks = None
         if self._plugins and question is not None:
-            hooks = TurnHooks(self._plugins, turn, question, has_access, lambda name: _output_schema(self._tools[name]))
+            hooks = TurnHooks(
+                self._plugins, turn, question, has_access, lambda name: _output_schema(self._tools[name]), self._logger
+            )
 
         while True:
             if not has_access():

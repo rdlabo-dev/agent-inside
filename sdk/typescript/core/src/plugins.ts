@@ -1,8 +1,10 @@
+import { emit } from './log.js';
 import { loadTurn } from '#turn';
 import type { Turn } from '#turn';
 import { snapshot, modelNumber } from './schema.js';
 import type {
   AgentPlugin,
+  Logger,
   ModelOptions,
   Catalog,
   Inference,
@@ -64,7 +66,7 @@ function invoke(
       }),
     );
   } catch {
-    return;
+    return null;
   } finally {
     access = undefined;
   }
@@ -73,25 +75,25 @@ function invoke(
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
       // The intrinsic brand check also works for a rejected promise from another realm.
-      let finish: ((output?: unknown) => void) | undefined;
+      let finish: ((output?: unknown, failed?: boolean) => void) | undefined;
       void Promise.prototype.then.call(
         value,
         (output: unknown) => finish?.(output),
-        () => finish?.(),
+        () => finish?.(undefined, true),
       );
       const { timeoutMs } = callback;
       if (!timeoutMs || signal?.aborted) return;
       access = original;
-      return new Promise<ReturnType<typeof capture>>(resolve => {
+      return new Promise<ReturnType<typeof capture> | null>(resolve => {
         deadline = performance.now() + timeoutMs;
-        const cancel = () => finish?.();
+        const cancel = () => finish?.(undefined, true);
         const timer = setTimeout(cancel, timeoutMs);
-        finish = output => {
+        finish = (output, failed) => {
           access = undefined;
           finish = undefined;
           clearTimeout(timer);
           signal?.removeEventListener('abort', cancel);
-          resolve(signal?.aborted || performance.now() >= deadline ? undefined : capture(output, limit));
+          resolve(failed || performance.now() >= deadline ? null : capture(output, limit));
         };
         signal?.addEventListener('abort', cancel, { once: true });
       });
@@ -118,7 +120,7 @@ function definitions(visible: Catalog, { offered, outputs }: PluginRequest) {
   );
 }
 
-export function registerPlugins(plugins?: ModelOptions['plugins']) {
+export function registerPlugins(plugins?: ModelOptions['plugins'], logger?: Logger) {
   if (plugins === undefined) return;
   if (!Array.isArray(plugins)) throw new TypeError('Expected an array of plugins');
   if (!plugins.length) return;
@@ -181,14 +183,19 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
 
       const replies: PluginReply[] = [];
       let index = 0;
-      function collect(reply: ReturnType<typeof capture>) {
+      const logFailure = stage === 'afterGenerate' && logger;
+      let start = 0;
+      // A callback that returns nothing accepted the draft. Only failures produce warnings.
+      function collect(reply: ReturnType<typeof capture> | null) {
         recheck();
+        if (reply === null && logFailure) emit(logFailure, 'warn', start, { event: 'review', failed: true });
         if (reply) replies.push(reply);
       }
 
       function next(): PluginChanges | undefined | Promise<PluginChanges | undefined> {
         while (index < list.length) {
           recheck();
+          if (logFailure) start = performance.now();
           const reply = invoke(list[index++], input, access, limit, signal);
           if (reply instanceof Promise)
             return reply.then(value => {

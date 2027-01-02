@@ -217,17 +217,18 @@ function parseSse(body) {
         id: 'earliest',
         hooks: {
           beforeGenerate({ getReads }) {
-            if (getReads().length) return { replacements: [{ readIndex: 0, result: review.projection }] };
+            if (getReads().length)
+              return { answer: review.direct, replacements: [{ readIndex: 0, result: review.projection }] };
           },
         },
       },
       {
         id: 'review',
         hooks: {
-          afterGenerate({ text, getReads }) {
+          afterGenerate({ text, getReads, step }) {
             if (!text) return;
-            reviewed.push(getReads()[0].result);
-            if (text === review.draft) return { retry: { feedback: review.feedback } };
+            reviewed.push([step, text, getReads()[0].result]);
+            if (text !== review.answer) return { retry: { feedback: review.feedback } };
           },
         },
       },
@@ -239,7 +240,12 @@ function parseSse(body) {
   const result = await reply.result;
   assert.equal(visible, review.answer);
   assert.equal(result.output, review.answer);
-  assert.deepEqual(reviewed, [review.original, review.original]);
+  assert.deepEqual(reviewed, [
+    [1, review.direct, review.original],
+    [1, review.draft, review.original],
+    [2, review.answer, review.original],
+  ]);
+  assert.ok(!JSON.stringify(sent).includes(review.direct));
   const projected = sent.slice(1).map(prompt => prompt.find(m => m.role === 'tool').content[0].output.value);
   assert.deepEqual(projected, [review.projection, review.projection]);
   const { messages } = await storage.load(result.threadId);

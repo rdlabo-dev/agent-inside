@@ -136,12 +136,12 @@ async def check_reviewed_projection():
 
     def project(ctx):
         if ctx.get_reads():
-            return {"replacements": [{"read_index": 0, "result": case["projection"]}]}
+            return {"answer": case["direct"], "replacements": [{"read_index": 0, "result": case["projection"]}]}
 
     def review(ctx):
         if ctx.text:
-            reviewed.append(ctx.get_reads()[0].result)
-            if ctx.text == case["draft"]:
+            reviewed.append((ctx.step, ctx.text, ctx.get_reads()[0].result))
+            if ctx.text != case["answer"]:
                 return {"retry": {"feedback": case["feedback"]}}
 
     call = _openai_tc(0, name="tables", arguments='{"guests":4}')
@@ -162,7 +162,12 @@ async def check_reviewed_projection():
     visible = [event["text"] async for event in reply.stream if event["type"] == "text"]
     result = await reply.result
     assert "".join(visible) == result.output == case["answer"]
-    assert reviewed == [case["original"], case["original"]]
+    assert reviewed == [
+        (1, case["direct"], case["original"]),
+        (1, case["draft"], case["original"]),
+        (2, case["answer"], case["original"]),
+    ]
+    assert case["direct"] not in json.dumps(sent)
     projected = [json.loads(m["content"]) for r in sent[1:] for m in r["messages"] if m["role"] == "tool"]
     assert projected == [case["projection"], case["projection"]]
     saved = await storage.load(result.thread_id)

@@ -79,9 +79,10 @@ AgentHooks(before_generate: Callable[[BeforeGenerateInput], BeforeGenerateOutput
 
 ### `AfterGenerateInput`
 
-Review the validated call batch before execution or a model draft before delivery.
+Review validated calls before execution and answers before delivery.
 
-With this hook the stream emits only accepted answer text, in one event.
+Rejecting a direct answer falls back to the model. Review its response
+at the same step. The stream emits accepted answer text in one event.
 Calls contain the final wire arguments after any validation repair.
 
 ```text
@@ -90,7 +91,7 @@ AfterGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get_
 
 ### `AfterGenerateOutput`
 
-Decline this batch or draft and request a bounded retry.
+Reject a direct answer to use the model, or request a bounded retry of a model response.
 
 - `retry: _Feedback`
 
@@ -167,8 +168,8 @@ BeforeGenerateInput(question: str, step: int, tools: tuple[PluginTool, ...], get
 Narrow tools, annotate current reads or supply context for this request.
 
 An answer requires a new, complete batch of authorized reads. It skips
-model generation and after_generate. Structured answers still go through
-the configured output validator.
+model generation if no reviewer rejects it. Structured answers still
+go through the configured output validator.
 Replacements change only the model's view. Notes annotate that view.
 Conflicting replacements keep the original result.
 

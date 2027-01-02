@@ -19,7 +19,7 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | Field | Type | When and what the SDK records |
 | --- | --- | --- |
 | `message` | string | TypeScript entry. Python logs the readable message separately. |
-| `event` | string | Always. `generate`, `read`, `preview`, `execute`, `routing`, `compression` or `turn`. |
+| `event` | string | Always. `generate`, `read`, `preview`, `execute`, `routing`, `compression`, `review` or `turn`. |
 | `durationMs` | number | Elapsed milliseconds. For `routing` and `compression`, this starts after the decision and can be zero. Use the corresponding `generate` event to time the model call. |
 | `operation` | string | Turn operation, one of `run`, `propose`, `approve`, `reject` or `restore`. |
 | `tool` | string | Tool name when available. |
@@ -33,7 +33,9 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | `finishReason` | string | `completed`, `pending`, `outcome_unknown` or a [stop reason](errors.md#when-a-turn-stops). |
 | `actionStatus` | string | Stored receipt status, one of `completed`, `declined` or `not_executed`. |
 | `limitReason` | string | [Specific limit](context.md#limits) when known. |
-| `failed` | Boolean | A call threw. A finish reason may be absent. |
+| `failed` | Boolean | A call threw or a reviewer timed out. A finish reason may be absent. |
+
+A `review` warning records a reviewer exception or timeout with `failed` set to true. The SDK omits the draft and exception details. A reviewer requesting a retry is normal operation and produces no warning.
 
 An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action. Filter `generate` events by `purpose` to measure classification or compression time and usage.
 

@@ -171,7 +171,7 @@ export function runtime<C extends object>({
   const maxSteps = stepLimit(limits);
   const connection = model && connect(model, router);
   const { catalog, actions } = indexTools(tools);
-  const bindPlugins = registerPlugins(plugins);
+  const bindPlugins = registerPlugins(plugins, logger);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
   function action(name: string, context: C) {
@@ -416,6 +416,12 @@ export function runtime<C extends object>({
           if (attempt) {
             const pending = attempt.beforeGenerate();
             selection = attempt.finalize(pending instanceof Promise ? await pending : pending);
+            // Rejecting a shortcut leaves this request and its tool selection intact.
+            if (selection?.answer && hooks?.review) {
+              const review = attempt.response({ text: selection.answer });
+              const decision = review instanceof Promise ? await review : review;
+              if (decision?.retry) delete selection.answer;
+            }
             if (selection && !selection.answer) request.select(selection);
           }
 

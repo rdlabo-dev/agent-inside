@@ -9,7 +9,16 @@ from typing import Annotated, Literal, TypedDict
 from unittest import TestCase
 from unittest.mock import patch
 
-from agent_inside import Agent, AgentError, AgentHooks, AgentPlugin, memory_storage, tool
+from agent_inside import (
+    Agent,
+    AgentError,
+    AgentHooks,
+    AgentPlugin,
+    AsyncAgentHooks,
+    AsyncAgentPlugin,
+    memory_storage,
+    tool,
+)
 from agent_inside.providers import chat
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field
 from tools import booking, calls, tables
@@ -182,6 +191,31 @@ async def check(case, clock=None):
         if "hideFirst" in case
         else []
     )
+    reviewed = []
+    if "direct" in case:
+
+        def price(ctx):
+            if ctx.get_reads():
+                return {"answer": case["direct"]}
+
+        def review(ctx):
+            if ctx.text:
+                reviewed.append(ctx.text)
+                if case.get("reviewFailure") == "throw":
+                    raise RuntimeError("privateNote")
+                if ctx.text != str(ctx.get_reads()[0].result["totalJPY"]):
+                    return {"retry": {"feedback": "privateNote"}}
+
+        async def delayed(ctx):
+            review(ctx)
+            if ctx.text:
+                await asyncio.Event().wait()
+
+        plugins.append(AgentPlugin(id="price", hooks=AgentHooks(before_generate=price)))
+        if case.get("reviewFailure") == "timeout":
+            plugins.append(AsyncAgentPlugin(id="review", hooks=AsyncAgentHooks(after_generate=delayed), timeout_ms=10))
+        else:
+            plugins.append(AgentPlugin(id="review", hooks=AgentHooks(after_generate=review)))
     agent = Agent(
         model,
         plugins=plugins,
@@ -229,6 +263,11 @@ async def check(case, clock=None):
         assert events == case["events"]
     if "hideFirst" in case:
         assert hooks == [0, 1, 2]
+    if "direct" in case:
+        assert reviewed == case["reviewed"]
+        warnings = [e for e in logs if e["event"] == "review"]
+        assert [e["failed"] for e in warnings] == ([True] if "reviewFailure" in case else [])
+        assert "privateNote" not in str(warnings) and case["direct"] not in str(warnings)
     assert calls == case["calls"] and not case["steps"] and not case.get("tiers")
 
 

@@ -231,7 +231,8 @@ Supply `{ id, hooks }` with any subset of these callbacks. Return nothing to kee
 - `onValidationError({ question, step, tool, args, issue })` returns `{ feedback }` or complete
   read `{ args }` for revalidation. The issue has a field/index path and a generic message.
 - `afterGenerate({ question, step, tools, getReads, calls, text })` returns `{ retry: { feedback } }`
-  to reject a validated batch of `{ name, args }` calls or a model draft (`text` with empty `calls`).
+  to reject a validated batch of `{ name, args }` calls or an answer (`text` with empty `calls`).
+  A rejected direct answer falls back to the model. Review its response at the same `step`.
 
 For callbacks returning promises use `AgentPlugin<'async'>` and supply `timeoutMs`
 (1–60,000 milliseconds per hook). Late results are ignored and read access expires.
@@ -330,7 +331,7 @@ Intersect with the available names. An empty list offers no tools.
 readonly answer?: string;
 ```
 
-Answer from a complete fresh batch. Structured answers require JSON text and pass normal output validation.
+Propose an answer from a complete fresh batch for review. Structured answers require JSON text and pass normal output validation.
 
 ##### context?
 
@@ -468,6 +469,7 @@ event:
   | "execute"
   | "routing"
   | "compression"
+  | "review"
   | "turn";
 ```
 
