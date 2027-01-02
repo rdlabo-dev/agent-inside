@@ -1,10 +1,27 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from analysis import factor, factorial, interval, relaxed
+from analysis import factor, factorial, interval, plain_log, relaxed, same_type
+from stats import check_ids
 from tau.unions import classify, projections
 
 
 class Analysis(unittest.TestCase):
+    def test_log(self):
+        with TemporaryDirectory() as d:
+            path = Path(d) / "input.jsonl"
+            path.write_text('{"id":"照会\u2028記事"}\n', encoding="utf-8")
+            rows = plain_log(path)
+            plan = ["照会" + chr(8232) + "記事"]
+            check_ids(rows, plan)
+            for invalid in [rows + rows, [], [{"id": "other"}]]:
+                with self.assertRaises(ValueError):
+                    check_ids(invalid, plan)
+        self.assertTrue(same_type(76, 76.0))
+        self.assertFalse(same_type(True, 1))
+        self.assertFalse(same_type(76, "76"))
+
     def test_factors(self):
         effects = dict(factorial())
         self.assertEqual(len(effects), 7)

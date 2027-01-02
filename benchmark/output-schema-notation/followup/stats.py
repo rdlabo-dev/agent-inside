@@ -58,10 +58,20 @@ def archive(path):
         return list(map(json.loads, f))
 
 
+def check_ids(rows, plan):
+    ids = [r["id"] for r in rows]
+    if not plan or len(ids) != len(set(ids)) or sorted(ids) != sorted(plan):
+        raise ValueError("Missing, duplicate or unscheduled trials")
+
+
 def old():
     tasks = {t["key"]: t for t in json.load(gzip.open("../results/tasks.json.gz"))}
     rows = list(csv.DictReader(open("../results/trials.csv")))
-    raw = {x["id"]: x for x in archive("../results/raw/main.jsonl.gz")}
+    records = archive("../results/raw/main.jsonl.gz")
+    plan = json.loads(Path("../results/main.plan.json").read_text())["queue"]
+    check_ids(records, plan)
+    check_ids(rows, plan)
+    raw = {x["id"]: x for x in records}
     for row in rows:
         r = raw[row["id"]]
         t = tasks[r["key"]]

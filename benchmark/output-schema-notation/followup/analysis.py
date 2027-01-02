@@ -7,18 +7,28 @@ from statistics import NormalDist
 
 import numpy as np
 import tiktoken
-from stats import archive, avg, group, interval, out, relaxed, write
+from stats import archive, avg, check_ids, group, interval, out, relaxed, write
 
 tasks = {r["key"]: r for r in json.load(gzip.open("../results/tasks.json.gz"))}
 enc = tiktoken.get_encoding("o200k_base")
 
 
+def same_type(a, b):
+    numbers = (int, float)
+    return type(a) is type(b) or (type(a) in numbers and type(b) in numbers)
+
+
+def plain_log(path):
+    with path.open(encoding="utf-8") as f:
+        return [json.loads(line) for line in f if line.strip()]
+
+
 def load(stage):
     plan = json.loads((out / (stage + ".json")).read_text())
     p = out / (stage + ".jsonl")
-    rows = list(map(json.loads, p.read_text().splitlines())) if p.exists() else archive(str(p) + ".gz")
+    rows = plain_log(p) if p.exists() else archive(str(p) + ".gz")
+    check_ids(rows, plan["queue"])
     trials = {r["id"]: r for r in rows}
-    assert len(rows) == len(trials) == len(plan["queue"]) and set(trials) == set(plan["queue"])
     for j in plan["jobs"]:
         r = trials[j["id"]]
         steps = r["steps"]
@@ -53,7 +63,7 @@ def load(stage):
             d = next((x for x in t["defs"] if x["name"] == name), None) if t else None
             expected = d.get("input", t["id"]) if d else ""
             if val is not None and (
-                type(val) is not type(expected) or (str(expected).startswith("00") and str(val) == str(int(expected)))
+                not same_type(val, expected) or (str(expected).startswith("00") and str(val) == str(int(expected)))
             ):
                 typed = True
                 proof.append(["type/id", name, arg, expected])
