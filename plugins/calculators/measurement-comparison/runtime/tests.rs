@@ -565,6 +565,18 @@ fn a_comparison_overflow_drops_the_whole_batch() {
 #[test]
 fn compare_one_bound_in_the_requested_unit() {
     for (question, label, value, expected) in [
+        (
+            "Does the gross weight exceed 1000 g?",
+            "Gross weight (kg)",
+            "1",
+            "n(g)>1000: false",
+        ),
+        (
+            "残量って1Lを超えるかな？",
+            "残量（mL）",
+            "750",
+            "n(L)>1: false",
+        ),
         ("120cm以上？", "全長（mm）", "1200", "n(cm)>=120: true"),
         ("1.5kg未満？", "重量（g）", "1250", "n(kg)<1.5: true"),
         ("1L以上？", "容量（mL）", "750", "n(L)>=1: false"),

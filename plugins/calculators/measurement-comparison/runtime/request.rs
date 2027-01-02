@@ -39,14 +39,23 @@ pub(super) fn single_clause(text: &str) -> Option<&str> {
     Some(clause)
 }
 
+// Remove question framing only. Keep qualifiers such as "gross" and "remaining".
+fn question_head(clause: &str) -> &str {
+    let head = clause
+        .strip_suffix(['が', 'は', '、'].as_slice())
+        .or_else(|| clause.strip_suffix("って"))
+        .unwrap_or(clause)
+        .trim_end();
+    prefix(head, &["is ", "does ", "will "]).unwrap_or(head)
+}
+
 pub(super) fn resolve(q: &Quantity<'_>, label: &str) -> Option<Evidence> {
     if q.unit.dimension != Length {
         // Units alone do not distinguish capacity from remaining volume.
         // Never drop a qualifier or borrow the length-specific cut grammar.
         q.operator?;
-        let name = q.before.trim_end_matches(['は', 'が'].as_slice());
-        let name = without_article(prefix(name, &["is "]).unwrap_or(name));
-        if !matches!(q.after, "" | "ですか" | "か")
+        let name = without_article(question_head(q.before));
+        if !matches!(q.after, "" | "ですか" | "か" | "かな")
             || !(q.before.is_empty() || same_name(name, label))
         {
             return None;
@@ -102,12 +111,7 @@ fn requested<'a>(q: &Quantity<'a>, field: &Field<'_>) -> Option<Field<'a>> {
     ) {
         return selection(list, q.after, field);
     }
-    let head = clause
-        .strip_suffix(['が', 'は', '、'].as_slice())
-        .or_else(|| clause.strip_suffix("って"))
-        .unwrap_or(clause)
-        .trim_end();
-    let head = prefix(head, &["is ", "does ", "will "]).unwrap_or(head);
+    let head = question_head(clause);
     let head = prefix(head, &["my ", "この", "どの"]).unwrap_or_else(|| without_article(head));
 
     // A qualifier after the bound still belongs to the requested object.

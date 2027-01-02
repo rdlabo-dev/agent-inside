@@ -41,7 +41,10 @@ The question still needs to identify one measurement. With both
 1 L?” selects capacity. “At least 1 L?” leaves the choice open and gets
 no note. For the four dimensions beyond length, a named subject needs
 to match the schema label after limited grammatical normalization.
-A unit alone cannot disambiguate a named subject. Totals across rows,
+For example, “Does the gross weight exceed 1000 g?” can match
+`Gross weight (kg)`. A lookup returning only `Net weight (kg)` gets no
+note for that question. A unit alone cannot disambiguate a named subject.
+Totals across rows,
 rankings and compound filters are outside the scope of this plugin.
 
 ## Make the two lengths clear in the tool
@@ -98,9 +101,9 @@ That check measured what reached a scripted model. We have no live
 accuracy or speed estimate for this package.
 
 The [five-dimension hook replay](../../../benchmark/partial-semantics/comparison/)
-reproduced the same 10 length checks. On a separate small panel, each
-dimension supplied 5 of 8 requested calculations and skipped all 8
-controls. The repeated question patterns limit what these rates tell
+reproduced the same 10 length checks. On a separate small panel, the plugin
+supplied 5 of 8 requested length calculations and 6 of 8 in each of
+the other four dimensions. It skipped all 40 controls. The repeated question patterns limit what these rates tell
 us about other apps.
 
 ## Try it with the existing tool

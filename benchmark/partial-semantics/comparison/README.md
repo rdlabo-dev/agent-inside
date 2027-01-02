@@ -17,10 +17,10 @@ is right. An absent note on a requested comparison counts as a miss.
 | Panel | Correct calculations | Misses | Wrong calculations | False positives on controls |
 | --- | ---: | ---: | ---: | ---: |
 | Length | 5/8 | 3 | 0 | 0/8 |
-| Mass | 5/8 | 3 | 0 | 0/8 |
-| Volume | 5/8 | 3 | 0 | 0/8 |
-| Duration | 5/8 | 3 | 0 | 0/8 |
-| Energy | 5/8 | 3 | 0 | 0/8 |
+| Mass | 6/8 | 2 | 0 | 0/8 |
+| Volume | 6/8 | 2 | 0 | 0/8 |
+| Duration | 6/8 | 2 | 0 | 0/8 |
+| Energy | 6/8 | 2 | 0 | 0/8 |
 | Earlier length panel, separate replay | 10/32 | 22 | 0 | 0/32 |
 
 **Scope.** [The new panel](panel.json) uses hand-written Japanese and
@@ -30,7 +30,13 @@ row position within each dimension is the ID. Rows 1–8 ask for a comparison.
 Rows 9–16 test the wrong subject, compound conditions, negation, aggregation,
 a second subject mismatch, missing units, ranking and incompatible dimensions.
 
-Every dimension missed rows 4, 7 and 8. For example, “Is there less than
+Sharing question framing across dimensions recovered row 7 in mass,
+volume, duration and energy. Each already named the field exactly.
+This brings the panel from 25/40 to 29/40 requested facts with no
+notes on 40 controls. These prompts informed the change.
+
+Every dimension missed rows 4 and 8. Length also missed row 7.
+For example, “Is there less than
 1 L left?” did not match “Remaining volume (mL)”. The first question
 in each group is a bare threshold with just one candidate. With multiple
 candidates the [field-selection tests](../../../plugins/calculators/measurement-comparison/test/choices.json)

@@ -1,4 +1,10 @@
 [
+  ["Does the gross weight exceed 1000 g?", {"net":["Net weight (g)",900],"gross":["Gross weight (kg)",1.1]}, ["gross","gross(g)>1000: true"]],
+  ["Does the gross weight exceed 1000 g?", {"net":["Net weight (g)",900],"max":["Maximum gross weight (g)",1200]}, null],
+  ["Does the gross weight not exceed 1000 g?", {"net":["Net weight (g)",900],"gross":["Gross weight (g)",1100]}, null],
+  ["残量って1Lを超えるかな？", {"capacity":["容量（mL）",1200],"left":["残量（mL）",750]}, ["left","left(L)>1: false"]],
+  ["残量って1Lを超えるかな？", {"capacity":["容量（mL）",1200],"used":["消費量（mL）",750]}, null],
+  ["残量って1Lを超えるかな、それとも容量？", {"capacity":["容量（mL）",1200],"left":["残量（mL）",750]}, null],
   ["1kg未満？", {"net":["正味重量（g）",900],"gross":["総重量（g）",1100]}, null],
   ["正味重量は1kg未満？", {"gross":["総重量（g）",1100],"net":["正味重量（g）",900]}, ["net","net(kg)<1: true"]],
   ["1分以上？", {"elapsed":["所要時間（秒）",90],"left":["残り時間（秒）",50]}, null],
