@@ -1,0 +1,5 @@
+model,arm,n,successes,pct,exact,evidence,invalid_reads,first_correct,proposals,valid_args,extra_reads,mean_steps,mean_input,mean_cached,mean_output,mean_tokens,median_tokens,tokens_per_success,median_ms,p95_ms
+gpt-6-luna,none,180,120,66.67,122,136,1,146,366,343,17,4.84,2249.18,0.0,147.44,2396.62,2218.0,3594.93,23266.0,39754
+gpt-6-luna,names,180,136,75.56,136,153,5,161,336,317,12,4.56,2297.92,0.0,140.32,2438.24,2163.5,3227.08,20932.0,39723
+gpt-6-luna,descriptions,180,145,80.56,145,157,5,172,304,291,0,4.22,2360.08,0.0,118.64,2478.72,2415.0,3077.03,17968.0,38124
+gpt-6-luna,full,180,141,78.33,141,155,5,167,329,303,2,4.46,4179.58,46.22,138.17,4317.74,4310.0,5512.01,18483.5,41679

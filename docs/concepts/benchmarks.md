@@ -16,7 +16,9 @@ The scripts supply fixed responses and token counts. They test schema validation
 
 ## Tool descriptions
 
-The [tool description study](../../benchmark/tool-descriptions/README.md) compares task success, latency and token use when the SDK changes which schema details the model sees before a lookup.
+What does a version code like `B` mean? In [720 attempts across 60 questions](../../benchmark/tool-descriptions/README.md), showing field names with descriptions used 42.6% fewer tokens than showing the full output schema. The model succeeded on 145 of 180 attempts with names and descriptions and 141 with the full schema. The difference in success rates was inconclusive.
+
+Adding descriptions to names alone yielded nine more successes overall. Eight came from six questions that required interpreting version codes. See the [measurements by format](../../benchmark/tool-descriptions/output.csv) and the [earlier placement and encoding experiments](../../benchmark/tool-descriptions/december-2026.md).
 
 ### Output field descriptions
 
