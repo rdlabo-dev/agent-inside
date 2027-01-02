@@ -5,7 +5,7 @@ import { McpServer, InMemoryTransport } from '@modelcontextprotocol/server';
 import { createAgent, tool } from '@agent-inside/core';
 import { z } from 'zod';
 import { createMcpServer } from '@agent-inside/mcp';
-import { tables, booking, calls } from './tools.ts';
+import { tables, booking, bookingCalls, calls } from './tools.ts';
 
 let received;
 const converted = tool({
@@ -96,14 +96,17 @@ for (const mode of ['legacy', { pin: '2026-07-28' }]) {
     assert.deepEqual(JSON.parse(lookup.content[0].text), lookup.structuredContent);
     assert.ok((await client.callTool({ name: 'tables', arguments: { guests: '4' } })).isError);
     assert.deepEqual(calls, [4]);
+    const before = bookingCalls;
     const current = () => client.callTool({ name: 'booking', arguments: {} });
     assert.deepEqual((await current()).structuredContent, mode === 'legacy' ? { result: ['19:00'] } : ['19:00']);
+    assert.equal(bookingCalls, before + 1);
     const failed = await client.callTool({ name: 'invalid', arguments: {} });
     assert.equal(failed.isError, true);
     assert.equal(failed.structuredContent, undefined);
     assert.ok(!JSON.stringify(failed).includes('private'));
     context.allowed = false;
     await assert.rejects(current, { code: -32602 });
+    assert.equal(bookingCalls, before + 1);
     assert.deepEqual((await client.listTools()).tools.map(t => t.name).sort(), ['converted', 'invalid', 'tables']);
     app = createMcpServer({ name: 'venue', version: '1', tools: { booking } });
     assert.deepEqual((await client.listTools()).tools, []);

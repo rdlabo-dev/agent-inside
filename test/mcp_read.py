@@ -5,6 +5,7 @@ from typing import Annotated
 from unittest.mock import AsyncMock
 
 import httpx2
+import tools as fixtures
 from agent_inside import Agent, AgentHooks, AgentPlugin, memory_storage, tool
 from agent_inside._validation import input_schema
 from agent_inside.mcp import create_mcp_server, register_tools
@@ -201,13 +202,16 @@ async def main(mode, *, empty=False):
         assert json.loads(reply.content[0].text) == reply.structured_content
         assert (await client.call_tool("tables", {"guests": "4"})).is_error
         assert calls == [4]
+        before = fixtures.booking_calls
         assert (await client.call_tool("booking", {})).structured_content == (
             {"result": ["19:00"]} if mode == "legacy" else ["19:00"]
         )
+        assert fixtures.booking_calls == before + 1
         failed = await client.call_tool("invalid", {})
         assert failed.is_error and failed.structured_content is None and "private" not in str(failed)
         context.allowed = False
         await assert_hidden(client)
+        assert fixtures.booking_calls == before + 1
         assert {t.name for t in (await client.list_tools()).tools} == {"tables", "invalid", "note"}
         denied = await http.post("https://demo.test/mcp", headers={"origin": "https://wrong.test"}, json={})
         assert denied.status_code == 403, denied

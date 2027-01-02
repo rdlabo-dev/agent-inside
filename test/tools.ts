@@ -16,12 +16,14 @@ export const tables = tool({
     };
   },
 });
+export let bookingCalls = 0;
 export const booking = tool({
   description: 'My private booking',
   enabled: (ctx: { allowed: boolean }) => ctx.allowed,
   inputSchema: z.object({}),
   outputSchema: z.array(z.string()),
   execute() {
+    bookingCalls++;
     return ['19:00'];
   },
 });

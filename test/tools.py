@@ -4,6 +4,7 @@ from agent_inside import tool
 from pydantic import Field
 
 calls = []
+booking_calls = 0
 
 
 class Availability(TypedDict):
@@ -27,4 +28,6 @@ def tables(guests: int) -> Availability:
 @tool(enabled=lambda ctx: ctx.allowed)
 def booking(*, context) -> list[str]:
     """My private booking"""
+    global booking_calls
+    booking_calls += 1
     return ["19:00"]
