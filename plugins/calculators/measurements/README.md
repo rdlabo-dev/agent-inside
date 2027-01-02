@@ -145,8 +145,10 @@ for question in (
 
 ## Updating an earlier experimental app
 
-Replace `unitConversion()` and `measurementComparison()` with a single
-`measurements()` registration. In Python, install `agent-inside-measurements`
+Replace `unitConversion()` and `lengthComparison()` (or the intermediate
+`measurementComparison()`) with one `measurements()` registration.
+In Python, replace `unit_conversion()` and `length_comparison()` (or
+`measurement_comparison()`). Install `agent-inside-measurements`
 and import `measurements` from `agent_inside_measurements`. Remove both old
 registrations. Code that inspects note IDs should now expect `measurements`.
 

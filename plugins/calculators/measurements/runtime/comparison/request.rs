@@ -62,7 +62,8 @@ pub(super) fn resolve(q: &Quantity<'_>, label: &str) -> Option<Evidence> {
         if q.before.is_empty() || same_name(name, label) {
             return Some(Evidence::Confirmed);
         }
-        return conversion::incomplete(name, label, q.unit.dimension).then_some(Evidence::Possible);
+        return conversion::may_describe(name, label, q.unit.dimension)
+            .then_some(Evidence::Possible);
     }
     let field = subject(label)?;
     let requested = requested(q, &field)?;
