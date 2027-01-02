@@ -1,0 +1,82 @@
+diff --git a/sdk/python/agent_inside/_agent.py b/sdk/python/agent_inside/_agent.py
+index 0d70efc4..c95eb0b1 100644
+--- a/sdk/python/agent_inside/_agent.py
++++ b/sdk/python/agent_inside/_agent.py
+@@ -547,7 +547,10 @@ class Agent:
+             alternate = measured = hints = None
+             kwargs = dict(tools=tools, system=cmd.get("hintedGenerate", cmd["generate"]), history=history)
+
++            trimmed = False
++
+             def shrink(error):
++                nonlocal trimmed
+                 nonlocal prompt
+                 nonlocal history, alternate, measured, hints
+
+@@ -565,11 +568,16 @@ class Agent:
+                         return True
+                     if measured < error.size:
+                         kwargs["history"] = history = alternate
++                        error.size = measured
+                     alternate = None
++                prior_tools = kwargs["tools"]
+                 if not omit_optional(
+-                    kwargs, error, question_bytes, kwargs["tools"] if adapted else None, cmd["generate"]
++                    kwargs, error, question_bytes, kwargs["tools"] if adapted else None, cmd["generate"], trimmed
+                 ):
+                     return False
++                if prior_tools is not kwargs["tools"]:
++                    trimmed = True
++                    tools.update(kwargs["tools"])
+                 # Retry the saved hints once per smaller base request. Notes
+                 # belong only to the view they were originally attached to.
+                 if hints:
+diff --git a/sdk/python/agent_inside/_limits.py b/sdk/python/agent_inside/_limits.py
+index 262a95ea..75248883 100644
+--- a/sdk/python/agent_inside/_limits.py
++++ b/sdk/python/agent_inside/_limits.py
+@@ -42,7 +42,28 @@ def compact_json(value):
+     return json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+
+
+-def omit_optional(kwargs, error, question_bytes, tools, system):
++def _drop(tools, size):
++    from ._turn import Turn
++    from .providers import _description
++
++    if size is None:
++        return list(tools)
++    savings = {}
++    for name, spec in tools.items():
++        if "outputSchema" in spec:
++            base = compact_json(spec["description"] or "")
++            diff = len(compact_json(_description(spec)).encode()) - len(base.encode())
++            if diff > 0:
++                savings[name] = diff
++    names = sorted(savings, key=savings.get, reverse=True)
++    for count, name in enumerate(names, 1):
++        size -= savings[name]
++        if not Turn.limit_reason(0, size, None, None):
++            return names[:count]
++    return list(tools)
++
++
++def omit_optional(kwargs, error, question_bytes, tools, system, bulk=False):
+     from ._turn import Turn
+
+     if error.args != ("request_size",):
+@@ -59,7 +80,13 @@ def omit_optional(kwargs, error, question_bytes, tools, system):
+         return False
+     if key == "hintedGenerate":
+         kwargs["system"] = system
++    elif key == "outputSchema":
++        selected = tools.copy()
++        for name in _drop(tools, None if bulk else error.size):
++            selected[name] = tools[name].copy()
++            selected[name].pop(key, None)
++        kwargs["tools"] = selected
+     else:
+-        for row in history if key == "previousReads" else specs:
++        for row in history:
+             row.pop(key, None)
+     return True

@@ -1,0 +1,86 @@
+[
+  {
+    "arm": "A",
+    "kind": "permission",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "Access denied",
+    "bytes": []
+  },
+  {
+    "arm": "A",
+    "kind": "conversion",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": []
+  },
+  {
+    "arm": "A",
+    "kind": "invalid-output",
+    "send": 1,
+    "exec": 1,
+    "checks": 1,
+    "error": "not text",
+    "bytes": []
+  },
+  {
+    "arm": "A",
+    "kind": "no-hint",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": []
+  },
+  {
+    "arm": "A",
+    "kind": "unsupported",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": []
+  },
+  {
+    "arm": "D",
+    "kind": "permission",
+    "send": 0,
+    "exec": 0,
+    "checks": 1,
+    "error": "Access denied",
+    "bytes": []
+  },
+  {
+    "arm": "D",
+    "kind": "conversion",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": []
+  },
+  {
+    "arm": "D",
+    "kind": "invalid-output",
+    "send": 1,
+    "exec": 1,
+    "checks": 1,
+    "error": "not text",
+    "bytes": []
+  },
+  {
+    "arm": "D",
+    "kind": "no-hint",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": []
+  },
+  {
+    "arm": "D",
+    "kind": "unsupported",
+    "send": 1,
+    "exec": 0,
+    "checks": 1,
+    "bytes": []
+  }
+]
