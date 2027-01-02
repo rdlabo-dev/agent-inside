@@ -164,8 +164,8 @@ waits for acceptance, which increases time to first text.
   deadline passes, read access expires and late results are ignored even
   if the event loop has not yet run the timeout handler. Timing out cannot
   undo side effects or interrupt CPU-bound work. A reviewer is advisory.
-  If it throws or times out, the SDK [logs a warning](logging.md) when
-  configured and continues. An answer can reach the user without a successful
+  If it throws or times out, the SDK continues and counts the failure
+  in the [turn log](logging.md) when logging is enabled. An answer can reach the user without a successful
   review. Another reviewer's explicit rejection still applies.
 - A hook that throws, times out, names an unavailable
   tool, refers to a missing read, or returns malformed data loses its entire

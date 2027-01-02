@@ -469,7 +469,6 @@ event:
   | "execute"
   | "routing"
   | "compression"
-  | "review"
   | "turn";
 ```
 
@@ -508,6 +507,14 @@ operation?: Operation["op"];
 ```ts
 purpose?: "classify" | "compress";
 ```
+
+##### reviewFailures?
+
+```ts
+reviewFailures?: number;
+```
+
+Number of reviewer exceptions and timeouts, present on turn logs only when positive.
 
 ##### tier?
 

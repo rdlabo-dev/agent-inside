@@ -700,9 +700,16 @@ class Agent:
             if self._max_steps is not None:
                 value["maxSteps"] = self._max_steps
         start = time.perf_counter() if self._logger is not None else 0
+        hooks = None
         try:
+            turn = Turn()
+            if self._plugins and question is not None:
+                hooks = TurnHooks(
+                    self._plugins, turn, question, has_access, lambda name: _output_schema(self._tools[name])
+                )
             result = await self._loop(
-                question,
+                turn,
+                hooks,
                 context,
                 value,
                 save,
@@ -729,15 +736,17 @@ class Agent:
                 operation=operation,
                 failed=True,
                 totalTokens=totals.total_tokens,
+                reviewFailures=hooks.review_failures if hooks and hooks.review_failures else None,
             )
             raise
         if self._logger is not None:
-            finish(self._logger, start, operation, result, totals.total_tokens)
+            finish(self._logger, start, operation, result, totals.total_tokens, hooks.review_failures if hooks else 0)
         return result
 
     async def _loop(
         self,
-        question,
+        turn,
+        hooks,
         context,
         value,
         save,
@@ -753,15 +762,9 @@ class Agent:
     ):
         from ._turn import Turn
 
-        turn = Turn()
         output = None
         proposed = []
         unverified = []
-        hooks = None
-        if self._plugins and question is not None:
-            hooks = TurnHooks(
-                self._plugins, turn, question, has_access, lambda name: _output_schema(self._tools[name]), self._logger
-            )
 
         while True:
             if not has_access():

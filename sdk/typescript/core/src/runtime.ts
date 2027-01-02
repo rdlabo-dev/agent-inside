@@ -171,7 +171,7 @@ export function runtime<C extends object>({
   const maxSteps = stepLimit(limits);
   const connection = model && connect(model, router);
   const { catalog, actions } = indexTools(tools);
-  const bindPlugins = registerPlugins(plugins, logger);
+  const bindPlugins = registerPlugins(plugins);
   if (actions.size && !version?.trim()) throw new TypeError('Actions need a version');
 
   function action(name: string, context: C) {
@@ -263,9 +263,10 @@ export function runtime<C extends object>({
       if (!hasAccess(visible)) throw new Error('Access denied');
     }
 
+    const turn = new Turn();
+    const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
+
     async function loop(): Promise<TurnResult> {
-      const turn = new Turn();
-      const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
       let direct = false;
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
@@ -585,11 +586,17 @@ export function runtime<C extends object>({
     const operation = session?.open.op ?? 'run';
     try {
       const result = await loop();
-      if (logger) finish(logger, start, operation, result, totals.totalTokens);
+      if (logger) finish(logger, start, operation, result, totals.totalTokens, hooks?.reviewFailures);
       return result;
     } catch (error) {
       reset();
-      emit(logger, 'error', start, { event: 'turn', operation, failed: true, totalTokens: totals.totalTokens });
+      emit(logger, 'error', start, {
+        event: 'turn',
+        operation,
+        failed: true,
+        totalTokens: totals.totalTokens,
+        ...(hooks?.reviewFailures && { reviewFailures: hooks.reviewFailures }),
+      });
       throw error;
     }
   }

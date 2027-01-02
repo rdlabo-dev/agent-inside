@@ -291,13 +291,9 @@ for (const scenario of cases) {
   if (scenario.hideFirst) assert.deepEqual(hooks, [0, 1, 2]);
   if (scenario.direct) {
     assert.deepEqual(reviewed, scenario.reviewed);
-    const warnings = logs.filter(e => e.event === 'review');
-    assert.deepEqual(
-      warnings.map(e => e.failed),
-      scenario.reviewFailure ? [true] : [],
-    );
-    assert.ok(!JSON.stringify(warnings).includes('privateNote'));
-    assert.ok(!JSON.stringify(warnings).includes(scenario.direct));
+    assert.equal(logs.at(-1).reviewFailures, scenario.reviewFailure ? 1 : undefined);
+    assert.ok(!JSON.stringify(logs).includes('privateNote'));
+    assert.ok(!JSON.stringify(logs).includes(scenario.direct));
   }
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);

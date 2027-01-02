@@ -2,16 +2,13 @@
 
 import asyncio
 import json
-import logging
 import math
 from collections.abc import Sequence
 from copy import deepcopy
 from inspect import iscoroutine
-from time import perf_counter
 
 from ._callbacks import _AnnotatedRead
 from ._limits import Limit, compact_json
-from ._log import emit
 from ._types import (
     AfterGenerateInput,
     BeforeGenerateInput,
@@ -229,8 +226,8 @@ def _tools(specs):
 class TurnHooks:
     """Bound callbacks shared by one ordinary turn. The runtime owns every merge."""
 
-    def __init__(self, callbacks, turn, question, has_access, refresh, logger):
-        self.logger = logger
+    def __init__(self, callbacks, turn, question, has_access, refresh):
+        self.review_failures = 0
         self.callbacks = callbacks
         self.turn = turn
         self.question = str.__str__(question)
@@ -320,7 +317,6 @@ class TurnHooks:
         for callback, timeout in self.callbacks[stage]:
             self.check()
             access = _Access(self.check, self._reads)
-            start = perf_counter() if stage == "afterGenerate" and self.logger is not None else None
             try:
                 value = callback(make_input(access))
                 if timeout is not None and iscoroutine(value):
@@ -335,9 +331,8 @@ class TurnHooks:
                     replies.append(raw)
                     fields.update(keys)
             except Exception:
-                # Access and cancellation errors still stop the turn in check().
-                if start is not None:
-                    emit(self.logger, logging.WARNING, start, "review", failed=True)
+                if stage == "afterGenerate":
+                    self.review_failures += 1
             finally:
                 access.close()
                 self.check()

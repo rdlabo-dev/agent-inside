@@ -1,10 +1,8 @@
-import { emit } from './log.js';
 import { loadTurn } from '#turn';
 import type { Turn } from '#turn';
 import { snapshot, modelNumber } from './schema.js';
 import type {
   AgentPlugin,
-  Logger,
   ModelOptions,
   Catalog,
   Inference,
@@ -120,7 +118,7 @@ function definitions(visible: Catalog, { offered, outputs }: PluginRequest) {
   );
 }
 
-export function registerPlugins(plugins?: ModelOptions['plugins'], logger?: Logger) {
+export function registerPlugins(plugins?: ModelOptions['plugins']) {
   if (plugins === undefined) return;
   if (!Array.isArray(plugins)) throw new TypeError('Expected an array of plugins');
   if (!plugins.length) return;
@@ -156,6 +154,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins'], logger?: Logg
 
   return function forTurn(turn: Turn, question: string, checkAccess: () => void, signal?: AbortSignal) {
     let step = -1;
+    let reviewFailures = 0;
     let denied = false;
     let currentTools: readonly PluginTool[] = [];
     const readTools: PluginTool[] = [];
@@ -183,19 +182,16 @@ export function registerPlugins(plugins?: ModelOptions['plugins'], logger?: Logg
 
       const replies: PluginReply[] = [];
       let index = 0;
-      const logFailure = stage === 'afterGenerate' && logger;
-      let start = 0;
-      // A callback that returns nothing accepted the draft. Only failures produce warnings.
+      // A normal void return is distinct from a failed review.
       function collect(reply: ReturnType<typeof capture> | null) {
         recheck();
-        if (reply === null && logFailure) emit(logFailure, 'warn', start, { event: 'review', failed: true });
+        if (reply === null && stage === 'afterGenerate') reviewFailures++;
         if (reply) replies.push(reply);
       }
 
       function next(): PluginChanges | undefined | Promise<PluginChanges | undefined> {
         while (index < list.length) {
           recheck();
-          if (logFailure) start = performance.now();
           const reply = invoke(list[index++], input, access, limit, signal);
           if (reply instanceof Promise)
             return reply.then(value => {
@@ -326,6 +322,9 @@ export function registerPlugins(plugins?: ModelOptions['plugins'], logger?: Logg
       request,
       recordRead,
       review: callbacks.has('afterGenerate'),
+      get reviewFailures() {
+        return reviewFailures;
+      },
       invalid({ name, args }: ReadPair['call'], path?: (string | number | null)[]) {
         if (!callbacks.has('onValidationError') || !args || typeof args !== 'object' || Array.isArray(args)) return;
         if (new TextEncoder().encode(JSON.stringify(args)).length > Turn.text_limit()) return;

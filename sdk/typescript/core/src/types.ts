@@ -378,7 +378,9 @@ export type Command = {
 export type LogEntry = {
   message: string;
   durationMs: number;
-  event: 'generate' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'review' | 'turn';
+  event: 'generate' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'turn';
+  /** Number of reviewer exceptions and timeouts, present on turn logs only when positive. */
+  reviewFailures?: number;
   operation?: Operation['op'];
   tool?: string;
   purpose?: 'classify' | 'compress';

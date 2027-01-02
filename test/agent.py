@@ -164,10 +164,16 @@ async def check(case, clock=None):
 
     events = []
     logs = []
+    access_during_log = []
 
     class Capture(logging.Handler):
         def emit(self, record):
             logs.append(record.agent_inside)
+            if record.agent_inside.get("reviewFailures"):
+                try:
+                    saved_read()
+                except RuntimeError:
+                    access_during_log.append("expired")
             raise RuntimeError("logger unavailable")
 
     logger = logging.Logger("test", logging.DEBUG)
@@ -198,18 +204,22 @@ async def check(case, clock=None):
             if ctx.get_reads():
                 return {"answer": case["direct"]}
 
+        saved_read = None
+
         def review(ctx):
+            nonlocal saved_read
             if ctx.text:
+                saved_read = ctx.get_reads
                 reviewed.append(ctx.text)
                 if case.get("reviewFailure") == "throw":
                     raise RuntimeError("privateNote")
                 if ctx.text != str(ctx.get_reads()[0].result["totalJPY"]):
                     return {"retry": {"feedback": "privateNote"}}
 
-        async def delayed(ctx):
+        def delayed(ctx):
             review(ctx)
             if ctx.text:
-                await asyncio.Event().wait()
+                return asyncio.Event().wait()
 
         plugins.append(AgentPlugin(id="price", hooks=AgentHooks(before_generate=price)))
         if case.get("reviewFailure") == "timeout":
@@ -265,9 +275,9 @@ async def check(case, clock=None):
         assert hooks == [0, 1, 2]
     if "direct" in case:
         assert reviewed == case["reviewed"]
-        warnings = [e for e in logs if e["event"] == "review"]
-        assert [e["failed"] for e in warnings] == ([True] if "reviewFailure" in case else [])
-        assert "privateNote" not in str(warnings) and case["direct"] not in str(warnings)
+        assert logs[-1].get("reviewFailures") == (1 if "reviewFailure" in case else None)
+        assert "privateNote" not in str(logs) and case["direct"] not in str(logs)
+        assert access_during_log == (["expired"] if "reviewFailure" in case else [])
     assert calls == case["calls"] and not case["steps"] and not case.get("tiers")
 
 
