@@ -1,0 +1,6 @@
+arm,shared_source_lines,renderer_lines,dependencies,median_us_per_schema,retained_heap_bytes_per_output,minified_js_bytes,gzip_js_bytes,core_delta,wasm_delta
+A,46,25,0,0.928,51,1740,891,NA,NA
+B,46,25,0,0.897,53,1740,891,NA,NA
+C,46,25,0,0.946,54,1740,891,NA,NA
+D,46,20,0,1.051,262,1599,843,NA,NA
+E,46,25,0,0.932,104,1740,891,NA,NA

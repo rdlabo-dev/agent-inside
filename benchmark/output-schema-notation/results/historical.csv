@@ -1,0 +1,17 @@
+count,arm,n,success,tokens
+all,none,180,120,431392
+all,names,180,136,438883
+all,descriptions,180,145,446169
+all,full,180,141,777194
+4,none,60,36,106869
+4,names,60,40,105656
+4,descriptions,60,44,106324
+4,full,60,45,151079
+8,none,60,35,140616
+8,names,60,41,144883
+8,descriptions,60,43,142692
+8,full,60,44,236400
+16,none,60,49,183907
+16,names,60,55,188344
+16,descriptions,60,58,197153
+16,full,60,52,389715
