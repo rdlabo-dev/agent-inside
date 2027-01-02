@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
-import { lengthComparison } from '@agent-inside/plugins';
+import { measurementComparison } from '@agent-inside/plugins';
 import { calculate } from './tests/invoke.mts';
 
-const plugin = lengthComparison();
+const plugin = measurementComparison();
 const total = 'Total length of the rope in millimeters.';
 
 function facts(question: string) {
@@ -21,3 +21,12 @@ assert.deepEqual(calculate(plugin, 'Is the usable length of the rope at least 12
   'usable(cm)>=120: true',
 ]);
 assert.deepEqual(calculate(plugin, question, 'usable', usable, ['120']), ['usable(cm)>120: false']);
+
+const dimensions: ('mass' | 'volume')[] = ['mass', 'volume'];
+const limited = measurementComparison({ dimensions });
+dimensions.pop();
+assert.deepEqual(calculate(limited, '1L以上？', 'n', '容量（mL）', ['750']), ['n(L)>=1: false']);
+assert.deepEqual(calculate(limited, '1.5kg未満？', 'n', '重量（g）', ['1250']), ['n(kg)<1.5: true']);
+assert.equal(calculate(limited, '120cm以上？', 'n', '全長（mm）', ['1200']), undefined);
+assert.throws(() => measurementComparison({ dimensions: [] }), TypeError);
+assert.throws(() => measurementComparison({ dimensions: ['mass', 'mass'] }), TypeError);

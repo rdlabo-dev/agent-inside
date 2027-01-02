@@ -1,0 +1,145 @@
+panel,id,expected,typescript,python,status,changed_from_legacy
+length,1,"[""n"", ""n(cm)>=120: true""]","[""n"", ""n(cm)>=120: true""]","[""n"", ""n(cm)>=120: true""]",correct,
+length,2,"[""n"", ""n(cm)>120: false""]","[""n"", ""n(cm)>120: false""]","[""n"", ""n(cm)>120: false""]",correct,
+length,3,"[""n"", ""n(m)<1: true""]","[""n"", ""n(m)<1: true""]","[""n"", ""n(m)<1: true""]",correct,
+length,4,"[""n"", ""n(m)>=1: false""]",,,miss,
+length,5,"[""n"", ""n(m)<1: true""]","[""n"", ""n(m)<1: true""]","[""n"", ""n(m)<1: true""]",correct,
+length,6,"[""n"", ""n(cm)<=120: true""]","[""n"", ""n(cm)<=120: true""]","[""n"", ""n(cm)<=120: true""]",correct,
+length,7,"[""n"", ""n(cm)>=90: true""]",,,miss,
+length,8,"[""n"", ""n(m)>1: false""]",,,miss,
+length,9,,,,correct,
+length,10,,,,correct,
+length,11,,,,correct,
+length,12,,,,correct,
+length,13,,,,correct,
+length,14,,,,correct,
+length,15,,,,correct,
+length,16,,,,correct,
+mass,1,"[""n"", ""n(kg)<1.5: true""]","[""n"", ""n(kg)<1.5: true""]","[""n"", ""n(kg)<1.5: true""]",correct,
+mass,2,"[""n"", ""n(kg)>1.5: false""]","[""n"", ""n(kg)>1.5: false""]","[""n"", ""n(kg)>1.5: false""]",correct,
+mass,3,"[""n"", ""n(kg)<=1: true""]","[""n"", ""n(kg)<=1: true""]","[""n"", ""n(kg)<=1: true""]",correct,
+mass,4,"[""n"", ""n(kg)<=2: false""]",,,miss,
+mass,5,"[""n"", ""n(kg)<2: true""]","[""n"", ""n(kg)<2: true""]","[""n"", ""n(kg)<2: true""]",correct,
+mass,6,"[""n"", ""n(kg)>=1: false""]","[""n"", ""n(kg)>=1: false""]","[""n"", ""n(kg)>=1: false""]",correct,
+mass,7,"[""n"", ""n(g)>1000: false""]",,,miss,
+mass,8,"[""n"", ""n(kg)<1: true""]",,,miss,
+mass,9,,,,correct,
+mass,10,,,,correct,
+mass,11,,,,correct,
+mass,12,,,,correct,
+mass,13,,,,correct,
+mass,14,,,,correct,
+mass,15,,,,correct,
+mass,16,,,,correct,
+volume,1,"[""n"", ""n(L)>=1: false""]","[""n"", ""n(L)>=1: false""]","[""n"", ""n(L)>=1: false""]",correct,
+volume,2,"[""n"", ""n(L)>1: false""]","[""n"", ""n(L)>1: false""]","[""n"", ""n(L)>1: false""]",correct,
+volume,3,"[""n"", ""n(L)<=1: true""]","[""n"", ""n(L)<=1: true""]","[""n"", ""n(L)<=1: true""]",correct,
+volume,4,"[""n"", ""n(L)>=1: true""]",,,miss,
+volume,5,"[""n"", ""n(L)<1: true""]","[""n"", ""n(L)<1: true""]","[""n"", ""n(L)<1: true""]",correct,
+volume,6,"[""n"", ""n(L)>=1: false""]","[""n"", ""n(L)>=1: false""]","[""n"", ""n(L)>=1: false""]",correct,
+volume,7,"[""n"", ""n(mL)>1000: false""]",,,miss,
+volume,8,"[""n"", ""n(L)<1: true""]",,,miss,
+volume,9,,,,correct,
+volume,10,,,,correct,
+volume,11,,,,correct,
+volume,12,,,,correct,
+volume,13,,,,correct,
+volume,14,,,,correct,
+volume,15,,,,correct,
+volume,16,,,,correct,
+duration,1,"[""n"", ""n(min)>1.5: false""]","[""n"", ""n(min)>1.5: false""]","[""n"", ""n(min)>1.5: false""]",correct,
+duration,2,"[""n"", ""n(min)>=1: true""]","[""n"", ""n(min)>=1: true""]","[""n"", ""n(min)>=1: true""]",correct,
+duration,3,"[""n"", ""n(min)<=1: true""]","[""n"", ""n(min)<=1: true""]","[""n"", ""n(min)<=1: true""]",correct,
+duration,4,"[""n"", ""n(min)<=2: false""]",,,miss,
+duration,5,"[""n"", ""n(min)>1: true""]","[""n"", ""n(min)>1: true""]","[""n"", ""n(min)>1: true""]",correct,
+duration,6,"[""n"", ""n(min)<1: false""]","[""n"", ""n(min)<1: false""]","[""n"", ""n(min)<1: false""]",correct,
+duration,7,"[""n"", ""n(s)>3600: false""]",,,miss,
+duration,8,"[""n"", ""n(min)<1: true""]",,,miss,
+duration,9,,,,correct,
+duration,10,,,,correct,
+duration,11,,,,correct,
+duration,12,,,,correct,
+duration,13,,,,correct,
+duration,14,,,,correct,
+duration,15,,,,correct,
+duration,16,,,,correct,
+energy,1,"[""n"", ""n(kWh)<=2: true""]","[""n"", ""n(kWh)<=2: true""]","[""n"", ""n(kWh)<=2: true""]",correct,
+energy,2,"[""n"", ""n(kWh)>2: false""]","[""n"", ""n(kWh)>2: false""]","[""n"", ""n(kWh)>2: false""]",correct,
+energy,3,"[""n"", ""n(kWh)>=1: false""]","[""n"", ""n(kWh)>=1: false""]","[""n"", ""n(kWh)>=1: false""]",correct,
+energy,4,"[""n"", ""n(kWh)<=2: true""]",,,miss,
+energy,5,"[""n"", ""n(kWh)<2: true""]","[""n"", ""n(kWh)<2: true""]","[""n"", ""n(kWh)<2: true""]",correct,
+energy,6,"[""n"", ""n(kWh)>=1: false""]","[""n"", ""n(kWh)>=1: false""]","[""n"", ""n(kWh)>=1: false""]",correct,
+energy,7,"[""n"", ""n(Wh)>1000: false""]",,,miss,
+energy,8,"[""n"", ""n(kWh)<1: true""]",,,miss,
+energy,9,,,,correct,
+energy,10,,,,correct,
+energy,11,,,,correct,
+energy,12,,,,correct,
+energy,13,,,,correct,
+energy,14,,,,correct,
+energy,15,,,,correct,
+energy,16,,,,correct,
+legacy,en-33,"[""cord"", ""cord(cm)>=90: true""]",,,miss,False
+legacy,en-34,,,,correct,False
+legacy,en-35,"[""work"", ""work(m)>1.8: false""]",,,miss,False
+legacy,en-36,"[""length"", ""length(cm)<350: true""]",,,miss,False
+legacy,en-37,,,,correct,False
+legacy,en-38,,,,correct,False
+legacy,en-39,"[""len"", ""len(mm)<=610: false""]",,,miss,False
+legacy,en-40,,,,correct,False
+legacy,en-41,"[""travel"", ""travel(cm)>=90: false""]",,,miss,False
+legacy,en-42,,,,correct,False
+legacy,en-43,"[""route"", ""route(m)>2400: true""]",,,miss,False
+legacy,en-44,,,,correct,False
+legacy,en-45,"[""space"", ""space(cm)<72: false""]","[""space"", ""space(cm)<72: false""]","[""space"", ""space(cm)<72: false""]",correct,False
+legacy,en-46,,,,correct,False
+legacy,en-47,"[""len"", ""len(cm)<=120: true""]",,,miss,False
+legacy,en-48,,,,correct,False
+legacy,en-49,,,,correct,False
+legacy,en-50,"[""length"", ""length(m)>=2: true""]","[""length"", ""length(m)>=2: true""]","[""length"", ""length(m)>=2: true""]",correct,False
+legacy,en-51,"[""usable"", ""usable(cm)>95: false""]",,,miss,False
+legacy,en-52,,,,correct,False
+legacy,en-53,,,,correct,False
+legacy,en-54,"[""belt"", ""belt(mm)<1200: true""]",,,miss,False
+legacy,en-55,"[""overall"", ""overall(m)<=1.8: false""]",,,miss,False
+legacy,en-56,,,,correct,False
+legacy,en-57,"[""usable"", ""usable(m)>=9: false""]",,,miss,False
+legacy,en-58,,,,correct,False
+legacy,en-59,"[""len"", ""len(cm)>14: true""]",,,miss,False
+legacy,en-60,,,,correct,False
+legacy,en-61,"[""overall"", ""overall(m)<15: false""]","[""overall"", ""overall(m)<15: false""]","[""overall"", ""overall(m)<15: false""]",correct,False
+legacy,en-62,,,,correct,False
+legacy,en-63,,,,correct,False
+legacy,en-64,"[""inner"", ""inner(cm)<=35: true""]","[""inner"", ""inner(cm)<=35: true""]","[""inner"", ""inner(cm)<=35: true""]",correct,False
+legacy,ja-33,"[""length"", ""length(m)>=1.5: true""]","[""length"", ""length(m)>=1.5: true""]","[""length"", ""length(m)>=1.5: true""]",correct,False
+legacy,ja-34,,,,correct,False
+legacy,ja-35,,,,correct,False
+legacy,ja-36,"[""usable"", ""usable(m)>0.9: false""]","[""usable"", ""usable(m)>0.9: false""]","[""usable"", ""usable(m)>0.9: false""]",correct,False
+legacy,ja-37,"[""length"", ""length(cm)<=120: true""]",,,miss,False
+legacy,ja-38,,,,correct,False
+legacy,ja-39,,,,correct,False
+legacy,ja-40,"[""full"", ""full(cm)<75: false""]","[""full"", ""full(cm)<75: false""]","[""full"", ""full(cm)<75: false""]",correct,False
+legacy,ja-41,"[""usableLength"", ""usableLength(m)>=1.8: false""]",,,miss,False
+legacy,ja-42,,,,correct,False
+legacy,ja-43,,,,correct,False
+legacy,ja-44,"[""railLength"", ""railLength(m)>2: true""]","[""railLength"", ""railLength(m)>2: true""]","[""railLength"", ""railLength(m)>2: true""]",correct,False
+legacy,ja-45,"[""distance"", ""distance(m)<=2500: false""]",,,miss,False
+legacy,ja-46,,,,correct,False
+legacy,ja-47,,,,correct,False
+legacy,ja-48,"[""total"", ""total(cm)<150: true""]","[""total"", ""total(cm)<150: true""]","[""total"", ""total(cm)<150: true""]",correct,False
+legacy,ja-49,"[""usable"", ""usable(cm)>=500: true""]",,,miss,False
+legacy,ja-50,,,,correct,False
+legacy,ja-51,,,,correct,False
+legacy,ja-52,"[""workingLength"", ""workingLength(mm)>180: false""]",,,miss,False
+legacy,ja-53,"[""length"", ""length(cm)<=155: true""]",,,miss,False
+legacy,ja-54,,,,correct,False
+legacy,ja-55,,,,correct,False
+legacy,ja-56,"[""effective"", ""effective(m)<2.5: false""]",,,miss,False
+legacy,ja-57,"[""totalLength"", ""totalLength(cm)>=5.5: false""]",,,miss,False
+legacy,ja-58,,,,correct,False
+legacy,ja-59,,,,correct,False
+legacy,ja-60,"[""usableLength"", ""usableLength(cm)>95: true""]",,,miss,False
+legacy,ja-61,"[""fullLength"", ""fullLength(cm)<=42: false""]",,,miss,False
+legacy,ja-62,,,,correct,False
+legacy,ja-63,,,,correct,False
+legacy,ja-64,"[""length"", ""length(m)<1.7: true""]","[""length"", ""length(m)<1.7: true""]","[""length"", ""length(m)<1.7: true""]",correct,False

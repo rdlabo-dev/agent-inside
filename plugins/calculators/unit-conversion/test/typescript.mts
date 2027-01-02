@@ -9,6 +9,8 @@ const reading = ['mass', 'Shipment mass (g)', ['1250']] as const;
 assert.deepEqual(calculate(convert, 'What is the shipment mass in kilograms?', ...reading), ['1.25kg']);
 assert.equal(calculate(convert, 'What is the net shipment mass in kilograms?', ...reading), undefined);
 
+assert.equal(calculate(convert, 'Is the shipment mass under 2 kg?', ...reading), undefined);
+
 const examples = [
   ['length', 'cable'],
   ['mass', 'mass'],

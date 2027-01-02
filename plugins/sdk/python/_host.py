@@ -1,9 +1,23 @@
 import json
+from typing import get_args
 
 from agent_inside import AgentHooks, AgentPlugin, BeforeGenerateInput, BeforeGenerateOutput, PluginNote
 
+from ._types import Dimension
 
-def calculator(plugin_id: str, dimensions: tuple[str, ...] | None = None) -> AgentPlugin:
+ALL = get_args(Dimension.__value__)
+
+
+def calculator(plugin_id: str, dimensions: list[Dimension] | tuple[Dimension, ...] = ALL) -> AgentPlugin:
+    selected = None
+    if dimensions is not ALL:
+        if not isinstance(dimensions, (tuple, list)) or not dimensions:
+            raise TypeError("Expected a nonempty list or tuple of dimensions")
+        allowed = frozenset(dimensions)
+        if len(allowed) != len(dimensions) or not allowed.issubset(ALL):
+            raise TypeError("Expected unique supported dimensions")
+        selected = tuple(dimensions)
+
     def before_generate(ctx: BeforeGenerateInput) -> BeforeGenerateOutput | None:
         if not ctx.step:
             return None
@@ -28,7 +42,7 @@ def calculator(plugin_id: str, dimensions: tuple[str, ...] | None = None) -> Age
             text = json.dumps({"calculation": calculation}, ensure_ascii=False, separators=(",", ":"), sort_keys=True)
             notes.append({"read_index": index, "text": text})
 
-        _calculators.annotate(ctx.question, reads, add, dimensions)
+        _calculators.annotate(ctx.question, reads, add, selected)
         return {"notes": notes} if notes else None
 
     return AgentPlugin(id=plugin_id, hooks=AgentHooks(before_generate=before_generate))

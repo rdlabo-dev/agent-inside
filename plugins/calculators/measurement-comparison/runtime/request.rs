@@ -39,9 +39,22 @@ pub(super) fn single_clause(text: &str) -> Option<&str> {
     Some(clause)
 }
 
-pub(super) fn resolve<'a>(clause: &'a str, field: &Field<'_>) -> Option<(Quantity<'a>, Evidence)> {
-    let q = quantity(clause)?;
-    let requested = requested(&q, field)?;
+pub(super) fn resolve(q: &Quantity<'_>, label: &str) -> Option<Evidence> {
+    if q.unit.dimension != Length {
+        // Units alone do not distinguish capacity from remaining volume.
+        // Never drop a qualifier or borrow the length-specific cut grammar.
+        q.operator?;
+        let name = q.before.trim_end_matches(['は', 'が'].as_slice());
+        let name = without_article(prefix(name, &["is "]).unwrap_or(name));
+        if !matches!(q.after, "" | "ですか" | "か")
+            || !(q.before.is_empty() || same_name(name, label))
+        {
+            return None;
+        }
+        return Some(Evidence::Confirmed);
+    }
+    let field = subject(label)?;
+    let requested = requested(q, &field)?;
     let mut evidence = Evidence::Confirmed;
     if requested.scope != Scope::Unspecified && requested.scope != field.scope {
         if field.scope != Scope::Unspecified {
@@ -74,7 +87,7 @@ pub(super) fn resolve<'a>(clause: &'a str, field: &Field<'_>) -> Option<(Quantit
     {
         return None;
     }
-    Some((q, evidence))
+    Some(evidence)
 }
 
 fn requested<'a>(q: &Quantity<'a>, field: &Field<'_>) -> Option<Field<'a>> {
@@ -242,15 +255,16 @@ const COMPARISONS: [(&str, &str, &str); 8] = [
     ("at most", "以下", "<="),
     ("over", "超", ">"),
     ("under", "未満", "<"),
-    ("longer than", "より長い", ">"),
-    ("shorter than", "より短い", "<"),
     ("more than", "を超える", ">"),
     ("less than", "を下回る", "<"),
+    ("longer than", "より長い", ">"),
+    ("shorter than", "より短い", "<"),
 ];
 
 // Trim a single comparison and keep both sides so callers check the
 // subject and scope without parsing the number or its neighbours again.
 fn comparison<'a>(
+    length: bool,
     left: &'a str,
     right: &'a str,
 ) -> Option<(&'a str, Option<&'static str>, &'a str)> {
@@ -277,7 +291,12 @@ fn comparison<'a>(
         }
     }
     let mut selected = None;
-    for &(word, suffix, op) in &COMPARISONS {
+    // The final two entries describe physical length only.
+    for &(word, suffix, op) in if length {
+        &COMPARISONS[..]
+    } else {
+        &COMPARISONS[..6]
+    } {
         let head = before_marker(left, word);
         let tail = right.strip_prefix(suffix);
         if head.is_some() || tail.is_some() {
@@ -305,7 +324,8 @@ fn comparison<'a>(
         ("or shorter", "<="),
         ("or less", "<="),
     ] {
-        if right.eq_ignore_ascii_case(phrase) {
+        if (length || matches!(phrase, "or more" | "or less")) && right.eq_ignore_ascii_case(phrase)
+        {
             return Some((left, Some(op), ""));
         }
     }
@@ -332,8 +352,8 @@ pub(super) fn quantity(text: &str) -> Option<Quantity<'_>> {
         let suffix = rest.trim_start_matches([' ', '\t'].as_slice());
         let (unit, tail) = unit::split(suffix)?;
         let amount = number.get(..number.len() - rest.len())?;
-        let (before, operator, after) = comparison(left, tail)?;
-        if unit.dimension != Length || found.is_some() {
+        let (before, operator, after) = comparison(unit.dimension == Length, left, tail)?;
+        if found.is_some() {
             return None;
         }
         found = Some(Quantity {

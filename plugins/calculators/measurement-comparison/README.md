@@ -1,4 +1,4 @@
-# Check whether a length meets a limit
+# Check whether a measurement meets a limit
 
 A rope measures 135 cm end to end. Only **120 cm is usable**. A customer
 needs at least 120 cm of usable rope. Should you include it?
@@ -12,8 +12,37 @@ needs at least 120 cm of usable rope. Should you include it?
 If the agent recommends this rope for **over** 120 cm of usable length,
 it might have used the total length or counted equality as “over”.
 **Fix the field descriptions first.** If the model still mishandles
-the comparison, the experimental `length-comparison` plugin can calculate
+the comparison, the experimental `measurement-comparison` plugin can calculate
 the result locally.
+
+## What it compares
+
+Each row gets a separate comparison against one threshold. The Rust
+calculator compares the values on a common scale without rounding.
+For example, 61 seconds exceeds one minute even though the conversion
+to minutes produces a repeating decimal. You can install this calculator
+on its own. Use [unit conversion](../unit-conversion/) for questions
+that ask for a value in another unit.
+
+| Dimension | Reading | Question | Result |
+| --- | --- | --- | --- |
+| length | 1,200 mm | At least 120 cm? | true |
+| mass | 1,250 g | Under 1.5 kg? | true |
+| volume | 750 mL | At least 1 L? | false |
+| duration | 90 s | Over 1.5 min? | false |
+| energy | 1,500 Wh | At most 2 kWh? | true |
+
+All five dimensions are enabled by default. To compare only mass and
+volume, use `measurementComparison({ dimensions: ['mass', 'volume'] })`
+or `measurement_comparison(dimensions=["mass", "volume"])`.
+
+The question still needs to identify one measurement. With both
+`Capacity (mL)` and `Remaining volume (mL)`, “Is the capacity at least
+1 L?” selects capacity. “At least 1 L?” leaves the choice open and gets
+no note. For the four dimensions beyond length, a named subject needs
+to match the schema label after limited grammatical normalization.
+A unit alone cannot disambiguate a named subject. Totals across rows,
+rankings and compound filters are outside the scope of this plugin.
 
 ## Make the two lengths clear in the tool
 
@@ -68,6 +97,12 @@ silent on all 32 controls. It handled “Is the usable length less than
 That check measured what reached a scripted model. We have no live
 accuracy or speed estimate for this package.
 
+The [five-dimension hook replay](../../../benchmark/partial-semantics/comparison/)
+reproduced the same 10 length checks. On a separate small panel, each
+dimension supplied 5 of 8 requested calculations and skipped all 8
+controls. The repeated question patterns limit what these rates tell
+us about other apps.
+
 ## Try it with the existing tool
 
 [Register only trusted plugins](../../../docs/reference/plugins.md#failures-and-trust).
@@ -81,24 +116,24 @@ model and lookup.
 
 ```js
 import { createAgent } from '@agent-inside/core';
-import { lengthComparison } from '@agent-inside/plugins';
+import { measurementComparison } from '@agent-inside/plugins';
 
 export function ropeAgent(model, readRope) {
-  return createAgent({ model, tools: { readRope }, plugins: [lengthComparison()] });
+  return createAgent({ model, tools: { readRope }, plugins: [measurementComparison()] });
 }
 ```
 
 ```python
 from agent_inside import Agent
-from agent_inside_length_comparison import length_comparison
+from agent_inside_measurement_comparison import measurement_comparison
 
 
 def rope_agent(model, read_rope):
-    return Agent(model, tools=[read_rope], plugins=[length_comparison()])
+    return Agent(model, tools=[read_rope], plugins=[measurement_comparison()])
 ```
 
 The model gets the original record and, when the calculator can match a
-single length, an extra fact for each row. It still chooses the final
+single measurement, an extra fact for each row. It still chooses the final
 answer. The calculation uses no extra model call. It leaves the tool
 result, saved readings and MCP response unchanged.
 
@@ -139,10 +174,10 @@ followed by `usable(cm)>120: false` without a model or credentials.
 Save as `check-length.mts` and run `node check-length.mts` with Node 24.
 
 ```ts
-import { lengthComparison } from '@agent-inside/plugins'
+import { measurementComparison } from '@agent-inside/plugins'
 
-const check = lengthComparison().hooks.beforeGenerate
-if (!check) throw new Error('Missing length hook')
+const check = measurementComparison().hooks.beforeGenerate
+if (!check) throw new Error('Missing comparison hook')
 const properties = {
   total: { type: 'integer', description: 'Total length of the rope (mm)' },
   usable: { type: 'integer', description: 'Usable length of the rope (cm)' },
@@ -167,9 +202,9 @@ environment where you installed the wheel.
 ```python
 import json
 from agent_inside import BeforeGenerateInput, PluginRead, PluginTool
-from agent_inside_length_comparison import length_comparison
+from agent_inside_measurement_comparison import measurement_comparison
 
-check = length_comparison().hooks.before_generate
+check = measurement_comparison().hooks.before_generate
 assert check is not None
 properties = {
     "total": {"type": "integer", "description": "Total length of the rope (mm)"},

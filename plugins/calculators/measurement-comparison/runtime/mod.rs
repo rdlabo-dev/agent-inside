@@ -1,10 +1,10 @@
-//! Per-read length facts for a known subject, never a group or eligibility decision.
+//! Per-read measurement comparisons for a known subject, never a group or eligibility decision.
 mod request;
 #[cfg(test)]
 mod tests;
 mod types;
 
-use crate::types::{Dimension::Length, Measurement, Number, Prefix, Unit};
+use crate::types::{Measurement, Number, Prefix, Unit};
 use crate::unit;
 use alloc::{borrow::ToOwned, string::String, vec::Vec};
 use types::{Check, Evidence, Field, Scope};
@@ -15,7 +15,7 @@ pub(crate) fn applicable(question: &str) -> bool {
 
 pub(crate) fn matches_field(question: &str, field: &str, description: &str) -> bool {
     // Leave plausible but incomplete fields in contention. Otherwise the
-    // first fully described length could win solely because of its wording.
+    // first fully described measurement could win solely because of its wording.
     check(question, field, description, false).is_some()
 }
 
@@ -26,7 +26,11 @@ fn check(question: &str, field: &str, description: &str, multiple: bool) -> Opti
     let (label, stored) = source(field, &definition)?;
     let question = unit::normalize(request::single_clause(question)?);
     let (question, label, prefix) = unit::subjects(&question, label);
-    let (target, mut evidence) = request::resolve(question, &subject(label)?)?;
+    let target = request::quantity(question)?;
+    if target.unit.dimension != stored.dimension {
+        return None;
+    }
+    let mut evidence = request::resolve(&target, label)?;
     if prefix == Prefix::SourceOnly || (prefix == Prefix::Shared && multiple) {
         evidence = Evidence::Possible;
     }
@@ -69,48 +73,18 @@ pub(crate) fn calculate(input: &Measurement<'_>) -> Option<Vec<String>> {
     let symbol = check.target.symbol;
     let mut output = Vec::with_capacity(input.values.len());
     for value in input.values {
-        let number = check
-            .stored
-            .convert_decimal(Number::parse(value)?, check.target)?;
+        let number = Number::parse(value)?;
         if let Some((op, amount, literal)) = &check.comparison {
-            let pass = satisfies(number, op, *amount)?;
+            let pass = check.stored.satisfies(number, op, check.target, *amount)?;
             let result = if pass { ": true" } else { ": false" };
             output.push(String::from(field) + "(" + symbol + ")" + op + literal + result);
             continue;
         }
-        output.push(String::from(field) + "=" + &number.decimal() + symbol);
+        let number = check.stored.convert_decimal(number, check.target)?;
+        let text = number.shifted_digits(value);
+        output.push(String::from(field) + "=" + &text + symbol);
     }
     Some(output)
-}
-
-// Compare only the scale difference. Overflow abstains for the whole batch.
-fn satisfies(value: Number, op: &str, bound: Number) -> Option<bool> {
-    let difference = bound.places - value.places;
-    // The scale factor itself must fit in i128, even for zero.
-    if difference.unsigned_abs() > 38 {
-        return None;
-    }
-    let (mut left, mut right) = (value.raw, bound.raw);
-    let scaled = if difference > 0 {
-        &mut left
-    } else {
-        &mut right
-    };
-    // Check the decimal shift before multiplying. This also avoids a
-    // general wide multiplication routine in the small Wasm package.
-    for _ in 0..difference.unsigned_abs() {
-        if scaled.unsigned_abs() > i128::MAX as u128 / 10 {
-            return None;
-        }
-        *scaled *= 10;
-    }
-    match op {
-        ">=" => Some(left >= right),
-        "<=" => Some(left <= right),
-        ">" => Some(left > right),
-        "<" => Some(left < right),
-        _ => None,
-    }
 }
 
 fn source<'a>(field: &str, definition: &'a str) -> Option<(&'a str, Unit)> {
@@ -122,7 +96,7 @@ fn source<'a>(field: &str, definition: &'a str) -> Option<(&'a str, Unit)> {
                 .or_else(|| s.trim_start().strip_prefix('は'))
         })
         .unwrap_or(text);
-    unit::definition(text).filter(|(_, unit)| unit.dimension == Length)
+    unit::definition(text)
 }
 
 fn prefix<'a>(text: &'a str, words: &[&str]) -> Option<&'a str> {

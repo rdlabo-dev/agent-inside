@@ -120,7 +120,7 @@ corresponding wheels separately.
 | A tool reports… | The user asks… | Factory and extra fact |
 | --- | --- | --- |
 | Shipment mass of 1,250 g | What is the shipment mass in kilograms? | [`unitConversion()`](calculators/unit-conversion/) adds `1.25kg` |
-| Usable rope length of 120 cm | Is the usable length over 120 cm? | [`lengthComparison()`](calculators/length-comparison/) adds `usable(cm)>120: false` |
+| Usable rope length of 120 cm | Is the usable length over 120 cm? | [`measurementComparison()`](calculators/measurement-comparison/) adds `usable(cm)>120: false` |
 
 The prototypes supplied 3 of 32 requested conversions and 10 of 32
 requested length checks in a [scripted test](../benchmark/partial-semantics/measurements.md#what-the-packages-actually-added).
@@ -131,14 +131,14 @@ Use your existing model and stock tools.
 
 ```ts
 import { createAgent } from '@agent-inside/core';
-import { unitConversion, lengthComparison } from '@agent-inside/plugins';
+import { unitConversion, measurementComparison } from '@agent-inside/plugins';
 
 createAgent({
   model,
   tools,
   plugins: [
-    unitConversion({ dimensions: ['mass'] }),
-    lengthComparison(),
+    unitConversion(),
+    measurementComparison(),
   ],
 });
 ```
@@ -146,15 +146,31 @@ createAgent({
 ```python
 from agent_inside import Agent
 from agent_inside_unit_conversion import unit_conversion
-from agent_inside_length_comparison import length_comparison
+from agent_inside_measurement_comparison import measurement_comparison
 
-Agent(model, tools=tools, plugins=[unit_conversion(dimensions=["mass"]), length_comparison()])
+Agent(model, tools=tools, plugins=[unit_conversion(), measurement_comparison()])
 ```
 
 Each calculator uses the same public hook as your own plugins. It looks
 for one matching column and declines uncertain cases independently.
-The filter above keeps only mass conversion notes. It does not restrict
-read access. When included, notes appear in registration order.
+Use either calculator alone or both together. By default each supports
+length, mass, volume, duration and energy. To limit calculations to the
+dimensions your app needs, pass a nonempty list to either factory.
+
+```ts
+unitConversion({ dimensions: ['mass'] })
+measurementComparison({ dimensions: ['mass', 'volume'] })
+```
+
+```python
+unit_conversion(dimensions=["mass"])
+measurement_comparison(dimensions=["mass", "volume"])
+```
+
+The filter controls which calculations are added. Read access stays the
+same. When included, notes appear in registration order. See the
+[offline comparison results](../benchmark/partial-semantics/comparison/)
+for examples of matching and missed questions in each dimension.
 
 If another plugin supplies `replacements`, keep every row in its original
 position with its identifier so each calculation matches the right item.
@@ -199,7 +215,7 @@ For **Python**, activate your app's virtual environment and install the
 SDK and the wheel for each calculator you need.
 
 ```sh
-uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl "$repo"/plugins/dist/packages/length-comparison/*.whl
+uv pip install "$repo"/dist/agent_inside-*.whl "$repo"/plugins/dist/packages/unit-conversion/*.whl "$repo"/plugins/dist/packages/measurement-comparison/*.whl
 ```
 
 If you have several builds in `dist/`, use the exact filenames for your version.

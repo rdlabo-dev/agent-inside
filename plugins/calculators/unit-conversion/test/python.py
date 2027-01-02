@@ -14,6 +14,8 @@ assert calculate(convert, "What is the shipment mass in kilograms?", *reading) =
 assert calculate(convert, "What is the net shipment mass in kilograms?", *reading) is None
 
 cases = {row[0]: row[1:] for row in json.loads(Path("dist/panel.json").read_text())["cases"]}
+assert calculate(convert, "Is the shipment mass under 2 kg?", *reading) is None
+
 examples = {
     "length": "cable",
     "mass": "mass",
