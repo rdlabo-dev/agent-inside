@@ -32,6 +32,8 @@ def emit(logger, level, start, event, **fields):
         ]
         if fields.get("failed"):
             parts.append("failed")
+        if fields.get("reviewFailures"):
+            parts.append(f"reviewFailures={fields['reviewFailures']}")
         for key in ("tokens", "totalTokens"):
             if key in entry:
                 parts.append(f"{entry[key]} tokens")
@@ -76,7 +78,7 @@ async def observe(logger, event, tool, work, start=None):
     return value
 
 
-def finish(logger, start, operation, result, total):
+def finish(logger, start, operation, result, total, review_failures):
     from ._types import _Stop
 
     action = None
@@ -98,4 +100,5 @@ def finish(logger, start, operation, result, total):
         actionStatus=action,
         limitReason=detail,
         totalTokens=total,
+        reviewFailures=review_failures or None,
     )

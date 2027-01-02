@@ -209,9 +209,32 @@ for (const scenario of cases) {
     hooks.push(step);
     if (!step) return { activeTools: tools.map(t => t.name).filter(name => name !== scenario.hideFirst) };
   }
+  const plugins = scenario.hideFirst ? [{ id: 'limit-tools', hooks: { beforeGenerate } }] : [];
+  const reviewed = [];
+  if (scenario.direct) {
+    plugins.push(
+      {
+        id: 'price',
+        hooks: { beforeGenerate: ({ getReads }) => (getReads().length ? { answer: scenario.direct } : undefined) },
+      },
+      {
+        id: 'review',
+        ...(scenario.reviewFailure === 'timeout' && { timeoutMs: 10 }),
+        hooks: {
+          afterGenerate({ text, getReads }) {
+            if (!text) return;
+            reviewed.push(text);
+            if (scenario.reviewFailure === 'throw') throw new Error('privateNote');
+            if (scenario.reviewFailure === 'timeout') return new Promise(() => {});
+            if (text !== String(getReads()[0].result.totalJPY)) return { retry: { feedback: 'privateNote' } };
+          },
+        },
+      },
+    );
+  }
   const agent = createAgent({
     model: selected,
-    plugins: scenario.hideFirst ? [{ id: 'limit-tools', hooks: { beforeGenerate } }] : undefined,
+    plugins,
     router: scenario.tiers?.[0] === 'router' ? provider('router') : undefined,
     limits: scenario.maxSteps === undefined ? undefined : { maxSteps: scenario.maxSteps },
     timeZone: scenario.timeZone,
@@ -266,6 +289,12 @@ for (const scenario of cases) {
   }
   if (expectedEvents) assert.deepEqual(events, expectedEvents);
   if (scenario.hideFirst) assert.deepEqual(hooks, [0, 1, 2]);
+  if (scenario.direct) {
+    assert.deepEqual(reviewed, scenario.reviewed);
+    assert.equal(logs.at(-1).reviewFailures, scenario.reviewFailure ? 1 : undefined);
+    assert.ok(!JSON.stringify(logs).includes('privateNote'));
+    assert.ok(!JSON.stringify(logs).includes(scenario.direct));
+  }
   assert.deepEqual(calls, expected);
   assert.equal(steps.length, 0);
   if (clock) clock.mock.restore();

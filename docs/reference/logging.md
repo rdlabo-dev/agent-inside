@@ -34,6 +34,9 @@ Enable debug for individual calls. Completed and pending turns use info. Other s
 | `actionStatus` | string | Stored receipt status, one of `completed`, `declined` or `not_executed`. |
 | `limitReason` | string | [Specific limit](context.md#limits) when known. |
 | `failed` | Boolean | A call threw. A finish reason may be absent. |
+| `reviewFailures` | number | Count of reviewer exceptions and timeouts on this turn. Omitted when zero. |
+
+Check `reviewFailures` on the `turn` event even when the turn completed. A reviewer requesting a retry is normal operation and does not increment this count.
 
 An `execute` event times the callback. Check the receipt for the business outcome. A completed turn can record a declined action. Filter `generate` events by `purpose` to measure classification or compression time and usage.
 

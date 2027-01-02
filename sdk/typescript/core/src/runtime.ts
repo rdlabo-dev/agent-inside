@@ -263,9 +263,10 @@ export function runtime<C extends object>({
       if (!hasAccess(visible)) throw new Error('Access denied');
     }
 
+    const turn = new Turn();
+    const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
+
     async function loop(): Promise<TurnResult> {
-      const turn = new Turn();
-      const hooks = asking ? bindPlugins?.(turn, question, checkAccess, signal) : undefined;
       let direct = false;
       let checked: CheckedInput[] = [];
       let outputs: ReadonlyMap<string, string> | undefined;
@@ -416,6 +417,12 @@ export function runtime<C extends object>({
           if (attempt) {
             const pending = attempt.beforeGenerate();
             selection = attempt.finalize(pending instanceof Promise ? await pending : pending);
+            // Rejecting a shortcut leaves this request and its tool selection intact.
+            if (selection?.answer && hooks?.review) {
+              const review = attempt.response({ text: selection.answer });
+              const decision = review instanceof Promise ? await review : review;
+              if (decision?.retry) delete selection.answer;
+            }
             if (selection && !selection.answer) request.select(selection);
           }
 
@@ -579,11 +586,17 @@ export function runtime<C extends object>({
     const operation = session?.open.op ?? 'run';
     try {
       const result = await loop();
-      if (logger) finish(logger, start, operation, result, totals.totalTokens);
+      if (logger) finish(logger, start, operation, result, totals.totalTokens, hooks?.reviewFailures);
       return result;
     } catch (error) {
       reset();
-      emit(logger, 'error', start, { event: 'turn', operation, failed: true, totalTokens: totals.totalTokens });
+      emit(logger, 'error', start, {
+        event: 'turn',
+        operation,
+        failed: true,
+        totalTokens: totals.totalTokens,
+        ...(hooks?.reviewFailures && { reviewFailures: hooks.reviewFailures }),
+      });
       throw error;
     }
   }

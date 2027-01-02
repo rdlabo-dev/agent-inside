@@ -1,5 +1,40 @@
 [
   {
+    "question": "What is the total in yen for four guests?",
+    "steps": [["tables", { "guests": 4 }], "$answerOnly"],
+    "maxSteps": 1,
+    "direct": "200000",
+    "reviewed": ["200000", "20000"],
+    "text": "20000",
+    "calls": [4]
+  },
+  {
+    "question": "What is the total in yen for three guests?",
+    "steps": [["tables", { "guests": 3 }]],
+    "direct": "15000",
+    "reviewed": ["15000"],
+    "text": "15000",
+    "calls": [3]
+  },
+  {
+    "question": "What is the total in yen for two guests?",
+    "steps": [["tables", { "guests": 2 }]],
+    "direct": "10000",
+    "reviewFailure": "throw",
+    "reviewed": ["10000"],
+    "text": "10000",
+    "calls": [2]
+  },
+  {
+    "question": "What is the total in yen for five guests?",
+    "steps": [["tables", { "guests": 5 }]],
+    "direct": "25000",
+    "reviewFailure": "timeout",
+    "reviewed": ["25000"],
+    "text": "25000",
+    "calls": [5]
+  },
+  {
     "question": "Check the price for four, then summarize my party for 2027-02-01.",
     "structured": true,
     "steps": [["tables", { "guests": 4 }], "{\"guests\":\"privateNote\",\"date\":\"2027-02-01\"}", "$answerOnly"],

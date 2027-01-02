@@ -187,9 +187,10 @@ async def _settle(coroutine, timeout, access, limit):
     async def finish():
         try:
             value = await coroutine
-            if access.active():
-                access.close()
-                return _reply(value, limit)
+            if not access.active():
+                raise TimeoutError
+            access.close()
+            return _reply(value, limit)
         finally:
             access.close()
 
@@ -205,6 +206,7 @@ async def _settle(coroutine, timeout, access, limit):
         done, _ = await asyncio.wait({task}, timeout=delay)
         if done and not task.cancelled():
             return task.result()
+        raise TimeoutError
     finally:
         # Do not block a turn on a callback that suppresses cancellation.
         access.close()
@@ -225,6 +227,7 @@ class TurnHooks:
     """Bound callbacks shared by one ordinary turn. The runtime owns every merge."""
 
     def __init__(self, callbacks, turn, question, has_access, refresh):
+        self.review_failures = 0
         self.callbacks = callbacks
         self.turn = turn
         self.question = str.__str__(question)
@@ -328,8 +331,8 @@ class TurnHooks:
                     replies.append(raw)
                     fields.update(keys)
             except Exception:
-                # Isolate an optional hook failure. Host failures survive through check().
-                pass
+                if stage == "afterGenerate":
+                    self.review_failures += 1
             finally:
                 access.close()
                 self.check()

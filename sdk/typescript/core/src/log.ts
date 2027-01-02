@@ -30,6 +30,7 @@ export function emit(
       fields.limitReason,
       durationMs + 'ms',
       fields.failed && 'failed',
+      fields.reviewFailures && 'reviewFailures=' + fields.reviewFailures,
       fields.tokens !== undefined && fields.tokens + ' tokens',
       fields.totalTokens !== undefined && fields.totalTokens + ' tokens',
     ]
@@ -74,6 +75,7 @@ export function finish(
   operation: Operation['op'],
   result: TurnResult,
   totalTokens?: number,
+  reviewFailures?: number,
 ) {
   const stop = result && 'stop' in result ? result : undefined;
   const status = result && 'status' in result ? result.status : undefined;
@@ -89,5 +91,6 @@ export function finish(
     ...(actionStatus && { actionStatus }),
     ...(limitReason && { limitReason }),
     ...(totalTokens !== undefined && { totalTokens }),
+    ...(reviewFailures && { reviewFailures }),
   });
 }

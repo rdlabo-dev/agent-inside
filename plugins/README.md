@@ -30,7 +30,8 @@ matches the decision your app needs to make.
 | Should the agent reject a proposed batch or draft and try again? | `afterGenerate` | `after_generate` |
 
 The calculators use only the first hook. They add notes without making
-a model call. A review that requests a retry consumes another step.
+a model call. Rejecting a model response costs another step. Rejecting
+a direct answer uses the model at the same step.
 Compare final answers, missed lookups, retries and cost with and without
 the plugin.
 

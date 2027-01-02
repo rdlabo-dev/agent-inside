@@ -379,6 +379,8 @@ export type LogEntry = {
   message: string;
   durationMs: number;
   event: 'generate' | 'read' | 'preview' | 'execute' | 'routing' | 'compression' | 'turn';
+  /** Number of reviewer exceptions and timeouts, present on turn logs only when positive. */
+  reviewFailures?: number;
   operation?: Operation['op'];
   tool?: string;
   purpose?: 'classify' | 'compress';
@@ -449,12 +451,13 @@ export type BeforeGenerateOutput = {
   readonly notes?: readonly { readonly readIndex: number; readonly text: string }[];
   /** Display a different public JSON value to this model request only. */
   readonly replacements?: readonly { readonly readIndex: number; readonly result: JSONValue }[];
-  /** Answer from a complete fresh batch. Structured answers require JSON text and pass normal output validation. */
+  /** Propose an answer from a complete fresh batch for review. Structured answers require JSON text and pass normal output validation. */
   readonly answer?: string;
 };
 
 type PluginHooks = {
-  /** Review validated wire calls before dispatch, including corrections. A reviewer buffers model answers until accepted.
+  /** Review validated calls before dispatch and answers before delivery.
+   * Rejecting a direct answer falls back to the model at the same step.
    */
   readonly afterGenerate?: (
     input: Omit<BeforeGenerateInput, 'answerOnly'> & {
@@ -492,7 +495,8 @@ type AwaitableHooks = {
  * - `onValidationError({ question, step, tool, args, issue })` returns `{ feedback }` or complete
  *   read `{ args }` for revalidation. The issue has a field/index path and a generic message.
  * - `afterGenerate({ question, step, tools, getReads, calls, text })` returns `{ retry: { feedback } }`
- *   to reject a validated batch of `{ name, args }` calls or a model draft (`text` with empty `calls`).
+ *   to reject a validated batch of `{ name, args }` calls or an answer (`text` with empty `calls`).
+ *   A rejected direct answer falls back to the model. Review its response at the same `step`.
  *
  * For callbacks returning promises use `AgentPlugin<'async'>` and supply `timeoutMs`
  * (1–60,000 milliseconds per hook). Late results are ignored and read access expires.

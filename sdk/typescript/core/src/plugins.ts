@@ -64,7 +64,7 @@ function invoke(
       }),
     );
   } catch {
-    return;
+    return null;
   } finally {
     access = undefined;
   }
@@ -73,25 +73,25 @@ function invoke(
     const proto = Object.getPrototypeOf(value);
     if (proto !== Object.prototype && proto !== null) {
       // The intrinsic brand check also works for a rejected promise from another realm.
-      let finish: ((output?: unknown) => void) | undefined;
+      let finish: ((output?: unknown, failed?: boolean) => void) | undefined;
       void Promise.prototype.then.call(
         value,
         (output: unknown) => finish?.(output),
-        () => finish?.(),
+        () => finish?.(undefined, true),
       );
       const { timeoutMs } = callback;
       if (!timeoutMs || signal?.aborted) return;
       access = original;
-      return new Promise<ReturnType<typeof capture>>(resolve => {
+      return new Promise<ReturnType<typeof capture> | null>(resolve => {
         deadline = performance.now() + timeoutMs;
-        const cancel = () => finish?.();
+        const cancel = () => finish?.(undefined, true);
         const timer = setTimeout(cancel, timeoutMs);
-        finish = output => {
+        finish = (output, failed) => {
           access = undefined;
           finish = undefined;
           clearTimeout(timer);
           signal?.removeEventListener('abort', cancel);
-          resolve(signal?.aborted || performance.now() >= deadline ? undefined : capture(output, limit));
+          resolve(failed || performance.now() >= deadline ? null : capture(output, limit));
         };
         signal?.addEventListener('abort', cancel, { once: true });
       });
@@ -154,6 +154,7 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
 
   return function forTurn(turn: Turn, question: string, checkAccess: () => void, signal?: AbortSignal) {
     let step = -1;
+    let reviewFailures = 0;
     let denied = false;
     let currentTools: readonly PluginTool[] = [];
     const readTools: PluginTool[] = [];
@@ -181,8 +182,10 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
 
       const replies: PluginReply[] = [];
       let index = 0;
-      function collect(reply: ReturnType<typeof capture>) {
+      // A normal void return is distinct from a failed review.
+      function collect(reply: ReturnType<typeof capture> | null) {
         recheck();
+        if (reply === null && stage === 'afterGenerate') reviewFailures++;
         if (reply) replies.push(reply);
       }
 
@@ -319,6 +322,9 @@ export function registerPlugins(plugins?: ModelOptions['plugins']) {
       request,
       recordRead,
       review: callbacks.has('afterGenerate'),
+      get reviewFailures() {
+        return reviewFailures;
+      },
       invalid({ name, args }: ReadPair['call'], path?: (string | number | null)[]) {
         if (!callbacks.has('onValidationError') || !args || typeof args !== 'object' || Array.isArray(args)) return;
         if (new TextEncoder().encode(JSON.stringify(args)).length > Turn.text_limit()) return;
