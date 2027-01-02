@@ -1,0 +1,29 @@
+{
+  "pilot": {
+    "original_source": "37a571dea63273a28c9288fc491df7010c24a752e393351fb3036379e5c007a8",
+    "archived_source": "49c467f5aeed1a6b74fe708078f3c9e82103c925b8d9fa969e137cb87c6cde84",
+    "node": "v22.23.3",
+    "first": "2027-01-02T15:53:16.966Z",
+    "last_start": "2027-01-02T15:54:01.155Z",
+    "trials": 28,
+    "tokens": 43354
+  },
+  "main": {
+    "original_source": "6a9312c461927f7b89f8788b687a2bde6882ee5cfff00d4b57d81f495d0b3eb5",
+    "archived_source": "197e1e756b888e58d4f370637c3e0f2abf7e26edd53561ae67345d4545722a03",
+    "node": "v22.23.3",
+    "first": "2027-01-02T15:54:18.544Z",
+    "last_start": "2027-01-02T17:07:42.896Z",
+    "trials": 2530,
+    "tokens": 2379941
+  },
+  "repeat": {
+    "original_source": "6a9312c461927f7b89f8788b687a2bde6882ee5cfff00d4b57d81f495d0b3eb5",
+    "archived_source": "197e1e756b888e58d4f370637c3e0f2abf7e26edd53561ae67345d4545722a03",
+    "node": "v22.23.3",
+    "first": "2027-01-02T17:07:57.802Z",
+    "last_start": "2027-01-02T17:27:06.461Z",
+    "trials": 660,
+    "tokens": 668651
+  }
+}
